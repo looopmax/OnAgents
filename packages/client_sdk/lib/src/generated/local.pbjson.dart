@@ -63,6 +63,7 @@ const HostAction$json = {
     {'1': 'RESUME_LINKS', '2': 7},
     {'1': 'LEAVE_SPACE', '2': 8},
     {'1': 'UPDATE_ROUTE', '2': 9},
+    {'1': 'COLLABORATE', '2': 10},
   ],
 };
 
@@ -71,7 +72,7 @@ final $typed_data.Uint8List hostActionDescriptor = $convert.base64Decode(
     'CgpIb3N0QWN0aW9uEhQKEEhPU1RfVU5TUEVDSUZJRUQQABIRCg1DUkVBVEVfSU5WSVRFEAESDg'
     'oKSk9JTl9TUEFDRRACEhAKDENPTkZJUk1fSE9TVBADEhIKDkNBTkNFTF9QQUlSSU5HEAQSDwoL'
     'UkVWT0tFX0hPU1QQBRIPCgtQQVVTRV9MSU5LUxAGEhAKDFJFU1VNRV9MSU5LUxAHEg8KC0xFQV'
-    'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAk=');
+    'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAkSDwoLQ09MTEFCT1JBVEUQCg==');
 
 @$core.Deprecated('Use hostRoleDescriptor instead')
 const HostRole$json = {
@@ -88,6 +89,57 @@ const HostRole$json = {
 final $typed_data.Uint8List hostRoleDescriptor = $convert.base64Decode(
     'CghIb3N0Um9sZRIOCgpTVEFOREFMT05FEAASCwoHTUFOQUdFUhABEg8KC1BBUlRJQ0lQQU5UEA'
     'ISCwoHSk9JTklORxAD');
+
+@$core.Deprecated('Use collaborationActionDescriptor instead')
+const CollaborationAction$json = {
+  '1': 'CollaborationAction',
+  '2': [
+    {'1': 'NO_ACTION', '2': 0},
+    {'1': 'PUBLISH_AGENT', '2': 1},
+    {'1': 'HIDE_AGENT', '2': 2},
+    {'1': 'SEND_NOTE', '2': 3},
+    {'1': 'REQUEST_WORK', '2': 4},
+    {'1': 'ALLOW_RUN', '2': 5},
+    {'1': 'REFUSE_WORK', '2': 6},
+    {'1': 'SHARE_RESULT', '2': 7},
+    {'1': 'WITHDRAW', '2': 8},
+    {'1': 'READ_DELIVERY', '2': 9},
+  ],
+};
+
+/// Descriptor for `CollaborationAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List collaborationActionDescriptor = $convert.base64Decode(
+    'ChNDb2xsYWJvcmF0aW9uQWN0aW9uEg0KCU5PX0FDVElPThAAEhEKDVBVQkxJU0hfQUdFTlQQAR'
+    'IOCgpISURFX0FHRU5UEAISDQoJU0VORF9OT1RFEAMSEAoMUkVRVUVTVF9XT1JLEAQSDQoJQUxM'
+    'T1dfUlVOEAUSDwoLUkVGVVNFX1dPUksQBhIQCgxTSEFSRV9SRVNVTFQQBxIMCghXSVRIRFJBVx'
+    'AIEhEKDVJFQURfREVMSVZFUlkQCQ==');
+
+@$core.Deprecated('Use deliveryPhaseDescriptor instead')
+const DeliveryPhase$json = {
+  '1': 'DeliveryPhase',
+  '2': [
+    {'1': 'QUEUED', '2': 0},
+    {'1': 'DELIVERED', '2': 1},
+    {'1': 'AWAITING_APPROVAL', '2': 2},
+    {'1': 'AUTHORIZED', '2': 3},
+    {'1': 'EXECUTING', '2': 4},
+    {'1': 'PRIVATE_DRAFT', '2': 5},
+    {'1': 'SHARED', '2': 6},
+    {'1': 'REFUSED', '2': 7},
+    {'1': 'WITHDRAWING', '2': 8},
+    {'1': 'WITHDRAWN', '2': 9},
+    {'1': 'RUN_FAILED', '2': 10},
+    {'1': 'EXPIRED', '2': 11},
+    {'1': 'INVALIDATED', '2': 12},
+  ],
+};
+
+/// Descriptor for `DeliveryPhase`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List deliveryPhaseDescriptor = $convert.base64Decode(
+    'Cg1EZWxpdmVyeVBoYXNlEgoKBlFVRVVFRBAAEg0KCURFTElWRVJFRBABEhUKEUFXQUlUSU5HX0'
+    'FQUFJPVkFMEAISDgoKQVVUSE9SSVpFRBADEg0KCUVYRUNVVElORxAEEhEKDVBSSVZBVEVfRFJB'
+    'RlQQBRIKCgZTSEFSRUQQBhILCgdSRUZVU0VEEAcSDwoLV0lUSERSQVdJTkcQCBINCglXSVRIRF'
+    'JBV04QCRIOCgpSVU5fRkFJTEVEEAoSCwoHRVhQSVJFRBALEg8KC0lOVkFMSURBVEVEEAw=');
 
 @$core.Deprecated('Use stepDescriptor instead')
 const Step$json = {
@@ -273,6 +325,14 @@ const HostControl$json = {
     {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
     {'1': 'invitation', '3': 4, '4': 1, '5': 9, '10': 'invitation'},
     {'1': 'address', '3': 5, '4': 1, '5': 9, '10': 'address'},
+    {
+      '1': 'collaboration',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.CollaborationControl',
+      '10': 'collaboration'
+    },
   ],
 };
 
@@ -281,7 +341,8 @@ final $typed_data.Uint8List hostControlDescriptor = $convert.base64Decode(
     'CgtIb3N0Q29udHJvbBI1CgZhY3Rpb24YASABKA4yHS5vbmFnZW50cy5sb2NhbC52My5Ib3N0QW'
     'N0aW9uUgZhY3Rpb24SJwoPZXhwZWN0ZWRfY2hhbmdlGAIgASgJUg5leHBlY3RlZENoYW5nZRIX'
     'Cgdob3N0X2lkGAMgASgJUgZob3N0SWQSHgoKaW52aXRhdGlvbhgEIAEoCVIKaW52aXRhdGlvbh'
-    'IYCgdhZGRyZXNzGAUgASgJUgdhZGRyZXNz');
+    'IYCgdhZGRyZXNzGAUgASgJUgdhZGRyZXNzEk0KDWNvbGxhYm9yYXRpb24YBiABKAsyJy5vbmFn'
+    'ZW50cy5sb2NhbC52My5Db2xsYWJvcmF0aW9uQ29udHJvbFINY29sbGFib3JhdGlvbg==');
 
 @$core.Deprecated('Use linkedHostDescriptor instead')
 const LinkedHost$json = {
@@ -340,6 +401,14 @@ const HostDirectory$json = {
     {'1': 'notice', '3': 12, '4': 1, '5': 9, '10': 'notice'},
     {'1': 'manager_address', '3': 13, '4': 1, '5': 9, '10': 'managerAddress'},
     {'1': 'checking_address', '3': 14, '4': 1, '5': 9, '10': 'checkingAddress'},
+    {
+      '1': 'collaboration',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.Collaboration',
+      '10': 'collaboration'
+    },
   ],
 };
 
@@ -354,7 +423,170 @@ final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
     'GAogASgNUgtzZWNvbmRzTGVmdBI3CgdwZW5kaW5nGAsgASgLMh0ub25hZ2VudHMubG9jYWwudj'
     'MuTGlua2VkSG9zdFIHcGVuZGluZxIWCgZub3RpY2UYDCABKAlSBm5vdGljZRInCg9tYW5hZ2Vy'
     'X2FkZHJlc3MYDSABKAlSDm1hbmFnZXJBZGRyZXNzEikKEGNoZWNraW5nX2FkZHJlc3MYDiABKA'
-    'lSD2NoZWNraW5nQWRkcmVzcw==');
+    'lSD2NoZWNraW5nQWRkcmVzcxJGCg1jb2xsYWJvcmF0aW9uGA8gASgLMiAub25hZ2VudHMubG9j'
+    'YWwudjMuQ29sbGFib3JhdGlvblINY29sbGFib3JhdGlvbg==');
+
+@$core.Deprecated('Use collaborationControlDescriptor instead')
+const CollaborationControl$json = {
+  '1': 'CollaborationControl',
+  '2': [
+    {
+      '1': 'action',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.CollaborationAction',
+      '10': 'action'
+    },
+    {'1': 'slot', '3': 2, '4': 1, '5': 9, '10': 'slot'},
+    {'1': 'origin', '3': 3, '4': 1, '5': 9, '10': 'origin'},
+    {'1': 'target', '3': 4, '4': 1, '5': 9, '10': 'target'},
+    {'1': 'text', '3': 5, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'id', '3': 6, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 7, '4': 1, '5': 13, '10': 'revision'},
+  ],
+};
+
+/// Descriptor for `CollaborationControl`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List collaborationControlDescriptor = $convert.base64Decode(
+    'ChRDb2xsYWJvcmF0aW9uQ29udHJvbBI+CgZhY3Rpb24YASABKA4yJi5vbmFnZW50cy5sb2NhbC'
+    '52My5Db2xsYWJvcmF0aW9uQWN0aW9uUgZhY3Rpb24SEgoEc2xvdBgCIAEoCVIEc2xvdBIWCgZv'
+    'cmlnaW4YAyABKAlSBm9yaWdpbhIWCgZ0YXJnZXQYBCABKAlSBnRhcmdldBISCgR0ZXh0GAUgAS'
+    'gJUgR0ZXh0Eg4KAmlkGAYgASgJUgJpZBIaCghyZXZpc2lvbhgHIAEoDVIIcmV2aXNpb24=');
+
+@$core.Deprecated('Use agentCardDescriptor instead')
+const AgentCard$json = {
+  '1': 'AgentCard',
+  '2': [
+    {'1': 'address', '3': 1, '4': 1, '5': 9, '10': 'address'},
+    {'1': 'host_id', '3': 2, '4': 1, '5': 9, '10': 'hostId'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'avatar', '3': 4, '4': 1, '5': 13, '10': 'avatar'},
+    {'1': 'slot', '3': 5, '4': 1, '5': 9, '10': 'slot'},
+    {'1': 'group', '3': 6, '4': 1, '5': 9, '10': 'group'},
+  ],
+};
+
+/// Descriptor for `AgentCard`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentCardDescriptor = $convert.base64Decode(
+    'CglBZ2VudENhcmQSGAoHYWRkcmVzcxgBIAEoCVIHYWRkcmVzcxIXCgdob3N0X2lkGAIgASgJUg'
+    'Zob3N0SWQSEgoEbmFtZRgDIAEoCVIEbmFtZRIWCgZhdmF0YXIYBCABKA1SBmF2YXRhchISCgRz'
+    'bG90GAUgASgJUgRzbG90EhQKBWdyb3VwGAYgASgJUgVncm91cA==');
+
+@$core.Deprecated('Use deliveryDescriptor instead')
+const Delivery$json = {
+  '1': 'Delivery',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'outgoing', '3': 3, '4': 1, '5': 8, '10': 'outgoing'},
+    {'1': 'work', '3': 4, '4': 1, '5': 8, '10': 'work'},
+    {
+      '1': 'phase',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.DeliveryPhase',
+      '10': 'phase'
+    },
+    {'1': 'peer_id', '3': 6, '4': 1, '5': 9, '10': 'peerId'},
+    {'1': 'peer_name', '3': 7, '4': 1, '5': 9, '10': 'peerName'},
+    {'1': 'local_agent', '3': 8, '4': 1, '5': 9, '10': 'localAgent'},
+    {'1': 'peer_agent', '3': 9, '4': 1, '5': 9, '10': 'peerAgent'},
+    {'1': 'created_at', '3': 10, '4': 1, '5': 13, '10': 'createdAt'},
+    {'1': 'expires_at', '3': 11, '4': 1, '5': 13, '10': 'expiresAt'},
+    {'1': 'preview', '3': 12, '4': 1, '5': 9, '10': 'preview'},
+    {'1': 'reachable', '3': 13, '4': 1, '5': 8, '10': 'reachable'},
+    {'1': 'local_address', '3': 14, '4': 1, '5': 9, '10': 'localAddress'},
+    {'1': 'peer_address', '3': 15, '4': 1, '5': 9, '10': 'peerAddress'},
+  ],
+};
+
+/// Descriptor for `Delivery`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deliveryDescriptor = $convert.base64Decode(
+    'CghEZWxpdmVyeRIOCgJpZBgBIAEoCVICaWQSGgoIcmV2aXNpb24YAiABKA1SCHJldmlzaW9uEh'
+    'oKCG91dGdvaW5nGAMgASgIUghvdXRnb2luZxISCgR3b3JrGAQgASgIUgR3b3JrEjYKBXBoYXNl'
+    'GAUgASgOMiAub25hZ2VudHMubG9jYWwudjMuRGVsaXZlcnlQaGFzZVIFcGhhc2USFwoHcGVlcl'
+    '9pZBgGIAEoCVIGcGVlcklkEhsKCXBlZXJfbmFtZRgHIAEoCVIIcGVlck5hbWUSHwoLbG9jYWxf'
+    'YWdlbnQYCCABKAlSCmxvY2FsQWdlbnQSHQoKcGVlcl9hZ2VudBgJIAEoCVIJcGVlckFnZW50Eh'
+    '0KCmNyZWF0ZWRfYXQYCiABKA1SCWNyZWF0ZWRBdBIdCgpleHBpcmVzX2F0GAsgASgNUglleHBp'
+    'cmVzQXQSGAoHcHJldmlldxgMIAEoCVIHcHJldmlldxIcCglyZWFjaGFibGUYDSABKAhSCXJlYW'
+    'NoYWJsZRIjCg1sb2NhbF9hZGRyZXNzGA4gASgJUgxsb2NhbEFkZHJlc3MSIQoMcGVlcl9hZGRy'
+    'ZXNzGA8gASgJUgtwZWVyQWRkcmVzcw==');
+
+@$core.Deprecated('Use deliveryDetailDescriptor instead')
+const DeliveryDetail$json = {
+  '1': 'DeliveryDetail',
+  '2': [
+    {
+      '1': 'delivery',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.Delivery',
+      '10': 'delivery'
+    },
+    {'1': 'text', '3': 2, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'result', '3': 3, '4': 1, '5': 9, '10': 'result'},
+  ],
+};
+
+/// Descriptor for `DeliveryDetail`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deliveryDetailDescriptor = $convert.base64Decode(
+    'Cg5EZWxpdmVyeURldGFpbBI3CghkZWxpdmVyeRgBIAEoCzIbLm9uYWdlbnRzLmxvY2FsLnYzLk'
+    'RlbGl2ZXJ5UghkZWxpdmVyeRISCgR0ZXh0GAIgASgJUgR0ZXh0EhYKBnJlc3VsdBgDIAEoCVIG'
+    'cmVzdWx0');
+
+@$core.Deprecated('Use collaborationDescriptor instead')
+const Collaboration$json = {
+  '1': 'Collaboration',
+  '2': [
+    {
+      '1': 'local',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentCard',
+      '10': 'local'
+    },
+    {
+      '1': 'peers',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentCard',
+      '10': 'peers'
+    },
+    {
+      '1': 'entries',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.Delivery',
+      '10': 'entries'
+    },
+    {
+      '1': 'detail',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeliveryDetail',
+      '10': 'detail'
+    },
+    {'1': 'notice', '3': 5, '4': 1, '5': 9, '10': 'notice'},
+    {'1': 'connected', '3': 6, '4': 1, '5': 8, '10': 'connected'},
+    {'1': 'active_id', '3': 7, '4': 1, '5': 9, '10': 'activeId'},
+  ],
+};
+
+/// Descriptor for `Collaboration`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List collaborationDescriptor = $convert.base64Decode(
+    'Cg1Db2xsYWJvcmF0aW9uEjIKBWxvY2FsGAEgAygLMhwub25hZ2VudHMubG9jYWwudjMuQWdlbn'
+    'RDYXJkUgVsb2NhbBIyCgVwZWVycxgCIAMoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkFnZW50Q2Fy'
+    'ZFIFcGVlcnMSNQoHZW50cmllcxgDIAMoCzIbLm9uYWdlbnRzLmxvY2FsLnYzLkRlbGl2ZXJ5Ug'
+    'dlbnRyaWVzEjkKBmRldGFpbBgEIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLkRlbGl2ZXJ5RGV0'
+    'YWlsUgZkZXRhaWwSFgoGbm90aWNlGAUgASgJUgZub3RpY2USHAoJY29ubmVjdGVkGAYgASgIUg'
+    'ljb25uZWN0ZWQSGwoJYWN0aXZlX2lkGAcgASgJUghhY3RpdmVJZA==');
 
 @$core.Deprecated('Use deviceProfileDescriptor instead')
 const DeviceProfile$json = {

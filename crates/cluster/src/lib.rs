@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod agents;
+pub mod mailbox;
 pub mod wire {
     include!(concat!(env!("OUT_DIR"), "/onagents.hosts.v1.rs"));
 }
@@ -64,7 +66,7 @@ impl Binding {
 }
 
 /// A cached name is not a credential. A participant receives only the
-/// manager's certificate, never credentials for the rest of the roster.
+/// manager as a durable binding. Peer routing pins are transient.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Book {
@@ -185,6 +187,7 @@ impl Book {
             host_id: self.local_id.clone(),
             profile: Some(me.clone()),
             online: true,
+            ..Default::default()
         }];
         for (id, old) in &self.cached {
             let status = live(id);
@@ -198,12 +201,14 @@ impl Book {
                         model_ready: false,
                     })
                 }),
+                ..Default::default()
             });
         }
         Roster {
             manager_id: self.manager_id.clone(),
             trust_version: self.trust_version,
             entries,
+            ..Default::default()
         }
     }
 
@@ -336,6 +341,18 @@ pub trait Repository: Send {
     fn load(&self) -> Result<Option<Registration>, String>;
     fn initialize(&mut self, registration: &Registration) -> Result<(), String>;
     fn commit(&mut self, book: &Book) -> Result<(), String>;
+    /// Optional for presence-only embedders. Advertising is impossible without
+    /// durable writes. A book change and its invalidations share a transaction.
+    fn read_mailbox(&self) -> Result<Option<mailbox::Mailbox>, String> {
+        Ok(None)
+    }
+    fn save_mailbox(
+        &mut self,
+        _book: Option<&Book>,
+        _state: &mailbox::Mailbox,
+    ) -> Result<(), String> {
+        Err(UNAVAILABLE.into())
+    }
 }
 
 #[cfg(test)]

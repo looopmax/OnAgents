@@ -13,6 +13,13 @@ impl Repository for Memory {
     fn initialize(&mut self, _: &Registration) -> Result<(), String> {
         Ok(())
     }
+    fn save_mailbox(&mut self, _: Option<&Book>, _: &Mailbox) -> Result<(), String> {
+        if self.fail {
+            Err(INVALID.into())
+        } else {
+            Ok(())
+        }
+    }
     fn commit(&mut self, _: &Book) -> Result<(), String> {
         if self.fail {
             Err(INVALID.into())
@@ -34,6 +41,21 @@ fn node(name: &str) -> Links {
     .unwrap();
     links.bind = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
     links
+}
+
+fn persisted_node(tmp: &tempfile::TempDir, name: &str) -> Links {
+    let db = onagents_storage::HostStore::open(&tmp.path().join(name)).unwrap();
+    let mut host = Links::open(
+        Box::new(db),
+        &DeviceProfile {
+            name: name.into(),
+            platform: "Linux".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    host.bind = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
+    host
 }
 
 fn cmd(host: &Links, action: HostAction) -> HostControl {
@@ -184,6 +206,7 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
         action: Some(Action::Presence(Presence {
             membership_id: fingerprint(&ticket),
             profile: Some(b.profile.clone()),
+            ..Default::default()
         })),
     };
     assert_eq!(
@@ -302,20 +325,7 @@ async fn standalone_hosts_restore_only_authority_and_authenticated_routes() {
     // This test also runs from the standalone SDK archive: no Linux service,
     // workspace tasks, model, SDK process, Flutter or external network.
     let tmp = tempfile::tempdir().unwrap();
-    let open = |name: &str| {
-        let db = onagents_storage::HostStore::open(&tmp.path().join(name)).unwrap();
-        let mut host = Links::open(
-            Box::new(db),
-            &DeviceProfile {
-                name: name.into(),
-                platform: "Linux".into(),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        host.bind = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
-        host
-    };
+    let open = |name: &str| persisted_node(&tmp, name);
     let (mut a, mut b, mut c) = (open("A"), open("B"), open("C"));
     associate(&mut a, &mut b).await;
     associate(&mut a, &mut c).await;
@@ -423,3 +433,4 @@ async fn a_full_space_converges_and_only_the_revoked_member_loses_access() {
     .await;
     assert!(!hosts[0].book.full());
 }
+mod delivery;

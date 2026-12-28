@@ -56,6 +56,7 @@ enum HostAction {
   RESUME_LINKS = 7;
   LEAVE_SPACE = 8;
   UPDATE_ROUTE = 9;
+  COLLABORATE = 10;
 }
 message HostControl {
   HostAction action = 1;
@@ -63,6 +64,7 @@ message HostControl {
   string host_id = 3;        // Full target fingerprint on confirmation/removal.
   string invitation = 4;     // JOIN_SPACE only.
   string address = 5;        // UPDATE_ROUTE only. A private IPv4 address, never a credential.
+  CollaborationControl collaboration = 6; // COLLABORATE only.
 }
 enum HostRole {
   STANDALONE = 0;
@@ -92,6 +94,82 @@ message HostDirectory {
   string notice = 12;
   string manager_address = 13; // Local view only. No participant addresses in the roster.
   string checking_address = 14; // Temporary. Previous address survives a failed probe.
+  Collaboration collaboration = 15; // Optional direct messaging adapter.
+}
+enum CollaborationAction {
+  NO_ACTION = 0;
+  PUBLISH_AGENT = 1;
+  HIDE_AGENT = 2;
+  SEND_NOTE = 3;
+  REQUEST_WORK = 4;
+  ALLOW_RUN = 5;
+  REFUSE_WORK = 6;
+  SHARE_RESULT = 7;
+  WITHDRAW = 8;
+  READ_DELIVERY = 9;
+}
+message CollaborationControl {
+  CollaborationAction action = 1;
+  string slot = 2;      // Opaque local slot for publish/hide only.
+  string origin = 3;    // Full address shown when composing.
+  string target = 4;
+  string text = 5;
+  string id = 6;        // Delivery address and local revision for decisions.
+  uint32 revision = 7;
+}
+message AgentCard {
+  string address = 1; // Bound to full Host identity, admission and publication.
+  string host_id = 2;
+  string name = 3;
+  uint32 avatar = 4;
+  string slot = 5; // Local only. Unpublished local agents have no address.
+  string group = 6; // Local only.
+}
+enum DeliveryPhase {
+  QUEUED = 0;
+  DELIVERED = 1;
+  AWAITING_APPROVAL = 2;
+  AUTHORIZED = 3;
+  EXECUTING = 4;
+  PRIVATE_DRAFT = 5;
+  SHARED = 6;
+  REFUSED = 7;
+  WITHDRAWING = 8;
+  WITHDRAWN = 9;
+  RUN_FAILED = 10;
+  EXPIRED = 11;
+  INVALIDATED = 12;
+}
+message Delivery {
+  string id = 1;
+  uint32 revision = 2;
+  bool outgoing = 3;
+  bool work = 4;
+  DeliveryPhase phase = 5;
+  string peer_id = 6;
+  string peer_name = 7;
+  string local_agent = 8;
+  string peer_agent = 9;
+  uint32 created_at = 10;
+  uint32 expires_at = 11;
+  string preview = 12;
+  bool reachable = 13;
+  string local_address = 14;
+  string peer_address = 15;
+}
+message DeliveryDetail {
+  Delivery delivery = 1;
+  string text = 2;
+  string result = 3;
+}
+message Collaboration {
+  repeated AgentCard local = 1;
+  repeated AgentCard peers = 2;
+  repeated Delivery entries = 3;
+  DeliveryDetail detail = 4; // Only on explicit local read.
+  string notice = 5;
+  bool connected = 6; // Manager available and supports this protocol.
+  string active_id = 7; // Occupies the local inference slot.
 }
 // Private local identity. Never advertised on the network. This identifier
 // is not an authentication credential or a device pairing key.

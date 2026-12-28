@@ -102,6 +102,11 @@ fn backup_before_upgrade(conn: &Connection, path: &Path, version: i32) -> Result
 }
 
 impl Sqlite {
+    /// Only used by trusted embeddings to resolve explicitly published slots.
+    pub fn agents(&self) -> Result<(Option<Member>, Vec<Team>), String> {
+        Ok((member(&self.conn)?, teams::list(&self.conn)?))
+    }
+
     pub fn device_profile(&self) -> Result<DeviceProfile, String> {
         device::profile(&self.conn)
     }

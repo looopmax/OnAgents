@@ -1,8 +1,8 @@
 syntax = "proto3";
 package onagents.hosts.v1;
 
-// Only presence and membership cross this boundary. No workspace commands,
-// agent instructions, local file grants or private device IDs are routable.
+// Membership and bounded, direct text delivery only. Never decode a local
+// Command, file grant, agent configuration or workspace id on this transport.
 message Profile {
   string name = 1;
   string platform = 2;
@@ -23,6 +23,19 @@ message Claim {
 message Presence {
   string membership_id = 1; // New for every admission, independent of Host identity.
   Profile profile = 2;
+  // Both absent unless the owner explicitly publishes a local agent.
+  uint32 listen_port = 3;
+  repeated Advert agents = 4;
+}
+message Advert {
+  string agent_id = 1; // Fresh opaque ID on every publication.
+  string name = 2;
+  uint32 avatar = 3;
+}
+message Route {
+  bytes certificate = 1;
+  string endpoint = 2; // Address observed by the manager, not a dial-back URL.
+  repeated Advert agents = 3;
 }
 message Request {
   uint32 version = 1;
@@ -30,17 +43,21 @@ message Request {
   oneof action {
     Claim claim = 3; // Server-pinned TLS. Conveys no authority.
     Presence presence = 4; // Mutual TLS with an exact pinned certificate.
+    Exchange exchange = 5; // Direct, never forwarded by a coordinator.
   }
 }
 message Entry {
   string host_id = 1;
   Profile profile = 2;
   bool online = 3;
+  string admission = 4; // Public generation. Not the private presence binding.
+  Route route = 5; // Live only, only disclosed to a participating requester.
 }
 message Roster {
   string manager_id = 1;
   uint32 trust_version = 2;
   repeated Entry entries = 3;
+  uint32 delivery_version = 4; // Zero on presence-only managers.
 }
 message Response {
   uint32 version = 1;
@@ -50,7 +67,56 @@ message Response {
     CLAIMED = 1;
     PENDING = 2;
     ADMITTED = 3;
+    RECEIPT = 4;
   }
   Status status = 3;
   Roster roster = 4; // Only after approval and current membership verification.
+  Receipt receipt = 5;
+}
+
+message Party {
+  string host_id = 1;
+  string admission = 2;
+  string agent_id = 3;
+}
+// Immutable, including the digest of the original UTF-8 text. The delivery
+// id is SHA-256 of the canonical v1 Header, independent of retry or cancel.
+message Header {
+  string space_id = 1;
+  Party origin = 2;
+  Party target = 3;
+  string nonce = 4;
+  uint32 created_at = 5;
+  string body_hash = 6;
+  bool work = 7;
+}
+message Exchange {
+  Header header = 1;
+  enum Method {
+    INVALID = 0;
+    DELIVER = 1;
+    POLL = 2;
+    WITHDRAW = 3;
+  }
+  Method method = 2;
+  string text = 3; // Only DELIVER. No attachments or other commands.
+}
+message Receipt {
+  string id = 1;
+  enum Outcome {
+    UNKNOWN = 0;
+    DELIVERED = 1;
+    WAITING = 2;
+    ACCEPTED = 3;
+    RUNNING = 4;
+    REVIEW = 5;
+    SHARED = 6;
+    REFUSED = 7;
+    CANCELLED = 8;
+    INTERRUPTED = 9;
+    FULL = 10;
+    MISSING = 11;
+  }
+  Outcome outcome = 2;
+  string result = 3; // Only SHARED, after explicit local review.
 }

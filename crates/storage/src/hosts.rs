@@ -1,6 +1,8 @@
 //! Private Host identity and trust ledger. Never exported with workspace
 //! snapshots or copied into a remote roster. One writer per installation.
-use onagents_cluster::{fingerprint, Book, Registration, Repository, UNAVAILABLE};
+use onagents_cluster::{
+    fingerprint, mailbox::Mailbox, Book, Registration, Repository, UNAVAILABLE,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{fs::File, path::Path};
 
@@ -27,6 +29,9 @@ impl HostStore {
             CREATE TABLE IF NOT EXISTS host_registration(
                 slot INTEGER PRIMARY KEY CHECK(slot=1),
                 certificate BLOB NOT NULL, private_key BLOB NOT NULL, book BLOB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS host_mailbox(
+                slot INTEGER PRIMARY KEY CHECK(slot=1), state BLOB NOT NULL
             );",
         )
         .map_err(failure)?;
@@ -85,32 +90,156 @@ impl Repository for HostStore {
     }
 
     fn commit(&mut self, book: &Book) -> Result<(), String> {
-        let cert: Vec<u8> = self
+        write_book(&self.conn, book)
+    }
+
+    fn read_mailbox(&self) -> Result<Option<Mailbox>, String> {
+        let data = self
             .conn
-            .query_row(
-                "SELECT certificate FROM host_registration WHERE slot=1",
-                [],
-                |r| r.get(0),
-            )
+            .query_row("SELECT state FROM host_mailbox WHERE slot=1", [], |r| {
+                r.get::<_, Vec<u8>>(0)
+            })
+            .optional()
             .map_err(failure)?;
-        book.validate(&fingerprint(&cert))?;
-        let encoded = serde_json::to_vec(book).map_err(failure)?;
-        if encoded.len() > 128 * 1024 {
+        data.map(|bytes| {
+            if bytes.len() > MAX_STATE {
+                return Err(UNAVAILABLE.into());
+            }
+            let state: Mailbox = serde_json::from_slice(&bytes).map_err(failure)?;
+            let book = self.load()?.ok_or(UNAVAILABLE)?.book;
+            state.validate(&book)?;
+            Ok(state)
+        })
+        .transpose()
+    }
+
+    fn save_mailbox(&mut self, book: Option<&Book>, state: &Mailbox) -> Result<(), String> {
+        let encoded = serde_json::to_vec(state).map_err(failure)?;
+        if encoded.len() > MAX_STATE {
             return Err(UNAVAILABLE.into());
         }
-        self.conn
-            .execute(
-                "UPDATE host_registration SET book=? WHERE slot=1",
-                [encoded],
-            )
-            .map(|_| ())
-            .map_err(failure)
+        let tx = self.conn.transaction().map_err(failure)?;
+        if let Some(book) = book {
+            state.validate(book)?;
+            write_book(&tx, book)?;
+        } else {
+            let raw: Vec<u8> = tx
+                .query_row("SELECT book FROM host_registration WHERE slot=1", [], |r| {
+                    r.get(0)
+                })
+                .map_err(failure)?;
+            state.validate(&serde_json::from_slice(&raw).map_err(failure)?)?;
+        }
+        tx.execute(
+            "INSERT INTO host_mailbox(slot,state) VALUES(1,?)
+            ON CONFLICT(slot) DO UPDATE SET state=excluded.state",
+            [encoded],
+        )
+        .map_err(failure)?;
+        tx.commit().map_err(failure)
     }
+}
+
+// Bounded local deliveries. Includes JSON escaping overhead for 128 rows.
+const MAX_STATE: usize = 4 * 1024 * 1024;
+fn write_book(conn: &Connection, book: &Book) -> Result<(), String> {
+    let cert: Vec<u8> = conn
+        .query_row(
+            "SELECT certificate FROM host_registration WHERE slot=1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(failure)?;
+    book.validate(&fingerprint(&cert))?;
+    let encoded = serde_json::to_vec(book).map_err(failure)?;
+    if encoded.len() > 128 * 1024 {
+        return Err(UNAVAILABLE.into());
+    }
+    conn.execute(
+        "UPDATE host_registration SET book=? WHERE slot=1",
+        [encoded],
+    )
+    .map(|_| ())
+    .map_err(failure)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn membership_and_mailbox_changes_are_atomic_and_private_configuration_is_not_copied() {
+        use onagents_cluster::agents::{Catalog, Routes};
+        use onagents_core::wire::{CollaborationAction, CollaborationControl, Member};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("legacy.sqlite3");
+        let mut db = HostStore::open(&path).unwrap();
+        let mut book = Book::standalone(fingerprint(&[1]));
+        book.create("e".repeat(32)).unwrap();
+        db.initialize(&Registration {
+            certificate: vec![1],
+            key: vec![9],
+            book: book.clone(),
+        })
+        .unwrap();
+        // Recreate the schema of a v0.5 installation.
+        db.conn.execute_batch("DROP TABLE host_mailbox").unwrap();
+        drop(db);
+        let mut db = HostStore::open(&path).unwrap();
+        assert!(db.read_mailbox().unwrap().is_none());
+        let mut mailbox = Mailbox::default();
+        let agent = Member {
+            name: "树".into(),
+            instructions: "LOCAL_PRIVATE_PROMPT".into(),
+            avatar: 1,
+        };
+        let catalog =
+            Catalog::from_local(onagents_core::agents::workspace_agents(Some(&agent), &[]))
+                .unwrap();
+        mailbox
+            .control(
+                &book,
+                &catalog,
+                &Routes::default(),
+                &CollaborationControl {
+                    action: CollaborationAction::PublishAgent.into(),
+                    slot: "primary".into(),
+                    ..Default::default()
+                },
+                &"a".repeat(32),
+                10,
+            )
+            .unwrap();
+        db.save_mailbox(None, &mailbox).unwrap();
+        let bytes: Vec<u8> = db
+            .conn
+            .query_row("SELECT state FROM host_mailbox", [], |r| r.get(0))
+            .unwrap();
+        assert!(!String::from_utf8(bytes)
+            .unwrap()
+            .contains("LOCAL_PRIVATE_PROMPT"));
+        // A mid-transaction I/O failure must not sever only one side of
+        // the durable link between membership and published addresses.
+        db.conn.execute_batch("CREATE TRIGGER no_write BEFORE UPDATE ON host_mailbox BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END;").unwrap();
+        let left = Book::standalone(book.local_id.clone());
+        assert!(db.save_mailbox(Some(&left), &Mailbox::default()).is_err());
+        assert!(db.load().unwrap().unwrap().book == book);
+        assert!(db.read_mailbox().unwrap().unwrap() == mailbox);
+        db.conn.execute_batch("DROP TRIGGER no_write").unwrap();
+        drop(db);
+        let mut db = HostStore::open(&path).unwrap();
+        assert!(db.read_mailbox().unwrap().unwrap() == mailbox);
+        assert!(db.save_mailbox(Some(&left), &mailbox).is_err());
+        db.save_mailbox(Some(&left), &Mailbox::default()).unwrap();
+        assert!(db.load().unwrap().unwrap().book == left);
+        assert!(db.read_mailbox().unwrap().unwrap() == Mailbox::default());
+        db.conn
+            .execute_batch("UPDATE host_mailbox SET state=x'ff'")
+            .unwrap();
+        assert!(db.read_mailbox().is_err());
+        assert_eq!(db.load().unwrap().unwrap().certificate, vec![1]);
+    }
+
     #[test]
     fn permanent_identity_single_writer_and_corruption_never_resets_trust() {
         let tmp = tempfile::tempdir().unwrap();

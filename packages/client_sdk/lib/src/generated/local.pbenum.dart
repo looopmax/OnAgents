@@ -105,6 +105,8 @@ class HostAction extends $pb.ProtobufEnum {
       HostAction._(8, _omitEnumNames ? '' : 'LEAVE_SPACE');
   static const HostAction UPDATE_ROUTE =
       HostAction._(9, _omitEnumNames ? '' : 'UPDATE_ROUTE');
+  static const HostAction COLLABORATE =
+      HostAction._(10, _omitEnumNames ? '' : 'COLLABORATE');
 
   static const $core.List<HostAction> values = <HostAction>[
     HOST_UNSPECIFIED,
@@ -117,10 +119,11 @@ class HostAction extends $pb.ProtobufEnum {
     RESUME_LINKS,
     LEAVE_SPACE,
     UPDATE_ROUTE,
+    COLLABORATE,
   ];
 
   static final $core.List<HostAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 9);
+      $pb.ProtobufEnum.$_initByValueList(values, 10);
   static HostAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -150,6 +153,101 @@ class HostRole extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const HostRole._(super.value, super.name);
+}
+
+class CollaborationAction extends $pb.ProtobufEnum {
+  static const CollaborationAction NO_ACTION =
+      CollaborationAction._(0, _omitEnumNames ? '' : 'NO_ACTION');
+  static const CollaborationAction PUBLISH_AGENT =
+      CollaborationAction._(1, _omitEnumNames ? '' : 'PUBLISH_AGENT');
+  static const CollaborationAction HIDE_AGENT =
+      CollaborationAction._(2, _omitEnumNames ? '' : 'HIDE_AGENT');
+  static const CollaborationAction SEND_NOTE =
+      CollaborationAction._(3, _omitEnumNames ? '' : 'SEND_NOTE');
+  static const CollaborationAction REQUEST_WORK =
+      CollaborationAction._(4, _omitEnumNames ? '' : 'REQUEST_WORK');
+  static const CollaborationAction ALLOW_RUN =
+      CollaborationAction._(5, _omitEnumNames ? '' : 'ALLOW_RUN');
+  static const CollaborationAction REFUSE_WORK =
+      CollaborationAction._(6, _omitEnumNames ? '' : 'REFUSE_WORK');
+  static const CollaborationAction SHARE_RESULT =
+      CollaborationAction._(7, _omitEnumNames ? '' : 'SHARE_RESULT');
+  static const CollaborationAction WITHDRAW =
+      CollaborationAction._(8, _omitEnumNames ? '' : 'WITHDRAW');
+  static const CollaborationAction READ_DELIVERY =
+      CollaborationAction._(9, _omitEnumNames ? '' : 'READ_DELIVERY');
+
+  static const $core.List<CollaborationAction> values = <CollaborationAction>[
+    NO_ACTION,
+    PUBLISH_AGENT,
+    HIDE_AGENT,
+    SEND_NOTE,
+    REQUEST_WORK,
+    ALLOW_RUN,
+    REFUSE_WORK,
+    SHARE_RESULT,
+    WITHDRAW,
+    READ_DELIVERY,
+  ];
+
+  static final $core.List<CollaborationAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
+  static CollaborationAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const CollaborationAction._(super.value, super.name);
+}
+
+class DeliveryPhase extends $pb.ProtobufEnum {
+  static const DeliveryPhase QUEUED =
+      DeliveryPhase._(0, _omitEnumNames ? '' : 'QUEUED');
+  static const DeliveryPhase DELIVERED =
+      DeliveryPhase._(1, _omitEnumNames ? '' : 'DELIVERED');
+  static const DeliveryPhase AWAITING_APPROVAL =
+      DeliveryPhase._(2, _omitEnumNames ? '' : 'AWAITING_APPROVAL');
+  static const DeliveryPhase AUTHORIZED =
+      DeliveryPhase._(3, _omitEnumNames ? '' : 'AUTHORIZED');
+  static const DeliveryPhase EXECUTING =
+      DeliveryPhase._(4, _omitEnumNames ? '' : 'EXECUTING');
+  static const DeliveryPhase PRIVATE_DRAFT =
+      DeliveryPhase._(5, _omitEnumNames ? '' : 'PRIVATE_DRAFT');
+  static const DeliveryPhase SHARED =
+      DeliveryPhase._(6, _omitEnumNames ? '' : 'SHARED');
+  static const DeliveryPhase REFUSED =
+      DeliveryPhase._(7, _omitEnumNames ? '' : 'REFUSED');
+  static const DeliveryPhase WITHDRAWING =
+      DeliveryPhase._(8, _omitEnumNames ? '' : 'WITHDRAWING');
+  static const DeliveryPhase WITHDRAWN =
+      DeliveryPhase._(9, _omitEnumNames ? '' : 'WITHDRAWN');
+  static const DeliveryPhase RUN_FAILED =
+      DeliveryPhase._(10, _omitEnumNames ? '' : 'RUN_FAILED');
+  static const DeliveryPhase EXPIRED =
+      DeliveryPhase._(11, _omitEnumNames ? '' : 'EXPIRED');
+  static const DeliveryPhase INVALIDATED =
+      DeliveryPhase._(12, _omitEnumNames ? '' : 'INVALIDATED');
+
+  static const $core.List<DeliveryPhase> values = <DeliveryPhase>[
+    QUEUED,
+    DELIVERED,
+    AWAITING_APPROVAL,
+    AUTHORIZED,
+    EXECUTING,
+    PRIVATE_DRAFT,
+    SHARED,
+    REFUSED,
+    WITHDRAWING,
+    WITHDRAWN,
+    RUN_FAILED,
+    EXPIRED,
+    INVALIDATED,
+  ];
+
+  static final $core.List<DeliveryPhase?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 12);
+  static DeliveryPhase? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeliveryPhase._(super.value, super.name);
 }
 
 class Step extends $pb.ProtobufEnum {

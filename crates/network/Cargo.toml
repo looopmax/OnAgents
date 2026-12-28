@@ -24,6 +24,10 @@ tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
 time = "=0.3.45"
 
 [dev-dependencies]
+# Only the standalone integration test composes transport and execution.
+onagents-runtime.workspace = true
+onagents-models.workspace = true
+onagents-tools.workspace = true
 onagents-storage.workspace = true
 tempfile.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }

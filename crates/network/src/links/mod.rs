@@ -1,13 +1,17 @@
-//! Optional LAN control plane. The only remote operations are claiming a
-//! one-time invitation and reporting presence. Local decisions arrive solely
-//! from the embedding Host, never through a QUIC stream.
+//! Optional LAN membership and direct messaging. Only the authenticated
+//! local embedding can publish an agent or authorize use of the model.
 mod control;
+mod mesh;
+pub use onagents_cluster::mailbox::Reservation;
 mod tls;
 mod transport;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use onagents_cluster::{
-    fingerprint, peer, valid_profile, valid_space,
+    agents::{Catalog, Routes},
+    fingerprint,
+    mailbox::Mailbox,
+    peer, valid_profile, valid_space,
     wire::{
         request::Action, response::Status, Claim, Invitation, Presence, Profile, Request, Response,
     },
@@ -33,6 +37,8 @@ const ONLINE: Duration = Duration::from_secs(7);
 const BAD_CODE: &str = "邀请无效或已过期，请从管理设备重新获取。";
 const NO_ROUTE: &str = "当前没有可用的局域网地址，请检查网络。";
 const BAD_ADDRESS: &str = "请输入管理设备当前显示的局域网 IPv4 地址。";
+const DIRECTORY_ONLY: &str = "当前管理设备仅支持设备目录，请升级后再开放跨设备协作。";
+const DELIVERY_VERSION: u32 = 1;
 const STALE: &str = "设备关联状态已变化，请刷新后重试。";
 
 fn allowed(ip: Ipv4Addr, loopback: bool) -> bool {
@@ -89,6 +95,7 @@ struct Report {
     at: Instant,
     profile: Profile,
     session: Weak<()>,
+    route: Option<onagents_cluster::wire::Route>,
 }
 
 impl Report {
@@ -116,6 +123,10 @@ pub struct Links {
     key: tls::Key,
     store: Box<dyn Repository>,
     book: Book,
+    mailbox: Mailbox,
+    catalog: Option<Catalog>,
+    mesh: mesh::Mesh,
+    directory_only: bool,
     profile: Profile,
     session: String,
     change: u64,
@@ -147,6 +158,13 @@ impl Links {
             }
         };
         let (key, book) = tls::Key::from_registration(registration)?;
+        let mut mailbox = store.read_mailbox()?.unwrap_or_default();
+        mailbox.validate(&book)?;
+        let original = mailbox.clone();
+        mailbox.reconcile(&book, None, &Routes::default(), mesh::now(), true);
+        if mailbox != original {
+            store.save_mailbox(None, &mailbox)?;
+        }
         let profile = Profile {
             name: device.name.clone(),
             platform: device.platform.clone(),
@@ -157,6 +175,10 @@ impl Links {
         }
         Ok(Self {
             key,
+            mailbox,
+            catalog: None,
+            mesh: mesh::Mesh::default(),
+            directory_only: false,
             store,
             book,
             profile,
@@ -221,33 +243,52 @@ impl Links {
             return;
         }
         self.next_route_check = Instant::now() + Duration::from_secs(3);
-        if let Ok(addr) = route() {
-            if self.manager_address().as_deref() == Some(&addr.to_string()) {
+        if let Ok(addr) = self.listen_address() {
+            if self.server.as_ref().and_then(|s| s.address().ok()).as_ref()
+                == Some(&addr.to_string())
+            {
                 return;
             }
         }
         self.stop_transient();
         self.change += 1;
-        self.notice = "局域网地址已变更，请在其他设备上更新地址。".into();
+        if self.book.role() == HostRole::Manager {
+            self.notice = "局域网地址已变更，请在其他设备上更新地址。".into();
+        }
     }
 
     fn configure(&mut self) -> Result<(), String> {
-        if self.book.paused
-            || self.book.role() != HostRole::Manager
-            || (self.offer.is_none() && self.book.cached().next().is_none())
-        {
+        if !self.needs_listener() {
             self.server = None;
             return Ok(());
         }
-        let config = self.key.server(
-            &self.book,
-            self.offer.is_some(),
-            self.offer.as_ref().and_then(|o| o.candidate.as_ref()),
-        )?;
+        let config = if self.book.role() == HostRole::Manager {
+            self.key.server(
+                &self.book,
+                self.offer.is_some(),
+                self.offer.as_ref().and_then(|o| o.candidate.as_ref()),
+            )?
+        } else {
+            let manager = &self
+                .book
+                .binding(&self.book.manager_id)
+                .ok_or(INVALID)?
+                .certificate;
+            self.key.listener(
+                std::iter::once(manager.as_slice()).chain(
+                    self.mesh
+                        .routes
+                        .live()
+                        .filter(|(id, _)| *id != &self.book.manager_id)
+                        .map(|(_, r)| r.certificate.as_slice()),
+                ),
+                false,
+            )?
+        };
         if let Some(server) = &self.server {
             server.configure(config)
         } else {
-            let addr = self.bind.map_or_else(route, Ok)?;
+            let addr = self.listen_address()?;
             self.server = Some(Server::bind(addr, config)?);
         }
         Ok(())
@@ -263,13 +304,29 @@ impl Links {
 
     fn commit(&mut self, next: Book) -> Result<(), String> {
         if next != self.book {
-            self.store.commit(&next)?;
+            let mut state = self.mailbox.clone();
+            state.reconcile(
+                &next,
+                self.catalog.as_ref(),
+                &Routes::default(),
+                mesh::now(),
+                false,
+            );
+            if state != self.mailbox {
+                self.store.save_mailbox(Some(&next), &state)?;
+                self.mailbox = state;
+            } else {
+                self.store.commit(&next)?;
+            }
             if self.book.trust_version != next.trust_version
                 || self.book.paused != next.paused
                 || self.book.space_id != next.space_id
                 || self.book.endpoint != next.endpoint
             {
                 self.change += 1;
+            }
+            if self.book.space_id != next.space_id {
+                self.directory_only = false;
             }
             self.book = next;
         }
@@ -300,7 +357,12 @@ impl Links {
             trust_version: self.book.trust_version,
             paused: self.book.paused,
             change: self.token(),
-            notice: self.notice.clone(),
+            notice: if self.directory_only && self.notice.is_empty() && !self.book.paused {
+                DIRECTORY_ONLY.into()
+            } else {
+                self.notice.clone()
+            },
+            collaboration: self.collaboration_view(),
             ..Default::default()
         };
         if self.book.role() == HostRole::Participant
@@ -391,6 +453,7 @@ impl Links {
         self.last_sync = None;
         self.directory.clear();
         self.live.clear();
+        self.mesh = mesh::Mesh::default();
         self.failures = 0;
         self.next = Instant::now();
     }
@@ -399,49 +462,51 @@ impl Links {
     /// completed work and never waits for a member or a manager to be online.
     pub async fn tick(&mut self) {
         self.expire();
+        self.mesh.verified = None;
+        self.maintain_mailbox();
         if self.book.paused {
             return;
         }
+        if self.book.role() == HostRole::Participant
+            && self.last_sync.is_some_and(|at| at.elapsed() >= ONLINE)
+        {
+            // A suspended process must not reuse a directory or a heartbeat
+            // that was already outstanding when the process went to sleep.
+            self.last_sync = None;
+            self.client = Client::default();
+            self.reset_routes();
+            self.next = Instant::now();
+        }
+        self.refresh_listener();
+        if self.server.is_none() && self.needs_listener() && Instant::now() >= self.next {
+            self.reconfigure();
+            if self.server.is_some() {
+                self.notice.clear();
+            }
+        }
+        self.drain_server();
         if self.book.role() == HostRole::Manager {
-            self.refresh_listener();
-            if self.server.is_none()
-                && Instant::now() >= self.next
-                && (self.offer.is_some() || self.book.cached().next().is_some())
-            {
-                self.reconfigure();
-                if self.server.is_some() {
-                    self.notice.clear()
-                }
-            }
-            for _ in 0..16 {
-                let Some(query) = self
-                    .server
-                    .as_mut()
-                    .and_then(|s| s.requests.try_recv().ok())
-                else {
-                    break;
-                };
-                if query.answer.is_closed() {
-                    continue;
-                }
-                let response = self.handle(query.session, query.identity.as_deref(), query.request);
-                let _ = query.answer.send(response);
-            }
+            self.verify_manager_routes();
         } else if self.joining.is_some() || self.book.role() == HostRole::Participant {
             if let Some(result) = self.client.poll().await {
                 if let Err(reason) = result.and_then(|resp| self.receive(resp)) {
                     self.failed(reason)
                 }
             }
-            if !self.client.busy() && Instant::now() >= self.next {
-                if let Err(reason) = self.dial() {
-                    self.failed(reason)
-                }
+        }
+        self.drive_mesh().await;
+        if (self.joining.is_some() || self.book.role() == HostRole::Participant)
+            && !self.client.busy()
+            && Instant::now() >= self.next
+        {
+            if let Err(reason) = self.dial() {
+                self.failed(reason);
             }
         }
     }
 
     fn failed(&mut self, reason: String) {
+        self.reset_routes();
         self.client = Client::default();
         self.failures = self.failures.saturating_add(1);
         self.next = Instant::now() + Duration::from_secs(1u64 << self.failures.min(3));
@@ -475,8 +540,11 @@ impl Links {
             None => Action::Presence(Presence {
                 membership_id: owner.membership_id.clone(),
                 profile: Some(self.profile.clone()),
+                listen_port: self.agent_port()?,
+                agents: self.adverts(),
             }),
         };
+        self.mesh.dialed = Some(Instant::now());
         self.client.request(
             remote,
             &owner.certificate,
@@ -490,6 +558,9 @@ impl Links {
     }
 
     fn receive(&mut self, response: Response) -> Result<(), String> {
+        if self.mesh.dialed.is_some_and(|at| at.elapsed() >= ONLINE) {
+            return Err(INVALID.into());
+        }
         let space = self
             .joining
             .as_ref()
@@ -524,7 +595,20 @@ impl Links {
                     endpoint,
                     response.roster.as_ref().ok_or(INVALID)?,
                 )?;
+                let roster = response.roster.as_ref().ok_or(INVALID)?;
+                let routes = self.validate_routes(&book, roster)?;
                 self.commit(book)?;
+                let directory_only = roster.delivery_version != DELIVERY_VERSION;
+                if directory_only != self.directory_only {
+                    self.directory_only = directory_only;
+                    self.change += 1;
+                    self.reset_routes();
+                    if !directory_only {
+                        next = Instant::now();
+                    }
+                }
+                self.install_routes(routes)?;
+                self.mesh.verified = self.mesh.dialed.take().filter(|at| at.elapsed() < ONLINE);
                 self.joining = None;
                 if self.route_probe.take().is_some() {
                     self.change += 1;
@@ -547,13 +631,25 @@ impl Links {
         Ok(())
     }
 
+    #[cfg(test)]
     fn handle(&mut self, session: Weak<()>, identity: Option<&[u8]>, request: Request) -> Response {
+        self.membership(session, identity, request, Ipv4Addr::LOCALHOST)
+    }
+
+    fn membership(
+        &mut self,
+        session: Weak<()>,
+        identity: Option<&[u8]>,
+        request: Request,
+        remote: Ipv4Addr,
+    ) -> Response {
         let mut reply = Response {
             version: PROTOCOL,
             space_id: request.space_id.clone(),
             ..Default::default()
         };
-        if session.strong_count() == 0
+        if self.book.role() != HostRole::Manager
+            || session.strong_count() == 0
             || request.version != PROTOCOL
             || request.space_id != self.book.space_id
             || self.book.paused
@@ -572,6 +668,11 @@ impl Links {
                 };
                 let id = fingerprint(cert);
                 if self.book.permits(&request.space_id, cert, &p.membership_id) {
+                    let Ok(route) = self.reported_route(remote, cert, p.listen_port, p.agents)
+                    else {
+                        return reply;
+                    };
+                    let participates = route.is_some();
                     let mut updated = self.book.clone();
                     if updated.update_name(&id, &profile).is_err() || self.commit(updated).is_err()
                     {
@@ -583,10 +684,11 @@ impl Links {
                             at: Instant::now(),
                             profile,
                             session,
+                            route,
                         },
                     );
                     reply.status = Status::Admitted.into();
-                    reply.roster = Some(self.book.roster(&self.profile, |id| self.fresh(id)));
+                    reply.roster = Some(self.roster(participates));
                 } else if let Some(offer) = &mut self.offer {
                     if offer.deadline > Instant::now()
                         && offer.candidate.as_ref().is_some_and(|b| {
@@ -605,6 +707,7 @@ impl Links {
                             at: Instant::now(),
                             profile,
                             session,
+                            route: None,
                         });
                         reply.status = Status::Pending.into();
                     }

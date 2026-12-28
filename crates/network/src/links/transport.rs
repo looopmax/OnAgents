@@ -16,10 +16,14 @@ use tokio::{
     time::timeout,
 };
 
-const MAX_FRAME: usize = 16 * 1024;
+const MAX_REQUEST: usize = 16 * 1024;
+// A full, opted-in roster can carry 16 pins and 64 agent cards.
+// Legacy peers still receive a small presence-only roster.
+pub(super) const MAX_REPLY: usize = 32 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(4);
 
 pub struct Query {
+    pub remote: SocketAddrV4,
     pub identity: Option<Vec<u8>>,
     pub session: std::sync::Weak<()>,
     pub request: Request,
@@ -27,6 +31,9 @@ pub struct Query {
 }
 
 async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), ()> {
+    let SocketAddr::V4(remote) = connection.remote_address() else {
+        return Err(());
+    };
     let identity = tls::identity(&connection).map_err(|_| ())?;
     // The server task alone keeps this alive. A queued message or a cached
     // proof cannot prolong a disconnected session.
@@ -37,10 +44,11 @@ async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), 
             .map_err(|_| ())?
             .map_err(|_| ())?;
         timeout(TIMEOUT, async {
-            let data = reader.read_to_end(MAX_FRAME).await.map_err(|_| ())?;
+            let data = reader.read_to_end(MAX_REQUEST).await.map_err(|_| ())?;
             let request = Request::decode(data.as_slice()).map_err(|_| ())?;
             let (answer, receiver) = oneshot::channel();
             send.try_send(Query {
+                remote,
                 identity: identity.clone(),
                 session: Arc::downgrade(&session),
                 request,
@@ -48,7 +56,7 @@ async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), 
             })
             .map_err(|_| ())?;
             let reply = receiver.await.map_err(|_| ())?.encode_to_vec();
-            if reply.len() > MAX_FRAME {
+            if reply.len() > MAX_REPLY {
                 return Err(());
             }
             writer.write_all(&reply).await.map_err(|_| ())?;
@@ -149,7 +157,7 @@ impl Client {
         config: quinn::ClientConfig,
         body: Request,
     ) -> Result<(), String> {
-        if self.busy() {
+        if self.busy() || body.encoded_len() > MAX_REQUEST {
             return Err(TLS.into());
         }
         if self.endpoint.is_none() {
@@ -160,7 +168,7 @@ impl Client {
         let previous = self
             .connection
             .take()
-            .filter(|c| c.close_reason().is_none());
+            .filter(|c| c.close_reason().is_none() && c.remote_address() == SocketAddr::V4(remote));
         self.task = Some(tokio::spawn(async move {
             timeout(TIMEOUT, async move {
                 let connection = match previous {
@@ -180,7 +188,7 @@ impl Client {
                     .await
                     .map_err(|_| TLS)?;
                 writer.finish().map_err(|_| TLS)?;
-                let data = reader.read_to_end(MAX_FRAME).await.map_err(|_| TLS)?;
+                let data = reader.read_to_end(MAX_REPLY).await.map_err(|_| TLS)?;
                 let response = Response::decode(data.as_slice()).map_err(|_| TLS)?;
                 Ok((connection, response))
             })

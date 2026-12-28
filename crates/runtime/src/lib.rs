@@ -7,7 +7,9 @@
 //! There are no background threads in this crate.
 #![forbid(unsafe_code)]
 
+mod isolated;
 mod run;
+pub use isolated::{TextInvocation, TextTicket};
 
 use onagents_core::{wire::*, PROTOCOL_VERSION};
 use onagents_models::{Call, Completion};
@@ -94,6 +96,7 @@ pub struct Harness<S, F> {
     instance: u64,
     scheduler: Scheduler<S, F>,
     active: Option<Active>,
+    isolated: Option<isolated::TextSlot>,
     stopping: bool,
 }
 
@@ -103,6 +106,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             scheduler: Scheduler::new(repository, files),
             active: None,
+            isolated: None,
             stopping: false,
         }
     }
@@ -135,6 +139,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
                 .active
                 .as_ref()
                 .map(|r| r.id.clone())
+                .or_else(|| self.isolated.as_ref().map(|r| r.activity.clone()))
                 .or(env.installing)
                 .unwrap_or_default(),
             discovery_id: env
@@ -145,8 +150,8 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
                 .flatten()
                 .unwrap_or_default(),
             can_discover: env.discovery.map(|_| ()),
-            can_run: env.can_run,
-            can_install: env.can_install,
+            can_run: self.capacity(env.can_run),
+            can_install: self.capacity(env.can_install),
         };
         let (selected, effect) = self.scheduler.apply(cmd, digest, conditions)?;
         let action = match effect {
@@ -186,6 +191,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             },
             Effect::EndDiscovery => Action::EndDiscovery,
             Effect::Stop => {
+                self.isolated = None;
                 self.active = None;
                 self.stopping = true;
                 Action::Stop
@@ -254,6 +260,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
     /// OS shutdown or suspension. User-requested stop still goes through v3
     /// and its expected_activity check. This instance cannot be resumed.
     pub fn shutdown(&mut self) -> Result<(), String> {
+        self.isolated = None;
         self.stopping = true;
         if let Some(active) = self.active.take() {
             self.finish(
@@ -282,6 +289,9 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
         preview: Option<(Ticket, &str)>,
     ) -> Result<Snapshot, String> {
         let mut view = self.scheduler.snapshot(selected, offset)?;
+        if let Some(s) = &self.isolated {
+            view.activity_id.clone_from(&s.activity);
+        }
         if let Some(active) = &self.active {
             view.busy_task = active.ticket.task;
             view.activity_id.clone_from(&active.id);

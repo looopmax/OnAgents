@@ -1,6 +1,7 @@
 //! Shared value types and declarative interaction validation. No transports or I/O.
 #![forbid(unsafe_code)]
 pub mod agent_ui;
+pub mod agents;
 pub mod device;
 pub mod schema;
 pub use schema::local::v3 as wire;

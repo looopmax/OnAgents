@@ -10,16 +10,21 @@ impl Links {
         }
         let action = HostAction::try_from(control.action).map_err(|_| STALE)?;
         let needs_target = matches!(action, HostAction::ConfirmHost | HostAction::RevokeHost);
+        let needs_collaboration = action == HostAction::Collaborate;
         let needs_code = action == HostAction::JoinSpace;
         let needs_address = action == HostAction::UpdateRoute;
         if needs_target == control.host_id.is_empty()
             || needs_code == control.invitation.is_empty()
             || needs_address == control.address.is_empty()
+            || needs_collaboration != control.collaboration.is_some()
         {
             return Err(STALE.into());
         }
         let role = self.book.role();
         let idle = self.offer.is_none() && self.joining.is_none();
+        if let Some(cmd) = &control.collaboration {
+            return self.collaborate(cmd);
+        }
         match action {
             HostAction::CreateInvite
                 if idle && role != HostRole::Participant && !self.book.paused =>
@@ -103,6 +108,7 @@ impl Links {
                 next.revoke(&control.host_id)?;
                 self.commit(next)?;
                 self.live.remove(&control.host_id);
+                self.reset_routes();
             }
             HostAction::PauseLinks | HostAction::ResumeLinks if role != HostRole::Standalone => {
                 let pause = action == HostAction::PauseLinks;

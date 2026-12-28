@@ -281,6 +281,7 @@ class HostControl extends $pb.GeneratedMessage {
     $core.String? hostId,
     $core.String? invitation,
     $core.String? address,
+    CollaborationControl? collaboration,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -288,6 +289,7 @@ class HostControl extends $pb.GeneratedMessage {
     if (hostId != null) result.hostId = hostId;
     if (invitation != null) result.invitation = invitation;
     if (address != null) result.address = address;
+    if (collaboration != null) result.collaboration = collaboration;
     return result;
   }
 
@@ -311,6 +313,8 @@ class HostControl extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'hostId')
     ..aOS(4, _omitFieldNames ? '' : 'invitation')
     ..aOS(5, _omitFieldNames ? '' : 'address')
+    ..aOM<CollaborationControl>(6, _omitFieldNames ? '' : 'collaboration',
+        subBuilder: CollaborationControl.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -376,6 +380,17 @@ class HostControl extends $pb.GeneratedMessage {
   $core.bool hasAddress() => $_has(4);
   @$pb.TagNumber(5)
   void clearAddress() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  CollaborationControl get collaboration => $_getN(5);
+  @$pb.TagNumber(6)
+  set collaboration(CollaborationControl value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCollaboration() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCollaboration() => $_clearField(6);
+  @$pb.TagNumber(6)
+  CollaborationControl ensureCollaboration() => $_ensure(5);
 }
 
 class LinkedHost extends $pb.GeneratedMessage {
@@ -496,6 +511,7 @@ class HostDirectory extends $pb.GeneratedMessage {
     $core.String? notice,
     $core.String? managerAddress,
     $core.String? checkingAddress,
+    Collaboration? collaboration,
   }) {
     final result = create();
     if (hostId != null) result.hostId = hostId;
@@ -512,6 +528,7 @@ class HostDirectory extends $pb.GeneratedMessage {
     if (notice != null) result.notice = notice;
     if (managerAddress != null) result.managerAddress = managerAddress;
     if (checkingAddress != null) result.checkingAddress = checkingAddress;
+    if (collaboration != null) result.collaboration = collaboration;
     return result;
   }
 
@@ -548,6 +565,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     ..aOS(12, _omitFieldNames ? '' : 'notice')
     ..aOS(13, _omitFieldNames ? '' : 'managerAddress')
     ..aOS(14, _omitFieldNames ? '' : 'checkingAddress')
+    ..aOM<Collaboration>(15, _omitFieldNames ? '' : 'collaboration',
+        subBuilder: Collaboration.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -690,6 +709,679 @@ class HostDirectory extends $pb.GeneratedMessage {
   $core.bool hasCheckingAddress() => $_has(13);
   @$pb.TagNumber(14)
   void clearCheckingAddress() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  Collaboration get collaboration => $_getN(14);
+  @$pb.TagNumber(15)
+  set collaboration(Collaboration value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasCollaboration() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearCollaboration() => $_clearField(15);
+  @$pb.TagNumber(15)
+  Collaboration ensureCollaboration() => $_ensure(14);
+}
+
+class CollaborationControl extends $pb.GeneratedMessage {
+  factory CollaborationControl({
+    CollaborationAction? action,
+    $core.String? slot,
+    $core.String? origin,
+    $core.String? target,
+    $core.String? text,
+    $core.String? id,
+    $core.int? revision,
+  }) {
+    final result = create();
+    if (action != null) result.action = action;
+    if (slot != null) result.slot = slot;
+    if (origin != null) result.origin = origin;
+    if (target != null) result.target = target;
+    if (text != null) result.text = text;
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    return result;
+  }
+
+  CollaborationControl._();
+
+  factory CollaborationControl.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CollaborationControl.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CollaborationControl',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<CollaborationAction>(1, _omitFieldNames ? '' : 'action',
+        enumValues: CollaborationAction.values)
+    ..aOS(2, _omitFieldNames ? '' : 'slot')
+    ..aOS(3, _omitFieldNames ? '' : 'origin')
+    ..aOS(4, _omitFieldNames ? '' : 'target')
+    ..aOS(5, _omitFieldNames ? '' : 'text')
+    ..aOS(6, _omitFieldNames ? '' : 'id')
+    ..aI(7, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CollaborationControl clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CollaborationControl copyWith(void Function(CollaborationControl) updates) =>
+      super.copyWith((message) => updates(message as CollaborationControl))
+          as CollaborationControl;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CollaborationControl create() => CollaborationControl._();
+  @$core.override
+  CollaborationControl createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CollaborationControl getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CollaborationControl>(create);
+  static CollaborationControl? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  CollaborationAction get action => $_getN(0);
+  @$pb.TagNumber(1)
+  set action(CollaborationAction value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAction() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAction() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get slot => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set slot($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSlot() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSlot() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get origin => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set origin($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOrigin() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOrigin() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get target => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set target($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTarget() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTarget() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get text => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set text($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasText() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearText() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get id => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set id($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get revision => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set revision($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRevision() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRevision() => $_clearField(7);
+}
+
+class AgentCard extends $pb.GeneratedMessage {
+  factory AgentCard({
+    $core.String? address,
+    $core.String? hostId,
+    $core.String? name,
+    $core.int? avatar,
+    $core.String? slot,
+    $core.String? group,
+  }) {
+    final result = create();
+    if (address != null) result.address = address;
+    if (hostId != null) result.hostId = hostId;
+    if (name != null) result.name = name;
+    if (avatar != null) result.avatar = avatar;
+    if (slot != null) result.slot = slot;
+    if (group != null) result.group = group;
+    return result;
+  }
+
+  AgentCard._();
+
+  factory AgentCard.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AgentCard.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AgentCard',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'address')
+    ..aOS(2, _omitFieldNames ? '' : 'hostId')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aI(4, _omitFieldNames ? '' : 'avatar', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'slot')
+    ..aOS(6, _omitFieldNames ? '' : 'group')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentCard clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentCard copyWith(void Function(AgentCard) updates) =>
+      super.copyWith((message) => updates(message as AgentCard)) as AgentCard;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AgentCard create() => AgentCard._();
+  @$core.override
+  AgentCard createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AgentCard getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<AgentCard>(create);
+  static AgentCard? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get address => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set address($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAddress() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAddress() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get hostId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set hostId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHostId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHostId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get avatar => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set avatar($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAvatar() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAvatar() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get slot => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set slot($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSlot() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSlot() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get group => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set group($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasGroup() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearGroup() => $_clearField(6);
+}
+
+class Delivery extends $pb.GeneratedMessage {
+  factory Delivery({
+    $core.String? id,
+    $core.int? revision,
+    $core.bool? outgoing,
+    $core.bool? work,
+    DeliveryPhase? phase,
+    $core.String? peerId,
+    $core.String? peerName,
+    $core.String? localAgent,
+    $core.String? peerAgent,
+    $core.int? createdAt,
+    $core.int? expiresAt,
+    $core.String? preview,
+    $core.bool? reachable,
+    $core.String? localAddress,
+    $core.String? peerAddress,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (outgoing != null) result.outgoing = outgoing;
+    if (work != null) result.work = work;
+    if (phase != null) result.phase = phase;
+    if (peerId != null) result.peerId = peerId;
+    if (peerName != null) result.peerName = peerName;
+    if (localAgent != null) result.localAgent = localAgent;
+    if (peerAgent != null) result.peerAgent = peerAgent;
+    if (createdAt != null) result.createdAt = createdAt;
+    if (expiresAt != null) result.expiresAt = expiresAt;
+    if (preview != null) result.preview = preview;
+    if (reachable != null) result.reachable = reachable;
+    if (localAddress != null) result.localAddress = localAddress;
+    if (peerAddress != null) result.peerAddress = peerAddress;
+    return result;
+  }
+
+  Delivery._();
+
+  factory Delivery.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Delivery.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Delivery',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'outgoing')
+    ..aOB(4, _omitFieldNames ? '' : 'work')
+    ..aE<DeliveryPhase>(5, _omitFieldNames ? '' : 'phase',
+        enumValues: DeliveryPhase.values)
+    ..aOS(6, _omitFieldNames ? '' : 'peerId')
+    ..aOS(7, _omitFieldNames ? '' : 'peerName')
+    ..aOS(8, _omitFieldNames ? '' : 'localAgent')
+    ..aOS(9, _omitFieldNames ? '' : 'peerAgent')
+    ..aI(10, _omitFieldNames ? '' : 'createdAt', fieldType: $pb.PbFieldType.OU3)
+    ..aI(11, _omitFieldNames ? '' : 'expiresAt', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(12, _omitFieldNames ? '' : 'preview')
+    ..aOB(13, _omitFieldNames ? '' : 'reachable')
+    ..aOS(14, _omitFieldNames ? '' : 'localAddress')
+    ..aOS(15, _omitFieldNames ? '' : 'peerAddress')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Delivery clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Delivery copyWith(void Function(Delivery) updates) =>
+      super.copyWith((message) => updates(message as Delivery)) as Delivery;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Delivery create() => Delivery._();
+  @$core.override
+  Delivery createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Delivery getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Delivery>(create);
+  static Delivery? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get outgoing => $_getBF(2);
+  @$pb.TagNumber(3)
+  set outgoing($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutgoing() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutgoing() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get work => $_getBF(3);
+  @$pb.TagNumber(4)
+  set work($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasWork() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearWork() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  DeliveryPhase get phase => $_getN(4);
+  @$pb.TagNumber(5)
+  set phase(DeliveryPhase value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasPhase() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPhase() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get peerId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set peerId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasPeerId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearPeerId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get peerName => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set peerName($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPeerName() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPeerName() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get localAgent => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set localAgent($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLocalAgent() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLocalAgent() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get peerAgent => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set peerAgent($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasPeerAgent() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearPeerAgent() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.int get createdAt => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set createdAt($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasCreatedAt() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearCreatedAt() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get expiresAt => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set expiresAt($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasExpiresAt() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearExpiresAt() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get preview => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set preview($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasPreview() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearPreview() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.bool get reachable => $_getBF(12);
+  @$pb.TagNumber(13)
+  set reachable($core.bool value) => $_setBool(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasReachable() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearReachable() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get localAddress => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set localAddress($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasLocalAddress() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearLocalAddress() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.String get peerAddress => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set peerAddress($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasPeerAddress() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearPeerAddress() => $_clearField(15);
+}
+
+class DeliveryDetail extends $pb.GeneratedMessage {
+  factory DeliveryDetail({
+    Delivery? delivery,
+    $core.String? text,
+    $core.String? result,
+  }) {
+    final result$ = create();
+    if (delivery != null) result$.delivery = delivery;
+    if (text != null) result$.text = text;
+    if (result != null) result$.result = result;
+    return result$;
+  }
+
+  DeliveryDetail._();
+
+  factory DeliveryDetail.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DeliveryDetail.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeliveryDetail',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOM<Delivery>(1, _omitFieldNames ? '' : 'delivery',
+        subBuilder: Delivery.create)
+    ..aOS(2, _omitFieldNames ? '' : 'text')
+    ..aOS(3, _omitFieldNames ? '' : 'result')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeliveryDetail clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeliveryDetail copyWith(void Function(DeliveryDetail) updates) =>
+      super.copyWith((message) => updates(message as DeliveryDetail))
+          as DeliveryDetail;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DeliveryDetail create() => DeliveryDetail._();
+  @$core.override
+  DeliveryDetail createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DeliveryDetail getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeliveryDetail>(create);
+  static DeliveryDetail? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Delivery get delivery => $_getN(0);
+  @$pb.TagNumber(1)
+  set delivery(Delivery value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDelivery() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDelivery() => $_clearField(1);
+  @$pb.TagNumber(1)
+  Delivery ensureDelivery() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.String get text => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set text($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasText() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearText() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get result => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set result($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasResult() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearResult() => $_clearField(3);
+}
+
+class Collaboration extends $pb.GeneratedMessage {
+  factory Collaboration({
+    $core.Iterable<AgentCard>? local,
+    $core.Iterable<AgentCard>? peers,
+    $core.Iterable<Delivery>? entries,
+    DeliveryDetail? detail,
+    $core.String? notice,
+    $core.bool? connected,
+    $core.String? activeId,
+  }) {
+    final result = create();
+    if (local != null) result.local.addAll(local);
+    if (peers != null) result.peers.addAll(peers);
+    if (entries != null) result.entries.addAll(entries);
+    if (detail != null) result.detail = detail;
+    if (notice != null) result.notice = notice;
+    if (connected != null) result.connected = connected;
+    if (activeId != null) result.activeId = activeId;
+    return result;
+  }
+
+  Collaboration._();
+
+  factory Collaboration.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Collaboration.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Collaboration',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..pPM<AgentCard>(1, _omitFieldNames ? '' : 'local',
+        subBuilder: AgentCard.create)
+    ..pPM<AgentCard>(2, _omitFieldNames ? '' : 'peers',
+        subBuilder: AgentCard.create)
+    ..pPM<Delivery>(3, _omitFieldNames ? '' : 'entries',
+        subBuilder: Delivery.create)
+    ..aOM<DeliveryDetail>(4, _omitFieldNames ? '' : 'detail',
+        subBuilder: DeliveryDetail.create)
+    ..aOS(5, _omitFieldNames ? '' : 'notice')
+    ..aOB(6, _omitFieldNames ? '' : 'connected')
+    ..aOS(7, _omitFieldNames ? '' : 'activeId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Collaboration clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Collaboration copyWith(void Function(Collaboration) updates) =>
+      super.copyWith((message) => updates(message as Collaboration))
+          as Collaboration;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Collaboration create() => Collaboration._();
+  @$core.override
+  Collaboration createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Collaboration getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Collaboration>(create);
+  static Collaboration? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<AgentCard> get local => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<AgentCard> get peers => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<Delivery> get entries => $_getList(2);
+
+  @$pb.TagNumber(4)
+  DeliveryDetail get detail => $_getN(3);
+  @$pb.TagNumber(4)
+  set detail(DeliveryDetail value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDetail() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDetail() => $_clearField(4);
+  @$pb.TagNumber(4)
+  DeliveryDetail ensureDetail() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  $core.String get notice => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set notice($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasNotice() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearNotice() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get connected => $_getBF(5);
+  @$pb.TagNumber(6)
+  set connected($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasConnected() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearConnected() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get activeId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set activeId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasActiveId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearActiveId() => $_clearField(7);
 }
 
 /// Private local identity. Never advertised on the network. This identifier

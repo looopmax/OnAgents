@@ -1,10 +1,10 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 use super::{engine, model};
 use onagents_bridge::Request;
-use onagents_core::{wire::*, PROTOCOL_VERSION};
-use onagents_models::Completion;
+use onagents_core::{agents::workspace_agents, wire::*, PROTOCOL_VERSION};
+use onagents_models::{Call, Completion};
 use onagents_network::{links::Links, Discovery};
-use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, Ticket};
+use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, TextTicket, Ticket};
 use onagents_storage::{HostStore, Sqlite};
 use onagents_tools::linux::LinuxFiles;
 use std::{
@@ -14,8 +14,13 @@ use std::{
 };
 use tokio::{sync::watch, task::JoinHandle};
 
+enum Worker {
+    Workspace(Ticket),
+    Isolated { id: String, ticket: TextTicket },
+}
+
 struct Run {
-    ticket: Ticket,
+    worker: Worker,
     partial: watch::Receiver<String>,
     handle: JoinHandle<Result<Completion, String>>,
 }
@@ -44,7 +49,12 @@ impl Host {
         let device = store.device_profile()?;
         // Corrupt trust state fails closed without taking down local tasks.
         let links = HostStore::open(&dir.join("hosts.sqlite3"))
-            .and_then(|storage| Links::open(Box::new(storage), &device));
+            .and_then(|storage| Links::open(Box::new(storage), &device))
+            .and_then(|mut links| {
+                let (primary, teams) = store.agents()?;
+                links.update_agents(workspace_agents(primary.as_ref(), &teams))?;
+                Ok(links)
+            });
         Ok(Self {
             links,
             harness: Harness::new(store, LinuxFiles),
@@ -63,20 +73,27 @@ impl Host {
             call,
             remaining,
         } = invocation;
+        self.launch_worker(Worker::Workspace(ticket), call, remaining)
+    }
+
+    fn launch_worker(&mut self, worker: Worker, call: Call, remaining: Duration) {
+        let preview = matches!(worker, Worker::Workspace(_));
         let model = self.dir.join(model::ACTIVE);
         let (output, partial) = watch::channel(String::new());
         let handle = tokio::spawn(async move {
             tokio::time::timeout(
                 remaining,
                 engine::infer(&model, call, |text| {
-                    output.send_replace(text.to_owned());
+                    if preview {
+                        output.send_replace(text.to_owned());
+                    }
                 }),
             )
             .await
             .map_err(|_| "已达到任务的 15 分钟执行上限。")?
         });
         self.running = Some(Run {
-            ticket,
+            worker,
             partial,
             handle,
         });
@@ -103,9 +120,14 @@ impl Host {
     }
 
     fn snapshot(&self, id: u32, offset: u32) -> Result<Snapshot, String> {
-        let mut view = if let Some(r) = &self.running {
+        let mut view = if let Some(Run {
+            worker: Worker::Workspace(ticket),
+            partial,
+            ..
+        }) = &self.running
+        {
             self.harness
-                .snapshot(id, offset, Some((r.ticket, &r.partial.borrow())))?
+                .snapshot(id, offset, Some((*ticket, &partial.borrow())))?
         } else {
             self.harness.snapshot(id, offset, None)?
         };
@@ -139,16 +161,19 @@ impl Host {
 
     // Only local, uid-checked IPC reaches this method. The remote transport
     // decodes a separate schema and has no handle to this Host or its Harness.
-    fn manage(&mut self, cmd: &Command, control: &HostControl) -> Result<Reply, String> {
+    async fn manage(&mut self, cmd: &Command, control: &HostControl) -> Result<Reply, String> {
         if self.stopping() {
             return Err("本机服务正在停止。".into());
         }
         let mut view = self.snapshot(cmd.task_id, cmd.offset)?;
-        self.links
-            .as_mut()
-            .map_err(|e| e.clone())?
-            .control(control)?;
-        view.hosts = Some(self.directory());
+        let ready = self.model.stage() == InstallStage::Ready && self.installing.is_none();
+        let links = self.links.as_mut().map_err(|e| e.clone())?;
+        links.set_model_ready(ready);
+        let directory = links.manage(control)?;
+        if self.abort_retired().await {
+            view = self.snapshot(cmd.task_id, cmd.offset)?;
+        }
+        view.hosts = Some(directory);
         Ok(Reply {
             version: PROTOCOL_VERSION,
             snapshot: Some(view),
@@ -173,6 +198,69 @@ impl Host {
         if let Some(run) = self.running.take() {
             run.handle.abort();
             let _ = run.handle.await;
+            if let Worker::Isolated { id, ticket } = run.worker {
+                let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
+                self.finish_isolated(&id, None);
+            }
+        }
+    }
+
+    async fn abort_retired(&mut self) -> bool {
+        if let Some(Run {
+            worker: Worker::Isolated { id, .. },
+            ..
+        }) = &self.running
+        {
+            if !self.links.as_ref().is_ok_and(|l| l.is_running(id)) {
+                self.cancel_run().await;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn finish_isolated(&mut self, id: &str, text: Option<&str>) {
+        if let Ok(links) = &mut self.links {
+            if links.is_running(id) {
+                if let Err(reason) = links.finish(id, text) {
+                    self.links = Err(reason);
+                }
+            }
+        }
+    }
+
+    // No local workspace command, source capability, UI event or history
+    // can be constructed from a peer request. The two journals share only
+    // the Harness's exclusive compute slot.
+    fn schedule_isolated(&mut self) {
+        if self.running.is_some() || self.installing.is_some() || self.stopping() {
+            return;
+        }
+        let Ok(links) = &mut self.links else {
+            return;
+        };
+        let job = match links.reserve() {
+            Ok(Some(job)) => job,
+            Ok(None) => return,
+            Err(error) => {
+                self.links = Err(error);
+                return;
+            }
+        };
+        let env = self.conditions(&Command::default());
+        match self
+            .harness
+            .begin_text(&job.id, &job.member, &job.text, env)
+        {
+            Ok(run) => self.launch_worker(
+                Worker::Isolated {
+                    id: job.id,
+                    ticket: run.ticket,
+                },
+                run.call,
+                run.remaining,
+            ),
+            Err(_) => self.finish_isolated(&job.id, None),
         }
     }
 
@@ -195,6 +283,7 @@ impl Host {
             );
             links.tick().await;
         }
+        self.abort_retired().await;
         // Network availability cannot take down inference or the local IPC listener.
         if self.discovery.as_mut().is_some_and(|d| !d.tick()) {
             self.discovery = None;
@@ -209,8 +298,16 @@ impl Host {
                 .handle
                 .await
                 .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
-            if let Some(invocation) = self.harness.advance(run.ticket, result)? {
-                self.launch(invocation);
+            match run.worker {
+                Worker::Workspace(ticket) => {
+                    if let Some(invocation) = self.harness.advance(ticket, result)? {
+                        self.launch(invocation);
+                    }
+                }
+                Worker::Isolated { id, ticket } => {
+                    let text = self.harness.end_text(ticket, result).ok();
+                    self.finish_isolated(&id, text.as_deref());
+                }
             }
         } else if self.running.is_some() && self.checkpoint.elapsed() > Duration::from_secs(2) {
             self.harness.checkpoint()?;
@@ -256,13 +353,14 @@ impl Host {
                 }
             }
         }
+        self.schedule_isolated();
         Ok(())
     }
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         let cmd = request.command();
         if let Some(control) = request.host_control()? {
-            return self.manage(cmd, control);
+            return self.manage(cmd, control).await;
         }
         let env = self.conditions(cmd);
         let Dispatch {
@@ -315,6 +413,16 @@ impl Host {
                 self.cancel_run().await;
                 self.cancel_install().await;
             }
+        }
+        if matches!(cmd.operation(), Operation::SaveMember | Operation::SaveTeam) {
+            if let Ok(links) = &mut self.links {
+                if let Err(reason) = self.harness.snapshot(0, 0, None).and_then(|view| {
+                    links.update_agents(workspace_agents(view.member.as_ref(), &view.teams))
+                }) {
+                    self.links = Err(reason);
+                }
+            }
+            self.abort_retired().await;
         }
         Ok(Reply {
             version: PROTOCOL_VERSION,

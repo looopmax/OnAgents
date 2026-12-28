@@ -126,9 +126,22 @@ impl Key {
         claiming: bool,
         candidate: Option<&Binding>,
     ) -> Result<quinn::ServerConfig, String> {
+        self.listener(
+            book.bindings()
+                .chain(candidate)
+                .map(|b| b.certificate.as_slice()),
+            claiming,
+        )
+    }
+
+    pub fn listener<'a>(
+        &self,
+        certificates: impl Iterator<Item = &'a [u8]>,
+        claiming: bool,
+    ) -> Result<quinn::ServerConfig, String> {
         let mut roots = RootCertStore::empty();
-        for b in book.bindings().chain(candidate) {
-            add(&mut roots, &b.certificate)?;
+        for cert in certificates {
+            add(&mut roots, cert)?;
         }
         let builder = rustls::ServerConfig::builder_with_provider(Arc::new(
             rustls::crypto::aws_lc_rs::default_provider(),
