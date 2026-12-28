@@ -48,3 +48,9 @@ flutter run -d linux --dart-define=DEMO_WSS=wss://127.0.0.1:9443/demo \
 在根目录执行 `./tool/check.sh`。需要 Bash、OpenSSL、Flutter、protoc 和带 rustfmt 的 Rust 工具链。原型运行不需要 Rust。生成代码及跨语言互测说明见 [protocols](../../protocols/README.md)。
 
 在客户端目录用 `flutter run --profile -d linux -t tool/stream_profile.dart` 运行渲染测试。带 1 万条历史的会话每 50 ms 接收四个成员各一条片段，持续 60 秒。观察末端持续更新，进程输出 ONAGENTS_PROFILE 摘要后退出。用 build 和 raster 两个耗时中的较大值与 16.67 ms 比较。内容错误、帧样本不足或慢帧率未达标时，直接运行的原生进程退出码为非零。
+
+## 用浏览器评审界面
+
+可选的浏览器演示共用客户端源码和锁定依赖，只运行内置样例。Debian 上需安装 Python 3、fontTools、`fonts-noto-cjk` 以及 Flutter Web 构建工具。仓库根目录执行 `python3 tool/build_web_demo.py`，将生成的 `dist/OnAgents-0.1.0-web-demo.zip` 解压到静态 HTTP 服务的根目录。请勿直接用 `file://` 打开。仅在本机评审时可在解压目录执行 `python3 -m http.server 8080 --bind 127.0.0.1`。
+
+CanvasKit、界面图标和简体中文字体随包提供。构建脚本使用临时目录，字体不会装进原生应用。此演示不提供模拟 WSS、原生文件访问、移动平台权限或后台处理能力。

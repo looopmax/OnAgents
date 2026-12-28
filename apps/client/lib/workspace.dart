@@ -198,7 +198,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         MediaQuery.sizeOf(context).height -
         MediaQuery.viewInsetsOf(context).bottom -
         MediaQuery.paddingOf(context).vertical;
-    final short = height < 340;
+    final short = height < 500;
     final compact = width < 760 || height < 210,
         desktop = width >= 1130 && !compact;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;

@@ -221,6 +221,18 @@ void main() {
     },
   );
 
+  testWidgets('landscape keeps the authorization scope and actions visible', (
+    t,
+  ) async {
+    await launch(t, width: 635, height: 360);
+    expect(find.text('资料读取申请').hitTestable(), findsOneWidget);
+    expect(find.text('调整范围').hitTestable(), findsOneWidget);
+    expect(find.textContaining('共享摘要').hitTestable(), findsOneWidget);
+    expect(find.text('允许本次').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('发起任务').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('提及成员').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('a short landscape keyboard leaves report controls scrollable', (
     t,
   ) async {

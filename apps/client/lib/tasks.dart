@@ -67,6 +67,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
   Widget build(BuildContext context) {
     final room = widget.room;
     final task = room.current!;
+    final short = MediaQuery.sizeOf(context).height < 500;
     return Consumer(
       builder: (ctx, ref, _) {
         final session = ref.watch(sessionProvider);
@@ -97,7 +98,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                padding: EdgeInsets.fromLTRB(18, short ? 10 : 18, 18, 0),
                 child: Row(
                   children: [
                     const Icon(
@@ -117,7 +118,12 @@ class _ApprovalCardState extends State<ApprovalCard> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 15, 18, 16),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  short ? 8 : 15,
+                  18,
+                  short ? 8 : 16,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

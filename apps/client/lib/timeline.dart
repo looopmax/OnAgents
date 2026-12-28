@@ -524,6 +524,34 @@ class _ComposerState extends State<Composer> {
     final session = widget.session, room = widget.room;
     final compact = MediaQuery.sizeOf(context).width < 600;
     final ws = session.workspace!;
+    final mention = PopupMenuButton<Agent>(
+      tooltip: '提及成员',
+      icon: const Icon(LucideIcons.atSign, size: 20),
+      position: PopupMenuPosition.over,
+      onSelected: (a) {
+        final remaining = controller.text.replaceFirst(RegExp(r'^@\S+\s*'), '');
+        controller.text = '@${a.name} $remaining';
+        widget.session.drafts[room.spec.id] = controller.text;
+        focus.requestFocus();
+      },
+      itemBuilder: (_) => [
+        for (final a in room.spec.members.map(ws.member))
+          PopupMenuItem(
+            value: a,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Avatar(a.style, size: 24),
+                const SizedBox(width: 8),
+                Flexible(child: Text(a.name)),
+              ],
+            ),
+          ),
+      ],
+    );
+    final start = session.ready
+        ? () => startTask(context, session, room)
+        : null;
     final sendButton = ValueListenableBuilder(
       valueListenable: controller,
       builder: (_, v, child) => IconButton.filled(
@@ -565,7 +593,9 @@ class _ComposerState extends State<Composer> {
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 9, 12, 10),
+          padding: widget.short
+              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+              : const EdgeInsets.fromLTRB(14, 9, 12, 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -587,6 +617,23 @@ class _ComposerState extends State<Composer> {
                   onChanged: (s) => session.drafts[room.spec.id] = s,
                   style: type(15),
                   decoration: InputDecoration(
+                    prefixIcon: widget.short
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!room.spec.direct) mention,
+                              IconButton(
+                                tooltip: '发起任务',
+                                onPressed: start,
+                                icon: const Icon(
+                                  LucideIcons.listPlus,
+                                  size: 20,
+                                  color: accent,
+                                ),
+                              ),
+                            ],
+                          )
+                        : null,
                     suffixIcon: widget.short ? sendButton : null,
                     hintText: session.online
                         ? room.spec.direct
@@ -605,35 +652,7 @@ class _ComposerState extends State<Composer> {
               if (!widget.short)
                 Row(
                   children: [
-                    if (!room.spec.direct)
-                      PopupMenuButton<Agent>(
-                        tooltip: '提及成员',
-                        icon: const Icon(LucideIcons.atSign, size: 20),
-                        position: PopupMenuPosition.over,
-                        onSelected: (a) {
-                          final remaining = controller.text.replaceFirst(
-                            RegExp(r'^@\S+\s*'),
-                            '',
-                          );
-                          controller.text = '@${a.name} $remaining';
-                          widget.session.drafts[room.spec.id] = controller.text;
-                          focus.requestFocus();
-                        },
-                        itemBuilder: (_) => [
-                          for (final a in room.spec.members.map(ws.member))
-                            PopupMenuItem(
-                              value: a,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Avatar(a.style, size: 24),
-                                  const SizedBox(width: 8),
-                                  Flexible(child: Text(a.name)),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
+                    if (!room.spec.direct) mention,
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerLeft,
@@ -645,9 +664,7 @@ class _ComposerState extends State<Composer> {
                               vertical: 9,
                             ),
                           ),
-                          onPressed: session.ready
-                              ? () => startTask(context, session, room)
-                              : null,
+                          onPressed: start,
                           icon: const Icon(LucideIcons.listPlus, size: 17),
                           label: const Text(
                             '发起任务',
