@@ -1,0 +1,181 @@
+//! Exercise the same executable, framing and database used by the desktop.
+//! A fresh data directory keeps these tests independent of installed models.
+use prost::Message;
+use std::{
+    fs,
+    io::{Read, Write},
+    os::unix::{fs::PermissionsExt, net::UnixStream},
+    path::Path,
+    process::{Child, Command as Process, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+mod wire {
+    include!(concat!(env!("OUT_DIR"), "/onagents.local.v1.rs"));
+}
+use wire::{Command, Member, Operation, Reply};
+
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+struct Host(Child);
+
+impl Host {
+    fn start(data: &Path) -> Self {
+        Self(
+            Process::new(env!("CARGO_BIN_EXE_onagents-host"))
+                .env("XDG_DATA_HOME", data)
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    }
+
+    fn wait(&mut self, success: bool) {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.0.try_wait().unwrap() {
+                assert_eq!(status.success(), success);
+                return;
+            }
+            assert!(start.elapsed() < TIMEOUT, "Host failed to exit");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn connect(data: &Path) -> UnixStream {
+    let start = Instant::now();
+    loop {
+        if let Ok(stream) = UnixStream::connect(data.join("onagents/host.sock")) {
+            stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+            stream.set_write_timeout(Some(TIMEOUT)).unwrap();
+            return stream;
+        }
+        assert!(start.elapsed() < TIMEOUT, "Host did not bind its socket");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn exchange(data: &Path, length: u32, body: &[u8]) -> Reply {
+    let mut stream = connect(data);
+    stream.write_all(&length.to_be_bytes()).unwrap();
+    stream.write_all(body).unwrap();
+    stream.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).unwrap();
+    assert_eq!(
+        u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize,
+        bytes.len() - 4
+    );
+    let reply = Reply::decode(&bytes[4..]).unwrap();
+    assert_eq!(reply.version, 1);
+    reply
+}
+
+fn send(data: &Path, command: &Command) -> Reply {
+    let body = command.encode_to_vec();
+    exchange(data, body.len() as u32, &body)
+}
+
+fn cmd(op: Operation, id: &str) -> Command {
+    Command {
+        version: 1,
+        command_id: id.into(),
+        operation: op.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn malformed_messages_and_duplicate_launch_leave_the_service_usable() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let mut host = Host::start(data);
+    let sync = cmd(Operation::Sync, "");
+    assert!(send(data, &sync).snapshot.unwrap().member.is_none());
+    let room = data.join("onagents");
+    for name in ["", "workspace.sqlite3", "host.sock", "host.lock"] {
+        assert_eq!(
+            fs::metadata(room.join(name)).unwrap().permissions().mode() & 0o077,
+            0
+        );
+    }
+    Host::start(data).wait(true);
+    for (n, body) in [(0, &[][..]), (65537, &[]), (3, &[8]), (1, &[0xff])] {
+        let reply = exchange(data, n, body);
+        assert!(!reply.error.is_empty() && reply.snapshot.is_none());
+    }
+    let wrong = Command {
+        version: 77,
+        ..sync.clone()
+    };
+    assert!(!send(data, &wrong).error.is_empty());
+    let unknown = Command {
+        operation: 500,
+        ..cmd(Operation::Sync, "unknown")
+    };
+    assert!(!send(data, &unknown).error.is_empty());
+    assert!(send(data, &sync).snapshot.unwrap().history.is_empty());
+    assert!(send(data, &cmd(Operation::StopHost, "stop")).stopping);
+    host.wait(true);
+    assert!(!room.join("host.sock").exists());
+}
+
+#[test]
+fn saved_member_and_receipts_survive_process_restart_without_a_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let mut host = Host::start(data);
+    let mut save = cmd(Operation::SaveMember, "edit-1");
+    save.member = Some(Member {
+        name: "木兰".into(),
+        instructions: "中文编辑".into(),
+        avatar: 1,
+    });
+    let view = send(data, &save).snapshot.unwrap();
+    assert_eq!(view.member, save.member);
+    assert_eq!(view.model.unwrap().stage(), wire::InstallStage::Missing);
+    let start = Command {
+        text: "此时没有模型".into(),
+        ..cmd(Operation::Start, "no-model")
+    };
+    assert!(!send(data, &start).error.is_empty());
+    let stop = cmd(Operation::StopHost, "shutdown-1");
+    assert!(send(data, &stop).stopping);
+    host.wait(true);
+    let mut second = Host::start(data);
+    let replay = send(data, &save);
+    assert_eq!(replay.snapshot.unwrap().member, save.member);
+    save.member.as_mut().unwrap().name = "另一位".into();
+    assert!(!send(data, &save).error.is_empty());
+    assert!(!send(data, &stop).stopping);
+    let view = send(data, &cmd(Operation::Sync, "")).snapshot.unwrap();
+    assert_eq!(view.member.unwrap().name, "木兰");
+    assert_eq!(view.total, 0);
+    assert!(send(data, &cmd(Operation::StopHost, "shutdown-2")).stopping);
+    second.wait(true);
+}
+
+#[test]
+fn unsafe_data_directory_is_rejected_before_creating_storage() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let room = data.join("onagents");
+    fs::create_dir(&room).unwrap();
+    fs::set_permissions(&room, fs::Permissions::from_mode(0o755)).unwrap();
+    Host::start(data).wait(false);
+    assert!(fs::read_dir(&room).unwrap().next().is_none());
+    let other = data.join("other");
+    fs::rename(&room, &other).unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
+    std::os::unix::fs::symlink(&other, &room).unwrap();
+    Host::start(data).wait(false);
+    assert!(fs::read_dir(&other).unwrap().next().is_none());
+}

@@ -1,0 +1,112 @@
+syntax = "proto3";
+package onagents.local.v1;
+
+// One request and one reply per private Unix socket. Four-byte big-endian size.
+enum Operation {
+  SYNC = 0;
+  SAVE_MEMBER = 1;
+  IMPORT_MODEL = 2;
+  DOWNLOAD_MODEL = 3;
+  CANCEL_INSTALL = 4;
+  START = 5;
+  APPROVE = 6;
+  DECLINE = 7;
+  REVISE = 8;
+  ACCEPT = 9;
+  CANCEL = 10;
+  RETRY = 11;
+  STOP_HOST = 12;
+}
+message Command {
+  uint32 version = 1;
+  string command_id = 2;
+  Operation operation = 3;
+  uint32 task_id = 4;       // SYNC: 0 selects the most recently created task.
+  uint32 revision = 5;      // Required for all task mutations except START.
+  uint32 draft_version = 6; // Required for REVISE and ACCEPT.
+  Member member = 7;
+  string text = 8;          // Goal, revision instruction or offline model path.
+  repeated string paths = 9;
+  uint32 offset = 10;       // First displayed history row, newest first.
+  string expected_activity = 11; // STOP_HOST / CANCEL_INSTALL: activity shown to the user.
+}
+message Member {
+  string name = 1;
+  string instructions = 2;
+  uint32 avatar = 3;
+}
+enum Stage {
+  WAITING = 0;
+  RUNNING = 1;
+  REVIEW = 2;
+  ACCEPTED = 3;
+  DECLINED = 4;
+  CANCELLED = 5;
+  INTERRUPTED = 6;
+}
+message TaskRow {
+  uint32 id = 1;
+  string goal = 2;
+  Stage stage = 3;
+  uint32 revision = 4;
+  uint32 created = 5;
+  string member_name = 6;
+}
+message Source {
+  string path = 1;
+  uint32 bytes = 2;
+}
+message Draft {
+  uint32 version = 1;
+  string text = 2;
+  string instruction = 3;
+  uint32 input_tokens = 4;
+  uint32 output_tokens = 5;
+  uint32 created = 6;
+}
+message Task {
+  TaskRow row = 1;
+  Member member = 2;
+  repeated Source sources = 3;
+  repeated Draft drafts = 4;
+  string instruction = 5;
+  string error = 6;
+  uint32 attempts = 7;
+  string partial = 8; // Temporary display only, never persisted.
+}
+enum InstallStage {
+  MISSING = 0;
+  DOWNLOADING = 1;
+  COPYING = 2;
+  VERIFYING = 3;
+  TESTING = 4;
+  READY = 5;
+}
+message Model {
+  string name = 1;
+  string sha256 = 2;
+  uint32 size = 3;
+  InstallStage stage = 4;
+  uint32 received = 5;
+  string error = 6;
+  uint32 disk_mib = 7;
+  uint32 memory_mib = 8;
+  uint32 required_memory_mib = 9;
+  bool engine = 10;
+  string file_name = 11;
+}
+message Snapshot {
+  Member member = 1;
+  Model model = 2;
+  repeated TaskRow history = 3;
+  uint32 total = 4;
+  uint32 busy_task = 5;
+  Task selected = 6;
+  string activity_id = 7; // Command that started the current job, empty when idle.
+}
+message Reply {
+  uint32 version = 1;
+  string error = 2;
+  Snapshot snapshot = 3;
+  bool stopping = 4;
+}
