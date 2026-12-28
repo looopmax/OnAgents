@@ -182,14 +182,7 @@ class _TimelineState extends State<Timeline> {
           builder: (ctx, _) => Column(
             children: [
               for (final post in live.posts)
-                RepaintBoundary(
-                  child: Message(
-                    post,
-                    workspace,
-                    null,
-                    stream: live.textFor(post.id),
-                  ),
-                ),
+                Message(post, workspace, null, stream: live.textFor(post.id)),
               if (live.posts.isEmpty)
                 const LinearProgressIndicator(minHeight: 2),
             ],
