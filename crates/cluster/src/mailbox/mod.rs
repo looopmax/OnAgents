@@ -72,6 +72,7 @@ impl Mailbox {
             return Ok(());
         }
         let mut ids = BTreeSet::new();
+        let mut approvals = BTreeSet::new();
         if self.scope != Scope::current(book)
             || self.scope.space.is_empty()
             || self.published.len() > MAX_PUBLISHED
@@ -83,10 +84,11 @@ impl Mailbox {
                     || !ids.insert(&p.id)
             })
             || self.items.len() > 2 * LIMIT
-            || self
-                .items
-                .iter()
-                .any(|(id, i)| !i.valid(&self.scope) || *id != i.header.id())
+            || self.items.iter().any(|(id, i)| {
+                !i.valid(&self.scope)
+                    || *id != i.header.id()
+                    || i.approval_order.is_some_and(|n| !approvals.insert(n))
+            })
             || self
                 .items
                 .values()
@@ -348,6 +350,7 @@ impl Mailbox {
                         header,
                         outgoing: true,
                         phase: Phase::Queued,
+                        approval_order: None,
                         revision: 1,
                         text: cmd.text.clone(),
                         result: String::new(),
@@ -358,6 +361,23 @@ impl Mailbox {
                 );
             }
             _ => {
+                // Only the receiver's local approval establishes order. A
+                // sender cannot jump the queue by changing its wall clock.
+                let approval_order = if action == Action::AllowRun {
+                    let last = self
+                        .items
+                        .values()
+                        .filter_map(|i| i.approval_order)
+                        .max()
+                        .unwrap_or(0);
+                    Some(
+                        last.checked_add(1)
+                            .filter(|&n| n < u64::MAX)
+                            .ok_or(INVALID)?,
+                    )
+                } else {
+                    None
+                };
                 let i = self
                     .items
                     .get_mut(&cmd.id)
@@ -380,6 +400,7 @@ impl Mailbox {
                             _ => return Err(STALE.into()),
                         };
                         i.transition(next);
+                        i.approval_order = approval_order;
                     }
                     _ => return Err(STALE.into()),
                 }
@@ -459,6 +480,7 @@ impl Mailbox {
             header: h.clone(),
             outgoing: false,
             phase,
+            approval_order: None,
             revision: 1,
             text: packet.text.clone(),
             result: String::new(),
@@ -533,7 +555,8 @@ impl Mailbox {
                     && i.header.expires_at() > now
                     && routes.names(i.peer()).is_some()
             })
-            .min_by_key(|(_, i)| i.header.created_at)?;
+            // Pre-upgrade approvals run first in their previous order.
+            .min_by_key(|(_, i)| (i.approval_order, i.header.created_at))?;
         let run = Reservation {
             id: id.clone(),
             text: i.text.clone(),

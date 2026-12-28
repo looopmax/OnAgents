@@ -27,6 +27,9 @@ pub(super) struct Item {
     pub header: Header,
     pub outgoing: bool,
     pub phase: Phase,
+    // Receiver-local only. Older databases lack the order of past approvals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_order: Option<u64>,
     pub revision: u32,
     pub text: String,
     pub result: String,
@@ -57,6 +60,9 @@ impl Item {
             && self.local().admission == scope.admission
             && self.revision > 0
             && self.revision < 32
+            && self.approval_order.is_none_or(|n| {
+                !self.outgoing && self.phase == Phase::Authorized && n > 0 && n < u64::MAX
+            })
             && valid_name(&self.peer_name)
             && valid_name(&self.peer_agent)
             && valid_name(&self.local_agent)
@@ -111,6 +117,7 @@ impl Item {
             return;
         }
         self.phase = phase;
+        self.approval_order = None;
         if !matches!(phase, Phase::PrivateDraft | Phase::Shared) {
             self.result.clear();
         }

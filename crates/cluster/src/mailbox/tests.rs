@@ -142,6 +142,84 @@ fn pair() -> (Node, Node) {
 }
 
 #[test]
+fn approved_work_runs_in_local_order_across_restarts_and_clock_skew() {
+    let (mut a, mut b) = pair();
+    let mut ids = Vec::new();
+    for n in 3..10 {
+        let mut request = a.send(true, n);
+        if n == 9 {
+            request.header.as_mut().unwrap().created_at = NOW - 120;
+        }
+        ids.push(b.receive(&request).unwrap().id);
+    }
+    ids.swap(1, 4); // Receiving and approving are independent actions.
+    for id in &ids {
+        b.decide(Action::AllowRun, id).unwrap();
+    }
+    b.db = serde_json::from_slice(&serde_json::to_vec(&b.db).unwrap()).unwrap();
+    b.db.validate(&b.book).unwrap();
+    b.db.reconcile(&b.book, Some(&b.catalog), &b.routes, NOW, true);
+    for id in ids {
+        let run = b.reserve().unwrap();
+        assert_eq!(run.id, id);
+        assert!(b.reserve().is_none());
+        b.db.finish(&id, Some("完成"), NOW).unwrap();
+        b.db.validate(&b.book).unwrap();
+    }
+    assert!(b.reserve().is_none());
+    assert!(!serde_json::to_string(&b.db)
+        .unwrap()
+        .contains("approval_order"));
+}
+
+#[test]
+fn legacy_approvals_precede_new_work_without_synthesizing_approval() {
+    let (mut a, mut b) = pair();
+    let mut old = Vec::new();
+    for n in 3..5 {
+        let id = b.receive(&a.send(true, n)).unwrap().id;
+        b.decide(Action::AllowRun, &id).unwrap();
+        old.push(id);
+    }
+    let pending = b.receive(&a.send(true, 5)).unwrap().id;
+    let mut legacy = serde_json::to_value(&b.db).unwrap();
+    for item in legacy["items"].as_object_mut().unwrap().values_mut() {
+        item.as_object_mut().unwrap().remove("approval_order");
+    }
+    b.db = serde_json::from_value(legacy).unwrap();
+    b.db.validate(&b.book).unwrap();
+    let new = b.receive(&a.send(true, 6)).unwrap().id;
+    b.decide(Action::AllowRun, &new).unwrap();
+    old.sort(); // Before the upgrade, equal timestamps were ordered by ID.
+    for expected in old.into_iter().chain([new]) {
+        assert_eq!(b.reserve().unwrap().id, expected);
+        b.db.finish(&expected, None, NOW).unwrap();
+    }
+    assert!(b.reserve().is_none());
+    assert_eq!(b.db.items[&pending].phase, Phase::AwaitingApproval);
+}
+
+#[test]
+fn invalid_local_approval_order_is_rejected_and_refusal_frees_its_position() {
+    let (mut a, mut b) = pair();
+    let first = b.receive(&a.send(true, 3)).unwrap().id;
+    let next = b.receive(&a.send(true, 4)).unwrap().id;
+    b.decide(Action::AllowRun, &first).unwrap();
+    let mut corrupt = b.db.clone();
+    corrupt.items.get_mut(&next).unwrap().approval_order = Some(2);
+    assert!(corrupt.validate(&b.book).is_err());
+    b.decide(Action::AllowRun, &next).unwrap();
+    for order in [0, 1, u64::MAX] {
+        let mut corrupt = b.db.clone();
+        corrupt.items.get_mut(&next).unwrap().approval_order = Some(order);
+        assert!(corrupt.validate(&b.book).is_err());
+    }
+    b.decide(Action::RefuseWork, &first).unwrap();
+    b.db.validate(&b.book).unwrap();
+    assert_eq!(b.reserve().unwrap().id, next);
+}
+
+#[test]
 fn two_decisions_one_run_and_private_until_release() {
     let (mut a, mut b) = pair();
     let sent = a.send(true, 3);
