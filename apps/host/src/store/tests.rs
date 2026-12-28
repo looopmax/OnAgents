@@ -6,6 +6,7 @@ fn available() -> Conditions {
     Conditions {
         busy: 0,
         activity_id: String::new(),
+        discovery_id: String::new(),
         installing: false,
         can_run: Ok(()),
         can_install: Ok(()),
@@ -13,7 +14,7 @@ fn available() -> Conditions {
 }
 fn command(op: Operation, id: &str, task: u32, revision: u32) -> Command {
     Command {
-        version: 2,
+        version: 3,
         operation: op as i32,
         command_id: id.into(),
         task_id: task,

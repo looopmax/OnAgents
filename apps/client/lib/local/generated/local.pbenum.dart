@@ -41,6 +41,14 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(12, _omitEnumNames ? '' : 'STOP_HOST');
   static const Operation SAVE_TEAM =
       Operation._(13, _omitEnumNames ? '' : 'SAVE_TEAM');
+  static const Operation SUBMIT_INPUT =
+      Operation._(14, _omitEnumNames ? '' : 'SUBMIT_INPUT');
+  static const Operation RENAME_DEVICE =
+      Operation._(15, _omitEnumNames ? '' : 'RENAME_DEVICE');
+  static const Operation DISCOVER_DEVICES =
+      Operation._(16, _omitEnumNames ? '' : 'DISCOVER_DEVICES');
+  static const Operation END_DISCOVERY =
+      Operation._(17, _omitEnumNames ? '' : 'END_DISCOVERY');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -57,10 +65,14 @@ class Operation extends $pb.ProtobufEnum {
     RETRY,
     STOP_HOST,
     SAVE_TEAM,
+    SUBMIT_INPUT,
+    RENAME_DEVICE,
+    DISCOVER_DEVICES,
+    END_DISCOVERY,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 13);
+      $pb.ProtobufEnum.$_initByValueList(values, 17);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -73,6 +85,7 @@ class Step extends $pb.ProtobufEnum {
   static const Step QUESTION = Step._(2, _omitEnumNames ? '' : 'QUESTION');
   static const Step ANSWER = Step._(3, _omitEnumNames ? '' : 'ANSWER');
   static const Step WRITE = Step._(4, _omitEnumNames ? '' : 'WRITE');
+  static const Step DESIGN = Step._(5, _omitEnumNames ? '' : 'DESIGN');
 
   static const $core.List<Step> values = <Step>[
     IDLE,
@@ -80,10 +93,11 @@ class Step extends $pb.ProtobufEnum {
     QUESTION,
     ANSWER,
     WRITE,
+    DESIGN,
   ];
 
   static final $core.List<Step?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static Step? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -99,6 +113,8 @@ class Stage extends $pb.ProtobufEnum {
   static const Stage CANCELLED = Stage._(5, _omitEnumNames ? '' : 'CANCELLED');
   static const Stage INTERRUPTED =
       Stage._(6, _omitEnumNames ? '' : 'INTERRUPTED');
+  static const Stage NEEDS_INPUT =
+      Stage._(7, _omitEnumNames ? '' : 'NEEDS_INPUT');
 
   static const $core.List<Stage> values = <Stage>[
     WAITING,
@@ -108,14 +124,77 @@ class Stage extends $pb.ProtobufEnum {
     DECLINED,
     CANCELLED,
     INTERRUPTED,
+    NEEDS_INPUT,
   ];
 
   static final $core.List<Stage?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 6);
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
   static Stage? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const Stage._(super.value, super.name);
+}
+
+/// One Run is still one Task. A session can own a sequence of runs.
+class SessionEventKind extends $pb.ProtobufEnum {
+  static const SessionEventKind IMPORTED =
+      SessionEventKind._(0, _omitEnumNames ? '' : 'IMPORTED');
+  static const SessionEventKind STARTED =
+      SessionEventKind._(1, _omitEnumNames ? '' : 'STARTED');
+  static const SessionEventKind INVOKED =
+      SessionEventKind._(2, _omitEnumNames ? '' : 'INVOKED');
+  static const SessionEventKind ASKED =
+      SessionEventKind._(3, _omitEnumNames ? '' : 'ASKED');
+  static const SessionEventKind ANSWERED =
+      SessionEventKind._(4, _omitEnumNames ? '' : 'ANSWERED');
+  static const SessionEventKind GRANT_REQUESTED =
+      SessionEventKind._(5, _omitEnumNames ? '' : 'GRANT_REQUESTED');
+  static const SessionEventKind GRANT_ALLOWED =
+      SessionEventKind._(6, _omitEnumNames ? '' : 'GRANT_ALLOWED');
+  static const SessionEventKind GRANT_DENIED =
+      SessionEventKind._(7, _omitEnumNames ? '' : 'GRANT_DENIED');
+  static const SessionEventKind DRAFT_SAVED =
+      SessionEventKind._(8, _omitEnumNames ? '' : 'DRAFT_SAVED');
+  static const SessionEventKind REVISION_REQUESTED =
+      SessionEventKind._(9, _omitEnumNames ? '' : 'REVISION_REQUESTED');
+  static const SessionEventKind FINISHED =
+      SessionEventKind._(10, _omitEnumNames ? '' : 'FINISHED');
+  static const SessionEventKind STOPPED =
+      SessionEventKind._(11, _omitEnumNames ? '' : 'STOPPED');
+  static const SessionEventKind FAILED =
+      SessionEventKind._(12, _omitEnumNames ? '' : 'FAILED');
+  static const SessionEventKind RESUMED =
+      SessionEventKind._(13, _omitEnumNames ? '' : 'RESUMED');
+  static const SessionEventKind COMPACTED =
+      SessionEventKind._(14, _omitEnumNames ? '' : 'COMPACTED');
+  static const SessionEventKind UNCHANGED =
+      SessionEventKind._(15, _omitEnumNames ? '' : 'UNCHANGED');
+
+  static const $core.List<SessionEventKind> values = <SessionEventKind>[
+    IMPORTED,
+    STARTED,
+    INVOKED,
+    ASKED,
+    ANSWERED,
+    GRANT_REQUESTED,
+    GRANT_ALLOWED,
+    GRANT_DENIED,
+    DRAFT_SAVED,
+    REVISION_REQUESTED,
+    FINISHED,
+    STOPPED,
+    FAILED,
+    RESUMED,
+    COMPACTED,
+    UNCHANGED,
+  ];
+
+  static final $core.List<SessionEventKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 15);
+  static SessionEventKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const SessionEventKind._(super.value, super.name);
 }
 
 class InstallStage extends $pb.ProtobufEnum {

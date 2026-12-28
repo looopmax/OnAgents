@@ -1,12 +1,15 @@
+mod agent_loop;
+mod agent_ui;
 mod collaboration;
+mod context;
+mod discovery;
 mod engine;
 mod files;
 mod model;
 mod runtime;
+mod schema;
 mod store;
-mod wire {
-    include!(concat!(env!("OUT_DIR"), "/onagents.local.v2.rs"));
-}
+use schema::local::v3 as wire;
 
 use fs2::FileExt;
 use prost::Message;
@@ -65,14 +68,14 @@ async fn respond(mut stream: UnixStream, host: Arc<Mutex<Host>>, stopped: Arc<No
         Err(_) => return,
     };
     let reply = result.unwrap_or_else(|error| Reply {
-        version: 2,
+        version: 3,
         error,
         ..Default::default()
     });
     let mut body = reply.encode_to_vec();
     if body.len() > MAX_REPLY {
         body = Reply {
-            version: 2,
+            version: 3,
             error: "回复超过本机传输上限。".into(),
             ..Default::default()
         }

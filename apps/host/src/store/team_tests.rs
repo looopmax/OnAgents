@@ -6,6 +6,7 @@ fn available() -> Conditions {
     Conditions {
         busy: 0,
         activity_id: String::new(),
+        discovery_id: String::new(),
         installing: false,
         can_run: Ok(()),
         can_install: Ok(()),
@@ -14,7 +15,7 @@ fn available() -> Conditions {
 
 fn command(operation: Operation, id: &str, task_id: u32, revision: u32) -> Command {
     Command {
-        version: 2,
+        version: 3,
         operation: operation as i32,
         command_id: id.into(),
         task_id,
@@ -122,10 +123,17 @@ fn v1_upgrade_backs_up_once_and_keeps_accepted_old_json() {
         task,
         files: vec![],
         spent_ms: 500,
+        context: Default::default(),
     };
     let mut old_json = serde_json::to_value(record).unwrap();
     let old_task = old_json["task"].as_object_mut().unwrap();
     old_task.remove("team");
+    old_task.remove("interaction");
+    old_task.remove("execution_device");
+    old_task["row"]
+        .as_object_mut()
+        .unwrap()
+        .remove("session_id");
     old_task.remove("step");
     old_task.remove("turns");
     old_task.remove("budget_exhausted");
@@ -269,14 +277,18 @@ fn team_commands_freeze_roles_and_gate_call_reservations() {
     );
     assert_eq!(work.task.attempts, 1);
 
-    store.reserve_next(1, 2, Duration::from_secs(3)).unwrap();
+    store
+        .reserve_next(1, 2, Duration::from_secs(3), Step::Question)
+        .unwrap();
     assert_eq!(selected(&store).attempts, 2);
     let cancel = command(Operation::Cancel, "cancel-team", 1, 2);
     assert!(matches!(
         apply(&mut store, &cancel),
         Ok((_, Effect::Cancel))
     ));
-    assert!(store.reserve_next(1, 2, Duration::from_secs(4)).is_err());
+    assert!(store
+        .reserve_next(1, 2, Duration::from_secs(4), Step::Question)
+        .is_err());
     assert_eq!(selected(&store).attempts, 2);
 }
 
@@ -309,7 +321,9 @@ fn same_named_members_do_not_inherit_another_teams_evidence_after_restart() {
     assert!(call.prompt.contains("ONLY_FOR_A"));
     for out in [r#"{"1":2}"#, "ONLY_FOR_A？", "ONLY_FOR_A。"] {
         assert!(matches!(flow.advance(completion(out)), Ok(Next::Run(_))));
-        store.reserve_next(1, 2, Duration::ZERO).unwrap();
+        store
+            .reserve_next(1, 2, Duration::ZERO, Step::Question)
+            .unwrap();
     }
     let Next::Finish(done) = flow.advance(completion("SUMMARY_FOR_A")).unwrap() else {
         panic!("no first draft")
@@ -369,7 +383,9 @@ fn a_crash_between_roles_needs_a_fresh_grant_and_discards_partial_turns() {
     apply(&mut store, &starts(saved, &file, "start")).unwrap();
     let approve = command(Operation::Approve, "grant", 1, 1);
     apply(&mut store, &approve).unwrap();
-    store.reserve_next(1, 2, Duration::from_secs(20)).unwrap();
+    store
+        .reserve_next(1, 2, Duration::from_secs(20), Step::Question)
+        .unwrap();
     drop(store);
     let mut store = Store::open(&path).unwrap();
     let after = selected(&store);
@@ -403,7 +419,9 @@ fn exhausted_team_task_cannot_be_revised() {
         panic!()
     };
     for _ in 0..(MAX_CALLS - 1) {
-        store.reserve_next(1, 2, Duration::ZERO).unwrap();
+        store
+            .reserve_next(1, 2, Duration::ZERO, Step::Question)
+            .unwrap();
     }
     assert_eq!(selected(&store).attempts, MAX_CALLS);
     store

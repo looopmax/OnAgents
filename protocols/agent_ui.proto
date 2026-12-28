@@ -1,0 +1,46 @@
+syntax = "proto3";
+package onagents.ui.v1;
+
+// A bounded, declarative view. No URLs, executable markup, callbacks, paths,
+// permission grants or Host operations. Only the Host assigns identities.
+enum UiKind {
+  UNSPECIFIED = 0;
+  TEXT = 1;
+  PARAGRAPH = 2;
+  SINGLE = 3;
+  MULTIPLE = 4;
+  TOGGLE = 5;
+  NOTE = 6;
+}
+message UiField {
+  uint32 id = 1;
+  UiKind kind = 2;
+  string label = 3;
+  repeated string options = 4; // 1-based positions within this field.
+  bool required = 5;
+}
+message UiSurface {
+  uint32 version = 1;
+  string id = 2;
+  string title = 3;
+  string description = 4;
+  repeated UiField fields = 5;
+  repeated string actions = 6; // Labels for submit intents, indexed from 1.
+}
+message UiSelection {
+  repeated uint32 indices = 1;
+}
+message UiAnswer {
+  uint32 field_id = 1;
+  oneof value {
+    string text = 2;
+    UiSelection selection = 3;
+    bool checked = 4;
+  }
+}
+message UiEvent {
+  uint32 version = 1;
+  string surface_id = 2;
+  uint32 action = 3;
+  repeated UiAnswer answers = 4;
+}

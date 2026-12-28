@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:onagents_demo/onagents_demo.dart';
 
 import 'design.dart';
+import 'devices/preview.dart';
 import 'dialogs.dart';
 import 'session.dart';
 import 'local/transport.dart';
@@ -644,6 +645,16 @@ class _SidebarState extends State<Sidebar> {
                     const Icon(LucideIcons.monitor, color: navText, size: 20),
                     onTap: () => context.go('/local'),
                   ),
+                _NavItem(
+                  '我的设备',
+                  const Icon(
+                    LucideIcons.monitorSmartphone,
+                    color: navText,
+                    size: 20,
+                  ),
+                  extra: const Label('模拟', fg: navText, bg: Color(0x20ffffff)),
+                  onTap: () => previewDevices(context),
+                ),
                 _NavItem(
                   '智能体',
                   const Icon(LucideIcons.bot, color: navText, size: 20),

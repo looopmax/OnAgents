@@ -1,20 +1,23 @@
 import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Step;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../design.dart';
+import '../devices/devices.dart';
 import '../dialogs.dart' show panel, confirm;
 import 'compare.dart';
 import 'generated/local.pb.dart';
-import 'prompts.dart';
+import '../agent_ui/surface.dart';
+import 'conversation.dart';
 import 'session.dart';
 import 'setup.dart';
 import 'team_timeline.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
+  Stage.NEEDS_INPUT => '等待回复',
   Stage.RUNNING => '正在生成',
   Stage.REVIEW => '待验收',
   Stage.ACCEPTED => '已验收',
@@ -29,15 +32,10 @@ String dateLabel(int seconds) {
   return '${time.month} 月 ${time.day} 日  ${two(time.hour)}:${two(time.minute)}';
 }
 
-const _ideas = {
-  '整理周报': weeklyGoal,
-  '提炼要点': '提炼最重要的三点，并列出还需要核实的内容。',
-  '列出待办': '整理待办事项，按优先级排序。负责人和截止时间未明确的请标注待确认。',
-};
-
 /// Kept in memory by the local workbench, separately for every recipient.
 class LocalEntry {
   String goal = '';
+  bool requestInput = false;
   final files = <String>[];
 }
 
@@ -124,6 +122,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
     if (await widget.session.submit(
           Operation.START,
           team: widget.team,
+          requestInput: widget.entry.requestInput,
           text: goal.text.trim(),
           paths: List.of(files),
         ) &&
@@ -296,23 +295,11 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                     : '可选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取。',
                 style: type(13, color: subtle),
               ),
-              const SizedBox(height: 24),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final idea in _ideas.entries)
-                    ActionChip(
-                      label: Text(idea.key),
-                      backgroundColor: paper,
-                      onPressed: () => goal.value = TextEditingValue(
-                        text: idea.value,
-                        selection: TextSelection.collapsed(
-                          offset: idea.value.length,
-                        ),
-                      ),
-                    ),
-                ],
+              const SizedBox(height: 12),
+              InputPreference(
+                value: widget.entry.requestInput,
+                onChanged: (value) =>
+                    setState(() => widget.entry.requestInput = value),
               ),
             ],
           ),
@@ -674,13 +661,35 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
     );
   }
 
+  Widget _interaction() {
+    final displayed = task;
+    if (!displayed.hasInteraction() || !displayed.interaction.hasSurface()) {
+      return const Text('无法读取交互内容，请重新连接。');
+    }
+    return AgentSurface(
+      key: ValueKey(displayed.interaction.surface.id),
+      surface: displayed.interaction.surface,
+      enabled: enabled && session.ready && !session.working,
+      onSubmit: (event) => session.submit(
+        Operation.SUBMIT_INPUT,
+        target: displayed,
+        uiEvent: event,
+      ),
+    );
+  }
+
   Widget _status() => switch (stage) {
+    Stage.NEEDS_INPUT => _interaction(),
     Stage.WAITING => _approval(),
     Stage.RUNNING => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (task.hasTeam()) TeamTimeline(task: task),
-        if (!task.hasTeam() || task.partial.isNotEmpty) ...[
+        if (task.step == Step.DESIGN)
+          Text('成员正在根据目标准备问题…', style: type(16, color: body))
+        else if (task.hasTeam())
+          TeamTimeline(task: task),
+        if (task.step != Step.DESIGN &&
+            (!task.hasTeam() || task.partial.isNotEmpty)) ...[
           if (task.hasTeam()) const SizedBox(height: 14),
           Text(
             task.partial.isEmpty ? '正在加载本机模型…' : '${task.partial} ▍',
@@ -733,7 +742,10 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       const SizedBox(height: 13),
       Text(dateLabel(task.row.created), style: type(13, color: subtle)),
       const SizedBox(height: 16),
+      if (session.view?.hasSession() == true)
+        SessionInfo(session.view!.session),
       Text('本地推理 · ${task.attempts} / 12 次调用', style: type(13, color: subtle)),
+      ExecutionDevice(task: task, session: session),
       const SizedBox(height: 18),
       const Divider(),
       const SizedBox(height: 18),
@@ -750,7 +762,13 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       ] else
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text('仅使用任务描述和本任务的修改记录。', style: type(13, color: subtle)),
+          child: Text(
+            session.view?.session.acceptedTurns != 0 &&
+                    task.row.id != task.row.sessionId
+                ? '沿用本次会话已验收的内容，未读取附件。'
+                : '使用任务描述、你的回答和修改记录，未读取附件。',
+            style: type(13, color: subtle),
+          ),
         ),
       const SizedBox(height: 18),
       const Divider(),
@@ -896,11 +914,26 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                             style: type(14, color: subtle),
                           ),
                         ),
+                      if (task.hasInteraction() &&
+                          task.interaction.hasResponse())
+                        AgentReceipt(
+                          surface: task.interaction.surface,
+                          event: task.interaction.response,
+                        ),
                       if (stage != Stage.REVIEW && stage != Stage.ACCEPTED) ...[
                         _status(),
                         const SizedBox(height: 22),
                       ],
                       if (task.drafts.isNotEmpty) _result(),
+                      if ((stage == Stage.ACCEPTED ||
+                              stage == Stage.CANCELLED) &&
+                          chosen == null &&
+                          session.view?.session.canContinue == true)
+                        NextTurn(
+                          key: ValueKey(task.row.id),
+                          task: task,
+                          session: session,
+                        ),
                     ],
                   ),
                 ),

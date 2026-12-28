@@ -8,9 +8,12 @@ class HarnessUnavailable implements Exception {
   const HarnessUnavailable();
 }
 
-/// Only raised by a read-only v2 probe against a v1 listener.
+const protocolVersion = 3;
+
+/// Only raised by a read-only probe against a known older listener.
 class LegacyHarness implements Exception {
-  const LegacyHarness();
+  const LegacyHarness(this.version);
+  final int version;
 }
 
 abstract interface class LocalTransport {

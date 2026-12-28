@@ -1,5 +1,6 @@
 syntax = "proto3";
-package onagents.local.v2;
+package onagents.local.v3;
+import "agent_ui.proto";
 
 // One request and one reply per private Unix socket. Four-byte big-endian size.
 enum Operation {
@@ -17,20 +18,48 @@ enum Operation {
   RETRY = 11;
   STOP_HOST = 12;
   SAVE_TEAM = 13;
+  SUBMIT_INPUT = 14;
+  RENAME_DEVICE = 15;
+  DISCOVER_DEVICES = 16;
+  END_DISCOVERY = 17;
 }
 message Command {
   uint32 version = 1;
   string command_id = 2;
   Operation operation = 3;
   uint32 task_id = 4;       // SYNC: 0 selects the most recently created task.
-  uint32 revision = 5;      // Required for all task mutations except START.
+  uint32 revision = 5;      // Displayed task revision, also required with continue_from.
   uint32 draft_version = 6; // Required for REVISE and ACCEPT.
   Member member = 7;
   string text = 8;          // Goal, revision instruction or offline model path.
   repeated string paths = 9;
   uint32 offset = 10;       // First displayed history row, newest first.
-  string expected_activity = 11; // STOP_HOST / CANCEL_INSTALL: activity shown to the user.
+  string expected_activity = 11; // STOP_HOST / CANCEL_INSTALL / END_DISCOVERY: activity shown to the user.
   Team team = 12; // SAVE_TEAM: full configuration. START: id and revision only.
+  bool request_input = 13; // START: ask the agent for an interactive brief.
+  onagents.ui.v1.UiEvent ui_event = 14; // SUBMIT_INPUT only.
+  uint32 continue_from = 15; // START: explicit continuation from the latest eligible task.
+  string device_id = 16; // RENAME_DEVICE / DISCOVER_DEVICES. revision targets the displayed profile.
+}
+// Private local identity. Never advertised on the network. This identifier
+// is not an authentication credential or a device pairing key.
+message DeviceProfile {
+  string id = 1;
+  string name = 2;
+  string platform = 3;
+  string architecture = 4;
+  uint32 revision = 5;
+}
+// Untrusted, in-memory visibility only. Never usable as an execution target.
+message NearbyDevice {
+  string name = 1;
+  string platform = 2;
+  string token = 3; // Random per discovery, not a pairing code.
+}
+message DiscoveryView {
+  string activity_id = 1;
+  uint32 seconds_left = 2;
+  repeated NearbyDevice nearby = 3;
 }
 message Member {
   string name = 1;
@@ -52,6 +81,7 @@ enum Step {
   QUESTION = 2;
   ANSWER = 3;
   WRITE = 4;
+  DESIGN = 5;
 }
 message Citation {
   uint32 file = 1; // 1-based index into the approved files.
@@ -73,6 +103,7 @@ enum Stage {
   DECLINED = 4;
   CANCELLED = 5;
   INTERRUPTED = 6;
+  NEEDS_INPUT = 7;
 }
 message TaskRow {
   uint32 id = 1;
@@ -83,6 +114,7 @@ message TaskRow {
   string member_name = 6;
   uint32 team_id = 7;
   string team_name = 8; // Historical name at task creation, even after renaming.
+  uint32 session_id = 9; // Stable across runs of one conversation.
 }
 message Source {
   string path = 1;
@@ -97,6 +129,50 @@ message Draft {
   uint32 created = 6;
   repeated Turn turns = 7; // Evidence and exchanges used for this version only.
 }
+message Interaction {
+  onagents.ui.v1.UiSurface surface = 1;
+  onagents.ui.v1.UiEvent response = 2;
+  uint32 input_tokens = 3;
+  uint32 output_tokens = 4;
+}
+// One Run is still one Task. A session can own a sequence of runs.
+enum SessionEventKind {
+  IMPORTED = 0;
+  STARTED = 1;
+  INVOKED = 2;
+  ASKED = 3;
+  ANSWERED = 4;
+  GRANT_REQUESTED = 5;
+  GRANT_ALLOWED = 6;
+  GRANT_DENIED = 7;
+  DRAFT_SAVED = 8;
+  REVISION_REQUESTED = 9;
+  FINISHED = 10;
+  STOPPED = 11;
+  FAILED = 12;
+  RESUMED = 13;
+  COMPACTED = 14;
+  UNCHANGED = 15;
+}
+message SessionEvent {
+  uint32 sequence = 1;
+  uint32 task_id = 2;
+  uint32 revision = 3;
+  SessionEventKind kind = 4;
+  Step step = 5;
+  uint32 created = 6;
+  uint32 attempt = 7;
+  uint32 draft_version = 8;
+}
+message SessionView {
+  uint32 id = 1;
+  uint32 latest_task = 2;
+  uint32 accepted_turns = 3;
+  uint32 compacted_turns = 4;
+  uint32 sequence = 5;
+  repeated SessionEvent recent_events = 6; // Last 32, in order. No prompts.
+  bool can_continue = 7;
+}
 message Task {
   TaskRow row = 1;
   Member member = 2;
@@ -110,6 +186,8 @@ message Task {
   Step step = 10; // Temporary progress, separate from the persisted Stage.
   repeated Turn turns = 11; // Current generation only.
   bool budget_exhausted = 12; // Snapshot only. Cannot afford another full generation.
+  DeviceProfile execution_device = 14; // Frozen when creating a task. Absent on v1/v2 imports.
+  Interaction interaction = 13; // Absent for direct tasks. Saved with the task.
 }
 enum InstallStage {
   MISSING = 0;
@@ -142,6 +220,9 @@ message Snapshot {
   string activity_id = 7; // Command that started the current job, empty when idle.
   repeated Team teams = 8;
   map<uint32,uint32> pending_by_team = 9; // team id -> non-terminal task, across all pages.
+  SessionView session = 10; // For the selected task.
+  DiscoveryView discovery = 12; // Only present during explicit temporary discovery.
+  DeviceProfile device = 11; // Describes this local Harness, never a nearby unverified peer.
 }
 message Reply {
   uint32 version = 1;

@@ -1,90 +1,15 @@
 // Run from apps/client: dart run tool/local_smoke.dart /abs/host /abs/model.gguf
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 import 'package:onagents/local/generated/local.pb.dart';
-import 'package:onagents/local/native_io.dart';
-import 'package:onagents/local/transport.dart' show HarnessUnavailable;
 import 'package:onagents/local/prompts.dart';
 
-final random = Random.secure();
+import 'harness_smoke.dart';
+import 'smoke_support.dart';
 
-String id() =>
-    List.generate(16, (_) => random.nextInt(16).toRadixString(16)).join();
-void check(bool ok, String message) {
-  if (!ok) throw StateError(message);
-}
-
-void log(String message) => stdout.writeln('[local-smoke] $message');
-
-Future<Reply> send(String socketPath, Command command) =>
-    NativeTransport('', socketPath).request(command);
-
-Command command(
-  Operation op, {
-  int task = 0,
-  int revision = 0,
-  int draft = 0,
-  Member? member,
-  Team? team,
-  String text = '',
-  List<String> paths = const [],
-  String? commandId,
-}) => Command(
-  version: 2,
-  commandId: commandId ?? id(),
-  operation: op,
-  taskId: task,
-  revision: revision,
-  draftVersion: draft,
-  member: member,
-  team: team,
-  text: text,
-  paths: paths,
-);
-
-Future<Reply> ok(String socket, Command cmd) async {
-  final reply = await send(socket, cmd);
-  check(
-    reply.error.isEmpty,
-    '${cmd.operation.name} failed (Host returned an error)',
-  );
-  log('${cmd.operation.name} ok');
-  return reply;
-}
-
-Future<Reply> waitFor(
-  String socket,
-  bool Function(Reply) done,
-  String label,
-) async {
-  final end = DateTime.now().add(const Duration(minutes: 4));
-  while (DateTime.now().isBefore(end)) {
-    try {
-      final reply = await send(socket, command(Operation.SYNC));
-      check(reply.error.isEmpty, 'SYNC failed (Host returned an error)');
-      if (reply.snapshot.model.error.isNotEmpty) {
-        throw StateError(reply.snapshot.model.error);
-      }
-      if (reply.snapshot.selected.error.isNotEmpty) {
-        throw StateError(reply.snapshot.selected.error);
-      }
-      if (done(reply)) {
-        log(label);
-        return reply;
-      }
-    } on HarnessUnavailable {
-      // Startup and restart may take a moment to bind the private socket.
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-  }
-  throw TimeoutException('timed out waiting for $label');
-}
-
-Task selected(Reply r) {
-  check(r.hasSnapshot() && r.snapshot.hasSelected(), 'no selected task');
-  return r.snapshot.selected;
-}
+// An example-only benchmark. No report-specific rule belongs in the Harness.
+const weeklyGoal =
+    '请把周记整理为简洁的项目周报。保留项目代号，依次写出本周进展、风险和下一步。保留计划与实际的区别、具体日期和数据变化。';
 
 // Regression from manual testing: the first draft called a before/after metric
 // a "plan", then lost the metric entirely while moving the risk up.
@@ -161,8 +86,10 @@ Future<void> weeklyReport(String socket, Directory root) async {
 
 Future<void> main(List<String> args) async {
   check(
-    args.length == 2 || (args.length == 3 && args.last == '--team-only'),
-    'usage: dart run tool/local_smoke.dart /abs/host /abs/model.gguf [--team-only]',
+    args.length == 2 ||
+        (args.length == 3 &&
+            const ['--team-only', '--harness'].contains(args.last)),
+    'usage: dart run tool/local_smoke.dart /abs/host /abs/model.gguf [--harness|--team-only]',
   );
   final host = File(args[0]);
   final model = File(args[1]);
@@ -230,8 +157,10 @@ Future<void> main(List<String> args) async {
       command(
         Operation.SAVE_MEMBER,
         member: Member(
-          name: '周报编辑',
-          instructions: '保留项目代号，只依据提供的记录写作。',
+          name: args.last == '--harness' ? defaultMemberName : '周报编辑',
+          instructions: args.last == '--harness'
+              ? defaultMemberInstructions
+              : '保留项目代号，只依据提供的记录写作。',
           avatar: 0,
         ),
       ),
@@ -270,7 +199,15 @@ Future<void> main(List<String> args) async {
     }
 
     if (args.length == 3) {
-      await checkTeamAndRestart();
+      if (args.last == '--harness') {
+        await exerciseHarness(socketPath, () async {
+          await ok(socketPath, command(Operation.STOP_HOST));
+          await stopProcess();
+          await startHost();
+        });
+      } else {
+        await checkTeamAndRestart();
+      }
       await ok(socketPath, command(Operation.STOP_HOST));
       await stopProcess();
       log('PASS');

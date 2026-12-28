@@ -10,9 +10,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-mod wire {
-    include!(concat!(env!("OUT_DIR"), "/onagents.local.v2.rs"));
-}
+#[path = "../src/schema.rs"]
+mod schema;
+use schema::local::v3 as wire;
 use wire::{Command, Member, Operation, Reply};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -79,7 +79,7 @@ fn exchange(data: &Path, length: u32, body: &[u8]) -> Reply {
         bytes.len() - 4
     );
     let reply = Reply::decode(&bytes[4..]).unwrap();
-    assert_eq!(reply.version, 2);
+    assert_eq!(reply.version, 3);
     reply
 }
 
@@ -90,7 +90,7 @@ fn send(data: &Path, command: &Command) -> Reply {
 
 fn cmd(op: Operation, id: &str) -> Command {
     Command {
-        version: 2,
+        version: 3,
         command_id: id.into(),
         operation: op.into(),
         ..Default::default()

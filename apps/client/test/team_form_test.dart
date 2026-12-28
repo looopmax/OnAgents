@@ -41,10 +41,10 @@ void main() {
   testWidgets(
     'a new team suggests an unused name and catches duplicates in place',
     (tester) async {
-      await openForm(tester, takenNames: {'周报组', '周报组 2'});
-      expect(find.text('周报组 3'), findsOneWidget);
+      await openForm(tester, takenNames: {'协作小组', '协作小组 2'});
+      expect(find.text('协作小组 3'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(1), '我的编辑');
-      await tester.enterText(find.byType(TextField).first, ' 周报组 2 ');
+      await tester.enterText(find.byType(TextField).first, ' 协作小组 2 ');
       await tester.pumpAndSettle();
       expect(find.text('这个小组名已被使用'), findsOneWidget);
       expect(
@@ -69,7 +69,7 @@ void main() {
     Team? saved;
     await openForm(tester, onResult: (value) => saved = value);
     expect(find.text('创建本机小组'), findsOneWidget);
-    expect(find.text('周报组'), findsOneWidget);
+    expect(find.text('协作小组'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), '研究小组');
     await tester.enterText(find.byType(TextField).at(1), '编辑甲');
     await tester.enterText(find.byType(TextField).at(2), '摘录来源并整理事实');

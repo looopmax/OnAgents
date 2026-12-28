@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/design.dart';
 import 'package:onagents/local/compare.dart';
+import 'package:onagents/local/generated/agent_ui.pb.dart';
 import 'package:onagents/local/generated/local.pb.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/local/prompts.dart';
@@ -14,6 +15,7 @@ class MemoryLink implements LocalTransport {
   Snapshot snapshot;
   bool running;
   bool legacy = false;
+  int legacyVersion = 1;
   bool jobStartedDuringUpgrade = false;
   int starts = 0;
   final requests = <Command>[];
@@ -30,19 +32,21 @@ class MemoryLink implements LocalTransport {
     requests.add(c);
     if (!running) throw const HarnessUnavailable();
     if (legacy) {
-      if (c.version == 2 && c.operation == Operation.SYNC) {
-        throw const LegacyHarness();
+      if (c.version == protocolVersion && c.operation == Operation.SYNC) {
+        throw LegacyHarness(legacyVersion);
       }
-      if (c.version != 1) throw const FormatException();
+      if (c.version != legacyVersion) throw const FormatException();
       if (c.operation == Operation.SYNC) {
-        return Reply(version: 1, snapshot: snapshot.deepCopy());
+        return Reply(version: legacyVersion, snapshot: snapshot.deepCopy());
       }
       if (c.operation == Operation.STOP_HOST && c.expectedActivity.isEmpty) {
-        if (jobStartedDuringUpgrade) return Reply(version: 1, error: 'busy');
+        if (jobStartedDuringUpgrade) {
+          return Reply(version: legacyVersion, error: 'busy');
+        }
         legacy = running = false;
-        return Reply(version: 1, stopping: true);
+        return Reply(version: legacyVersion, stopping: true);
       }
-      throw StateError('unexpected v1 operation');
+      throw StateError('unexpected legacy operation');
     }
     if (dropNext) {
       dropNext = false;
@@ -61,7 +65,7 @@ class MemoryLink implements LocalTransport {
     }
     if (c.operation == Operation.STOP_HOST) {
       running = false;
-      return Reply(version: 2, stopping: true);
+      return Reply(version: protocolVersion, stopping: true);
     }
     if (c.operation == Operation.START) {
       snapshot.selected = fixture(Stage.REVIEW).selected..row.goal = c.text;
@@ -75,7 +79,7 @@ class MemoryLink implements LocalTransport {
     if (c.operation == Operation.ACCEPT) {
       snapshot = fixture(Stage.ACCEPTED, versions: c.draftVersion);
     }
-    return Reply(version: 2, snapshot: snapshot.deepCopy());
+    return Reply(version: protocolVersion, snapshot: snapshot.deepCopy());
   }
 }
 
@@ -141,34 +145,107 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 
 void main() {
   testWidgets(
-    'switching an idle old Harness requires confirmation and only starts once',
+    'initial interaction is opt-in and answers are not file approvals',
     (t) async {
-      final link = MemoryLink(fixture(Stage.ACCEPTED, versions: 1))
-        ..legacy = true;
+      final input = MemoryLink(fixture(null));
+      await show(t, input);
+      await t.enterText(find.byType(TextField), '准备一场活动');
+      await tap(t, find.text('让 AI 先提问'));
+      await tap(t, find.text('发起任务'));
+      final start = input.requests.last;
+      expect(start.operation, Operation.START);
+      expect(start.requestInput, isTrue);
+      expect(start.continueFrom, 0);
+      expect(start.hasUiEvent(), isFalse);
+      await t.pumpWidget(const SizedBox());
+
+      final waiting = fixture(Stage.NEEDS_INPUT);
+      waiting.selected.interaction = Interaction(
+        surface: UiSurface(
+          version: 1,
+          id: 'event-7',
+          title: '地点',
+          actions: ['室内', '户外'],
+        ),
+      );
+      final link = MemoryLink(waiting);
       await show(t, link);
-      expect(link.requests.single.operation, Operation.SYNC);
-      expect(link.starts, 0);
-      await tap(t, find.text('升级服务'));
-      expect(find.text('升级本机服务？'), findsOneWidget);
-      await tap(t, find.byTooltip('关闭'));
-      expect(link.requests, hasLength(1));
-      await tap(t, find.text('升级服务'));
-      await tap(t, find.text('确认升级'));
-      await t.pump(const Duration(milliseconds: 400));
-      await t.pump(const Duration(milliseconds: 400));
-      expect(find.text('第1版报告'), findsOneWidget);
-      expect(link.starts, 1);
-      final stop = link.requests
-          .where((c) => c.operation == Operation.STOP_HOST)
-          .single;
-      expect(stop.version, 1);
-      expect(stop.commandId, isNotEmpty);
-      expect(stop.expectedActivity, isEmpty);
-      expect(link.requests.last.version, 2);
+      await tap(t, find.text('户外'));
+      final answer = link.requests.last;
+      expect(answer.operation, Operation.SUBMIT_INPUT);
+      expect(answer.taskId, 7);
+      expect(answer.revision, 4);
+      expect(answer.uiEvent.surfaceId, 'event-7');
+      expect(answer.uiEvent.action, 2);
+      expect(
+        link.requests.any((c) => c.operation == Operation.APPROVE),
+        isFalse,
+      );
       await t.pumpWidget(const SizedBox());
     },
   );
 
+  for (final stage in [Stage.ACCEPTED, Stage.CANCELLED]) {
+    testWidgets('a continuation binds to the visible $stage turn', (t) async {
+      final snapshot = fixture(stage, versions: stage == Stage.ACCEPTED ? 1 : 0)
+        ..session = SessionView(
+          id: 3,
+          latestTask: 7,
+          acceptedTurns: 5,
+          compactedTurns: 2,
+          canContinue: true,
+        );
+      snapshot.selected.sources.clear();
+      final link = MemoryLink(snapshot);
+      await show(t, link);
+      expect(find.text('继续对话'), findsOneWidget);
+      expect(find.textContaining('2 轮已压缩'), findsOneWidget);
+      await t.enterText(find.byType(TextField).last, '给出一个例子');
+      await t.pumpAndSettle();
+      await tap(t, find.text('发送'));
+      final cmd = link.requests.last;
+      expect(cmd.operation, Operation.START);
+      expect(cmd.continueFrom, 7);
+      expect(cmd.revision, 4);
+      expect(cmd.taskId, 0);
+      expect(cmd.requestInput, isFalse);
+      expect(cmd.paths, isEmpty);
+      expect(cmd.hasTeam(), isFalse);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final version in [1, 2]) {
+    testWidgets(
+      'switching an idle v$version Harness requires confirmation and only starts once',
+      (t) async {
+        final link = MemoryLink(fixture(Stage.ACCEPTED, versions: 1))
+          ..legacy = true
+          ..legacyVersion = version;
+        await show(t, link);
+        expect(link.requests.single.operation, Operation.SYNC);
+        expect(link.starts, 0);
+        await tap(t, find.text('升级服务'));
+        expect(find.text('升级本机服务？'), findsOneWidget);
+        await tap(t, find.byTooltip('关闭'));
+        expect(link.requests, hasLength(1));
+        await tap(t, find.text('升级服务'));
+        await tap(t, find.text('确认升级'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text('第1版报告'), findsOneWidget);
+        expect(link.starts, 1);
+        final stop = link.requests
+            .where((c) => c.operation == Operation.STOP_HOST)
+            .single;
+        expect(stop.version, version);
+        expect(stop.commandId, isNotEmpty);
+        expect(stop.expectedActivity, isEmpty);
+        expect(link.requests.last.version, protocolVersion);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
   test(
     'a busy legacy job or a job that races confirmation cannot be stopped',
     () async {
@@ -277,7 +354,10 @@ void main() {
     final session = LocalSession(link);
     addTearDown(session.dispose);
     await session.connect();
-    final old = Reply(version: 2, snapshot: link.snapshot.deepCopy());
+    final old = Reply(
+      version: protocolVersion,
+      snapshot: link.snapshot.deepCopy(),
+    );
     link.pending = Completer<Reply>();
     final pending = session.refresh();
     expect(
@@ -444,7 +524,7 @@ void main() {
     await tap(t, find.text('创建第一个小组'));
     await tap(t, find.text('保存配置'));
     expect(link.requests.last.operation, Operation.SAVE_TEAM);
-    expect(find.textContaining('想让周报组'), findsOneWidget);
+    expect(find.textContaining('想让协作小组'), findsOneWidget);
     expect(find.text('留给个人的未发草稿'), findsNothing);
     await t.enterText(find.byType(TextField), '小组工作');
     await t.pump();
@@ -521,10 +601,11 @@ void main() {
     testWidgets('new task and approval fit a $size window', (t) async {
       final link = MemoryLink(fixture(null));
       await show(t, link, size: size);
-      await tap(t, find.text('整理周报'));
+      await t.enterText(find.byType(TextField), '整理三点想法');
+      await t.pumpAndSettle();
       await tap(t, find.text('发起任务'));
       expect(link.requests.last.operation, Operation.START);
-      expect(link.requests.last.text, contains('项目代号'));
+      expect(link.requests.last.text, '整理三点想法');
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
       final review = MemoryLink(fixture(Stage.WAITING));

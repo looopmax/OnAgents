@@ -1,5 +1,6 @@
 use crate::{
     collaboration::{Flow, Next},
+    discovery::Discovery,
     engine::{self, Call, Mode},
     files, model,
     store::{Conditions, Effect, Record, Store, LIMIT_MS},
@@ -34,12 +35,13 @@ impl Run {
         let rev = rec.row().revision;
         // Read the frozen file set only after durable approval. Each later
         // step is a bounded in-memory handoff and cannot reopen any source.
-        let docs = if rec.files.is_empty() {
+        let docs = if crate::agent_loop::designing(&rec.task) || rec.files.is_empty() {
             vec![]
         } else {
             files::read_approved(&rec.files)?
         };
-        let (flow, call) = Flow::begin(rec.task, docs)?;
+        let (flow, mut call) = Flow::begin(rec.task, docs)?;
+        call.history = rec.context;
         let (output, partial) = watch::channel(String::new());
         let handle = Self::launch(model, call, spent + start.elapsed(), output);
         Ok(Self {
@@ -89,6 +91,7 @@ pub struct Host {
     dir: PathBuf,
     model: Model,
     running: Option<Run>,
+    discovery: Option<Discovery>,
     installing: Option<Installation>,
     checkpoint: Instant,
     pub stopping: bool,
@@ -101,6 +104,7 @@ impl Host {
             model: model::status(&dir),
             dir,
             running: None,
+            discovery: None,
             installing: None,
             checkpoint: Instant::now(),
             stopping: false,
@@ -130,6 +134,11 @@ impl Host {
         Conditions {
             busy: self.busy(),
             activity_id: self.activity_id(),
+            discovery_id: self
+                .discovery
+                .as_ref()
+                .map(|d| d.id.clone())
+                .unwrap_or_default(),
             installing: self.installing.is_some(),
             can_install: model::preflight(&self.model, bytes),
             can_run: if self.model.stage() != InstallStage::Ready || self.installing.is_some() {
@@ -148,6 +157,7 @@ impl Host {
             model.set_stage(stage);
             model.received = bytes;
         }
+        view.discovery = self.discovery.as_ref().map(Discovery::view);
         view.model = Some(model);
         view.busy_task = self.busy();
         view.activity_id = self.activity_id();
@@ -190,6 +200,10 @@ impl Host {
     }
 
     pub async fn tick(&mut self) -> Result<(), String> {
+        // Network availability cannot take down inference or the local IPC listener.
+        if self.discovery.as_mut().is_some_and(|d| !d.tick()) {
+            self.discovery = None;
+        }
         if self
             .running
             .as_ref()
@@ -202,18 +216,27 @@ impl Host {
                 .unwrap_or_else(|_| Err("推理进程意外退出。".into()))
                 .and_then(|output| run.flow.advance(output));
             let result = match next {
-                Ok(Next::Run(call)) => match self.store.reserve_next(run.id, run.rev, elapsed) {
-                    Ok(()) => {
-                        let (output, partial) = watch::channel(String::new());
-                        run.partial = partial;
-                        run.handle =
-                            Run::launch(self.dir.join(model::ACTIVE), call, run.elapsed(), output);
-                        self.running = Some(run);
-                        self.checkpoint = Instant::now();
-                        return Ok(());
+                Ok(Next::Run(call)) => {
+                    match self
+                        .store
+                        .reserve_next(run.id, run.rev, elapsed, run.flow.step)
+                    {
+                        Ok(()) => {
+                            let (output, partial) = watch::channel(String::new());
+                            run.partial = partial;
+                            run.handle = Run::launch(
+                                self.dir.join(model::ACTIVE),
+                                call,
+                                run.elapsed(),
+                                output,
+                            );
+                            self.running = Some(run);
+                            self.checkpoint = Instant::now();
+                            return Ok(());
+                        }
+                        Err(reason) => Err(reason),
                     }
-                    Err(reason) => Err(reason),
-                },
+                }
                 Ok(Next::Finish(answer)) => Ok(answer),
                 Err(reason) => Err(reason),
             };
@@ -265,7 +288,7 @@ impl Host {
     }
 
     pub async fn handle(&mut self, cmd: Command, digest: &[u8]) -> Result<Reply, String> {
-        if cmd.version != 2 {
+        if cmd.version != 3 {
             return Err("客户端和本机服务版本不兼容。".into());
         }
         if self.stopping {
@@ -283,6 +306,13 @@ impl Host {
         };
         match effect {
             Effect::None => {}
+            Effect::Discover(profile) => {
+                self.discovery =
+                    Some(Discovery::open(cmd.command_id, &profile).map_err(|_| {
+                        "无法开启发现，请连接可信的局域网并检查组播权限。".to_owned()
+                    })?);
+            }
+            Effect::EndDiscovery => self.discovery = None,
             Effect::Run(rec) => {
                 self.checkpoint = Instant::now();
                 let (id, rev) = (rec.row().id, rec.row().revision);
@@ -324,7 +354,7 @@ impl Host {
             }
         }
         Ok(Reply {
-            version: 2,
+            version: 3,
             stopping: self.stopping,
             snapshot: if self.stopping {
                 None

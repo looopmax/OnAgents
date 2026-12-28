@@ -27,7 +27,7 @@ fi
 (
   cd apps/client
   flutter pub get --enforce-lockfile
-  dart format --output=none --set-exit-if-changed lib/*.dart lib/local/*.dart test tool
+  dart format --output=none --set-exit-if-changed lib/*.dart lib/agent_ui lib/devices lib/local/*.dart test tool
   flutter analyze --no-pub
   flutter test --no-pub --reporter=expanded
 )

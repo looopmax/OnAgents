@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../design.dart';
+import '../devices/devices.dart';
 import '../dialogs.dart' show confirm;
 import 'generated/local.pb.dart';
 import 'session.dart';
@@ -170,6 +171,24 @@ class _LocalPageState extends State<LocalPage> {
                         editMember(context, session);
                       },
                     ),
+                    if (view.hasDevice())
+                      _Nav(
+                        key: const ValueKey('devices'),
+                        leading: const Icon(
+                          LucideIcons.monitorSmartphone,
+                          color: navText,
+                          size: 22,
+                        ),
+                        title: '我的设备',
+                        caption: view.hasDiscovery()
+                            ? '发现中 · 附近 ${view.discovery.nearby.length} 台'
+                            : '${view.device.name} · ${view.device.platform}',
+                        trailing: LucideIcons.chevronRight,
+                        onTap: () {
+                          closeMenu();
+                          showDevices(context, session);
+                        },
+                      ),
                     _Nav(
                       leading: const Icon(LucideIcons.cpu, color: navText),
                       title: '本地模型',
@@ -395,7 +414,9 @@ class _LocalPageState extends State<LocalPage> {
                     Expanded(
                       child: Text(
                         online
-                            ? '服务运行中 · 仅此设备'
+                            ? session.view!.hasDevice()
+                                  ? '${session.view!.device.name} · ${session.view!.device.platform} · ${session.view!.hasDiscovery() ? "发现中" : "运行中"}'
+                                  : '本机服务运行中'
                             : session.connecting
                             ? '正在连接'
                             : '服务未连接',
@@ -410,6 +431,12 @@ class _LocalPageState extends State<LocalPage> {
             ),
           ),
           if (online) ...[
+            if (compact && session.view!.hasDevice())
+              IconButton(
+                onPressed: () => showDevices(context, session),
+                tooltip: '我的设备',
+                icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
+              ),
             if (compact && session.ready && session.view!.hasMember())
               IconButton(
                 onPressed: () => compose(),

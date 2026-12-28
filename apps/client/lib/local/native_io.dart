@@ -68,10 +68,10 @@ class NativeTransport implements LocalTransport {
         throw const FormatException('服务返回的消息不完整。');
       }
       final reply = Reply.fromBuffer(Uint8List.sublistView(data, 4));
-      if (command.version == 2 &&
+      if (command.version == protocolVersion &&
           command.operation == Operation.SYNC &&
-          reply.version == 1) {
-        throw const LegacyHarness();
+          const {1, 2}.contains(reply.version)) {
+        throw LegacyHarness(reply.version);
       }
       if (reply.version != command.version) {
         throw const FormatException('请检查本机服务版本。');

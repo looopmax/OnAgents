@@ -1,0 +1,9 @@
+root ::= "{\"title\":" string ",\"description\":" string ",\"fields\":[" field ("," field){0,5} "],\"actions\":[" string ("," string){0,2} "]}"
+field ::= "{\"kind\":" (plain | select | note) "}"
+plain ::= ("\"text\"" | "\"paragraph\"" | "\"toggle\"") label required
+select ::= ("\"single\"" | "\"multiple\"") label ",\"options\":[" option ("," option){1,5} "]" required
+note ::= "\"note\"" label
+label ::= ",\"label\":" string
+required ::= ",\"required\":" ("true" | "false")
+string ::= "\"" [^"\\\x00-\x1F\x5B\x5D\x7B\x7D]+ "\""
+option ::= "\"" [^"'\\,\x00-\x1F\x5B\x5D\x7B\x7D]+ "\""

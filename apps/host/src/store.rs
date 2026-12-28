@@ -1,8 +1,17 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
+mod device;
+#[cfg(test)]
+mod session_tests;
+mod sessions;
 #[cfg(test)]
 mod team_tests;
 mod teams;
+use crate::{
+    agent_loop::{self, Decision},
+    agent_ui,
+    context::Memory,
+};
 use crate::{engine::Completion, files, wire::*};
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -27,6 +36,8 @@ pub struct Record {
     // Only the record in the Host database contains the bound inode identity.
     pub files: Vec<files::Source>,
     pub spent_ms: u64,
+    #[serde(skip)]
+    pub context: Memory,
 }
 
 impl Record {
@@ -58,9 +69,11 @@ impl Record {
 
     fn check_generation_budget(&self) -> Result<(), String> {
         self.check_budget()?;
-        if self.task.team.is_some() && self.task.attempts + crate::collaboration::CALLS > MAX_CALLS
-        {
-            return Err("小组协作需要 4 次调用，剩余额度不足，请新建任务。".into());
+        let calls = agent_loop::minimum_calls(&self.task);
+        if self.task.attempts + calls > MAX_CALLS {
+            return Err(format!(
+                "这一轮需要 {calls} 次调用，剩余额度不足，请新建任务。"
+            ));
         }
         Ok(())
     }
@@ -68,11 +81,13 @@ impl Record {
     fn schedule(&mut self, approved: bool) -> Result<(), String> {
         self.check_generation_budget()?;
         self.task.error.clear();
-        if !self.files.is_empty() && !approved {
-            self.transition(Stage::Waiting);
-        } else {
-            self.task.attempts += 1;
-            self.transition(Stage::Running);
+        match agent_loop::decide(&self.task, approved) {
+            Decision::WaitForGrant => self.transition(Stage::Waiting),
+            Decision::WaitForInput => self.transition(Stage::NeedsInput),
+            Decision::Invoke(_) => {
+                self.task.attempts += 1;
+                self.transition(Stage::Running);
+            }
         }
         Ok(())
     }
@@ -84,12 +99,15 @@ pub enum Effect {
     Cancel,
     Install(Option<String>),
     CancelInstall,
+    Discover(DeviceProfile),
+    EndDiscovery,
     Stop,
 }
 
 pub struct Conditions {
     pub busy: u32,
     pub activity_id: String,
+    pub discovery_id: String,
     pub installing: bool,
     pub can_run: Result<(), String>,
     pub can_install: Result<(), String>,
@@ -128,9 +146,12 @@ fn record(conn: &Connection, id: u32) -> Result<Record, String> {
         .optional()
         .map_err(db)?
         .ok_or("找不到这项任务。")?;
-    let record: Record = serde_json::from_slice(&data).map_err(|_| DB)?;
+    let mut record: Record = serde_json::from_slice(&data).map_err(|_| DB)?;
     if record.task.row.as_ref().is_none_or(|r| r.id != id) || record.task.member.is_none() {
         return Err(DB.into());
+    }
+    if record.row().session_id == 0 {
+        record.task.row.as_mut().unwrap().session_id = id;
     }
     Ok(record)
 }
@@ -148,19 +169,20 @@ fn interrupt(conn: &Connection, id: u32) -> Result<(), String> {
     let mut rec = record(conn, id)?;
     rec.transition(Stage::Interrupted);
     rec.task.error = INTERRUPTED.into();
+    sessions::append(conn, &rec, SessionEventKind::Failed, Step::Idle)?;
     save(conn, &rec)
 }
 
-// Keep a standalone, consistent v1 image including any WAL pages. Never
+// Keep a standalone, consistent database image including any WAL pages. Never
 // replace an older backup. Failure leaves the original schema untouched.
-fn backup_before_upgrade(conn: &Connection, path: &Path) -> Result<(), String> {
+fn backup_before_upgrade(conn: &Connection, path: &Path, version: i32) -> Result<(), String> {
     use std::{fs::File, os::unix::fs::OpenOptionsExt};
     const BACKUP: &str = "无法备份旧版数据库，请检查本机可用空间和目录权限。";
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let path = path.with_extension(format!("v1-{stamp}.sqlite3"));
+    let path = path.with_extension(format!("v{version}-{stamp}.sqlite3"));
     let file = File::options()
         .write(true)
         .create_new(true)
@@ -182,7 +204,7 @@ impl Store {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if !(0..=2).contains(&version) {
+        if !(0..=3).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -195,12 +217,16 @@ impl Store {
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
         }
-        if version == 1 {
-            backup_before_upgrade(&conn, path)?;
+        if version == 1 || version == 2 {
+            backup_before_upgrade(&conn, path, version)?;
         }
         if version < 2 {
             teams::migrate(&conn)?;
         }
+        if version < 3 {
+            sessions::migrate(&conn)?;
+        }
+        device::ensure(&conn)?;
         // Crashes leave the attempt charged. Never infer or access files on boot.
         let mut query = conn
             .prepare("SELECT id FROM tasks WHERE stage=?")
@@ -210,9 +236,11 @@ impl Store {
             .map_err(db)?;
         let ids: Vec<_> = rows.collect::<rusqlite::Result<_>>().map_err(db)?;
         drop(query);
+        let tx = conn.unchecked_transaction().map_err(db)?;
         for id in ids {
-            interrupt(&conn, id)?;
+            interrupt(&tx, id)?;
         }
+        tx.commit().map_err(db)?;
         Ok(Self(conn))
     }
 
@@ -225,29 +253,40 @@ impl Store {
             .0
             .prepare("SELECT summary FROM tasks ORDER BY id DESC LIMIT ? OFFSET ?")
             .map_err(db)?;
-        let history = query
+        let mut history = query
             .query_map([HISTORY, offset], |r| r.get::<_, Vec<u8>>(0))
             .map_err(db)?
             .map(|b| TaskRow::decode(b.map_err(db)?.as_slice()).map_err(|_| DB.to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
+        for row in &mut history {
+            if row.session_id == 0 {
+                row.session_id = row.id;
+            }
+        }
         let selected = if selected == 0 {
             history.first().map_or(0, |r| r.id)
         } else {
             selected
         };
+        let task = if selected == 0 {
+            None
+        } else {
+            let mut rec = record(&self.0, selected)?;
+            rec.task.budget_exhausted = rec.check_generation_budget().is_err();
+            Some(rec.task)
+        };
         Ok(Snapshot {
+            device: Some(device::profile(&self.0)?),
             member: member(&self.0)?,
             teams: teams::list(&self.0)?,
             pending_by_team: teams::pending(&self.0)?,
             history,
             total,
-            selected: if selected == 0 {
-                None
-            } else {
-                let mut rec = record(&self.0, selected)?;
-                rec.task.budget_exhausted = rec.check_generation_budget().is_err();
-                Some(rec.task)
-            },
+            session: task
+                .as_ref()
+                .map(|t| sessions::view(&self.0, t))
+                .transpose()?,
+            selected: task,
             ..Default::default()
         })
     }
@@ -259,6 +298,13 @@ impl Store {
         env: Conditions,
     ) -> Result<(u32, Effect), String> {
         let op = Operation::try_from(cmd.operation).map_err(|_| "无法识别的操作。")?;
+        if (cmd.request_input || cmd.continue_from != 0) && op != Operation::Start
+            || (!cmd.device_id.is_empty()
+                && !matches!(op, Operation::RenameDevice | Operation::DiscoverDevices))
+            || cmd.ui_event.is_some() != (op == Operation::SubmitInput)
+        {
+            return Err("命令与交互内容不匹配。".into());
+        }
         if op == Operation::Sync {
             return Ok((cmd.task_id, Effect::None));
         }
@@ -290,6 +336,25 @@ impl Store {
             return Err("本机正在执行的工作已变化，请查看最新状态后重新确认。".into());
         }
         match op {
+            Operation::RenameDevice | Operation::DiscoverDevices
+                if !env.discovery_id.is_empty() =>
+            {
+                return Err("请先关闭附近发现。".into());
+            }
+            Operation::RenameDevice => device::rename(&tx, cmd)?,
+            Operation::DiscoverDevices => {
+                let profile = device::profile(&tx)?;
+                if profile.id != cmd.device_id || profile.revision != cmd.revision {
+                    return Err("本机资料已变化，请刷新后重试。".into());
+                }
+                effect = Effect::Discover(profile);
+            }
+            Operation::EndDiscovery => {
+                if env.discovery_id.is_empty() || cmd.expected_activity != env.discovery_id {
+                    return Err("附近发现状态已变化，请刷新后重试。".into());
+                }
+                effect = Effect::EndDiscovery;
+            }
             Operation::SaveTeam => {
                 if member(&tx)?.is_none() {
                     return Err("请先创建本机成员。".into());
@@ -342,7 +407,7 @@ impl Store {
                     if team.is_some() && cmd.paths.is_empty() {
                         return Err("请为小组选择需要核对的资料。".into());
                     }
-                    let member = match &team {
+                    let default_member = match &team {
                         Some(t) => t.editor.clone().ok_or(DB)?,
                         None => member(&tx)?.ok_or("请先创建本机成员。")?,
                     };
@@ -354,9 +419,14 @@ impl Store {
                     selected = tx
                         .query_row("SELECT COALESCE(MAX(id),0)+1 FROM tasks", [], |r| r.get(0))
                         .map_err(db)?;
+                    let (session_id, previous) = sessions::start(&tx, cmd, selected)?;
+                    let member = previous.unwrap_or(default_member);
                     let task = Task {
+                        execution_device: Some(device::profile(&tx)?),
+                        interaction: cmd.request_input.then(Interaction::default),
                         row: Some(TaskRow {
                             id: selected,
+                            session_id,
                             goal: checked(&cmd.text, 1500, "任务目标")?,
                             created: now(),
                             member_name: member.name.clone(),
@@ -379,6 +449,7 @@ impl Store {
                         task,
                         files: paths,
                         spent_ms: 0,
+                        context: Memory::default(),
                     }
                 } else {
                     let current = record(&tx, selected)?;
@@ -390,6 +461,17 @@ impl Store {
                 let stage = rec.row().stage();
                 match op {
                     Operation::Start => rec.schedule(false)?,
+                    Operation::SubmitInput if stage == Stage::NeedsInput => {
+                        let interaction = rec.task.interaction.as_mut().ok_or(DB)?;
+                        if interaction.response.is_some() {
+                            return Err(CONFLICT.into());
+                        }
+                        let surface = interaction.surface.as_ref().ok_or(DB)?;
+                        let event = cmd.ui_event.as_ref().ok_or(CONFLICT)?;
+                        interaction.response = Some(agent_ui::validate(surface, event)?);
+                        rec.verify_sources()?;
+                        rec.schedule(false)?;
+                    }
                     Operation::Decline if stage == Stage::Waiting => {
                         rec.transition(Stage::Declined)
                     }
@@ -415,6 +497,7 @@ impl Store {
                         if matches!(
                             stage,
                             Stage::Waiting
+                                | Stage::NeedsInput
                                 | Stage::Running
                                 | Stage::Review
                                 | Stage::Interrupted
@@ -429,11 +512,13 @@ impl Store {
                     _ => return Err(CONFLICT.into()),
                 }
                 save(&tx, &rec)?;
+                sessions::applied(&tx, &rec, op)?;
                 if rec.row().stage() == Stage::Running {
                     env.can_run?;
                     if env.busy != 0 || env.installing {
                         return Err("本机正在工作，请稍后再试。".into());
                     }
+                    rec.context = sessions::memory(&tx, rec.row().session_id)?;
                     effect = Effect::Run(Box::new(rec));
                 }
             }
@@ -449,8 +534,15 @@ impl Store {
 
     // The coordinator must durably reserve each subsequent call before it
     // hands work to the next role. The first reservation is part of APPROVE.
-    pub fn reserve_next(&self, id: u32, revision: u32, elapsed: Duration) -> Result<(), String> {
-        let mut rec = record(&self.0, id)?;
+    pub fn reserve_next(
+        &self,
+        id: u32,
+        revision: u32,
+        elapsed: Duration,
+        step: Step,
+    ) -> Result<(), String> {
+        let tx = self.0.unchecked_transaction().map_err(db)?;
+        let mut rec = record(&tx, id)?;
         if rec.row().stage() != Stage::Running
             || rec.row().revision != revision
             || rec.task.team.is_none()
@@ -460,7 +552,9 @@ impl Store {
         rec.spent_ms = elapsed.as_millis() as u64;
         rec.check_budget()?;
         rec.task.attempts += 1;
-        save(&self.0, &rec)
+        save(&tx, &rec)?;
+        sessions::append(&tx, &rec, SessionEventKind::Invoked, step)?;
+        tx.commit().map_err(db)
     }
 
     // Persist a small active-time checkpoint. Offline time is not charged.
@@ -480,13 +574,34 @@ impl Store {
         elapsed: Duration,
         result: Result<Completion, String>,
     ) -> Result<(), String> {
-        let mut rec = record(&self.0, id)?;
+        let tx = self.0.unchecked_transaction().map_err(db)?;
+        let mut rec = record(&tx, id)?;
         if rec.row().stage() != Stage::Running || rec.row().revision != revision {
             return Ok(());
         }
         rec.spent_ms = elapsed.as_millis() as u64;
-        match result {
-            Ok(c)
+        use SessionEventKind as K;
+        let result = result.and_then(|c| {
+            let surface = if agent_loop::designing(&rec.task) {
+                let key = format!("{}-{id}-{revision}", rec.row().session_id);
+                Some(agent_ui::parse(key, &c.text)?)
+            } else {
+                None
+            };
+            Ok((c, surface))
+        });
+        let kind = match result {
+            Ok((c, Some(surface))) => {
+                rec.task.interaction = Some(Interaction {
+                    surface: Some(surface),
+                    response: None,
+                    input_tokens: c.input_tokens,
+                    output_tokens: c.output_tokens,
+                });
+                rec.transition(Stage::NeedsInput);
+                K::Asked
+            }
+            Ok((c, None))
                 if rec.task.drafts.last().is_some_and(|old| {
                     old.text.split_whitespace().eq(c.text.split_whitespace())
                 }) =>
@@ -494,8 +609,9 @@ impl Store {
                 rec.task.error = "模型未改动正文，已保留上一版。可以换一种说法要求修改。".into();
                 rec.task.instruction.clear();
                 rec.transition(Stage::Review);
+                K::Unchanged
             }
-            Ok(c) => {
+            Ok((c, None)) => {
                 rec.task.drafts.push(Draft {
                     version: rec.task.drafts.len() as u32 + 1,
                     text: c.text,
@@ -506,13 +622,17 @@ impl Store {
                     turns: c.turns,
                 });
                 rec.transition(Stage::Review);
+                K::DraftSaved
             }
             Err(reason) => {
                 rec.task.error = reason;
                 rec.transition(Stage::Interrupted);
+                K::Failed
             }
-        }
-        save(&self.0, &rec)
+        };
+        save(&tx, &rec)?;
+        sessions::append(&tx, &rec, kind, Step::Idle)?;
+        tx.commit().map_err(db)
     }
 }
 

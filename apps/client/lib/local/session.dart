@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 
+import 'generated/agent_ui.pb.dart';
 import 'generated/local.pb.dart';
 import 'transport.dart';
 
@@ -20,7 +21,8 @@ class LocalSession extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   bool connecting = false, online = false, sending = false;
-  bool legacy = false;
+  int? _legacyVersion;
+  bool get legacy => _legacyVersion != null;
   String error = '';
   Snapshot? view;
   int offset = 0;
@@ -40,8 +42,12 @@ class LocalSession extends ChangeNotifier {
     _notify();
   }
 
-  Command _sync(int id, int page) =>
-      Command(version: 2, operation: Operation.SYNC, taskId: id, offset: page);
+  Command _sync(int id, int page) => Command(
+    version: protocolVersion,
+    operation: Operation.SYNC,
+    taskId: id,
+    offset: page,
+  );
 
   String _commandId() => List.generate(
     16,
@@ -51,16 +57,17 @@ class LocalSession extends ChangeNotifier {
   // Only after explicit confirmation. The v1 Host checks expectedActivity
   // atomically, so a job started during this exchange cannot be interrupted.
   Future<bool> _stopIdleLegacy() async {
+    final version = _legacyVersion!;
     final Reply old;
     try {
       old = await transport.request(
-        Command(version: 1, operation: Operation.SYNC),
+        Command(version: version, operation: Operation.SYNC),
       );
     } on HarnessUnavailable {
       return true;
     }
     if (_disposed) return false;
-    if (old.version != 1 || !old.hasSnapshot() || old.error.isNotEmpty) {
+    if (old.version != version || !old.hasSnapshot() || old.error.isNotEmpty) {
       throw const FormatException();
     }
     final view = old.snapshot;
@@ -72,13 +79,15 @@ class LocalSession extends ChangeNotifier {
     }
     final stopped = await transport.request(
       Command(
-        version: 1,
+        version: version,
         commandId: _commandId(),
         operation: Operation.STOP_HOST,
         expectedActivity: '',
       ),
     );
-    if (stopped.version != 1 || !stopped.stopping || stopped.error.isNotEmpty) {
+    if (stopped.version != version ||
+        !stopped.stopping ||
+        stopped.error.isNotEmpty) {
       error = '旧版本机服务状态有变化，请检查后重试。';
       return false;
     }
@@ -92,6 +101,8 @@ class LocalSession extends ChangeNotifier {
     if (!online || _disposed) return;
     final delay = working
         ? const Duration(milliseconds: 320)
+        : view?.hasDiscovery() == true
+        ? const Duration(seconds: 1)
         : const Duration(seconds: 4);
     _timer = Timer(delay, () => refresh());
   }
@@ -120,7 +131,7 @@ class LocalSession extends ChangeNotifier {
     _notify();
     try {
       if (upgrade && !await _stopIdleLegacy()) return;
-      legacy = false;
+      _legacyVersion = null;
       var launched = false;
       for (var attempt = 0; ; attempt++) {
         if (_disposed || _generation != generation) return;
@@ -141,15 +152,15 @@ class LocalSession extends ChangeNotifier {
           await Future<void>.delayed(const Duration(milliseconds: 150));
         }
       }
-    } on LegacyHarness {
-      legacy = true;
+    } on LegacyHarness catch (old) {
+      _legacyVersion = old.version;
       error = '检测到旧版本机服务。升级后可继续使用已有成员和任务记录。';
     } on FormatException {
-      legacy = false;
+      _legacyVersion = null;
       error = '无法识别本机服务的回执。请检查版本。';
     } catch (_) {
       online = false;
-      legacy = false;
+      _legacyVersion = null;
       error = '无法连接本机服务。请检查安装包、本机数据目录权限或磁盘空间。';
     } finally {
       connecting = false;
@@ -191,6 +202,9 @@ class LocalSession extends ChangeNotifier {
     String? text,
     List<String>? paths,
     String? expectedActivity,
+    bool requestInput = false,
+    UiEvent? uiEvent,
+    DeviceProfile? device,
   }) async {
     if (!online || sending || _disposed) return false;
     ++_generation;
@@ -199,11 +213,12 @@ class LocalSession extends ChangeNotifier {
     sending = true;
     _notify();
     final command = Command(
-      version: 2,
+      version: protocolVersion,
       operation: op,
       commandId: _commandId(),
       taskId: op == Operation.START ? 0 : target?.row.id ?? _selected,
-      revision: target?.row.revision,
+      revision: device?.revision ?? target?.row.revision,
+      deviceId: device?.id,
       draftVersion: target?.drafts.lastOrNull?.version,
       member: member,
       team: op == Operation.START && team != null
@@ -212,6 +227,9 @@ class LocalSession extends ChangeNotifier {
       text: text,
       paths: paths,
       expectedActivity: expectedActivity,
+      requestInput: requestInput,
+      uiEvent: uiEvent,
+      continueFrom: op == Operation.START ? target?.row.id : null,
       offset: offset,
     );
     try {
