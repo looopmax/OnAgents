@@ -5,13 +5,17 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'host_space.dart';
 
-Future<void> showDevices(BuildContext context, LocalSession session) =>
-    panel<void>(context, '我的设备', _Devices(session), width: 618);
+Future<void> showDevices(
+  BuildContext context,
+  LocalSession session, {
+  VoidCallback? openSpace,
+}) => panel<void>(context, '我的设备', _Devices(session, openSpace), width: 618);
 
 /// Remember exactly which profile was displayed when editing. A refresh may
 /// update the session while the name is being typed.
 class _Devices extends StatefulWidget {
-  const _Devices(this.session);
+  const _Devices(this.session, this.openSpace);
+  final VoidCallback? openSpace;
   final LocalSession session;
   @override
   State<_Devices> createState() => _DevicesState();
@@ -51,7 +55,8 @@ class _DevicesState extends State<_Devices> {
   Widget _profile(Snapshot view) {
     final d = view.device;
     final live = session.online;
-    final busy = view.busyTask != 0;
+    final busy =
+        view.busyTask != 0 || view.hosts.collaboration.activeId.isNotEmpty;
     final model = session.installing
         ? '正在安装模型'
         : session.ready
@@ -312,6 +317,21 @@ class _DevicesState extends State<_Devices> {
               directory: view.hosts,
               enabled: session.online && !session.sending && editing == null,
             ),
+            if (view.hosts.hasCollaboration() &&
+                widget.openSpace != null &&
+                view.hosts.secondsLeft == 0) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: !session.online || session.sending || editing != null
+                    ? null
+                    : () {
+                        Navigator.pop(context);
+                        widget.openSpace!();
+                      },
+                icon: const Icon(LucideIcons.messagesSquare, size: 17),
+                label: const Text('进入跨设备协作'),
+              ),
+            ],
             const SizedBox(height: 20),
             const Divider(),
           ],

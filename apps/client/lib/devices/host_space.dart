@@ -87,7 +87,7 @@ class _HostSpaceState extends State<HostSpace> {
     final remove = await confirm(
       context,
       '移除「${peer.name}」？',
-      '设备指纹  ${_printId(peer.hostId)}\n移除后，这台设备无法继续同步目录。重新加入需要再次邀请并确认。已保存到对方的目录无法远程删除。',
+      '设备指纹  ${_printId(peer.hostId)}\n移除后，这台设备无法继续同步目录或发起协作。重新加入需要再次邀请并确认。已保存到对方的目录无法远程删除。',
       '确认移除',
     );
     if (remove) await _act(d, HostAction.REVOKE_HOST, target: peer.hostId);
@@ -99,8 +99,8 @@ class _HostSpaceState extends State<HostSpace> {
       context,
       manager ? '关闭个人空间？' : '退出个人空间？',
       manager
-          ? '关闭后将清除本机的空目录。再次邀请会创建新空间。'
-          : '本机会断开连接，清除已保存的设备目录。请在管理设备上同步移除本机，以撤销访问权。',
+          ? '关闭后将清除本机的空目录和跨设备协作记录。再次邀请会创建新空间。'
+          : '本机会断开连接，清除已保存的设备目录和跨设备协作记录。请在管理设备上同步移除本机，以撤销访问权。',
       manager ? '确认关闭' : '确认退出',
     );
     if (leave) await _act(d, HostAction.LEAVE_SPACE);
@@ -249,10 +249,10 @@ class _HostSpaceState extends State<HostSpace> {
               : d.paused
               ? '本机已停止同步。恢复连接后将重新验证设备身份。'
               : manager
-              ? '本机管理成员和在线状态。已关联设备只同步设备信息和模型就绪状态。'
+              ? '本机管理成员和在线状态。开放协作后，智能体可以在设备间直连。'
               : member
-              ? '成员状态由管理设备同步。关联不开放任务或文件访问权限。'
-              : '邀请同一局域网的设备，本机将管理这个空间。仅同步设备信息和模型就绪状态，任务和资料留在原设备。',
+              ? '管理设备同步成员状态。跨设备协作需另行开放，不共享本机文件。'
+              : '邀请同一局域网的设备，本机将管理这个空间。默认只同步设备信息和模型就绪状态。',
           style: type(13, color: subtle, height: 1.6),
         ),
         if (d.change.isNotEmpty && (manager || member) && !pairing)

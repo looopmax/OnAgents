@@ -251,35 +251,35 @@ packages:
       path: "../../apps/client"
       relative: true
     source: path
-    version: "0.5.0+8"
+    version: "0.6.0+9"
   onagents_chat:
     dependency: transitive
     description:
       path: "../../packages/chat"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.6.0"
   onagents_client_sdk:
     dependency: "direct main"
     description:
       path: "../../packages/client_sdk"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.6.0"
   onagents_platform:
     dependency: "direct main"
     description:
       path: "../../packages/platform"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.6.0"
   onagents_ui:
     dependency: transitive
     description:
       path: "../../packages/ui"
       relative: true
     source: path
-    version: "0.5.0"
+    version: "0.6.0"
   path:
     dependency: transitive
     description:

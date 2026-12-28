@@ -4,6 +4,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../devices/devices.dart';
+import '../collaboration/desk.dart';
+import '../collaboration/status.dart' show collaborationCaption;
 import 'setup.dart';
 import 'task.dart';
 import 'team_form.dart';
@@ -20,6 +22,17 @@ class LocalPage extends StatefulWidget {
 class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   late final LocalSession session;
   bool drafting = false;
+  String? activeSpace;
+  bool get collaborating =>
+      session.online &&
+      activeSpace != null &&
+      session.view?.hosts.hasCollaboration() == true &&
+      activeSpace == session.view?.hosts.spaceId;
+  void openSpace() {
+    closeMenu();
+    setState(() => activeSpace = session.view?.hosts.spaceId);
+  }
+
   int? composingFor;
   final entries = <int, LocalEntry>{};
   final scaffold = GlobalKey<ScaffoldState>();
@@ -75,6 +88,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     final name = row == null ? '任务 #$busy' : '「${row.goal}」';
     final action = session.installing
         ? '安装将中断，已下载的部分可以续传。'
+        : displayed.hosts.collaboration.activeId.isNotEmpty
+        ? '正在处理的跨设备请求会中断，未完成的草稿不会回传或自动重跑。'
         : busy != 0
         ? '正在生成的任务会中断，未完成的草稿不会保存。下次需要你确认重试。\n\n$name'
         : '停止后无法继续执行任务，历史成果将保留在这台电脑。';
@@ -97,7 +112,12 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   Future<void> select(int id) async {
     closeMenu();
     await session.refresh(select: id);
-    if (mounted && session.task?.row.id == id) setState(() => drafting = false);
+    if (mounted && session.task?.row.id == id) {
+      setState(() {
+        drafting = false;
+        activeSpace = null;
+      });
+    }
   }
 
   void compose([Team? team]) {
@@ -108,6 +128,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     }
     closeMenu();
     setState(() {
+      activeSpace = null;
       drafting = true;
       composingFor = team?.id;
     });
@@ -138,7 +159,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   Widget _sidebar() {
     final view = session.online ? session.view : null;
     final member = view?.hasMember() == true ? view!.member : null;
-    final current = drafting ? null : session.task?.row.id;
+    final current = drafting || collaborating ? null : session.task?.row.id;
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -214,8 +235,21 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         trailing: LucideIcons.chevronRight,
                         onTap: () {
                           closeMenu();
-                          showDevices(context, session);
+                          showDevices(context, session, openSpace: openSpace);
                         },
+                      ),
+                    if (view.hosts.hasCollaboration())
+                      _Nav(
+                        key: const ValueKey('collaboration'),
+                        leading: const Icon(
+                          LucideIcons.messagesSquare,
+                          color: navText,
+                          size: 22,
+                        ),
+                        title: '跨设备协作',
+                        caption: collaborationCaption(view.hosts),
+                        selected: collaborating,
+                        onTap: openSpace,
                       ),
                     if (session.supportsModels)
                       _Nav(
@@ -277,9 +311,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           key: ValueKey('team-${team.id}'),
                           leading: TeamPortrait(team),
                           title: team.name,
-                          selected: drafting
-                              ? composingFor == team.id
-                              : session.task?.row.teamId == team.id,
+                          selected:
+                              !collaborating &&
+                              (drafting
+                                  ? composingFor == team.id
+                                  : session.task?.row.teamId == team.id),
                           caption: view.pendingByTeam.containsKey(team.id)
                               ? '继续任务'
                               : '3 位成员',
@@ -411,7 +447,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               icon: const Icon(LucideIcons.menu),
               tooltip: '打开导航',
             ),
-          if ((task != null || group != null) && !compact) ...[
+          if (collaborating)
+            IconButton(
+              onPressed: () => setState(() => activeSpace = null),
+              tooltip: '返回本机工作台',
+              icon: const Icon(LucideIcons.arrowLeft),
+            )
+          else if ((task != null || group != null) && !compact) ...[
             if (group != null)
               TeamPortrait(group, size: 39)
             else
@@ -424,7 +466,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  group?.name ?? task?.member.name ?? '本机工作台',
+                  collaborating
+                      ? '跨设备协作'
+                      : group?.name ?? task?.member.name ?? '本机工作台',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: type(18, weight: FontWeight.w700),
@@ -458,11 +502,15 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
           if (online) ...[
             if (compact && session.view!.hasDevice())
               IconButton(
-                onPressed: () => showDevices(context, session),
+                onPressed: () =>
+                    showDevices(context, session, openSpace: openSpace),
                 tooltip: '我的设备',
                 icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
               ),
-            if (compact && session.ready && session.view!.hasMember())
+            if (compact &&
+                !collaborating &&
+                session.ready &&
+                session.view!.hasMember())
               IconButton(
                 onPressed: () => compose(),
                 icon: const Icon(LucideIcons.plus),
@@ -493,82 +541,91 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: session.changes,
-    builder: (context, _) {
-      final compact = MediaQuery.sizeOf(context).width < 790;
-      final task = session.online && !drafting ? session.task : null;
-      final group = task?.hasTeam() == true
-          ? task!.team
-          : session.online && drafting
-          ? session.view!.teams.where((t) => t.id == composingFor).firstOrNull
-          : null;
-      final setup =
-          !session.online || !session.view!.hasMember() || !session.ready;
-      return Scaffold(
-        key: scaffold,
-        drawer: compact ? Drawer(width: 260, child: _sidebar()) : null,
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!compact) SizedBox(width: 250, child: _sidebar()),
-            Expanded(
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    _top(compact, task, group),
-                    if (session.error.isNotEmpty)
-                      ColoredBox(
-                        color: const Color(0xfffff4e6),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 20, right: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  session.error,
-                                  style: type(13, color: amber),
-                                ),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, limits) => _workspace(limits.maxWidth < 790),
+    ),
+  );
+
+  Widget _workspace(bool compact) {
+    final task = session.online && !drafting ? session.task : null;
+    final group = task?.hasTeam() == true
+        ? task!.team
+        : session.online && drafting
+        ? session.view!.teams.where((t) => t.id == composingFor).firstOrNull
+        : null;
+    final setup =
+        !session.online || !session.view!.hasMember() || !session.ready;
+    return Scaffold(
+      key: scaffold,
+      drawer: compact ? Drawer(width: 260, child: _sidebar()) : null,
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!compact) SizedBox(width: 250, child: _sidebar()),
+          Expanded(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  _top(compact, task, group),
+                  if (session.error.isNotEmpty)
+                    ColoredBox(
+                      color: const Color(0xfffff4e6),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 20, right: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                session.error,
+                                style: type(13, color: amber),
                               ),
-                              IconButton(
-                                onPressed: session.clearError,
-                                icon: const Icon(LucideIcons.x, size: 17),
-                                tooltip: '关闭提示',
-                              ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              onPressed: session.clearError,
+                              icon: const Icon(LucideIcons.x, size: 17),
+                              tooltip: '关闭提示',
+                            ),
+                          ],
                         ),
                       ),
-                    Expanded(
-                      child: task != null
-                          ? LocalTaskPage(
-                              session,
-                              task,
-                              key: ValueKey(task.row.id),
-                            )
-                          : setup
-                          ? LocalSetup(session)
-                          : NewLocalTask(
-                              session,
-                              key: ValueKey('compose-${group?.id ?? 0}'),
-                              team: group,
-                              entry: entries.putIfAbsent(
-                                group?.id ?? 0,
-                                LocalEntry.new,
-                              ),
-                              onStarted: () => setState(() {
-                                entries.remove(group?.id ?? 0);
-                                drafting = false;
-                              }),
-                            ),
                     ),
-                  ],
-                ),
+                  Expanded(
+                    child: collaborating
+                        ? CollaborationDesk(
+                            session,
+                            key: ValueKey(activeSpace),
+                            create: () => editMember(context, session),
+                          )
+                        : task != null
+                        ? LocalTaskPage(
+                            session,
+                            task,
+                            key: ValueKey(task.row.id),
+                          )
+                        : setup
+                        ? LocalSetup(session)
+                        : NewLocalTask(
+                            session,
+                            key: ValueKey('compose-${group?.id ?? 0}'),
+                            team: group,
+                            entry: entries.putIfAbsent(
+                              group?.id ?? 0,
+                              LocalEntry.new,
+                            ),
+                            onStarted: () => setState(() {
+                              entries.remove(group?.id ?? 0);
+                              drafting = false;
+                            }),
+                          ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      );
-    },
-  );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Nav extends StatelessWidget {

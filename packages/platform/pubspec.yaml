@@ -1,7 +1,7 @@
 name: onagents_platform
 description: Platform adapters for OnAgents IPC, startup and native file dialogs.
 publish_to: none
-version: 0.5.0
+version: 0.6.0
 environment:
   sdk: ^3.9.0
 dependencies:

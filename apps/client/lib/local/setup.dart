@@ -71,7 +71,14 @@ Future<void> editMember(BuildContext context, LocalSession session) async {
           if (current != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Text('修改只对新任务生效。', style: type(13, color: subtle)),
+              child: Text(
+                session.view!.hosts.collaboration.local.any(
+                      (a) => a.slot == 'primary' && a.address.isNotEmpty,
+                    )
+                    ? '修改会停止开放这位智能体，使其未完成的跨设备协作失效。'
+                    : '修改只对新任务生效。',
+                style: type(13, color: subtle),
+              ),
             ),
           FilledButton(
             onPressed: name.trim().isEmpty || instructions.trim().isEmpty

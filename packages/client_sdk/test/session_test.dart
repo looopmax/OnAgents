@@ -33,6 +33,60 @@ class _MemoryPort extends BinaryTransport {
 }
 
 void main() {
+  test(
+    'direct actions use the displayed profile, generation and revision only',
+    () async {
+      final port = _MemoryPort();
+      final session = LocalSession(port);
+      addTearDown(session.dispose);
+      await session.connect();
+      final row = Delivery(id: 'opaque', revision: 4);
+      final d = HostDirectory(
+        change: 'seen',
+        collaboration: Collaboration(entries: [row]),
+      );
+      expect(
+        await session.collaborate(
+          d,
+          CollaborationAction.SHARE_RESULT,
+          delivery: row,
+        ),
+        isFalse,
+      );
+      port.response = Reply(
+        version: protocolVersion,
+        snapshot: Snapshot(hosts: d.deepCopy()..change = 'newer'),
+      ).writeToBuffer();
+      await session.refresh();
+      expect(
+        await session.collaborate(
+          d,
+          CollaborationAction.SHARE_RESULT,
+          delivery: row,
+        ),
+        isTrue,
+      );
+      final sent = port.commands.last;
+      expect(sent.hosts.expectedChange, 'seen');
+      expect(sent.hosts.collaboration.id, 'opaque');
+      expect(sent.hosts.collaboration.revision, 4);
+      expect(sent.hosts.action, HostAction.COLLABORATE);
+      expect(sent.paths, isEmpty);
+      expect(sent.hasMember(), isFalse);
+      expect(sent.text, isEmpty);
+      expect(await session.readDelivery(d, row), isNull);
+      expect(port.commands.last.hosts.collaboration.hasRevision(), isFalse);
+      d.collaboration.detail = DeliveryDetail(delivery: row, text: '内容');
+      d.collaboration.activeId = 'direct';
+      port.response = Reply(
+        version: protocolVersion,
+        snapshot: Snapshot(hosts: d),
+      ).writeToBuffer();
+      expect((await session.readDelivery(d, row))!.text, '内容');
+      expect(session.working, isTrue);
+    },
+  );
+
   final sync = Command(
     version: protocolVersion,
     operation: Operation.SYNC,

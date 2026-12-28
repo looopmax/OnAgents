@@ -145,7 +145,7 @@ class _TeamDialogState extends State<_TeamDialog> {
                     if (current != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        '如有未结束任务，请先处理完再调整小组配置。',
+                        '如有未结束任务，请先处理完再调整小组配置。修改已开放的成员会使其未完成的跨设备协作失效。',
                         style: type(13, color: amber),
                       ),
                     ],

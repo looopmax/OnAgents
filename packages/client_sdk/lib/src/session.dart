@@ -71,7 +71,10 @@ class LocalSession {
   bool get supportsDiscovery => _features?.nearbyDiscovery ?? !embedded;
   bool get ready =>
       online && supportsInference && view?.model.stage == InstallStage.READY;
-  bool get working => installing || (view?.busyTask ?? 0) != 0;
+  bool get working =>
+      installing ||
+      (view?.busyTask ?? 0) != 0 ||
+      (view?.hosts.collaboration.activeId.isNotEmpty ?? false);
 
   void _notify() {
     if (!_disposed) _changes.add(null);
@@ -144,9 +147,19 @@ class LocalSession {
     final pairing =
         view?.hasHosts() == true &&
         (view!.hosts.secondsLeft > 0 || view!.hosts.checkingAddress.isNotEmpty);
+    final exchanging =
+        view?.hosts.collaboration.entries.any(
+          (row) => const {
+            DeliveryPhase.QUEUED,
+            DeliveryPhase.EXECUTING,
+            DeliveryPhase.AUTHORIZED,
+            DeliveryPhase.WITHDRAWING,
+          }.contains(row.phase),
+        ) ??
+        false;
     final delay = working
         ? const Duration(milliseconds: 320)
-        : view?.hasDiscovery() == true || pairing
+        : view?.hasDiscovery() == true || pairing || exchanging
         ? const Duration(seconds: 1)
         : const Duration(seconds: 4);
     _timer = Timer(delay, () => refresh());
@@ -290,6 +303,58 @@ class LocalSession {
       address: address,
     ),
   );
+
+  /// Only addresses and revisions from the displayed directory can be
+  /// submitted. No paths, credentials or local profile instructions.
+  Future<bool> collaborate(
+    HostDirectory displayed,
+    CollaborationAction action, {
+    AgentCard? agent,
+    AgentCard? origin,
+    AgentCard? target,
+    String? text,
+    Delivery? delivery,
+  }) {
+    if (!displayed.hasCollaboration() ||
+        view?.hosts.hasCollaboration() != true) {
+      return Future.value(false);
+    }
+    return submit(
+      Operation.MANAGE_HOSTS,
+      hosts: HostControl(
+        action: HostAction.COLLABORATE,
+        expectedChange: displayed.change,
+        collaboration: CollaborationControl(
+          action: action,
+          slot: agent?.slot,
+          origin: origin?.address,
+          target: target?.address,
+          text: text,
+          id: delivery?.id,
+          revision: action == CollaborationAction.READ_DELIVERY
+              ? null
+              : delivery?.revision,
+        ),
+      ),
+    );
+  }
+
+  /// Full text and private drafts are not part of ordinary sync replies.
+  Future<DeliveryDetail?> readDelivery(
+    HostDirectory displayed,
+    Delivery delivery,
+  ) async {
+    final ok = await collaborate(
+      displayed,
+      CollaborationAction.READ_DELIVERY,
+      delivery: delivery,
+    );
+    if (!ok) return null;
+    final detail = view?.hosts.collaboration.detail;
+    return detail?.delivery.id == delivery.id && delivery.id.isNotEmpty
+        ? detail
+        : null;
+  }
 
   /// The caller supplies the version it actually displayed. An intervening
   /// refresh must never retarget an approval, revision or acceptance.
