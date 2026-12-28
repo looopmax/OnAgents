@@ -3,6 +3,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import 'host_space.dart';
+
 Future<void> showDevices(BuildContext context, LocalSession session) =>
     panel<void>(context, '我的设备', _Devices(session), width: 618);
 
@@ -246,7 +248,7 @@ class _DevicesState extends State<_Devices> {
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
-              '名称由对方提供，身份尚未验证。当前仅支持发现，不能向对方派发任务。',
+              '附近的名称由对方提供，身份尚未验证。仅凭名称不能关联设备。',
               style: type(13, color: amber, height: 1.5),
             ),
           ),
@@ -279,11 +281,12 @@ class _DevicesState extends State<_Devices> {
                 icon: const Icon(LucideIcons.radioTower, size: 17),
                 label: const Text('开启 2 分钟发现'),
               ),
-            TextButton.icon(
-              onPressed: () => previewDevices(context),
-              icon: const Icon(LucideIcons.monitorSmartphone, size: 17),
-              label: const Text('查看多设备示例'),
-            ),
+            if (!view.hasHosts())
+              TextButton.icon(
+                onPressed: () => previewDevices(context),
+                icon: const Icon(LucideIcons.monitorSmartphone, size: 17),
+                label: const Text('查看多设备示例'),
+              ),
           ],
         ),
       ],
@@ -302,6 +305,16 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
+          if (view.hasHosts()) ...[
+            const SizedBox(height: 23),
+            HostSpace(
+              session: session,
+              directory: view.hosts,
+              enabled: session.online && !session.sending && editing == null,
+            ),
+            const SizedBox(height: 20),
+            const Divider(),
+          ],
           if (session.supportsDiscovery) ...[
             const SizedBox(height: 23),
             _nearby(view),

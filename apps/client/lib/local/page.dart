@@ -202,7 +202,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           size: 22,
                         ),
                         title: '我的设备',
-                        caption: view.hasDiscovery()
+                        caption: view.hasHosts() && view.hosts.peers.isNotEmpty
+                            ? !session.online
+                                  ? '个人空间 · 未连接'
+                                  : view.hosts.paused
+                                  ? '个人空间 · 已暂停'
+                                  : '个人空间 · ${view.hosts.peers.where((p) => p.online).length + 1}/${view.hosts.peers.length + 1} 台在线'
+                            : view.hasDiscovery()
                             ? '发现中 · 附近 ${view.discovery.nearby.length} 台'
                             : '${view.device.name} · ${view.device.platform}',
                         trailing: LucideIcons.chevronRight,

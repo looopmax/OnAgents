@@ -1,0 +1,237 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+
+import 'local_test.dart' show MemoryLink, fixture, show, tap;
+
+final owner = 'a' * 64;
+final second = 'b' * 64;
+final third = 'c' * 64;
+
+LinkedHost peer(String id, {bool online = true}) => LinkedHost(
+  hostId: id,
+  name: '同名电脑',
+  platform: 'Linux',
+  online: online,
+  modelReady: true,
+);
+
+class _Space extends MemoryLink {
+  _Space(HostDirectory directory) : super(fixture(null)) {
+    snapshot.device = DeviceProfile(
+      id: 'local-workspace-id',
+      name: '我的电脑',
+      platform: 'Linux',
+      architecture: 'x86_64',
+    );
+    snapshot.hosts = directory;
+  }
+
+  List<Command> get edits =>
+      requests.where((r) => r.operation != Operation.SYNC).toList();
+
+  @override
+  Future<Reply> request(Command command) async {
+    if (command.hasHosts() &&
+        snapshot.hosts.change != command.hosts.expectedChange) {
+      requests.add(command);
+      return Reply(
+        version: protocolVersion,
+        snapshot: snapshot.deepCopy(),
+        error: '设备关联状态已变化，请刷新后重试。',
+      );
+    }
+    return super.request(command);
+  }
+}
+
+Future<_Space> open(WidgetTester t, HostDirectory directory, Size size) async {
+  final link = _Space(directory);
+  await show(t, link, size: size);
+  await tap(
+    t,
+    size.width < 790
+        ? find.byTooltip('我的设备')
+        : find.byKey(const ValueKey('devices')),
+  );
+  expect(find.text('个人空间'), findsOneWidget);
+  expect(find.text('查看多设备示例'), findsNothing);
+  expect(link.edits, isEmpty);
+  return link;
+}
+
+void main() {
+  for (final size in const [Size(1240, 860), Size(320, 660), Size(750, 360)]) {
+    testWidgets('duplicate names stay distinct on the real directory $size', (
+      t,
+    ) async {
+      final link = await open(
+        t,
+        HostDirectory(
+          change: 'one',
+          role: HostRole.MANAGER,
+          hostId: owner,
+          managerId: owner,
+          peers: [peer(second), peer(third, online: false)],
+        ),
+        size,
+      );
+      expect(find.text('2 / 3 台在线'), findsOneWidget);
+      expect(find.text('同名电脑'), findsNWidgets(2));
+      expect(find.text('模型就绪'), findsOneWidget);
+      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('未配对'), findsNothing);
+      await tap(
+        t,
+        find.descendant(
+          of: find.byKey(ValueKey(third)),
+          matching: find.byTooltip('移除设备'),
+        ),
+      );
+      expect(find.textContaining('CCCC CCCC CCCC CCCC'), findsNWidgets(2));
+      expect(link.edits, isEmpty);
+      link.snapshot.hosts.change = 'new-membership';
+      await t.pump(const Duration(seconds: 5));
+      await tap(t, find.text('确认移除'));
+      final command = link.edits.single;
+      expect(command.operation, Operation.MANAGE_HOSTS);
+      expect(command.hosts.action, HostAction.REVOKE_HOST);
+      expect(command.hosts.hostId, third);
+      expect(command.hosts.expectedChange, 'one');
+      expect(command.hosts.invitation, isEmpty);
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.textContaining('设备关联状态已变化'),
+        ),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'pending proof names both fingerprints and targets one Host $size',
+      (t) async {
+        final link = await open(
+          t,
+          HostDirectory(
+            change: 'proof',
+            hostId: owner,
+            managerId: owner,
+            role: HostRole.MANAGER,
+            pending: peer(second),
+            secondsLeft: 119,
+          ),
+          size,
+        );
+        expect(find.text('AAAA AAAA AAAA AAAA'), findsOneWidget);
+        expect(find.text('BBBB BBBB BBBB BBBB'), findsOneWidget);
+        expect(find.text('复制邀请'), findsNothing);
+        await tap(t, find.text('指纹一致，允许加入'));
+        final command = link.edits.single;
+        expect(command.hosts.hostId, second);
+        expect(command.hosts.action, HostAction.CONFIRM_HOST);
+        expect(command.hosts.expectedChange, 'proof');
+        expect(command.deviceId, isEmpty);
+        expect(command.text, isEmpty);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'join input is explicit, transient and kept out of prompts $size',
+      (t) async {
+        final link = await open(
+          t,
+          HostDirectory(
+            change: 'first',
+            hostId: second,
+            role: HostRole.STANDALONE,
+          ),
+          size,
+        );
+        await tap(t, find.text('加入空间'));
+        expect(link.edits, isEmpty);
+        final entry = find.byType(TextField).last;
+        expect(t.widget<TextField>(entry).obscureText, isTrue);
+        await t.enterText(entry, '  oa-space-1.example  ');
+        await t.pump();
+        await tap(t, find.text('申请加入'));
+        final command = link.edits.single;
+        expect(command.hosts.action, HostAction.JOIN_SPACE);
+        expect(command.hosts.invitation, 'oa-space-1.example');
+        expect(command.text, isEmpty);
+        expect(command.paths, isEmpty);
+        expect(command.hasUiEvent(), isFalse);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('invitation is copied only on demand and never displayed', (
+    t,
+  ) async {
+    const secret = 'oa-space-1.copy-only';
+    final writes = <String>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        writes.add((call.arguments as Map)['text'] as String);
+      }
+      if (call.method == 'Clipboard.getData') fail('silent clipboard access');
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final link = await open(
+      t,
+      HostDirectory(
+        change: 'invite',
+        hostId: owner,
+        managerId: owner,
+        role: HostRole.MANAGER,
+        invitation: secret,
+        secondsLeft: 91,
+      ),
+      const Size(1200, 880),
+    );
+    expect(find.textContaining(secret), findsNothing);
+    expect(writes, isEmpty);
+    await tap(t, find.text('复制邀请'));
+    expect(writes, [secret]);
+    await tap(t, find.text('取消邀请'));
+    expect(link.edits.single.hosts.action, HostAction.CANCEL_PAIRING);
+    expect(link.edits.single.hosts.invitation, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('participants cannot manage peers or report cached readiness', (
+    t,
+  ) async {
+    final link = await open(
+      t,
+      HostDirectory(
+        change: 'idle',
+        hostId: second,
+        managerId: owner,
+        role: HostRole.PARTICIPANT,
+        paused: true,
+        peers: [peer(owner), peer(third)],
+      ),
+      const Size(360, 610),
+    );
+    expect(find.text('未同步'), findsNWidgets(2));
+    expect(find.text('管理设备'), findsOneWidget);
+    expect(find.text('模型就绪'), findsNothing);
+    expect(find.byTooltip('移除设备'), findsNothing);
+    expect(find.text('邀请设备'), findsNothing);
+    await tap(t, find.text('恢复连接'));
+    expect(link.edits.single.hosts.action, HostAction.RESUME_LINKS);
+    await t.pumpWidget(const SizedBox());
+  });
+}
