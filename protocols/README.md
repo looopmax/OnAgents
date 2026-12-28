@@ -13,11 +13,11 @@
 
 [local.proto](local.proto) 定义 `onagents.local.v1`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
 
-客户端连接 `$XDG_DATA_HOME/onagents/host.sock`，未设置绝对路径的 `XDG_DATA_HOME` 时使用 `$HOME/.local/share/onagents/host.sock`。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，读写超时为 5 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
+从 0.2.1 起，[主客户端](../docs/harness.md)固定连接 `$HOME/.local/share/onagents/host.sock`。`XDG_DATA_HOME` 只影响首次启动时选用的存储目录。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，读写超时为 5 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
 
 `Command.version` 和 `Reply.version` 当前必须为 1。Host 拒绝其他命令版本，客户端拒绝其他回执版本。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。除 START 外，任务变更带当前任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
 
-历史每页最多 40 项，`task_id = 0` 默认选择本页首项。正在执行的生成或安装会在快照中带上 `activity_id`，空闲时为空。停止服务或取消安装必须把用户操作时看到的标识放回 `expected_activity`，其他窗口切换工作后会拒绝旧操作。重复命令先检查已持久化的回执，完全匹配时返回最新状态，不再执行副作用。
+历史每页最多 40 项，`task_id = 0` 默认选择本页首项。正在执行的生成或安装会在快照中带上 `activity_id`，空闲时为空。停止服务或取消安装必须把用户操作时看到的标识放回 `expected_activity`，后台工作发生变化后会拒绝旧操作。重复命令先检查已持久化的回执，完全匹配时返回最新状态，不再执行副作用。
 
 ## 生成与核对
 
