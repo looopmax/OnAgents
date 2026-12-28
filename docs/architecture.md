@@ -1,8 +1,8 @@
 # 技术架构提案 · 多设备上的一个个人空间 · v0.6.0
 
-**运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。协议与实现见[启动、唤醒与恢复](harness.md)。
+**运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。本地执行时将 Client 与 Harness 分到独立进程。Client 失去响应、崩溃或重建时，已接收的操作由 Harness 继续管理。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**0.6.0 已交付**　[Linux 工作台](refactor-results.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。多台 Host 经[空间协议](hosts.md)在可信局域网内配对，用户可选择开放智能体、[直接收发消息和文本任务](delivery.md)。每台有独立的 [Harness](../crates/runtime) 和 SQLite 工作区。[Android 工作台](mobile.md)通过 JNI 在应用内复用同一执行库，当前提供本机配置。下文的群协调器、跨机文件授权和群事件路由属于目标架构。
+**0.6.0 已交付**　[Linux 工作台](refactor-results.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。多台 Host 经[空间协议](hosts.md)在可信局域网内配对，用户可选择开放智能体、[直接收发消息和文本任务](delivery.md)。每台有独立的 [Harness](../crates/runtime) 和 SQLite 工作区。[Android 工作台](mobile.md)现在通过私有 Binder 服务连接独立的 `:harness` 进程，当前提供本机配置。下文的群协调器、跨机文件授权和群事件路由属于目标架构。
 
 ## 运行边界与选型
 
@@ -15,7 +15,8 @@
 | Client Only | 六端 Flutter 应用通过 WSS 连接配对的 Host | 关闭客户端后，远端任务继续 |
 | Host Only | Linux 等设备独立运行 Rust 服务，由已配对的客户端查看状态和管理连接 | 无图形界面即可执行并通过 QUIC 与其他 Host 协作 |
 | 桌面 Client + Host | 主客户端先连接本机 Harness，未运行时自动启动，再通过本机 IPC 同步 | 退出界面保留服务，停止服务才会中断本机执行 |
-| 移动 Client + 嵌入式 Harness | 在应用进程内加载移动宿主，统一使用 C ABI 传递原始命令与回执 | 窗口隐藏后释放工作区，重新可见时恢复。用户主动停止时，同一进程内需显式重启 |
+| Android Client + Host | Flutter 通过 Binder 连接私有服务。仅 `:harness` 进程通过 JNI 调用移动 C ABI | UI 单独退出时服务保留短暂重连窗口。正常退到后台释放写锁，返回后重新同步。系统可以回收服务 |
+| iOS 和鸿蒙 Client | 先按纯客户端设计，系统允许的原生服务和执行时限需逐端验证 | 需要持续执行的任务交给已配对且在线的独立 Host，UI 重新连接后同步 |
 
 首版可先在桌面端完成配对，再退出界面让 Host 独立运行。对于从未安装界面的服务器，建议由受访问控制的部署面板显示一次性配对信息并确认短码。该部署路径需单独验证，未完成前仅支持预先配对的 Host 独立运行。
 
@@ -29,7 +30,7 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 在 0.6.0 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
 
-- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 入口把移动宿主直接链接进应用。
+- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 在同一安装包里交付两个进程，只有服务进程加载移动宿主。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
 - `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/cluster` 提供成员、智能体目录、收发队列与执行状态机，`crates/network` 提供可选的 QUIC 通信和临时发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
@@ -78,7 +79,7 @@ flowchart LR
   N <-->|双向认证 QUIC| M
 ```
 
-每个执行 Host 使用同一套运行时，纯客户端通过认证接口接入，图中仅列出本次承担的角色。桌面工作台通过受操作系统访问控制的本机 IPC 调用服务，禁止网页任意调用。常开桌面设备在锁屏时可继续已获准的任务，休眠视为离线。移动端嵌入实例遵循应用的可见性和系统调度限制。
+每个执行 Host 使用同一套运行时，纯客户端通过认证接口接入，图中仅列出本次承担的角色。桌面工作台通过受操作系统访问控制的本机 IPC 调用服务，禁止网页任意调用。常开桌面设备在锁屏时可继续已获准的任务，休眠视为离线。移动端本机服务遵循应用可见性和系统调度限制。
 
 **自研边界**　由 OnAgents 实现成员配置、上下文构建、模型调用循环、消息路由、任务调度、授权与审计。模型适配器只负责推理，首版通过[模型网关](models.md)调用本机推理组件。网络、数据库与密码学使用成熟库。协议不提供外部 Agent 注册、任意进程启动或远程脚本执行。
 

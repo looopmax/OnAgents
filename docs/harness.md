@@ -1,8 +1,8 @@
 # 一个工作台，一个本机 Harness
 
-Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](devices.md)分别说明怎样恢复工作、查看执行位置。发现仅在用户开启后短暂使用局域网。Android 通过[进程内的移动宿主](mobile.md)接入相同运行时。
+Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](devices.md)分别说明怎样恢复工作、查看执行位置。发现仅在用户开启后短暂使用局域网。Android 通过[独立的移动服务进程](mobile.md)接入相同运行时。
 
-用户只需打开 OnAgents。Client 是工作台，Host 是参与协作的设备节点，Harness 是该节点的[可嵌入执行库](engineering.md)，在 Linux 上由独立服务进程持有。成员、群聊和任务共享同一个 Harness。增加成员、切换项目或使用其他设备上的成员都不会在本机另起一份服务。
+用户只需打开 OnAgents。Client 是工作台，Host 是参与协作的设备节点，Harness 是该节点的[可嵌入执行库](engineering.md)，在 Linux 和 Android 上都由独立服务进程持有。成员、群聊和任务共享同一个 Harness。增加成员、切换项目或使用其他设备上的成员都不会在本机另起一份服务。
 
 ## 多台设备各自持有一个实例
 
@@ -10,7 +10,7 @@ Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](dev
 
 ## Android 启动与退出
 
-应用进入前台时自动取得工作区。重复打开复用任务栈。切后台时按顺序完成已接收的命令、关闭写入器，再次可见时重新同步。主动停止会持续到显式重新启动或进程结束。移动端不承诺后台执行。详细状态转移与可复现实验见[移动接入](mobile.md)。
+工作台进入前台时连接应用私有的 `:harness` 服务。重复打开复用任务栈。服务持有 Rust 实例和唯一工作区写锁。UI 冻结时，无需等待客户端取走回执。UI 崩溃后，服务保留最长约一分钟的重连窗口，系统仍可提前回收。正常切后台时按顺序完成已接收的命令、关闭写入器，再次可见时重新同步。主动停止会持续到显式重新启动或服务进程结束。详细状态转移与可复现实验见[移动接入](mobile.md)。
 
 ## Linux 启动与退出
 
@@ -36,11 +36,11 @@ Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](dev
 | Linux | GTK 应用 ID 转发激活请求。跨会话总线或没有总线时，以有效用户 ID 命名的 Linux 抽象 Unix 套接字原子选主，检查请求方身份，只允许唤醒 | x86-64 完整包，X11 和独立窗口管理器。Wayland 聚焦策略待实机检查 |
 | Windows | 先创建自动重置事件，再用本地会话的命名互斥体取得单例。事件交给主窗口线程处理 | 原生入口已改，需在 Windows 验证。不同远程桌面会话各自隔离 |
 | macOS | 系统重开回调恢复主窗口。直接执行二进制时，在创建 Flutter 引擎前锁定应用支持目录下的文件 | 原生入口已改，需在 macOS 验证签名包与沙箱 |
-| Android | 入口 Activity 采用 `singleTask`，重复打开交给已有任务栈 | 0.4.2 正式入口接入 Rust，Android 7.0、7.1 和 11 模拟器验证复用、前后台、停止和进程重建，详见[分架构记录](mobile.md#042-验证记录) |
+| Android | 入口 Activity 采用 `singleTask`，重复打开交给已有任务栈 | 服务运行于单独的 `:harness` 进程，详见[双进程验证](mobile.md#双进程回归) |
 | iOS | 当前使用单一主窗口，未启用多场景 | 移动 ABI 已编译，待链接、接入和实测后台恢复与 iPad 分屏 |
 | 鸿蒙 NEXT | 计划以单实例 UIAbility 接收新的启动请求 | 移动 ABI 已编译，原生入口待实现 |
 
-浏览器中的模拟演示不创建本机 Harness，也不限制标签页。独立模拟应用使用生成的原生入口，不作为正式窗口单例的验收依据。Linux 完整包支持独立服务进程，Android 内测包使用应用进程内的 Harness。
+浏览器中的模拟演示不创建本机 Harness，也不限制标签页。独立模拟应用使用生成的原生入口，不作为正式窗口单例的验收依据。Linux 和 Android 分别通过 Unix 套接字、Binder 访问各自的独立服务。
 
 ## Linux 实现
 
@@ -74,7 +74,7 @@ Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](dev
 
 在仓库根目录执行 `./tool/check.sh`。其中 [Rust 进程测试](../apps/host/tests/ipc.rs) 覆盖不同存储目录竞争、崩溃后重新取得锁、残留套接字和数据恢复。[Flutter 测试](../apps/client/test/local_test.dart) 检查冷启动、重入、手动停止、丢失回执与授权边界。
 
-另在没有运行其他 OnAgents 客户端的测试账号下准备 Xvfb、xauth、xdotool、xfwm4 和 dbus-run-session。先[构建完整包](../apps/host/README.md)，再运行原生窗口测试。
+另在没有运行其他 OnAgents 客户端的测试账号下准备 Xvfb、xauth、xdotool、xfwm4、protoc 和 dbus-run-session。先[构建完整包](../apps/host/README.md)，再运行原生窗口测试。可选设置 `ONAGENTS_TEST_MODEL` 为本地 `Qwen3-1.7B-Q4_K_M.gguf` 文件的绝对路径，脚本只在独立的临时工作区使用它。
 
 ```sh
 dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24" sh -ec '
@@ -85,6 +85,8 @@ dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24" sh -ec '
   python3 tool/check_linux_launch.py apps/client/build/linux/x64/release/bundle
 '
 ```
+
+脚本核对内核提供的服务 PID、用户身份和 v3 快照中的设备 ID。既测试保留窗口的 `SIGSTOP`，也测试只结束 Client 的 `SIGKILL`。指定模型时，分别要求一项推理在 UI 冻结期间完成、另一项在 Client 被结束后完成。重新连接必须读到一份待审核草稿且只执行过一次。最后单独终止服务，验证新进程能恢复工作区。
 
 ### 0.2.1 历史记录
 

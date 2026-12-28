@@ -24,7 +24,7 @@
 
 B、C 在核验身份后通过 QUIC 直连，正文和结果不经过 A。消息在有效期内断线重试，已经开始的推理遇到崩溃不会自动重跑。当前限一对一文本，尚未同步群聊、开放远程文件或实现公网穿透。详见[投递、调度与故障验证](docs/delivery.md)。
 
-**Android 内测版**已将同一套 [Rust Harness](docs/engineering.md) 嵌入正式 Flutter 客户端。打开应用即可在手机上保存成员和小组、查看或重命名本机。退到后台释放写锁，返回时自动恢复。主动停止后，同一进程内需手动重启。当前只在 Linux 完整包提供模型推理、文件授权和附近发现。详见[移动端构建、生命周期与验证](docs/mobile.md)。
+**Android 内测版**由 Flutter 工作台自动连接独立的 `:harness` 服务进程。服务持有 [Rust Harness](docs/engineering.md) 和工作区写锁。可以在手机上保存成员和小组、查看或重命名本机。正常退到后台时释放写锁，返回时重新同步。主动停止后，同一服务进程内需手动重启。当前只在 Linux 完整包提供模型推理、文件授权和附近发现。详见[移动端构建、生命周期与验证](docs/mobile.md)。
 
 本轮暂停业务扩展。[共享成员规则](crates/cluster)已和运行时一起通过六个 Rust 目标的编译检查。设备联网目前只在 Linux 完整包接入。iOS 和鸿蒙已完成移动静态库的接口编译检查，仍待原生应用接入。
 
@@ -85,7 +85,7 @@ B、C 在核验身份后通过 QUIC 直连，正文和结果不经过 A。消息
 | [模型网关](docs/models.md) | 首次安装后怎样获得可用的本地推理能力？ |
 | [交付与验收](docs/validation.md) | 如何证明协作有效、权限受控、故障可恢复？ |
 
-架构目标是 Flutter 六端客户端、可嵌入的 Rust Harness 和 Host 间的 P2P 通信。Linux Host 通过本机 Unix 套接字连接客户端，Android 通过原生通道在进程内调用。两端共用 SQLite 持久化。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。多设备组网和文本投递在 Linux 可用，跨 Host 群调度仍在规划中。
+架构目标是 Flutter 六端客户端、可嵌入的 Rust Harness 和 Host 间的 P2P 通信。Linux Host 通过本机 Unix 套接字连接客户端，Android 通过应用私有的 Binder 接口连接服务。两端共用 SQLite 持久化。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。多设备组网和文本投递在 Linux 可用，跨 Host 群调度仍在规划中。
 
 ## 实施顺序
 

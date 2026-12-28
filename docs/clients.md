@@ -1,6 +1,6 @@
 # 六端客户端方案 · v0.6.0
 
-**当前交付**　Linux 完整包通过本机服务接入[多 Host 目录](hosts.md)，可邀请、核对、暂停、改址和撤销，并从[协作工作台](delivery.md)直接联系其他设备上的智能体。Android 正式入口通过 JNI 接入共享 Rust Harness。见[移动接入与验证](mobile.md)和[前期实测矩阵](refactor-results.md)。[合成群聊](../examples/demo/README.md)单独运行。
+**当前交付**　Linux 完整包通过本机服务接入[多 Host 目录](hosts.md)，可邀请、核对、暂停、改址和撤销，并从[协作工作台](delivery.md)直接联系其他设备上的智能体。Android 正式入口通过 Binder 连接独立的 `:harness` 进程，由它运行共享 Rust Harness。见[移动接入与验证](mobile.md)和[前期实测矩阵](refactor-results.md)。[合成群聊](../examples/demo/README.md)单独运行。
 
 ## 交付原则
 
@@ -8,7 +8,7 @@ macOS、Windows、Linux、Android、iOS 和鸿蒙的目标均是完整用户端�
 
 客户端负责交互，执行 Host 负责持续运行。各端重复打开应用均应回到已有工作台，并保留所在会话、表单和未发送的输入。完整桌面包在客户端取得单例后自动连接或启动本机 Harness。详见[生命周期和分端进度](harness.md)。首版建议桌面三端可同时承担两种角色，手机和平板主动连接已配对 Host。手机退出后远端任务继续。只有移动设备且没有可达 Host 时，Android 已可独立管理本机成员、小组和设备。移动端的跨设备同步与远程执行仍待接入。移动端本地推理及后台执行需单独评估。
 
-移动端共用 Rust 静态库与 C ABI，Android 使用 Kotlin 工作队列，iOS 与鸿蒙保留各自的原生宿主。[独立实验](host-stack.md)已验证 Android 应用内的 Rust 与 Wasm 调用，并交叉编译 iOS 静态库。是否运行 Bun 与手机能否充当常驻 Host 需分别验证。首版手机应用不依赖 Bun。
+移动端共用 Rust 静态库与 C ABI，Android 的 Kotlin 客户端队列只负责 IPC，JNI 由服务进程持有。iOS 与鸿蒙还需验证各自允许的进程边界。[独立实验](host-stack.md)已验证 Android 应用内的 Rust 与 Wasm 调用，并交叉编译 iOS 静态库。是否运行 Bun 与手机能否充当常驻 Host 需分别验证。首版手机应用不依赖 Bun。
 
 ## 工程划分
 
@@ -19,7 +19,7 @@ Flutter + Dart 统一实现客户端。跨端复用消息列表、任务卡、�
 | macOS | Flutter + Xcode | Keychain、沙箱文件授权、签名公证 |
 | Windows | Flutter + MSVC | 安全存储、命名管道权限、安装升级 |
 | Linux | Flutter + GTK | Secret Service、发行版依赖、Wayland |
-| Android | Flutter + Kotlin + JNI | Keystore、系统返回、进程回收 |
+| Android | Flutter + Kotlin + Binder 服务 + JNI | Keystore、系统返回、UI 卡死、客户端及服务独立重建 |
 | iOS | Flutter + Swift 插件 | Keychain、局域网许可、应用挂起 |
 | 鸿蒙 NEXT | 社区适配的 Flutter 引擎 + ArkTS 插件 | HUKS、SQLite、网络、HAP 签名和真机安装 |
 

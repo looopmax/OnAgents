@@ -1,6 +1,8 @@
-# 移动端 Harness 接入与验证 · 0.4.2
+# 移动端 Harness 接入与验证
 
-Android 正式客户端可以离线打开本机工作台，查看或重命名当前设备，创建、编辑成员和小组。退出前台会释放写锁。回到前台重新读取同一个工作区。手机上没有模型工作进程、文件授权提供方、附近发现、远端派工或后台常驻服务。
+Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立的 `dev.looopmax.onagents:harness` 进程运行共享 Rust Harness，独占工作区写锁。两者使用同一应用 UID。进程隔离让服务可以在 UI 无响应时完成已接收的工作，两端仍共享应用沙箱。
+
+手机可以离线管理本机、成员和小组。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
 
 | 工作区打开后 | 主动停止后 |
 | --- | --- |
@@ -12,22 +14,27 @@ Android 正式客户端可以离线打开本机工作台，查看或重命名当
 
 ```mermaid
 flowchart LR
-  A[Flutter 工作台] --> B[纯 Dart LocalSession]
-  B --> C[platform · MobileTransport]
-  C --> D[Android · MethodChannel]
-  D --> E[Kotlin 串行工作队列]
-  E --> J[JNI]
-  J --> M[mobile · C ABI v1]
-  M --> R[bridge · Protobuf v3]
-  R --> H[runtime · Harness]
-  M --> S[storage · SQLite]
-  H --> Q[scheduler]
-  S --> Q
+  subgraph Client[主进程]
+    A[Flutter 工作台] --> B[纯 Dart LocalSession]
+    B --> C[MobileTransport]
+    C --> D[MethodChannel 和 IPC 队列]
+  end
+  D -->|Binder · IHarness| E
+  subgraph Host[独立服务进程]
+    E[HarnessService] --> J[JNI]
+    J --> M[mobile · C ABI v1]
+    M --> R[bridge · Protobuf v3]
+    R --> H[runtime · Harness]
+    M --> S[storage · SQLite]
+    H --> Q[scheduler]
+    S --> Q
+  end
 ```
 
 - [客户端 SDK](../packages/client_sdk/lib/src/session.dart)负责命令 ID、回执校验、界面订阅与前后台切换。它没有 Flutter、JNI 或文件系统依赖。
 - [平台适配](../packages/platform/lib/src/foreground.dart)只在已接入原生端的 Android 客户端选择移动通道。Linux 继续使用账户内 Unix 套接字。两条路径都使用 [local.proto](../protocols/local.proto) v3 原始正文。
-- [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。只有应用层的一个串行队列能进入 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。UI 线程负责接收和回送消息。空闲时工作线程可以退出。
+- [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。主线程只处理可见性、绑定和回执。串行 IPC 队列等待 [Binder 连接](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessBinding.kt)，跨引擎保持发送顺序。连接意外指向本地对象时拒绝调用。
+- [服务](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt)在[清单](../apps/client/android/app/src/main/AndroidManifest.xml)中设为非导出。只有[服务端](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessEndpoint.kt)加载 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。[IHarness.aidl](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl)传递最多 64 KiB 的命令。`exchange` 执行一次并返回长度。客户端用 `read` 每次拉取最多 48 KiB，整条回执不超过 1 MiB。每次读取都检查凭据和偏移，新命令或新凭据会使上一条回执失效。服务不会持锁等待 UI 消费数据。
 - [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
 - `Snapshot.capabilities` 声明推理、模型管理与附近发现三项集成。旧版 v3 桌面服务缺少此字段时保留原入口，嵌入端缺少时默认关闭。能力只控制展示。每个请求仍由 Harness 在事务内核验，缺少能力的请求不会占用额度或写入成功回执。
 
@@ -35,14 +42,18 @@ flowchart LR
 
 | 事件 | 原生宿主 | 客户端 |
 | --- | --- | --- |
-| 首次打开 | `onStart` 排队打开应用私有工作区并取得唯一写锁 | 只发一次 `SYNC`，展示真实快照 |
+| 首次打开 | `onStart` 绑定服务，连接建立后请求启动服务。首次同步时取得前台凭据和工作区写锁 | 只发一次 `SYNC`，展示真实快照 |
 | 重复点击图标 | `singleTask` 和 `documentLaunchMode=never` 复用工作台 | 保留当前页面、输入和对话框 |
 | 弹出权限框、分屏失焦 | 可见期间保持连接 | 单纯失焦不触发同步。隐藏后重新可见时即使尚未获得焦点也会恢复，获得焦点时不再重复同步 |
 | 退到后台 | `onStop` 先关闭新请求入口，排在已接收命令之后执行 `shutdown`、关闭 SQLite、释放写锁 | 暂停时使未返回请求失效，停止轮询，保留上次快照 |
 | 回到前台 | 取得新的前台凭据，必要时重新打开工作区 | 只读同步。离开前没有收到确认的写入提示用户核对，不自动重发 |
 | Activity 或引擎替换 | 通道先核对前台所有者，避免曾经打开失败的旧引擎通过重试取得新凭据。Rust 拒绝任何已失效凭据。释放引擎时移除处理器 | 丢弃迟到的回执，重新绑定后读取快照 |
-| 用户确认停止 | 只有通过活动校验的 `STOP_HOST` 才会关闭写入器并记录停止意图 | 同进程内即使重建页面也保持停止。用户点击「重新启动」后再次连接 |
-| 系统直接回收进程 | 不能依赖退出回调。系统释放文件锁，下一次打开按事务恢复 | 新进程打开即自动启动。保留已提交数据，未发出的输入不保证恢复 |
+| UI 卡死或 Client 被单独终止 | UI 冻结时服务仍有自己的线程和写锁。意外断开最后一个绑定后，服务等待约 60 秒再请求停止 | 新 Client 重新绑定原服务，用新凭据读快照。未保存的输入可能丢失 |
+| 用户确认停止 | 只有活动校验通过的 `STOP_HOST` 才会记录停止意图并关闭写入器 | 同一服务进程存活期间，重建页面也保持停止。点击「重新启动」后再次连接 |
+| 服务进程被回收 | 系统释放文件锁，下次打开按事务恢复。旧 Binder 和凭据失效 | 后续连接重新获取服务和凭据。已派发而未确认的操作不自动重放 |
+| 系统强行停止应用 | Android 可以同时终止两个进程 | 用户下次启动时重新创建服务，保留已提交的数据 |
+
+服务使用 `START_NOT_STICKY`。Android 对后台服务的限制、内存回收或强行停止应用都可能提前结束重连窗口。如果系统仅允许前台绑定，客户端断开后服务可能直接销毁。服务没有常驻通知、开机自启或定时唤醒。
 
 单例范围是同一 Android 用户下的应用安装。平台的进程级串行队列、Rust 互斥保护的活动实例和 SQLite 同目录的 `.writer` 文件锁分别处理请求顺序、引擎替换与跨进程写入竞争。锁文件本身一直保留，检查持有状态要看内核文件锁。前台空闲时不做定时同步。
 
@@ -50,7 +61,7 @@ flowchart LR
 
 ## 可复用的接口
 
-原生层引用 [onagents_mobile.h](../crates/mobile/include/onagents_mobile.h)，每个进程只链接一份库。C ABI 的版本独立于协议版本。所有调用同步返回，由宿主调度到后台串行队列。参数内存均归调用方所有，在一次调用结束后即可回收。
+原生层引用 [onagents_mobile.h](../crates/mobile/include/onagents_mobile.h)，每个进程只链接一份库。C ABI 的版本独立于协议版本。所有调用同步返回。Android 在服务进程的 Binder 线程上串行调用。参数内存均归调用方所有，在一次调用结束后即可回收。
 
 | C ABI v1 | 成功返回 | 约束 |
 | --- | --- | --- |
@@ -64,6 +75,8 @@ flowchart LR
 Flutter 通道为 `dev.looopmax.onagents/harness.v1`。方法 `exchange` 接收、返回 `Uint8List`，不增加套接字长度前缀，也不重新编码未知字段。方法 `start` 无参数，只供手动重启。原生端负责进入和退出前台，不能假设 Dart 在系统挂起前仍有机会发出关闭消息。
 
 ### iOS 与鸿蒙的接入边界
+
+Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台。iOS 常规应用无法任意启动独立常驻子进程，鸿蒙需按应用模型验证可用的独立服务。两端在满足隔离和生命周期要求前，持续执行的目标路径是连接已配对的远端 Host。当前尚未交付该移动客户端路径。
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
@@ -89,7 +102,7 @@ flutter build apk --release --split-per-abi --no-pub
 
 在 Linux 或 macOS 上设置 `ANDROID_HOME`，从仓库根目录执行 [`./tool/check_android_apks.sh`](../tool/check_android_apks.sh) 复验三个分架构 APK。可用 `ANDROID_BUILD_TOOLS` 和 `ANDROID_NDK_HOME` 指向其他版本的工具目录。该检查读取安装包中的清单、签名、JNI 导出、原生库 ELF 段和 ZIP 对齐。只有实际启动工作台才能验证 Java 到 Rust 的完整调用。
 
-构建上述分架构包后，保留相同的 Flutter SDK、Gradle 缓存和编译产物。设置 `JAVA_HOME` 指向 JDK 17 或更高版本，在仓库根目录运行 [`./tool/check_android_channel.sh`](../tool/check_android_channel.sh)。它把 JNI 和 Rust 编译给当前开发机，再用 APK 构建生成的 Kotlin 类验证[引擎交接](../tool/android_channel/OwnershipTest.java)。测试只在 JVM 中替代 Android 系统接口，按指定顺序送达主线程回调。这些替身不会打入 APK。
+构建上述分架构包后，保留相同的 Flutter SDK、Gradle 缓存和编译产物。设置 `JAVA_HOME` 指向 JDK 17 或更高版本，在仓库根目录运行 [`./tool/check_android_channel.sh`](../tool/check_android_channel.sh)。它把 JNI 和 Rust 编译给当前开发机，使用 APK 生成的 AIDL 接口和 Kotlin 类验证[引擎交接、分块读取与断线](../tool/android_channel/OwnershipTest.java)。需要 Android SDK 36 或通过 `ANDROID_JAR` 指定对应的 `android.jar`。测试只在 JVM 中替代 Android 系统接口，按指定顺序送达主线程回调。这些替身不会打入 APK。
 
 在仓库根目录选择已解锁、竖屏的专用模拟器。以下脚本会停止和启动应用，保留数据。可选的 `--create-member` 会在空工作区保存默认成员。脚本使用 Android 无障碍树和系统提供的进程、任务记录。仅当测试镜像的 adb 已有读取权限时才额外检查内核写锁。在已具备 root 权限和 `flock` 的专用 AOSP 镜像中，可以另加 `--check-conflict`。脚本会在应用后台时临时持有写锁，校验拒绝和重试，不会提升权限或清空数据。
 
@@ -101,7 +114,28 @@ python3 tool/check_android_client.py --create-member
 
 [正式客户端检查](../tool/check_android_client.py)覆盖冷启动、重复打开后保留设备弹窗、保存、退到后台与恢复、停止、重建 Activity、显式重启、强制结束进程和重开。独立的 [Rust 嵌入检查](../tool/check_embedded_android.sh)可额外覆盖执行循环与授权，使用固定模型测试回复。
 
-### 独立宿主与跨平台编译
+## 双进程回归
+
+在已授权读取锁表和管理测试进程的专用 AOSP 模拟器上执行。测试使用安装包里的正式入口，无需测试专属 IPC。
+
+```sh
+python3 tool/check_android_client.py --create-member --check-isolation --check-conflict
+```
+
+- 核对 Client 和 `:harness` 各有一个 PID，工作区 `.writer` 的唯一内核写锁归服务持有。
+- 单独冻结 Client，检查系统还能从服务主线程取得响应。强制结束 Client 再次打开，要求新 Client 连回同一个服务 PID，保留本机名称及已保存成员。
+- 单独结束服务，保留 Client 和原 Activity。让窗口回到前台后通过新的 Binder 获取相同设备和成员，写锁只属于新服务。
+- 正常退到后台需释放写锁。模拟写锁冲突后，只能在竞争解除时重新打开。手动停止、页面重建和整包强行停止另行检查。
+
+### 0.6.0 双进程验证记录
+
+2026-12-28 在 Android 7.1（API 25）和 Android 11（API 30）两台 x86_64 AOSP 模拟器上运行了 `560f52a` 的 release 包。两端均通过上面的双向故障、前后台、手动停服和写锁冲突检查。Client 冻结时，系统能通过 `dumpsys activity service` 从服务主线程取得响应。Client 单独退出后重开，内核锁表显示唯一写入器的 PID 不变。单独终止服务后，原窗口恢复连接，新进程取得写锁，成员仍然存在。
+
+另在 Android 11 上单独终止 Client，不立即重启。约 60 秒后，系统服务记录和内核写锁都已消失。再次打开工作台后，设备名称、已保存成员和唯一写入器均恢复。Android 可能缓存已停止服务所在的进程，因此不能仅凭 PID 判断工作区是否仍在使用。
+
+三个 ABI 的安装包均通过合并清单、开发签名、JNI 导出、ELF 和 ZIP 对齐检查。JVM 测试使用真实的 Kotlin、AIDL 接口、JNI 和 Rust，验证引擎替换、1 MiB 回执分成 22 块读取和断线后不重放。双进程版本尚未在实体 ARM 设备上运行。软件模拟器的部分启动等待会超时，必须通过实际界面和内核锁表确认恢复，不能据此推断真机性能。
+
+## 独立宿主与跨平台编译
 
 ```sh
 cargo test --locked -p onagents-mobile

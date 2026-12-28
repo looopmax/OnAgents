@@ -4,7 +4,7 @@
 
 [当前工程](engineering.md)已将同步的 Rust Harness 与 Tokio 进程分开。Linux 完整包以独立 Host 的形式使用它。0.2.1 起由主客户端自动连接或启动[单例 Harness](harness.md)，通过 SQLite 保留任务，调用随包的 llama.cpp。客户端使用 Flutter。Bun、TypeScript 和 Wasm 仍在独立实验中，使用体验包无需安装它们。
 
-[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。[0.4.2 的正式 Android 客户端](mobile.md)通过 Kotlin、JNI 和可复用的 C ABI 嵌入同一份 Rust Harness。iOS 与鸿蒙已验证移动接口的交叉编译，应用链接和设备验收待完成。下文的 Wasm 实验单独构建。
+[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。[Android 正式客户端](mobile.md)已将 0.4.2 的同进程桥接迁移到独立服务，仍复用 JNI 和 C ABI。iOS 与鸿蒙已验证移动接口的交叉编译，应用链接和设备验收待完成。下文的 Wasm 实验单独构建。
 
 0.6.0 的[跨设备协作](delivery.md)已把成员与收发状态机放在可移植 Rust 库中，QUIC 由可选适配器驱动。本机宿主按能力装配执行、模型和网络，通用 Harness 无需链接 Flutter 或依赖 Bun。
 
@@ -53,7 +53,7 @@ flowchart TD
 | 对象 | 可实施的形态 | 不作承诺的部分 |
 | --- | --- | --- |
 | macOS、Windows、Linux | 独立 Rust 服务与 Flutter 客户端，按需通过本机 IPC 调用自研辅助进程 | 桌面辅助进程的体积、签名与权限未完成三端验证 |
-| Android | Kotlin/JNI 或 Dart FFI 接入 NDK 编译的 Rust `.so`。可在前台解释执行随包 Wasm。Android 9 模拟器已跑通随包 Bun 子进程 | 子进程与应用共享权限。仍需验证新系统、不同厂商设备、后台限制和商店准入 |
+| Android | 私有 Binder 服务通过 Kotlin/JNI 接入 NDK 编译的 Rust `.so`。可在前台解释执行随包 Wasm。Android 9 模拟器已跑通随包 Bun 子进程 | 子进程与应用共享权限。仍需验证新系统、不同厂商设备、后台限制和商店准入 |
 | iOS / iPadOS | 将 Rust 静态库按设备和模拟器区分，后续用 Xcode 组装 XCFramework。通过 C ABI 接入随包解释器，无需 Wasm JIT | 本轮 Bun 发布清单未提供 iOS 产物。macOS ARM64 程序无法直接充当 iOS 库。设备签名、执行、内存及审核仍待验证 |
 | 鸿蒙 NEXT | 保持现有客户端方案，单独验证原生接口及构建链 | Android 的 JNI 与 APK 结果不能代替 HAP 真机验证 |
 

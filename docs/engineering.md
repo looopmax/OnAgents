@@ -1,6 +1,6 @@
 # 工程边界与 Harness 接入
 
-[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过[移动宿主](../crates/mobile)在进程内持有同一套 Harness。Linux 另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
+[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过私有 Binder 服务在独立进程中加载[移动宿主](../crates/mobile)，复用同一套 Harness。Linux 另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
 
 ## 先确定代码归属
 
@@ -21,7 +21,7 @@
 | 附近设备发现 | [network](../crates/network/src/lib.rs) | 显式开启和限时收发，发现信息不授予执行权限 |
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
 | 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
-| Android 引擎与工作队列 | [Android 原生端](../apps/client/android/app/src/main) | 获取私有目录、串行转交原始字节、绑定可见性，详见[移动端接入](mobile.md) |
+| Android Client 与服务 | [Android 原生端](../apps/client/android/app/src/main) | 客户端串行处理 Binder 请求。独立服务取得私有目录、调用 JNI、维护写锁，详见[移动端接入](mobile.md) |
 | 单例、进程、IPC、模型安装、子进程、定时器 | [apps/host/src/linux](../apps/host/src/linux) | Linux 进程负责系统资源与调用方身份，实际推理由隔离的工作进程执行 |
 | 协议、命令、连接、重连和回执 | [client_sdk](../packages/client_sdk/lib) | 纯 Dart，向上提供状态流，向下依赖可注入的传输接口 |
 | 系统通信、原生文件选择与导出 | [platform](../packages/platform/lib) | Linux Unix 套接字、相邻进程启动、移动通道和系统选择器。文件选择不代表读取许可 |
@@ -48,7 +48,9 @@ flowchart TB
   Host[apps/host Linux] --> Bridge[bridge]
   Embed[tests/embedded] --> Bridge
   Host --> SQL[storage]
-  App --> JNI[Android JNI]
+  App --> IPC[Android IHarness.aidl]
+  Service[Android HarnessService] --> IPC
+  Service --> JNI[Android JNI]
   JNI --> Mobile[mobile]
   Mobile --> Bridge
   Mobile --> SQL

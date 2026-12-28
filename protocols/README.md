@@ -41,7 +41,7 @@
 ### 设备
 
 - `Snapshot.capabilities` 分开声明 `inference`、`model_management`、`nearby_discovery` 三项平台集成。支持某项能力不代表模型已就绪、已获用户授权或正在发现。宿主必须在执行前检查实际可用性。0.4.2 以前的 v3 Linux 服务未发送此字段，客户端保留原有桌面入口。嵌入端缺省关闭三项能力。
-- Android 以 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 转交 v3 命令和回执。停止、前后台转换、错误码和缓冲区所有权见[移动宿主契约](../docs/mobile.md)。
+- Android 主进程通过 [Binder](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl) 传递 v3 命令，并分块读取回执。独立服务进程使用 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 连接 Rust。停止、前后台转换、错误码和缓冲区所有权见[移动宿主契约](../docs/mobile.md)。
 
 - `Snapshot.device` 是当前本机资料。`Task.execution_device` 是任务创建时的快照，旧任务可能为空。`RENAME_DEVICE` 绑定所见 `device_id`、设备修订号和新名称，不能给附近设备改名。
 - `DISCOVER_DEVICES` 也要核对本机资料。只在显式开启期间返回 `Snapshot.discovery`，包含倒计时和未认证的可见设备。`END_DISCOVERY` 使用 `discovery.activity_id` 作为 `expected_activity`，与任务活动分开。发现的活动 ID 取自发起命令的 ID。同一活动仍在进行时，重复命令返回当前快照。过期的启动和关闭命令都不能影响新的发现。详见[发现协议边界](../docs/devices.md)。
