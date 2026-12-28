@@ -2,6 +2,10 @@
 
 这里是 [Linux 进程适配器](src/linux)。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、Linux 文件权限、局域网发现和 llama.cpp 工作进程。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。可选的[设备发现](../../docs/devices.md)短时收发局域网组播，未配对设备没有远程调用权限。
 
+## 多 Host 互联
+
+[个人空间](../../docs/hosts.md)由本机 Linux Host 持有一份 `Links`，通过独立的 `hosts.sqlite3` 保存设备证书、私钥、成员关系和已验证地址。信任库使用单独的写锁和 `0600` 权限，不做额外加密。普通单机启动不开空间监听。管理设备在已有成员或发出邀请时监听可信局域网 UDP 47719，暂停时释放。远端仅能领取邀请和报告状态，无法提交本机命令。
+
 ## 使用与打包
 
 下载体验包的用户解压整个目录，打开 `onagents`，客户端自动连接或启动本机 Harness，随后即可创建成员并下载或导入模型。关闭窗口会保留服务。右上角的电源按钮用于停止服务。详见[执行循环](../../docs/agent-loop.md)和[重构验证记录](../../docs/refactor-results.md)。
@@ -12,7 +16,7 @@
 CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 ```
 
-输出在 `dist/OnAgents-0.4.2-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
+输出在 `dist/OnAgents-0.5.0-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
 
 ## 边界与恢复
 
@@ -33,6 +37,16 @@ CMAKE_BUILD_PARALLEL_LEVEL=3 cargo build --locked --release -p onagents-host --f
 ```
 
 默认特性不编译原生推理引擎，适合快速验证数据库、文件、协议及真实进程通信。此构建会明确报告缺少推理组件。`--features inference` 构建才能安装模型并生成正文。
+
+### 三个 Host 的独立进程和客户端联测
+
+先解压 Linux 完整包，下方示例假定解压目录为 `/tmp/OnAgents`。在仓库根目录执行。工具依赖与双端发现相同。脚本自动清理自己的隔离网络和临时工作区。
+
+```sh
+(cd tests/integration && flutter pub get --enforce-lockfile)
+./tool/check_linux_hosts.sh /tmp/OnAgents/onagents-host
+./tool/check_linux_hosts.sh --client /tmp/OnAgents/onagents-host
+```
 
 ### 双端设备发现
 

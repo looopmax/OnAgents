@@ -1,12 +1,12 @@
-# 技术架构提案 · 多设备上的一个个人空间 · v0.4.2
+# 技术架构提案 · 多设备上的一个个人空间 · v0.5.0
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**当前实现**　[Linux 工作台](refactor-results.md)通过 Unix 套接字连接持有 [Rust Harness](../crates/runtime) 的[独立进程](../apps/host/README.md)。[Android 工作台](mobile.md)通过 JNI 在应用进程内调用同一套 Rust 代码。两端各自持有私有 SQLite 工作区。Android 当前支持本机配置。Linux 还可通过[执行循环](agent-loop.md)管理模型与授权，通过[临时发现](devices.md)交换设备展示信息。其余章节描述目标架构，跨设备身份认证、配对和调度尚未上线。
+**0.5.0 已交付**　[Linux 工作台](refactor-results.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。多台 Host 经[空间协议](hosts.md)在同一局域网内配对、同步设备状态、恢复连接和撤销成员。每台有独立的 [Harness](../crates/runtime) 和 SQLite 工作区。[Android 工作台](mobile.md)通过 JNI 在应用内复用同一执行库，当前只有本机配置功能。跨设备任务、文件权限与群事件投递属于后续设计。
 
 ## 运行边界与选型
 
-采用 [Flutter 六端客户端](clients.md)。Rust Harness 负责调度和授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite（WAL）保存数据。未来接入配对后由系统安全存储保管设备私钥。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
+采用 [Flutter 六端客户端](clients.md)。Rust Harness 负责调度和授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite（WAL）保存数据。Linux 把私钥保存在私有目录的独立信任库中，尚需接入系统安全存储。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
 
 ### 目标部署方式
 
@@ -27,15 +27,33 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 ### 已落地的工程目录
 
-在 0.4.2 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
+在 0.5.0 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
 
 - `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 入口把移动宿主直接链接进应用。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
-- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/network` 提供可选发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
+- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/cluster` 提供成员与版本规则，`crates/network` 提供可选的 QUIC 通信和临时发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
 - `examples/demo` 和 `packages/demo` 组成独立模拟环境。`experiments/mobile-host` 单独验证 Android JNI、iOS 静态库和 Wasm。这两条路径均不参与生产启动。
 
 当前没有 `apps/cli`。若未来出现独立运维需求，可在复用 Host 权限检查的前提下增加诊断入口。
+
+### 当前多 Host 的组成
+
+每台设备的应用只连接本机 Host。管理 Host 持有空间成员表，向各成员提供完整目录。成员各自只信任已核验的管理 Host。临时发现与可信目录独立。应用按 Host 身份展示状态，IP 仅用于尝试连接。管理设备休眠时不自动切换管理权。
+
+```mermaid
+flowchart LR
+  B["B 的客户端"] --> HB["B · Host"]
+  C["C 的客户端"] --> HC["C · Host"]
+  A["A 的客户端"] --> HA["A · 管理 Host"]
+  HB <-->|QUIC| HA
+  HC <-->|QUIC| HA
+  HA --> SA[("A 的信任库")]
+  HB --> SB[("B 的信任库")]
+  HC --> SC[("C 的信任库")]
+```
+
+`bridge` 只解析受信本机调用。网络适配器没有工作区执行器或资料访问句柄。`cluster` 负责授权成员和更新目录，不依赖网络 I/O。可移植代码、存储和网络适配器可单独[打包验证](../crates/README.md)。
 
 ### 目标部署示意
 

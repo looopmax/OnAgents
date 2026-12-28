@@ -1,5 +1,11 @@
 # OnAgents 线协议
 
+## Host 间的成员目录 v1
+
+[hosts.proto](hosts.proto) 只用于设备间 QUIC，命名空间 `onagents.hosts.v1`，ALPN 为 `onagents/hosts/1`。每条双向流收发一次有界的 Protobuf 正文，单侧上限 16 KiB。`Claim` 在固定管理证书的 TLS 连接中领取邀请。`Presence` 必须在双向认证后逐次校验身份、空间和接纳代次。只有 `ADMITTED` 才带目录。成员不会收到同级设备的私网地址或证书。详见[成员规则](../docs/hosts.md)。
+
+本机 `onagents.local.v3` 新增可选 `Snapshot.hosts` 与 `MANAGE_HOSTS`。旧服务缺少该字段时客户端隐藏关联入口。`HostControl.expected_change` 必须来自用户看到的视图。确认和移除要求完整目标指纹，只有加入可以附邀请，只有改址可以附 IPv4。管理操作不写入工作区命令回执，重放时旧版本失效。丢失回执后先刷新，禁止自动重复操作。
+
 ## M0 模拟协议
 
 [demo.proto](demo.proto) 定义合成演练用的独立命名空间。线协议版本为 1。每个 WSS 二进制消息封装一个 ClientCommand 或 ServerFrame。当前服务只保留单个内存空间，限可信测试网络。关闭服务会丢弃数据。生产身份、持久化和跨 Host 权限仍以[协议设计](../docs/protocol.md)为准。

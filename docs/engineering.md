@@ -1,6 +1,6 @@
 # 工程边界与 Harness 接入
 
-[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过[移动宿主](../crates/mobile)在进程内持有同一套 Harness。桌面侧负责模型与发现，移动侧先打通应用私有工作区、单例和生命周期。
+[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过[移动宿主](../crates/mobile)在进程内持有同一套 Harness。Linux 另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
 
 ## 先确定代码归属
 
@@ -14,6 +14,8 @@
 | 提示词、调用类型、分词预算和模型返回值 | [models](../crates/models/src/lib.rs) | 共享调用约定与上下文裁剪。宿主选择实际推理后端 |
 | 资料身份与读取 | [tools](../crates/tools/src/lib.rs) | 统一限制与 `FileAccess` 接口。Linux 的固定文件描述符实现需要显式启用 `linux-files` |
 | 数据库、事务、备份与恢复 | [storage](../crates/storage/src) | 实现 `Repository` 和 `Journal`。SQLite 文件锁、迁移和 WAL 归适配器所有 |
+| 空间成员关系、身份、控制版本与撤销 | [cluster](../crates/cluster/src) | 独立可移植库，只依赖共享类型和通用编解码、摘要库。`HostStore` 实现独立的持久化接口 |
+| Host 间通信 | [network/links](../crates/network/src/links) | 可选 QUIC 适配器，负责认证连接、邀请和在线状态。不能调用工作区调度器 |
 | 附近设备发现 | [network](../crates/network/src/lib.rs) | 显式开启和限时收发，发现信息不授予执行权限 |
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
 | 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
@@ -50,15 +52,20 @@ flowchart TB
   Mobile --> SQL
   Embed --> SQL
   Host --> Net[network]
+  Net --> Cluster[cluster]
+  SQL --> Cluster
+  Cluster --> Core[core]
   Bridge --> R[runtime]
   R --> S[scheduler]
   SQL --> S
   S --> Model[models]
   S --> T[tools]
-  S --> Core[core]
+  S --> Core
   S --> Mem[memory]
   Model --> Mem
 ```
+
+通过本机身份认证后，宿主调用 `Request::host_control` 区分设备管理和工作区命令。前者验证显示版本后进入 `Links`，后者进入 `Harness`。远端仅解码 [Host 消息](../protocols/hosts.proto)。任何网络入口都不持有 `Harness` 引用或资料授权。
 
 运行时数据首先通过本机 IPC 或宿主提供的字节交换进入 `bridge`。SDK 和 Harness 两端各自按 [v3 协议](../protocols/local.proto)编码。进程间的长度头、同用户认证、系统生命周期均由外层处理。按默认特性构建的运行时与协议桥没有监听端口、进程启动、Tokio、SQLite、HTTP 客户端、llama.cpp 或 Flutter 依赖。
 
@@ -92,7 +99,7 @@ cargo test --locked -p onagents-embedded -p onagents-mobile
 ./tool/check.sh --rust-only
 ```
 
-要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.4.2-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。包内没有应用工程、网络发现和推理引擎。详见[独立源码包说明](../crates/README.md)。
+要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.5.0-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。普通包没有应用工程、网络发现和推理引擎。加上 `--with-hosts` 生成 `OnAgents-0.5.0-harness-hosts.tar.gz`，包括可选网络适配器和可脱离 Linux 入口运行的 QUIC 集成测试。详见[独立源码包说明](../crates/README.md)。
 
 [架构检查](../tool/check_architecture.py)检查 Cargo 本地依赖、传递依赖、共享库里的系统调用入口、Dart 包引用与示例隔离。完整检查另需 Flutter、Dart 和 OpenSSL，执行 `./tool/check.sh`。可选的 [代码生成比对](../tool/check_protos.sh)需要 [protoc_plugin](../protocols/README.md)。
 

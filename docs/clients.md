@@ -1,6 +1,6 @@
-# 六端客户端方案 · v0.4.2
+# 六端客户端方案 · v0.5.0
 
-**当前交付**　Linux 完整包接通了本机服务。Android 正式入口通过 JNI 接入共享 Rust Harness。见[移动接入与验证](mobile.md)和[前期实测矩阵](refactor-results.md)。[合成群聊](../examples/demo/README.md)单独运行。
+**当前交付**　Linux 完整包通过本机服务接入[多 Host 目录](hosts.md)，可邀请、核对、暂停、改址和撤销。Android 正式入口通过 JNI 接入共享 Rust Harness。见[移动接入与验证](mobile.md)和[前期实测矩阵](refactor-results.md)。[合成群聊](../examples/demo/README.md)单独运行。
 
 ## 交付原则
 
