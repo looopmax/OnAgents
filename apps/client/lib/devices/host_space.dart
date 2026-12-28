@@ -37,6 +37,7 @@ class _HostSpaceState extends State<HostSpace> {
     HostAction action, {
     String? target,
     String? code,
+    String? address,
   }) async {
     if (!mounted || !enabled) return;
     setState(() => error = null);
@@ -45,6 +46,7 @@ class _HostSpaceState extends State<HostSpace> {
       action,
       hostId: target,
       invitation: code,
+      address: address,
     );
     if (mounted && !ok) {
       setState(() => error = widget.session.error);
@@ -61,7 +63,8 @@ class _HostSpaceState extends State<HostSpace> {
       await _act(
         d,
         update ? HostAction.UPDATE_ROUTE : HostAction.JOIN_SPACE,
-        code: code,
+        code: update ? null : code,
+        address: update ? code : null,
       );
     }
   }
@@ -198,12 +201,19 @@ class _HostSpaceState extends State<HostSpace> {
     final manager = d.role == HostRole.MANAGER;
     final member = d.role == HostRole.PARTICIPANT;
     final pairing = d.secondsLeft > 0 && live;
+    final checking = d.checkingAddress.isNotEmpty;
+    final waiting =
+        member && !d.peers.any((p) => p.hostId == d.managerId && p.online);
     final connected = d.peers.where((p) => p.online).length + 1;
     final count = d.peers.length + 1;
     final status = !live || d.change.isEmpty
         ? '暂不可用'
         : d.paused
         ? '连接已暂停'
+        : checking
+        ? '正在核验地址'
+        : waiting
+        ? '管理设备未连接'
         : manager || member
         ? '$connected / $count 台在线'
         : d.role == HostRole.JOINING
@@ -219,7 +229,15 @@ class _HostSpaceState extends State<HostSpace> {
           runSpacing: 4,
           children: [
             Text('个人空间', style: type(16, weight: FontWeight.w700)),
-            Label(status, dot: enabled && !d.paused && (manager || member)),
+            Label(
+              status,
+              dot:
+                  live &&
+                  !checking &&
+                  !waiting &&
+                  !d.paused &&
+                  (manager || member),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -237,6 +255,16 @@ class _HostSpaceState extends State<HostSpace> {
         ),
         if (d.change.isNotEmpty && (manager || member) && !pairing)
           _Identity('本机', d.hostId),
+        if (live && d.managerAddress.isNotEmpty && !pairing && !d.paused)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(
+              checking
+                  ? '正在验证 ${d.checkingAddress} 的身份…'
+                  : '管理设备地址  ${d.managerAddress}',
+              style: type(12, color: subtle),
+            ),
+          ),
         if (d.notice.isNotEmpty || error != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -251,7 +279,7 @@ class _HostSpaceState extends State<HostSpace> {
             key: ValueKey(peer.hostId),
             peer: peer,
             manager: peer.hostId == d.managerId,
-            live: live && !d.paused,
+            live: live && !d.paused && (!waiting || peer.hostId == d.managerId),
             removable: manager,
             remove: enabled && !pairing ? () => _revoke(d, peer) : null,
           ),
@@ -270,9 +298,11 @@ class _HostSpaceState extends State<HostSpace> {
                   icon: const Icon(LucideIcons.plus, size: 16),
                   label: const Text('邀请设备'),
                 ),
-              if (!manager)
+              if (!manager && !d.paused)
                 TextButton(
-                  onPressed: enabled ? () => _enter(d, update: member) : null,
+                  onPressed: enabled && !checking
+                      ? () => _enter(d, update: member)
+                      : null,
                   child: Text(member ? '更新地址' : '加入空间'),
                 ),
               if (manager || member)
@@ -429,7 +459,7 @@ class _EnterInvitationState extends State<_EnterInvitation> {
     children: [
       Text(
         widget.update
-            ? '粘贴管理设备的新邀请。仅接受同一空间和原设备身份，不会重新授权。'
+            ? '输入管理设备「我的设备」中显示的局域网地址。身份验证通过才会更新，无需重新邀请。'
             : '仅粘贴自己管理设备发来的邀请。申请时会发送本机公钥证书、名称、系统和模型就绪状态。',
         style: type(14, color: body, height: 1.6),
       ),
@@ -437,12 +467,12 @@ class _EnterInvitationState extends State<_EnterInvitation> {
       TextField(
         controller: code,
         autofocus: true,
-        maxLength: 2048,
+        maxLength: widget.update ? 15 : 2048,
         autocorrect: false,
         enableSuggestions: false,
-        obscureText: true,
-        decoration: const InputDecoration(
-          labelText: '粘贴一次性邀请',
+        obscureText: !widget.update,
+        decoration: InputDecoration(
+          labelText: widget.update ? '管理设备 IPv4 地址' : '粘贴一次性邀请',
           counterText: '',
         ),
         onChanged: (_) => setState(() {}),

@@ -172,6 +172,38 @@ void main() {
     );
   }
 
+  testWidgets('route repair can never become a new space invitation', (
+    t,
+  ) async {
+    final link = await open(
+      t,
+      HostDirectory(
+        change: 'former-address',
+        hostId: second,
+        managerId: owner,
+        role: HostRole.PARTICIPANT,
+        managerAddress: '192.168.1.1',
+        peers: [peer(owner, online: false), peer(third, online: false)],
+      ),
+      const Size(365, 625),
+    );
+    expect(find.text('管理设备未连接'), findsOneWidget);
+    expect(find.text('未同步'), findsOneWidget);
+    expect(find.text('模型就绪'), findsNothing);
+    expect(find.textContaining('192.168.1.1'), findsOneWidget);
+    await tap(t, find.text('更新地址'));
+    await t.enterText(find.byType(TextField).last, '192.168.1.2');
+    await t.pump();
+    await tap(t, find.text('确认更新'));
+    final command = link.edits.single;
+    expect(command.hosts.action, HostAction.UPDATE_ROUTE);
+    expect(command.hosts.address, '192.168.1.2');
+    expect(command.hosts.invitation, isEmpty);
+    expect(command.hosts.hostId, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('invitation is copied only on demand and never displayed', (
     t,
   ) async {

@@ -141,7 +141,9 @@ class LocalSession {
     if (!online || _disposed || _paused) return;
     // A foreground-only host has no other writers or idle work.
     if (embedded && !working && view?.hasDiscovery() != true) return;
-    final pairing = view?.hasHosts() == true && view!.hosts.secondsLeft > 0;
+    final pairing =
+        view?.hasHosts() == true &&
+        (view!.hosts.secondsLeft > 0 || view!.hosts.checkingAddress.isNotEmpty);
     final delay = working
         ? const Duration(milliseconds: 320)
         : view?.hasDiscovery() == true || pairing
@@ -277,6 +279,7 @@ class LocalSession {
     HostAction action, {
     String? hostId,
     String? invitation,
+    String? address,
   }) => submit(
     Operation.MANAGE_HOSTS,
     hosts: HostControl(
@@ -284,6 +287,7 @@ class LocalSession {
       expectedChange: displayed.change,
       hostId: hostId,
       invitation: invitation,
+      address: address,
     ),
   );
 

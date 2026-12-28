@@ -272,6 +272,7 @@ const HostControl$json = {
     {'1': 'expected_change', '3': 2, '4': 1, '5': 9, '10': 'expectedChange'},
     {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
     {'1': 'invitation', '3': 4, '4': 1, '5': 9, '10': 'invitation'},
+    {'1': 'address', '3': 5, '4': 1, '5': 9, '10': 'address'},
   ],
 };
 
@@ -279,8 +280,8 @@ const HostControl$json = {
 final $typed_data.Uint8List hostControlDescriptor = $convert.base64Decode(
     'CgtIb3N0Q29udHJvbBI1CgZhY3Rpb24YASABKA4yHS5vbmFnZW50cy5sb2NhbC52My5Ib3N0QW'
     'N0aW9uUgZhY3Rpb24SJwoPZXhwZWN0ZWRfY2hhbmdlGAIgASgJUg5leHBlY3RlZENoYW5nZRIX'
-    'Cgdob3N0X2lkGAMgASgJUgZob3N0SWQSHgoKaW52aXRhdGlvbhgEIAEoCVIKaW52aXRhdGlvbg'
-    '==');
+    'Cgdob3N0X2lkGAMgASgJUgZob3N0SWQSHgoKaW52aXRhdGlvbhgEIAEoCVIKaW52aXRhdGlvbh'
+    'IYCgdhZGRyZXNzGAUgASgJUgdhZGRyZXNz');
 
 @$core.Deprecated('Use linkedHostDescriptor instead')
 const LinkedHost$json = {
@@ -337,6 +338,8 @@ const HostDirectory$json = {
       '10': 'pending'
     },
     {'1': 'notice', '3': 12, '4': 1, '5': 9, '10': 'notice'},
+    {'1': 'manager_address', '3': 13, '4': 1, '5': 9, '10': 'managerAddress'},
+    {'1': 'checking_address', '3': 14, '4': 1, '5': 9, '10': 'checkingAddress'},
   ],
 };
 
@@ -349,7 +352,9 @@ final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
     'KAhSBnBhdXNlZBIzCgVwZWVycxgIIAMoCzIdLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtlZEhvc3'
     'RSBXBlZXJzEh4KCmludml0YXRpb24YCSABKAlSCmludml0YXRpb24SIQoMc2Vjb25kc19sZWZ0'
     'GAogASgNUgtzZWNvbmRzTGVmdBI3CgdwZW5kaW5nGAsgASgLMh0ub25hZ2VudHMubG9jYWwudj'
-    'MuTGlua2VkSG9zdFIHcGVuZGluZxIWCgZub3RpY2UYDCABKAlSBm5vdGljZQ==');
+    'MuTGlua2VkSG9zdFIHcGVuZGluZxIWCgZub3RpY2UYDCABKAlSBm5vdGljZRInCg9tYW5hZ2Vy'
+    'X2FkZHJlc3MYDSABKAlSDm1hbmFnZXJBZGRyZXNzEikKEGNoZWNraW5nX2FkZHJlc3MYDiABKA'
+    'lSD2NoZWNraW5nQWRkcmVzcw==');
 
 @$core.Deprecated('Use deviceProfileDescriptor instead')
 const DeviceProfile$json = {

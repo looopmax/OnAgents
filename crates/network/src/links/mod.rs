@@ -31,6 +31,7 @@ const WINDOW: Duration = Duration::from_secs(120);
 const ONLINE: Duration = Duration::from_secs(7);
 const BAD_CODE: &str = "邀请无效或已过期，请从管理设备重新获取。";
 const NO_ROUTE: &str = "当前没有可用的局域网地址，请检查网络。";
+const BAD_ADDRESS: &str = "请输入管理设备当前显示的局域网 IPv4 地址。";
 const STALE: &str = "设备关联状态已变化，请刷新后重试。";
 
 fn allowed(ip: Ipv4Addr, loopback: bool) -> bool {
@@ -44,14 +45,30 @@ fn allowed(ip: Ipv4Addr, loopback: bool) -> bool {
 fn route() -> Result<SocketAddrV4, String> {
     // The OS picks an interface without sending a datagram.
     let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|_| NO_ROUTE)?;
-    sock.connect((super::GROUP, PORT)).map_err(|_| NO_ROUTE)?;
-    let SocketAddr::V4(local) = sock.local_addr().map_err(|_| NO_ROUTE)? else {
-        return Err(NO_ROUTE.into());
-    };
-    if !allowed(*local.ip(), false) {
+    if sock.connect((super::GROUP, PORT)).is_ok() {
+        if let Ok(SocketAddr::V4(local)) = sock.local_addr() {
+            if allowed(*local.ip(), false) {
+                return Ok(SocketAddrV4::new(*local.ip(), PORT));
+            }
+        }
         return Err(NO_ROUTE.into());
     }
-    Ok(SocketAddrV4::new(*local.ip(), PORT))
+    // A private LAN may have neither a gateway nor a multicast route.
+    // With no OS preference, refuse to guess between multiple interfaces.
+    let interfaces = if_addrs::get_if_addrs().map_err(|_| NO_ROUTE)?;
+    only_lan(interfaces.into_iter().filter_map(|iface| match iface.ip() {
+        std::net::IpAddr::V4(ip) if iface.is_oper_up() && !iface.is_loopback() => Some(ip),
+        _ => None,
+    }))
+}
+
+fn only_lan(ips: impl Iterator<Item = Ipv4Addr>) -> Result<SocketAddrV4, String> {
+    let mut candidates = ips.filter(|ip| allowed(*ip, false));
+    let selected = candidates.next().ok_or(NO_ROUTE)?;
+    if candidates.any(|other| other != selected) {
+        return Err("找到多个局域网地址，无法确定要使用的网络。".into());
+    }
+    Ok(SocketAddrV4::new(selected, PORT))
 }
 
 fn random<const N: usize>() -> Result<[u8; N], String> {
@@ -97,6 +114,8 @@ pub struct Links {
     last_sync: Option<Instant>,
     directory: Vec<LinkedHost>,
     next: Instant,
+    next_route_check: Instant,
+    route_probe: Option<String>,
     failures: u32,
     notice: String,
     // Test networks may explicitly select a loopback interface. Production
@@ -138,6 +157,8 @@ impl Links {
             last_sync: None,
             directory: Vec::new(),
             next: Instant::now(),
+            next_route_check: Instant::now(),
+            route_probe: None,
             failures: 0,
             notice: String::new(),
             bind: None,
@@ -170,6 +191,31 @@ impl Links {
             return Err(BAD_CODE.into());
         }
         Ok(addr)
+    }
+
+    fn manager_address(&self) -> Option<String> {
+        match self.book.role() {
+            HostRole::Manager => self.server.as_ref()?.address().ok(),
+            HostRole::Participant => Some(self.book.endpoint.clone()),
+            _ => None,
+        }
+    }
+
+    // A changing IP is not a new identity. Never keep listening on a stale
+    // interface or reuse an invitation for a different local address.
+    fn refresh_listener(&mut self) {
+        if self.bind.is_some() || self.server.is_none() || Instant::now() < self.next_route_check {
+            return;
+        }
+        self.next_route_check = Instant::now() + Duration::from_secs(3);
+        if let Ok(addr) = route() {
+            if self.manager_address().as_deref() == Some(&addr.to_string()) {
+                return;
+            }
+        }
+        self.stop_transient();
+        self.change += 1;
+        self.notice = "局域网地址已变更，请在其他设备上更新地址。".into();
     }
 
     fn configure(&mut self) -> Result<(), String> {
@@ -225,7 +271,15 @@ impl Links {
     }
 
     pub fn view(&self) -> HostDirectory {
+        let ip = |endpoint: Option<&str>| {
+            endpoint
+                .and_then(|s| self.remote(s).ok())
+                .map(|addr| addr.ip().to_string())
+                .unwrap_or_default()
+        };
         let mut view = HostDirectory {
+            manager_address: ip(self.manager_address().as_deref()),
+            checking_address: ip(self.route_probe.as_deref()),
             host_id: self.book.local_id.clone(),
             role: self.book.role() as i32,
             space_id: self.book.space_id.clone(),
@@ -312,6 +366,7 @@ impl Links {
     fn stop_transient(&mut self) {
         self.offer = None;
         self.joining = None;
+        self.route_probe = None;
         self.server = None;
         self.client = Client::default();
         self.last_sync = None;
@@ -329,6 +384,7 @@ impl Links {
             return;
         }
         if self.book.role() == HostRole::Manager {
+            self.refresh_listener();
             if self.server.is_none()
                 && Instant::now() >= self.next
                 && (self.offer.is_some() || self.book.cached().next().is_some())
@@ -371,7 +427,12 @@ impl Links {
         self.failures = self.failures.saturating_add(1);
         self.next = Instant::now() + Duration::from_secs(1u64 << self.failures.min(3));
         self.last_sync = None;
-        self.notice = reason;
+        self.notice = if self.route_probe.take().is_some() {
+            self.change += 1;
+            "未能在新地址验证管理设备，已保留原连接地址。".into()
+        } else {
+            reason
+        };
     }
 
     fn dial(&mut self) -> Result<(), String> {
@@ -381,7 +442,7 @@ impl Links {
             (
                 self.book.binding(&self.book.manager_id).ok_or(INVALID)?,
                 &self.book.space_id,
-                &self.book.endpoint,
+                self.route_probe.as_ref().unwrap_or(&self.book.endpoint),
                 None,
             )
         };
@@ -434,7 +495,7 @@ impl Links {
                     Some(_) => return Err(INVALID.into()),
                     None => (
                         self.book.binding(&self.book.manager_id).ok_or(INVALID)?,
-                        &self.book.endpoint,
+                        self.route_probe.as_ref().unwrap_or(&self.book.endpoint),
                     ),
                 };
                 let mut book = self.book.clone();
@@ -446,6 +507,9 @@ impl Links {
                 )?;
                 self.commit(book)?;
                 self.joining = None;
+                if self.route_probe.take().is_some() {
+                    self.change += 1;
+                }
                 self.directory = rows;
                 self.last_sync = Some(Instant::now());
             }

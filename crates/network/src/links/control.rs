@@ -10,8 +10,11 @@ impl Links {
         }
         let action = HostAction::try_from(control.action).map_err(|_| STALE)?;
         let needs_target = matches!(action, HostAction::ConfirmHost | HostAction::RevokeHost);
-        let needs_code = matches!(action, HostAction::JoinSpace | HostAction::UpdateRoute);
-        if needs_target == control.host_id.is_empty() || needs_code == control.invitation.is_empty()
+        let needs_code = action == HostAction::JoinSpace;
+        let needs_address = action == HostAction::UpdateRoute;
+        if needs_target == control.host_id.is_empty()
+            || needs_code == control.invitation.is_empty()
+            || needs_address == control.address.is_empty()
         {
             return Err(STALE.into());
         }
@@ -111,17 +114,22 @@ impl Links {
                 self.commit(next)?;
                 self.stop_transient();
             }
-            HostAction::UpdateRoute if idle && role == HostRole::Participant => {
-                let inv = self.decode(&control.invitation)?;
-                if self.book.space_id != inv.space_id
-                    || self.book.manager_id != fingerprint(&inv.manager_certificate)
-                {
-                    return Err(INVALID.into());
-                }
-                let mut next = self.book.clone();
-                next.endpoint = inv.endpoint;
-                self.commit(next)?;
+            HostAction::UpdateRoute
+                if idle
+                    && role == HostRole::Participant
+                    && !self.book.paused
+                    && self.route_probe.is_none() =>
+            {
+                // Only try a private IP on the fixed Host port. Do not change
+                // the saved endpoint until an authenticated roster arrives.
+                let ip = control
+                    .address
+                    .parse::<Ipv4Addr>()
+                    .map_err(|_| BAD_ADDRESS)?;
+                let address = SocketAddrV4::new(ip, PORT).to_string();
+                self.remote(&address).map_err(|_| BAD_ADDRESS)?;
                 self.stop_transient();
+                self.route_probe = Some(address);
             }
             HostAction::LeaveSpace if !matches!(role, HostRole::Standalone) && idle => {
                 if role == HostRole::Manager && self.book.cached().next().is_some() {

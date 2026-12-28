@@ -280,12 +280,14 @@ class HostControl extends $pb.GeneratedMessage {
     $core.String? expectedChange,
     $core.String? hostId,
     $core.String? invitation,
+    $core.String? address,
   }) {
     final result = create();
     if (action != null) result.action = action;
     if (expectedChange != null) result.expectedChange = expectedChange;
     if (hostId != null) result.hostId = hostId;
     if (invitation != null) result.invitation = invitation;
+    if (address != null) result.address = address;
     return result;
   }
 
@@ -308,6 +310,7 @@ class HostControl extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'expectedChange')
     ..aOS(3, _omitFieldNames ? '' : 'hostId')
     ..aOS(4, _omitFieldNames ? '' : 'invitation')
+    ..aOS(5, _omitFieldNames ? '' : 'address')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -364,6 +367,15 @@ class HostControl extends $pb.GeneratedMessage {
   $core.bool hasInvitation() => $_has(3);
   @$pb.TagNumber(4)
   void clearInvitation() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get address => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set address($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAddress() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAddress() => $_clearField(5);
 }
 
 class LinkedHost extends $pb.GeneratedMessage {
@@ -482,6 +494,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     $core.int? secondsLeft,
     LinkedHost? pending,
     $core.String? notice,
+    $core.String? managerAddress,
+    $core.String? checkingAddress,
   }) {
     final result = create();
     if (hostId != null) result.hostId = hostId;
@@ -496,6 +510,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     if (secondsLeft != null) result.secondsLeft = secondsLeft;
     if (pending != null) result.pending = pending;
     if (notice != null) result.notice = notice;
+    if (managerAddress != null) result.managerAddress = managerAddress;
+    if (checkingAddress != null) result.checkingAddress = checkingAddress;
     return result;
   }
 
@@ -530,6 +546,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     ..aOM<LinkedHost>(11, _omitFieldNames ? '' : 'pending',
         subBuilder: LinkedHost.create)
     ..aOS(12, _omitFieldNames ? '' : 'notice')
+    ..aOS(13, _omitFieldNames ? '' : 'managerAddress')
+    ..aOS(14, _omitFieldNames ? '' : 'checkingAddress')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -654,6 +672,24 @@ class HostDirectory extends $pb.GeneratedMessage {
   $core.bool hasNotice() => $_has(11);
   @$pb.TagNumber(12)
   void clearNotice() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.String get managerAddress => $_getSZ(12);
+  @$pb.TagNumber(13)
+  set managerAddress($core.String value) => $_setString(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasManagerAddress() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearManagerAddress() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get checkingAddress => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set checkingAddress($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasCheckingAddress() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearCheckingAddress() => $_clearField(14);
 }
 
 /// Private local identity. Never advertised on the network. This identifier

@@ -39,6 +39,58 @@ void main() {
     taskId: 0,
     offset: 0,
   );
+  test('membership is optional and bound to the displayed directory', () async {
+    final port = _MemoryPort();
+    final session = LocalSession(port);
+    addTearDown(session.dispose);
+    await session.connect();
+    final previous = HostDirectory(change: 'earlier');
+    expect(
+      await session.manageHosts(previous, HostAction.CREATE_INVITE),
+      isFalse,
+    );
+    expect(port.commands, [sync]);
+    port.response = Reply(
+      version: protocolVersion,
+      snapshot: Snapshot(hosts: HostDirectory(change: 'later')),
+    ).writeToBuffer();
+    await session.refresh();
+    expect(
+      await session.manageHosts(HostDirectory(), HostAction.CREATE_INVITE),
+      isFalse,
+    );
+    expect(
+      await session.manageHosts(
+        previous,
+        HostAction.REVOKE_HOST,
+        hostId: 'selected',
+      ),
+      isTrue,
+    );
+    final sent = port.commands.last;
+    expect(sent.operation, Operation.MANAGE_HOSTS);
+    expect(sent.hosts.expectedChange, 'earlier');
+    expect(sent.hosts.hostId, 'selected');
+    expect(sent.hosts.invitation, isEmpty);
+    expect(sent.hosts.address, isEmpty);
+    expect(sent.hasMember(), isFalse);
+    expect(sent.text, isEmpty);
+    expect(sent.paths, isEmpty);
+    expect(sent.hasTeam(), isFalse);
+    expect(sent.hasUiEvent(), isFalse);
+    expect(
+      await session.manageHosts(
+        session.view!.hosts,
+        HostAction.UPDATE_ROUTE,
+        address: '192.168.1.2',
+      ),
+      isTrue,
+    );
+    expect(port.commands.last.hosts.address, '192.168.1.2');
+    expect(port.commands.last.hosts.invitation, isEmpty);
+    expect(port.commands.last.hosts.expectedChange, 'later');
+  });
+
   test('the SDK is usable from a Dart VM with just a byte exchange', () async {
     final port = _MemoryPort()..unavailable = true;
     final session = LocalSession(port);

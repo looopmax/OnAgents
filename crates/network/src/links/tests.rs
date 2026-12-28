@@ -250,3 +250,16 @@ async fn invitation_is_not_an_arbitrary_network_target() {
     a.control(&cmd(&a, HostAction::CancelPairing)).unwrap();
     assert!(a.server.is_none());
 }
+
+#[test]
+fn unicast_only_lan_requires_an_unambiguous_private_address() {
+    let lan = Ipv4Addr::new(192, 168, 0, 2);
+    let vpn = Ipv4Addr::new(10, 0, 0, 7);
+    let public = Ipv4Addr::new(203, 0, 113, 4);
+    assert!(only_lan([public, Ipv4Addr::LOCALHOST].into_iter()).is_err());
+    assert!(only_lan([lan, vpn].into_iter()).is_err());
+    assert_eq!(
+        only_lan([public, lan, lan].into_iter()).unwrap(),
+        SocketAddrV4::new(lan, PORT)
+    );
+}

@@ -39,7 +39,7 @@ for n in 1 2 3; do
   "${run[@]}" link set lo up
   "${run[@]}" addr add "192.168.88.$n/24" dev host0
   "${run[@]}" link set host0 up
-  "${run[@]}" route add 239.255.76.65/32 dev host0
+  # QUIC association must also work when multicast discovery is unavailable.
   [[ -z $("${run[@]}" route show default) ]]
 done
 dart --packages=.dart_tool/package_config.json hosts_smoke.dart "$1" "$root" "${pids[@]}"

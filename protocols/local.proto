@@ -61,7 +61,8 @@ message HostControl {
   HostAction action = 1;
   string expected_change = 2; // Guard against stale dialogs, replay and restart.
   string host_id = 3;        // Full target fingerprint on confirmation/removal.
-  string invitation = 4;     // JOIN_SPACE or UPDATE_ROUTE only.
+  string invitation = 4;     // JOIN_SPACE only.
+  string address = 5;        // UPDATE_ROUTE only. A private IPv4 address, never a credential.
 }
 enum HostRole {
   STANDALONE = 0;
@@ -89,6 +90,8 @@ message HostDirectory {
   uint32 seconds_left = 10;
   LinkedHost pending = 11;       // Visible only after proving key possession.
   string notice = 12;
+  string manager_address = 13; // Local view only. No participant addresses in the roster.
+  string checking_address = 14; // Temporary. Previous address survives a failed probe.
 }
 // Private local identity. Never advertised on the network. This identifier
 // is not an authentication credential or a device pairing key.

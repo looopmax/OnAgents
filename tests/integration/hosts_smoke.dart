@@ -1,5 +1,6 @@
 // Runs only inside the network namespaces created by check_linux_hosts.sh.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -80,12 +81,18 @@ class Node {
     );
   }
 
-  Future<void> manage(HostAction action, {String? target, String? code}) async {
+  Future<void> manage(
+    HostAction action, {
+    String? target,
+    String? code,
+    String? address,
+  }) async {
     final ok = await session.manageHosts(
       directory,
       action,
       hostId: target,
       invitation: code,
+      address: address,
     );
     check(ok, '$name rejected ${action.name} ${session.error}');
   }
@@ -152,6 +159,70 @@ bool complete(HostDirectory view) =>
     view.peers.every((p) => p.online) &&
     view.peers.map((p) => p.hostId).toSet().length == 2;
 
+// Optional, sanitized timeline for reproducing the run. No endpoint, key,
+// invitation, local paths, device names or actual Host IDs leave this test.
+class Trace {
+  Trace(this.nodes);
+  final List<Node> nodes;
+  final watch = Stopwatch()..start();
+  final frames = <Map<String, Object>>[];
+
+  void add(String label) {
+    frames.add({
+      'stage': label,
+      'ms': watch.elapsedMilliseconds,
+      'nodes': {
+        for (final n in nodes)
+          n.name: n.child == null
+              ? null
+              : {
+                  'role': n.directory.role.name,
+                  'rev': n.directory.trustVersion,
+                  'paused': n.directory.paused,
+                  'peers': {
+                    for (final p in n.directory.peers)
+                      nodes
+                              .firstWhere((host) => host.identity == p.hostId)
+                              .name:
+                          p.online,
+                  },
+                },
+      },
+    });
+  }
+
+  Future<void> save() async {
+    final path = Platform.environment['ONAGENTS_TEST_TRACE'];
+    if (path != null) {
+      await File(
+        path,
+      ).writeAsString(const JsonEncoder.withIndent('  ').convert(frames));
+    }
+  }
+}
+
+Future<void> moveManager(Node manager, String old, String next) async {
+  for (final step in [('del', old), ('add', next)]) {
+    final result = await Process.run('nsenter', [
+      '--target',
+      manager.namespace,
+      '--net',
+      '--',
+      'ip',
+      'addr',
+      step.$1,
+      '${step.$2}/24',
+      'dev',
+      'host0',
+    ]);
+    check(result.exitCode == 0, 'could not change test LAN address');
+  }
+  await manager.until(
+    (d) => d.managerAddress == next,
+    'rebind after IP change',
+  );
+}
+
 Future<void> main(List<String> args) async {
   final [path, dir, one, two, three] = args;
   binary = path;
@@ -159,6 +230,8 @@ Future<void> main(List<String> args) async {
   final a = Node('A', one), b = Node('B', two), c = Node('C', three);
   final other = Node('other', one);
   final nodes = [a, b, c];
+  final trace = Trace(nodes);
+  final wrong = Node('wrong', three);
   try {
     for (final host in nodes) {
       await host.start();
@@ -170,7 +243,13 @@ Future<void> main(List<String> args) async {
     }
     final ids = nodes.map((n) => n.identity).toSet();
     check(ids.length == 3, 'identities collided');
+    trace.add('standalone');
     await associate(a, b);
+    await a.until(
+      (d) => d.peers.length == 1 && d.peers.single.online,
+      'first admission',
+    );
+    trace.add('two');
     await associate(a, c);
     for (final n in nodes) {
       await n.until(complete, 'three-way directory');
@@ -182,6 +261,7 @@ Future<void> main(List<String> args) async {
         'invalid roster',
       );
     }
+    trace.add('three');
     log(
       'PASS Three independent Hosts share one authenticated directory without WAN',
     );
@@ -215,6 +295,8 @@ Future<void> main(List<String> args) async {
       c.directory.paused && c.directory.peers.every((p) => !p.online),
       'paused Host retained live state',
     );
+    await a.refresh();
+    trace.add('paused');
     await c.manage(HostAction.RESUME_LINKS);
     await b.until(complete, 'resume');
     log('PASS Name propagation, manager-only removal, pause and rejoin');
@@ -224,6 +306,8 @@ Future<void> main(List<String> args) async {
     final stale = a.directory.deepCopy();
     await a.stop(crash: true);
     await b.until((d) => d.peers.every((p) => !p.online), 'manager offline');
+    await c.until((d) => d.peers.every((p) => !p.online), 'offline siblings');
+    trace.add('offline');
     await other.start();
     await other.manage(HostAction.CREATE_INVITE);
     check(
@@ -241,6 +325,7 @@ Future<void> main(List<String> args) async {
           b.directory.peers.every((p) => !p.online),
       'address trusted as identity',
     );
+    trace.add('impostor');
     await other.stop();
     await a.start();
     check(
@@ -266,6 +351,88 @@ Future<void> main(List<String> args) async {
     log(
       'PASS Restart recovery, pinned identity on address reuse and stale-dialog rejection',
     );
+    await c.until(complete, 'full recovery');
+    await a.until(complete, 'full directory');
+    trace.add('recovered');
+
+    // A wrong address is temporary. The old, authenticated one must remain
+    // usable both before and after a crash during a failed route update.
+    const prev = '192.168.88.1';
+    const next = '192.168.88.11';
+    await wrong.start();
+    await wrong.manage(HostAction.CREATE_INVITE);
+    check(
+      !await b.session.manageHosts(
+        b.directory,
+        HostAction.UPDATE_ROUTE,
+        address: '8.8.8.8',
+      ),
+      'public address accepted',
+    );
+    await b.manage(HostAction.UPDATE_ROUTE, address: '192.168.88.3');
+    check(b.directory.managerAddress == prev, 'unvalidated address saved');
+    await b.until(
+      (d) => d.checkingAddress.isEmpty && d.notice.isNotEmpty,
+      'wrong identity',
+    );
+    check(
+      b.directory.managerAddress == prev,
+      'corrupt address after failed probe',
+    );
+    await wrong.stop();
+    await b.until(complete, 'original address recovery');
+    await a.manage(HostAction.CREATE_INVITE);
+    await moveManager(a, prev, next);
+    check(
+      a.directory.invitation.isEmpty && a.directory.secondsLeft == 0,
+      'old invite survived rebind',
+    );
+    for (final member in [b, c]) {
+      await member.refresh();
+      await member.manage(HostAction.UPDATE_ROUTE, address: next);
+      await member.until(
+        (d) => d.managerAddress == next && d.checkingAddress.isEmpty,
+        'new address',
+      );
+      check(
+        member.directory.managerId == managerId &&
+            member.directory.trustVersion == 3,
+        'changed authority',
+      );
+    }
+    await a.until(complete, 'manager at new IP');
+    await b.stop(crash: true);
+    await b.start();
+    check(b.directory.managerAddress == next, 'new address not persisted');
+    for (final n in nodes) {
+      await n.until(complete, 'member recovery on new IP');
+    }
+    trace.add('moved');
+    log(
+      'PASS Wrong address rollback, live IP rebind, old invite invalidation and durable route',
+    );
+
+    await a.manage(HostAction.PAUSE_LINKS);
+    await a.stop();
+    await a.start();
+    check(
+      a.directory.paused && a.directory.managerAddress.isEmpty,
+      'paused manager reopened network',
+    );
+    for (final n in nodes) {
+      await n.until(
+        (d) => d.peers.length == 2 && d.peers.every((p) => !p.online),
+        'paused manager',
+      );
+    }
+    trace.add('suspended');
+    await a.manage(HostAction.RESUME_LINKS);
+    for (final n in nodes) {
+      await n.until(complete, 'resume persisted manager');
+    }
+    log(
+      'PASS Persisted pause, restart with closed listener and explicit resume',
+    );
     await a.manage(HostAction.REVOKE_HOST, target: memberId);
     await c.until(
       (d) =>
@@ -289,6 +456,7 @@ Future<void> main(List<String> args) async {
           a.directory.peers.single.online,
       'healthy member lost',
     );
+    trace.add('revoked');
     await b.manage(HostAction.LEAVE_SPACE);
     await associate(a, b);
     await c.until((d) => complete(d) && d.trustVersion == 5, 'new admission');
@@ -296,11 +464,19 @@ Future<void> main(List<String> args) async {
     log(
       'PASS Live revocation, cold reconnect denied, explicit re-admission at revision 5',
     );
+    for (final n in nodes) {
+      await n.until(
+        (d) => complete(d) && d.trustVersion == 5,
+        'final convergence',
+      );
+    }
+    trace.add('readmitted');
+    await trace.save();
     for (final host in nodes) {
       await host.stop();
     }
   } finally {
-    for (final host in [...nodes, other]) {
+    for (final host in [...nodes, other, wrong]) {
       final proc = host.child;
       if (proc != null) {
         proc.kill(ProcessSignal.sigkill);
