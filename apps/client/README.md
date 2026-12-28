@@ -8,12 +8,25 @@
 
 从「我的设备」查看本机状态、修改名称、开启限时发现或查看多设备分工示例。真实发现只在 Linux 完整包可用，未配对设备不能接受任务。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
 
+## Android 内测
+
+打开应用时，Android 在进程内自动启动 Rust Harness。可以管理本机设备、成员和小组。退到后台会暂停服务，用户手动停止后在同进程内保持停止。模型推理、文件授权和附近发现尚未接入。
+
+安装 Android SDK、NDK 28.2.13676358、JDK、Rust 1.85+、protoc 和 Python 3.11+。在仓库根目录执行以下命令，Gradle 会编译 Rust 和 JNI。详见[移动端构建与模拟器回归](../../docs/mobile.md)。
+
+```sh
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+cd apps/client
+flutter pub get --enforce-lockfile
+flutter build apk --release --split-per-abi --no-pub
+```
+
 ## 生产入口和依赖
 
 [main.dart](lib/main.dart) 只装配正式工作台。Linux 缺少相邻的服务程序，或平台还没有接入传输时，显示「本机服务不可用」。应用没有模拟执行器或 WSS 演示依赖。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
 
 - [client_sdk](../../packages/client_sdk/lib) 是纯 Dart 包，负责协议、连接策略、命令与会话状态。测试可注入传输。
-- [platform](../../packages/platform/lib) 负责系统选择器、导出、定位相邻服务和 Unix 套接字。
+- [platform](../../packages/platform/lib) 负责系统选择器、导出、定位相邻服务、Unix 套接字和移动原生通道。
 - [ui](../../packages/ui/lib) 提供视觉组件。[chat](../../packages/chat/lib) 提供交互表单、对话入口和交接记录。
 - 本目录只保留页面装配、原生窗口生命周期和应用资源。共享库接入方式见[工程边界](../../docs/engineering.md)。
 
@@ -28,4 +41,4 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-单独用 Flutter 编译不会装配本机服务。Android 原生入口保留 `singleTask`，[模拟器实测](../../docs/refactor-results.md)验证了重复启动复用同一任务栈和进程。Rust 进程内测试单独运行，尚未接入此应用。仅限内部开发验证。
+Android release 构建使用开发签名，仅供内测。Linux 完整包需要额外装配 Host。

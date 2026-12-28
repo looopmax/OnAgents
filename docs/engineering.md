@@ -1,6 +1,6 @@
 # 工程边界与 Harness 接入
 
-0.4.1 将执行逻辑收回共享库。正式应用只有 [Flutter 客户端](../apps/client)和 [Linux 进程入口](../apps/host)。同一份 [Harness](../crates/runtime/src/lib.rs) 可以由常驻进程持有，也可以在应用进程内由原生宿主持有。当前产品只接通 Linux 完整包。
+[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过[移动宿主](../crates/mobile)在进程内持有同一套 Harness。桌面侧负责模型与发现，移动侧先打通应用私有工作区、单例和生命周期。
 
 ## 先确定代码归属
 
@@ -16,9 +16,11 @@
 | 数据库、事务、备份与恢复 | [storage](../crates/storage/src) | 实现 `Repository` 和 `Journal`。SQLite 文件锁、迁移和 WAL 归适配器所有 |
 | 附近设备发现 | [network](../crates/network/src/lib.rs) | 显式开启和限时收发，发现信息不授予执行权限 |
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
+| 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
+| Android 引擎与工作队列 | [Android 原生端](../apps/client/android/app/src/main) | 获取私有目录、串行转交原始字节、绑定可见性，详见[移动端接入](mobile.md) |
 | 单例、进程、IPC、模型安装、子进程、定时器 | [apps/host/src/linux](../apps/host/src/linux) | Linux 进程负责系统资源与调用方身份，实际推理由隔离的工作进程执行 |
 | 协议、命令、连接、重连和回执 | [client_sdk](../packages/client_sdk/lib) | 纯 Dart，向上提供状态流，向下依赖可注入的传输接口 |
-| 系统通信、原生文件选择与导出 | [platform](../packages/platform/lib) | Linux Unix 套接字、相邻进程启动、系统选择器。文件选择不代表读取许可 |
+| 系统通信、原生文件选择与导出 | [platform](../packages/platform/lib) | Linux Unix 套接字、相邻进程启动、移动通道和系统选择器。文件选择不代表读取许可 |
 | 主题、插画、头像、通用面板 | [ui](../packages/ui/lib) | 只接收展示数据。设备分工示例有独立模拟标识，无法提交真实命令 |
 | 动态表单、续接输入、交接时间线、版本对比 | [chat](../packages/chat/lib) | 使用 SDK 数据类型和回调，不持有传输或执行器 |
 | 窗口、页面、任务入口、设备面板 | [apps/client](../apps/client/lib) | 创建会话并装配组件，用户操作绑定实际展示的版本 |
@@ -42,6 +44,10 @@ flowchart TB
   Host[apps/host Linux] --> Bridge[bridge]
   Embed[tests/embedded] --> Bridge
   Host --> SQL[storage]
+  App --> JNI[Android JNI]
+  JNI --> Mobile[mobile]
+  Mobile --> Bridge
+  Mobile --> SQL
   Embed --> SQL
   Host --> Net[network]
   Bridge --> R[runtime]
@@ -73,7 +79,7 @@ flowchart TB
 - **事务**　替换存储时，任务、事件、会话游标、投影、用量和回执必须在同一事务内提交。出错时全部回滚。终态写入失败后停止受理工作，重新打开仓库进行恢复。随包 SQLite 保证迁移与 `RETURNING` 语法兼容，替换为系统 SQLite 须验证版本和锁语义。
 - **副作用**　同一命令 ID 只允许相同的原始字节。命令回执用于防重复提交，安装和临时发现的实际状态以最新快照为准。启动安装或发现时保留动作给出的活动标识，后续在 `Environment` 中原样传回。提交后进程意外退出不自动补发副作用。失败或结束的发现需用户重新开启，旧命令不能恢复监听。
 - **资料**　提供方的 `inspect` 只捕获元数据与不可变版本。用户看到的清单必须和绑定逐项一致。批准后由 `read_approved` 固定版本并验证读取前后身份，拒绝替换和内容变化。后续角色只接收受限的内存交接。系统选择器和模型表单无权代替用户批准。
-- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。当前没有对外 C ABI、移动平台插件、配对服务或跨设备执行入口。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
+- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。移动端的 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 单独封装在 `mobile`，JNI 只属于 Android 工程。配对与跨设备执行仍待实现。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
 
 ## 最小验证路径
 
@@ -81,11 +87,12 @@ flowchart TB
 
 ```sh
 cargo build --locked -p onagents-runtime -p onagents-bridge
-cargo test --locked -p onagents-embedded
+cargo test --locked -p onagents-embedded -p onagents-mobile
+./tool/check_mobile_abi.sh
 ./tool/check.sh --rust-only
 ```
 
-要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.4.1-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。包内没有应用工程、网络发现和推理引擎。详见[独立源码包说明](../crates/README.md)。
+要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.4.2-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。包内没有应用工程、网络发现和推理引擎。详见[独立源码包说明](../crates/README.md)。
 
 [架构检查](../tool/check_architecture.py)检查 Cargo 本地依赖、传递依赖、共享库里的系统调用入口、Dart 包引用与示例隔离。完整检查另需 Flutter、Dart 和 OpenSSL，执行 `./tool/check.sh`。可选的 [代码生成比对](../tool/check_protos.sh)需要 [protoc_plugin](../protocols/README.md)。
 
@@ -103,4 +110,4 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 ANDROID_SERIAL=emulator-5554 ./tool/check_embedded_android.sh
 ```
 
-[设备脚本](../tool/check_embedded_android.sh)用 NDK 链接真实 SQLite，将测试程序复制到所选设备的临时目录。模型输出由测试提供，退出后清理。真实推理、单例和双端发现分别按 [Linux 运行说明](../apps/host/README.md)和 [Harness 生命周期](harness.md)验证。
+[设备脚本](../tool/check_embedded_android.sh)用 NDK 链接真实 SQLite，将测试程序复制到所选设备的临时目录。覆盖执行循环和移动宿主的单例状态。模型输出由测试提供，退出后清理。Android 生产入口另用 [APK 检查](../tool/check_android_client.py)验证。真实推理、单例和双端发现分别按 [Linux 运行说明](../apps/host/README.md)和 [Harness 生命周期](harness.md)验证。

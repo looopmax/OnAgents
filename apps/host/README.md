@@ -12,7 +12,7 @@
 CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 ```
 
-输出在 `dist/OnAgents-0.4.1-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
+输出在 `dist/OnAgents-0.4.2-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
 
 ## 边界与恢复
 

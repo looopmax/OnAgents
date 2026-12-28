@@ -1,0 +1,134 @@
+# 移动端 Harness 接入与验证 · 0.4.2
+
+Android 正式客户端可以离线打开本机工作台，查看或重命名当前设备，创建、编辑成员和小组。退出前台会释放写锁。回到前台重新读取同一个工作区。手机上没有模型工作进程、文件授权提供方、附近发现、远端派工或后台常驻服务。
+
+| 工作区打开后 | 主动停止后 |
+| --- | --- |
+| <img src="screenshots/android-harness-042.png" alt="Android 本机工作台展示已保存的成员" width="264"> | <img src="screenshots/android-harness-stop-042.png" alt="手动停止后只能显式重启服务" width="264"> |
+
+截图来自 Android 7.1 x86_64 模拟器。Orbit 是测试时设置的设备名，阿澈是通过正式客户端创建并保存的成员。新安装的工作区为空。
+
+## 一次调用经过哪些层
+
+```mermaid
+flowchart LR
+  A[Flutter 工作台] --> B[纯 Dart LocalSession]
+  B --> C[platform · MobileTransport]
+  C --> D[Android · MethodChannel]
+  D --> E[Kotlin 串行工作队列]
+  E --> J[JNI]
+  J --> M[mobile · C ABI v1]
+  M --> R[bridge · Protobuf v3]
+  R --> H[runtime · Harness]
+  M --> S[storage · SQLite]
+  H --> Q[scheduler]
+  S --> Q
+```
+
+- [客户端 SDK](../packages/client_sdk/lib/src/session.dart)负责命令 ID、回执校验、界面订阅与前后台切换。它没有 Flutter、JNI 或文件系统依赖。
+- [平台适配](../packages/platform/lib/src/foreground.dart)只在已接入原生端的 Android 客户端选择移动通道。Linux 继续使用账户内 Unix 套接字。两条路径都使用 [local.proto](../protocols/local.proto) v3 原始正文。
+- [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。只有应用层的一个串行队列能进入 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。UI 线程负责接收和回送消息。空闲时工作线程可以退出。
+- [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
+- `Snapshot.capabilities` 声明推理、模型管理与附近发现三项集成。旧版 v3 桌面服务缺少此字段时保留原入口，嵌入端缺少时默认关闭。能力只控制展示。每个请求仍由 Harness 在事务内核验，缺少能力的请求不会占用额度或写入成功回执。
+
+## 生命周期与单例
+
+| 事件 | 原生宿主 | 客户端 |
+| --- | --- | --- |
+| 首次打开 | `onStart` 排队打开应用私有工作区并取得唯一写锁 | 只发一次 `SYNC`，展示真实快照 |
+| 重复点击图标 | `singleTask` 和 `documentLaunchMode=never` 复用工作台 | 保留当前页面、输入和对话框 |
+| 弹出权限框、分屏失焦 | 可见期间保持连接 | 单纯失焦不触发同步。隐藏后重新可见时即使尚未获得焦点也会恢复，获得焦点时不再重复同步 |
+| 退到后台 | `onStop` 先关闭新请求入口，排在已接收命令之后执行 `shutdown`、关闭 SQLite、释放写锁 | 暂停时使未返回请求失效，停止轮询，保留上次快照 |
+| 回到前台 | 取得新的前台凭据，必要时重新打开工作区 | 只读同步。离开前没有收到确认的写入提示用户核对，不自动重发 |
+| Activity 或引擎替换 | 通道先核对前台所有者，避免曾经打开失败的旧引擎通过重试取得新凭据。Rust 拒绝任何已失效凭据。释放引擎时移除处理器 | 丢弃迟到的回执，重新绑定后读取快照 |
+| 用户确认停止 | 只有通过活动校验的 `STOP_HOST` 才会关闭写入器并记录停止意图 | 同进程内即使重建页面也保持停止。用户点击「重新启动」后再次连接 |
+| 系统直接回收进程 | 不能依赖退出回调。系统释放文件锁，下一次打开按事务恢复 | 新进程打开即自动启动。保留已提交数据，未发出的输入不保证恢复 |
+
+单例范围是同一 Android 用户下的应用安装。平台的进程级串行队列、Rust 互斥保护的活动实例和 SQLite 同目录的 `.writer` 文件锁分别处理请求顺序、引擎替换与跨进程写入竞争。锁文件本身一直保留，检查持有状态要看内核文件锁。前台空闲时不做定时同步。
+
+工作区为 `Context.noBackupFilesDir/workspace.sqlite3`。应用禁止系统备份，路径由可信原生端提供。Dart、模型和启动 Intent 都不能指定数据库位置。数据库未单独加密，卸载或清除应用数据会删除工作区。设备 ID 是本地随机标识，不具备跨设备认证能力。
+
+## 可复用的接口
+
+原生层引用 [onagents_mobile.h](../crates/mobile/include/onagents_mobile.h)，每个进程只链接一份库。C ABI 的版本独立于协议版本。所有调用同步返回，由宿主调度到后台串行队列。参数内存均归调用方所有，在一次调用结束后即可回收。
+
+| C ABI v1 | 成功返回 | 约束 |
+| --- | --- | --- |
+| `oa_mobile_v1_enter` | 正的 64 位凭据 | 应用创建的绝对目录，UTF-8 编码，不含 NUL，上限 4096 字节。同进程目录固定 |
+| `oa_mobile_v1_exchange` | 回执字节数 | 输入为 1 至 65536 字节的命令，输出缓冲区至少 1 MiB。先检查容量，再提交一次，两个缓冲区不可重叠 |
+| `oa_mobile_v1_leave` | 0 | 仅当前凭据能关闭写入器。重复关闭同一代安全 |
+| `oa_mobile_v1_restart` | 0 | 只在用户要求重新启动且当前宿主可见时调用 |
+
+负值表示桥接错误。参数错误为 `-1`，凭据失效为 `-2`，用户已停止为 `-3`，工作区不可用为 `-4`，内部错误为 `-5`。业务拒绝仍通过 `Reply.error` 返回。
+
+Flutter 通道为 `dev.looopmax.onagents/harness.v1`。方法 `exchange` 接收、返回 `Uint8List`，不增加套接字长度前缀，也不重新编码未知字段。方法 `start` 无参数，只供手动重启。原生端负责进入和退出前台，不能假设 Dart 在系统挂起前仍有机会发出关闭消息。
+
+### iOS 与鸿蒙的接入边界
+
+| 目标 | 复用部分 | 仍需平台实现与验证 |
+| --- | --- | --- |
+| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 用 Xcode 为设备和模拟器分别构建含 SQLite 的库。Swift 用私有 Application Support 目录，设置数据保护和备份策略。以可见场景计数管理首次进入及最后离开，在串行队列中完成收尾，验证锁屏、分屏、系统终止 |
+| HarmonyOS NEXT | ARM64 Rust 库和同一 C 接口 | 使用 HarmonyOS SDK 链接 SQLite 与原生模块，由 ArkTS 通过 N-API 转发字节。单例 UIAbility 处理 `onNewWant`，用 `onForeground`、`onBackground` 和 `onDestroy` 管理所有权。验证 HAP、文件锁、应用沙箱及 Flutter 引擎版本 |
+
+当前仅 Android 注册了生产通道。其他端在完成系统 SDK 链接、生命周期和设备验收前保持未启用。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
+
+## 构建和复验
+
+### Android 正式客户端
+
+本轮工具链为 Flutter 3.38.9、Dart 3.10.8、JDK 21、Android SDK 36、NDK 28.2.13676358、Rust 1.85.1、protoc 3.21.12 和 Python 3.11+。Android 最低 API 24。安装对应的 Rust 标准库。只构建一个架构时可只安装对应目标。
+
+```sh
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+cd apps/client
+flutter pub get --enforce-lockfile
+flutter build apk --release --split-per-abi --no-pub
+```
+
+[Gradle](../apps/client/android/app/build.gradle.kts) 在 `preBuild` 前调用 [构建脚本](../tool/build_android.py)。Cargo 从锁文件构建 Rust 和随包 SQLite，NDK 将静态库与 JNI 链接成各 ABI 对应的 `libonagents_mobile.so`。不需要预先复制二进制。输出在 `apps/client/build/app/outputs/flutter-apk/`。单架构示例为 `flutter build apk --release --target-platform android-arm64`。当前 release 构建使用开发签名，只供内部测试。
+
+在 Linux 或 macOS 上设置 `ANDROID_HOME`，从仓库根目录执行 [`./tool/check_android_apks.sh`](../tool/check_android_apks.sh) 复验三个分架构 APK。可用 `ANDROID_BUILD_TOOLS` 和 `ANDROID_NDK_HOME` 指向其他版本的工具目录。该检查读取安装包中的清单、签名、JNI 导出、原生库 ELF 段和 ZIP 对齐。只有实际启动工作台才能验证 Java 到 Rust 的完整调用。
+
+构建上述分架构包后，保留相同的 Flutter SDK、Gradle 缓存和编译产物。设置 `JAVA_HOME` 指向 JDK 17 或更高版本，在仓库根目录运行 [`./tool/check_android_channel.sh`](../tool/check_android_channel.sh)。它把 JNI 和 Rust 编译给当前开发机，再用 APK 构建生成的 Kotlin 类验证[引擎交接](../tool/android_channel/OwnershipTest.java)。测试只在 JVM 中替代 Android 系统接口，按指定顺序送达主线程回调。这些替身不会打入 APK。
+
+在仓库根目录选择已解锁、竖屏的专用模拟器。以下脚本会停止和启动应用，保留数据。可选的 `--create-member` 会在空工作区保存默认成员。脚本使用 Android 无障碍树和系统提供的进程、任务记录。仅当测试镜像的 adb 已有读取权限时才额外检查内核写锁。在已具备 root 权限和 `flock` 的专用 AOSP 镜像中，可以另加 `--check-conflict`。脚本会在应用后台时临时持有写锁，校验拒绝和重试，不会提升权限或清空数据。
+
+```sh
+export ANDROID_SERIAL=emulator-5554
+adb install -r apps/client/build/app/outputs/flutter-apk/app-x86_64-release.apk
+python3 tool/check_android_client.py --create-member
+```
+
+[正式客户端检查](../tool/check_android_client.py)覆盖冷启动、重复打开后保留设备弹窗、保存、退到后台与恢复、停止、重建 Activity、显式重启、强制结束进程和重开。独立的 [Rust 嵌入检查](../tool/check_embedded_android.sh)可额外覆盖执行循环与授权，使用固定模型测试回复。
+
+### 独立宿主与跨平台编译
+
+```sh
+cargo test --locked -p onagents-mobile
+./tool/check_mobile_abi.sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-ohos
+./tool/check_mobile_targets.sh
+```
+
+[C 调用检查](../tool/check_mobile_abi.sh)在 Linux 或 macOS 上链接真实 SQLite，并发接管 12 次，证明只有最后一个凭据可以读写，同时检查短缓冲区不会提前执行停止命令。[交叉编译检查](../tool/check_mobile_targets.sh)用 Clang 编译[原生调用方](../crates/mobile/tests/import.cc)、用 `llvm-nm` 核对所需符号和实际导出，可用 `LLVM_NM` 指向 NDK 中的工具。缺少平台 SDK 时，该脚本仅生成保留 SQLite 外部引用的静态归档，单独放在 `target/mobile-abi-check`，不供打包。
+
+## 0.4.2 验证记录
+
+2026-12-28 · 应用代码 `1c4e524` · 正式包名 `dev.looopmax.onagents` · Android 最低 API 24，目标 API 36。
+
+| 检查 | 结果与范围 |
+| --- | --- |
+| [统一检查](../tool/check.sh) | 通过 188 项测试，其中 Rust 80 项、Dart 与 Flutter 108 项。代码生成、跨语言协议、静态分析和依赖检查通过。另跑了 Linux 组播回环与启用推理特性的 7 项发布模式测试 |
+| Android 7.0 · ARMv7 和 Android 7.1、11 · x86_64 模拟器 | 对应架构的 release APK 均通过全流程。连续启动三次，进程、任务、Activity 和已打开的设备弹窗保持不变。通过 Flutter 创建成员，进入后台后内核写锁消失，返回后只有一个写入器。重建 Activity 不会覆盖手动停止。显式重启、强制终止进程后冷启动、竞争写锁并释放后原地重试均通过 |
+| 写入后立即离开 · Android 7.1 | 通过界面将设备改名为 Orbit，保存后立即回桌面。返回前台和再次启动均读回 Orbit。只读核对副本，设备修订号从 1 增至 2，SQLite 完整性检查通过 |
+| 引擎接管与失焦 | [JVM 通道检查](../tool/check_android_channel.sh)连续通过五轮，覆盖旧引擎打开失败后重试、丢弃迟到回执、手动停止和解绑。使用真实 Flutter 消息编解码、Kotlin、JNI、Rust 和 SQLite。[窗口测试](../apps/client/test/foreground_test.dart)在 320 和 860 逻辑像素宽度模拟隐藏、重新可见和恢复焦点，验证每次恢复只同步一次 |
+| 三个 APK | `arm64-v8a`、`armeabi-v7a`、`x86_64` 均通过开发签名、启动模式、四个 JNI 入口、ELF 和 ZIP 对齐检查。没有申请网络、外部存储或前台服务权限 |
+| Android 7.0 · ARM 原生库 | 在 ARM64 和 ARMv7 模拟器内运行 NDK 链接的 [C 调用程序](../crates/mobile/tests/abi.c)，使用与 APK 相同的 Rust release 静态库和随包 SQLite。12 线程接管、无效凭据、短缓冲区、停止与重启均通过 |
+| Android 原生回归 | 在 Android 7.0 的 ARM64、ARMv7 和 Android 7.1 的 x86_64 模拟器上分别运行 [12 项嵌入与 4 项移动宿主测试](../tool/check_embedded_android.sh)，三个架构均通过。这里测试的是 Rust 代码，未加载 Flutter 界面 |
+| [独立 Harness 源码包](../tool/build_harness.py) | 在无 Flutter 工程的临时目录中构建，通过 12 项嵌入测试、4 项移动宿主测试和 C 调用检查。重复执行的测试不再计入 188 项 |
+| Swift 6.1.2 | 在 Linux 上通过 [OnAgentsMobile 模块](../crates/mobile/include/module.modulemap)运行 [Swift 调用检查](../tool/check_mobile_swift.sh)，完成真实 SQLite 读写、失效凭据、停止和重启测试 |
+| 跨平台 | 核心运行时与协议桥通过 Linux、Windows、macOS、Android、iOS、鸿蒙六目标编译检查。iOS 设备与模拟器的 Objective-C 模块、鸿蒙 ARM64 的 C++ 调用方与 Rust 静态库的四个 v1 符号一致。未完成这些平台的 SQLite 链接或应用运行验证 |
+
+ARM64 整包在纯 ARM64 软件模拟器上受系统进程崩溃影响，尚未通过客户端全流程。模拟器均使用软件模拟，不能据此评估真机启动时间。Android 11 的第一次系统启动在安装应用前丢失包管理服务，调整模拟器时钟后完成了全部应用测试。
+
+发布前仍需实体 ARM 设备验证低内存回收、旋转和分屏、安装升级、16 KiB 内存页与真实设备性能。跨端工作区同步、密钥保护、模型推理及远程权限不在本次验收范围。

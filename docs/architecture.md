@@ -1,8 +1,8 @@
-# 技术架构提案 · 多设备上的一个个人空间 · v0.4.1
+# 技术架构提案 · 多设备上的一个个人空间 · v0.4.2
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**当前实现**　[Linux 工作台](refactor-results.md)以 Flutter 客户端连接持有 [Rust Harness](../crates/runtime) 的 [Linux Host](../apps/host/README.md)。本机用户通过 Unix 套接字提交命令。[执行循环](agent-loop.md)负责提问、权限、调用预留和恢复。SQLite 保存原始任务、执行设备、会话事件和上下文缓存。[临时发现](devices.md)只交换展示信息。其余章节描述目标架构，跨设备身份认证、配对和调度尚未上线。
+**当前实现**　[Linux 工作台](refactor-results.md)通过 Unix 套接字连接持有 [Rust Harness](../crates/runtime) 的[独立进程](../apps/host/README.md)。[Android 工作台](mobile.md)通过 JNI 在应用进程内调用同一套 Rust 代码。两端各自持有私有 SQLite 工作区。Android 当前支持本机配置。Linux 还可通过[执行循环](agent-loop.md)管理模型与授权，通过[临时发现](devices.md)交换设备展示信息。其余章节描述目标架构，跨设备身份认证、配对和调度尚未上线。
 
 ## 运行边界与选型
 
@@ -14,7 +14,8 @@
 | --- | --- | --- |
 | Client Only | 六端 Flutter 应用通过 WSS 连接配对的 Host | 关闭客户端后，远端任务继续 |
 | Host Only | Linux 等设备独立运行 Rust 服务，由已配对的客户端查看状态和管理连接 | 无图形界面即可执行并通过 QUIC 与其他 Host 协作 |
-| Client + Host | 主客户端先连接本机 Harness，未运行时自动启动，再通过本机 IPC 同步 | 退出界面保留服务，停止服务才会中断本机执行 |
+| 桌面 Client + Host | 主客户端先连接本机 Harness，未运行时自动启动，再通过本机 IPC 同步 | 退出界面保留服务，停止服务才会中断本机执行 |
+| 移动 Client + 嵌入式 Harness | 在应用进程内加载移动宿主，统一使用 C ABI 传递原始命令与回执 | 窗口隐藏后释放工作区，重新可见时恢复。用户主动停止时，同一进程内需显式重启 |
 
 首版可先在桌面端完成配对，再退出界面让 Host 独立运行。对于从未安装界面的服务器，建议由受访问控制的部署面板显示一次性配对信息并确认短码。该部署路径需单独验证，未完成前仅支持预先配对的 Host 独立运行。
 
@@ -26,11 +27,11 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 ### 已落地的工程目录
 
-在 0.4.1 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)。
+在 0.4.2 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
 
-- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。两个正式入口分别独立构建。
+- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 入口把移动宿主直接链接进应用。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
-- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/storage` 提供 SQLite 实现，`crates/network` 提供可选发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
+- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/network` 提供可选发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
 - `examples/demo` 和 `packages/demo` 组成独立模拟环境。`experiments/mobile-host` 单独验证 Android JNI、iOS 静态库和 Wasm。这两条路径均不参与生产启动。
 
@@ -58,7 +59,7 @@ flowchart LR
   N <-->|双向认证 QUIC| M
 ```
 
-每个执行 Host 安装同一套服务，纯客户端通过认证接口接入，图中仅列出本次承担的角色。同机 UI 经受操作系统访问控制的本机 IPC 调用服务，禁止网页任意调用。Host 服务在锁屏时可继续已获准的任务，休眠视为离线。
+每个执行 Host 使用同一套运行时，纯客户端通过认证接口接入，图中仅列出本次承担的角色。桌面工作台通过受操作系统访问控制的本机 IPC 调用服务，禁止网页任意调用。常开桌面设备在锁屏时可继续已获准的任务，休眠视为离线。移动端嵌入实例遵循应用的可见性和系统调度限制。
 
 **自研边界**　由 OnAgents 实现成员配置、上下文构建、模型调用循环、消息路由、任务调度、授权与审计。模型适配器只负责推理，首版通过[模型网关](models.md)调用本机推理组件。网络、数据库与密码学使用成熟库。协议不提供外部 Agent 注册、任意进程启动或远程脚本执行。
 

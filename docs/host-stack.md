@@ -4,7 +4,7 @@
 
 [当前工程](engineering.md)已将同步的 Rust Harness 与 Tokio 进程分开。Linux 完整包以独立 Host 的形式使用它。0.2.1 起由主客户端自动连接或启动[单例 Harness](harness.md)，通过 SQLite 保留任务，调用随包的 llama.cpp。客户端使用 Flutter。Bun、TypeScript 和 Wasm 仍在独立实验中，使用体验包无需安装它们。
 
-[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。测试使用同一份生产 Harness，独立于下文的移动端 Wasm 实验。
+[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。[0.4.2 的正式 Android 客户端](mobile.md)通过 Kotlin、JNI 和可复用的 C ABI 嵌入同一份 Rust Harness。iOS 与鸿蒙已验证移动接口的交叉编译，应用链接和设备验收待完成。下文的 Wasm 实验单独构建。
 
 **可选工具链与未来部署**　在一台电脑上运行一个完整的 Host，手机直接与它连接。需要在手机前台处理少量数据时，再把同一份 Rust 库链接进应用。没有业务需要隔离的小模块时可以直接用 Rust，省掉一次跨语言调用。
 
