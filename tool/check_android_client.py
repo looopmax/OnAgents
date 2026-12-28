@@ -54,7 +54,7 @@ def tap(controls: dict[str, str], label: str) -> None:
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
 
-def launch(recreate: bool = False) -> None:
+def launch(recreate: bool = False, expected: str = "本机工作台") -> None:
     # NEW_TASK | CLEAR_TASK explicitly replaces the Activity and FlutterEngine.
     flags = "-f 0x10008000" if recreate else ""
     result = shell(f"am start -W {flags} -a android.intent.action.MAIN "
@@ -63,7 +63,7 @@ def launch(recreate: bool = False) -> None:
         # On a software-only emulator am may time out just before the first
         # frame. Require the actual UI instead of retrying the launch.
         print("Android launch wait timed out, checking the live workspace", flush=True)
-        screen("本机工作台")
+        screen(expected)
     else:
         require("Status: ok" in result, f"Launch failed: {result}")
 
@@ -150,10 +150,18 @@ def main() -> None:
     device = profile(initial)
     client = identity()
     writer(client[0], True)
+    # A retained PID is not enough. Reopening must not reset the Flutter tree.
+    tap(initial, "我的设备")
+    screen("修改设备名称")
     for _ in range(3):
-        launch()
+        launch(expected="修改设备名称")
         require(identity() == client, "Repeated launch created another client")
-    print("PASS  Cold launch and three repeated opens", client, flush=True)
+    screen("修改设备名称")
+    # Both the close icon and the full-screen modal barrier say "关闭".
+    shell("input keyevent KEYCODE_BACK")
+    initial = screen("停止本机服务")
+    require(profile(initial) == device, "Device changed during repeated opens")
+    print("PASS  Cold launch and three repeated opens preserve the device dialog", client, flush=True)
 
     if args.create_member and "设置成员" in initial:
         tap(initial, "设置成员")

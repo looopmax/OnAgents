@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Inspect Gradle's split APKs. Verify the live channel separately on Android.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME to your Android SDK}}
+tools=${ANDROID_BUILD_TOOLS:-"$sdk/build-tools/36.0.0"}
+ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/28.2.13676358"}
+bin=${NDK_BIN:-"$ndk/toolchains/llvm/prebuilt/$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64/bin"}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+if [[ $# == 0 ]]; then set -- armeabi-v7a arm64-v8a x86_64; fi
+for arch in "$@"; do
+  case "$arch" in armeabi-v7a|arm64-v8a|x86_64) ;; *) echo "Unknown ABI: $arch" >&2; exit 2 ;; esac
+  apk="apps/client/build/app/outputs/flutter-apk/app-$arch-release.apk"
+  echo "Checking $apk"
+  "$tools/apksigner" verify "$apk"
+  "$tools/zipalign" -c -P 16 4 "$apk"
+  "$tools/aapt" dump badging "$apk" >"$tmp/info"
+  grep -q "^package: name='dev.looopmax.onagents'" "$tmp/info"
+  grep -q "^launchable-activity: name='dev.looopmax.onagents.MainActivity'" "$tmp/info"
+  grep -q "^native-code: '$arch'$" "$tmp/info"
+  "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml >"$tmp/manifest"
+  # Compiled Android enums for singleTask and documentLaunchMode=never.
+  grep -Eq 'android:launchMode\(.*\)=\(type 0x10\)0x2$' "$tmp/manifest"
+  grep -Eq 'android:documentLaunchMode\(.*\)=\(type 0x10\)0x3$' "$tmp/manifest"
+  grep -Eq 'android:allowBackup\(.*\)=\(type 0x12\)0x0$' "$tmp/manifest"
+
+  for lib in libapp.so libflutter.so libonagents_mobile.so; do
+    unzip -p "$apk" "lib/$arch/$lib" >"$tmp/$lib"
+    "$bin/llvm-readelf" -lW "$tmp/$lib" >"$tmp/segments"
+    grep -Eq '^ +LOAD ' "$tmp/segments"
+    while read -r alignment; do
+      if (( alignment < 16384 )); then
+        echo "$lib has a LOAD segment aligned to less than 16 KiB" >&2
+        exit 1
+      fi
+    done < <(awk '$1 == "LOAD" {print $NF}' "$tmp/segments")
+  done
+  "$bin/llvm-nm" -D --defined-only "$tmp/libonagents_mobile.so" >"$tmp/exports"
+  test "$(wc -l <"$tmp/exports")" -eq 4
+  for symbol in enter exchange leave restart; do
+    grep -q " T Java_dev_looopmax_onagents_NativeHarness_${symbol}$" "$tmp/exports"
+  done
+  echo "PASS  $arch signature, manifest, JNI exports, ELF and ZIP alignment"
+done
