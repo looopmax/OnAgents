@@ -244,6 +244,8 @@ class _HostSpaceState extends State<HostSpace> {
         Text(
           !live
               ? '本机服务未连接，设备状态暂不可用。'
+              : d.change.isEmpty
+              ? '设备关联暂不可用，本机工作区仍可使用。'
               : d.paused
               ? '本机已停止同步。恢复连接后将重新验证设备身份。'
               : manager

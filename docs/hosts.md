@@ -65,7 +65,7 @@ Host ID 是完整证书 DER 的 SHA-256 指纹。界面展示开头 16 位十六
 
 ## 如何复验
 
-在完整仓库运行以下命令。Linux 多进程验证需要 `iproute2`、`util-linux` 和可用的非特权用户及网络命名空间。脚本只使用隔离的虚拟网卡。没有隔离能力时会失败退出，不会改动宿主机网络。
+在完整仓库运行以下命令。Linux 多进程验证需要 `iproute2`、`util-linux` 和可用的非特权用户及网络命名空间。脚本只使用隔离的虚拟网卡。没有隔离能力时会失败退出，不会改动宿主机网络。测试通过 `ss` 校验内核监听状态，覆盖首次启动、管理端换址、暂停重启、移除最后一个成员和取消邀请。另有 [IPC 测试](../apps/host/tests/ipc.rs) 验证信任库损坏时仍能操作工作区，恢复原库后旧对话框继续失效。
 
 ```sh
 cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage

@@ -172,6 +172,23 @@ void main() {
     );
   }
 
+  testWidgets('unavailable trust data leaves local controls independent', (
+    t,
+  ) async {
+    final link = await _open(
+      t,
+      HostDirectory(notice: '无法读取设备信任记录。'),
+      const Size(375, 668),
+    );
+    expect(find.text('邀请设备'), findsNothing);
+    expect(find.text('加入空间'), findsNothing);
+    expect(find.textContaining('本机工作区仍可使用'), findsOneWidget);
+    expect(find.textContaining('无法读取设备信任记录'), findsOneWidget);
+    expect(find.byTooltip('修改设备名称'), findsOneWidget);
+    expect(link.edits, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('route repair can never become a new space invitation', (
     t,
   ) async {

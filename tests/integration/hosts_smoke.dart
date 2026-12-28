@@ -97,6 +97,32 @@ class Node {
     check(ok, '$name rejected ${action.name} ${session.error}');
   }
 
+  // Observe the kernel, independently of anything the Host reports. Only
+  // the manager may hold the well-known UDP socket on a private interface.
+  Future<void> listener({String? address}) async {
+    final watch = Stopwatch()..start();
+    while (watch.elapsed < const Duration(seconds: 7)) {
+      final result = await Process.run('nsenter', [
+        '--target',
+        namespace,
+        '--net',
+        '--',
+        'ss',
+        '-4Hlun',
+        'sport = :47719',
+      ]);
+      check(result.exitCode == 0, 'cannot inspect isolated UDP listeners');
+      final rows = (result.stdout as String).trim();
+      if (address == null
+          ? rows.isEmpty
+          : !rows.contains('\n') && rows.contains('$address:47719')) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException('$name unexpected Host listener');
+  }
+
   Future<void> until(bool Function(HostDirectory) ready, String label) async {
     final watch = Stopwatch()..start();
     while (watch.elapsed < const Duration(seconds: 24)) {
@@ -113,6 +139,7 @@ class Node {
 Future<void> associate(Node manager, Node peer) async {
   await manager.refresh();
   await manager.manage(HostAction.CREATE_INVITE);
+  await manager.listener(address: manager.directory.managerAddress);
   final invite = manager.directory.invitation;
   check(
     invite.isNotEmpty && manager.directory.secondsLeft <= 120,
@@ -243,6 +270,9 @@ Future<void> main(List<String> args) async {
     }
     final ids = nodes.map((n) => n.identity).toSet();
     check(ids.length == 3, 'identities collided');
+    for (final host in nodes) {
+      await host.listener();
+    }
     trace.add('standalone');
     await associate(a, b);
     await a.until(
@@ -261,6 +291,7 @@ Future<void> main(List<String> args) async {
         'invalid roster',
       );
     }
+    await a.listener(address: '192.168.88.1');
     trace.add('three');
     log(
       'PASS Three independent Hosts share one authenticated directory without WAN',
@@ -356,7 +387,7 @@ Future<void> main(List<String> args) async {
     trace.add('recovered');
 
     // A wrong address is temporary. The old, authenticated one must remain
-    // usable both before and after a crash during a failed route update.
+    // usable after a failed route update. A verified move must survive a crash.
     const prev = '192.168.88.1';
     const next = '192.168.88.11';
     await wrong.start();
@@ -407,6 +438,7 @@ Future<void> main(List<String> args) async {
     for (final n in nodes) {
       await n.until(complete, 'member recovery on new IP');
     }
+    await a.listener(address: next);
     trace.add('moved');
     log(
       'PASS Wrong address rollback, live IP rebind, old invite invalidation and durable route',
@@ -425,6 +457,7 @@ Future<void> main(List<String> args) async {
         'paused manager',
       );
     }
+    await a.listener();
     trace.add('suspended');
     await a.manage(HostAction.RESUME_LINKS);
     for (final n in nodes) {
@@ -471,6 +504,32 @@ Future<void> main(List<String> args) async {
       );
     }
     trace.add('readmitted');
+    check(
+      !await a.session.manageHosts(a.directory, HostAction.LEAVE_SPACE),
+      'non-empty space silently destroyed',
+    );
+    await a.manage(HostAction.REVOKE_HOST, target: b.identity);
+    await a.manage(HostAction.REVOKE_HOST, target: c.identity);
+    await a.listener();
+    await a.manage(HostAction.LEAVE_SPACE);
+    check(
+      a.directory.role == HostRole.STANDALONE && a.directory.spaceId.isEmpty,
+      'space still active',
+    );
+    await a.manage(HostAction.CREATE_INVITE);
+    await a.listener(address: next);
+    check(
+      a.directory.spaceId != space &&
+          a.identity == managerId &&
+          a.directory.peers.isEmpty,
+      'space or identity incorrectly reused',
+    );
+    await a.manage(HostAction.CANCEL_PAIRING);
+    await a.listener();
+    await a.manage(HostAction.LEAVE_SPACE);
+    log(
+      'PASS Kernel UDP scope, closed listener while paused or empty, safe space replacement',
+    );
     await trace.save();
     for (final host in nodes) {
       await host.stop();

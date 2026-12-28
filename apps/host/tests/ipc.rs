@@ -236,3 +236,67 @@ fn unsafe_data_directory_is_rejected_before_creating_storage() {
     Host::start(data).wait(false);
     assert!(fs::read_dir(&other).unwrap().next().is_none());
 }
+
+#[test]
+fn unreadable_host_keys_do_not_reset_identity_or_disable_the_workspace() {
+    let home = tempfile::tempdir().unwrap();
+    let data = home.path();
+    let trust = data.join("onagents/hosts.sqlite3");
+    let sync = cmd(Operation::Sync, "");
+    let mut first = Host::start(data);
+    let initial = send(data, &sync).snapshot.unwrap();
+    let before = initial.hosts.unwrap();
+    assert_eq!(before.host_id.len(), 64);
+    assert_ne!(before.host_id, initial.device.as_ref().unwrap().id);
+    assert_eq!(before.role(), wire::HostRole::Standalone);
+    assert!(before.manager_address.is_empty() && before.peers.is_empty());
+    assert_eq!(
+        fs::metadata(&trust).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(send(data, &cmd(Operation::StopHost, "clean-stop")).stopping);
+    first.wait(true);
+
+    // Corrupt only the disposable installation's trust database. Neither
+    // a silent replacement identity nor a change to workspace data is safe.
+    let good = fs::read(&trust).unwrap();
+    let damaged = b"invalid sqlite header in isolated fixture";
+    fs::write(&trust, damaged).unwrap();
+    let mut broken = Host::start(data);
+    let blocked = send(data, &sync).snapshot.unwrap().hosts.unwrap();
+    assert!(!blocked.notice.is_empty());
+    assert!(blocked.host_id.is_empty() && blocked.change.is_empty());
+    let stale = Command {
+        hosts: Some(wire::HostControl {
+            action: wire::HostAction::CreateInvite.into(),
+            expected_change: before.change.clone(),
+            ..Default::default()
+        }),
+        ..cmd(Operation::ManageHosts, "old-control")
+    };
+    assert!(!send(data, &stale).error.is_empty());
+    let save = Command {
+        member: Some(Member {
+            name: "木兰".into(),
+            instructions: "中文编辑".into(),
+            avatar: 1,
+        }),
+        ..cmd(Operation::SaveMember, "local-during-outage")
+    };
+    assert_eq!(send(data, &save).snapshot.unwrap().member, save.member);
+    assert!(send(data, &cmd(Operation::StopHost, "end-outage")).stopping);
+    broken.wait(true);
+    assert!(fs::read(&trust).unwrap() == damaged);
+
+    fs::write(&trust, good).unwrap();
+    let mut restored = Host::start(data);
+    let after = send(data, &sync).snapshot.unwrap();
+    assert_eq!(after.member, save.member);
+    assert_eq!(after.device, initial.device);
+    let active = after.hosts.unwrap();
+    assert_eq!(active.host_id, before.host_id);
+    assert_ne!(active.change, before.change);
+    assert!(!send(data, &stale).error.is_empty());
+    assert!(send(data, &cmd(Operation::StopHost, "end-recovery")).stopping);
+    restored.wait(true);
+}
