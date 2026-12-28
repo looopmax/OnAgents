@@ -1,8 +1,8 @@
-# 技术架构提案 · 多设备上的一个个人空间 · v0.5.0
+# 技术架构提案 · 多设备上的一个个人空间 · v0.6.0
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**0.5.0 已交付**　[Linux 工作台](refactor-results.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。多台 Host 经[空间协议](hosts.md)在同一局域网内配对、同步设备状态、恢复连接和撤销成员。每台有独立的 [Harness](../crates/runtime) 和 SQLite 工作区。[Android 工作台](mobile.md)通过 JNI 在应用内复用同一执行库，当前只有本机配置功能。跨设备任务、文件权限与群事件投递属于后续设计。
+**0.6.0 已交付**　[Linux 工作台](refactor-results.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。多台 Host 经[空间协议](hosts.md)在可信局域网内配对，用户可选择开放智能体、[直接收发消息和文本任务](delivery.md)。每台有独立的 [Harness](../crates/runtime) 和 SQLite 工作区。[Android 工作台](mobile.md)通过 JNI 在应用内复用同一执行库，当前提供本机配置。下文的群协调器、跨机文件授权和群事件路由属于目标架构。
 
 ## 运行边界与选型
 
@@ -27,11 +27,11 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 ### 已落地的工程目录
 
-在 0.5.0 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
+在 0.6.0 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
 
 - `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 入口把移动宿主直接链接进应用。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
-- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/cluster` 提供成员与版本规则，`crates/network` 提供可选的 QUIC 通信和临时发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
+- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/mobile` 提供前台单例和 C ABI，`crates/storage` 提供 SQLite 实现，`crates/cluster` 提供成员、智能体目录、收发队列与执行状态机，`crates/network` 提供可选的 QUIC 通信和临时发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
 - `examples/demo` 和 `packages/demo` 组成独立模拟环境。`experiments/mobile-host` 单独验证 Android JNI、iOS 静态库和 Wasm。这两条路径均不参与生产启动。
 
@@ -39,7 +39,7 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 ### 当前多 Host 的组成
 
-每台设备的应用只连接本机 Host。管理 Host 持有空间成员表，向各成员提供完整目录。成员各自只信任已核验的管理 Host。临时发现与可信目录独立。应用按 Host 身份展示状态，IP 仅用于尝试连接。管理设备休眠时不自动切换管理权。
+每台设备的应用只连接本机 Host。管理 Host 持有空间成员表，向各成员提供完整目录。成员与管理 Host 持久绑定。主动开放智能体后，成员间按管理 Host 返回的当次证书和地址建立双向认证的直连。临时发现与可信目录独立。应用按 Host 身份展示状态，IP 仅用于尝试连接。管理设备休眠时不自动切换管理权。
 
 ```mermaid
 flowchart LR
@@ -48,12 +48,13 @@ flowchart LR
   A["A 的客户端"] --> HA["A · 管理 Host"]
   HB <-->|QUIC| HA
   HC <-->|QUIC| HA
+  HB <-->|消息与结果直达| HC
   HA --> SA[("A 的信任库")]
   HB --> SB[("B 的信任库")]
   HC --> SC[("C 的信任库")]
 ```
 
-`bridge` 只解析受信本机调用。网络适配器没有工作区执行器或资料访问句柄。`cluster` 负责授权成员和更新目录，不依赖网络 I/O。可移植代码、存储和网络适配器可单独[打包验证](../crates/README.md)。
+`bridge` 只解析受信本机调用。网络适配器没有工作区执行器或资料访问句柄。`cluster` 决定成员和地址是否仍有效，负责投递去重、任务状态和领取条件。`network` 驱动 QUIC 并在返回回执前持久化。`runtime` 仅接受本机宿主交来的单次文本调用，与工作区生成共用一个执行位置。可移植代码、存储和网络适配器可单独[打包验证](../crates/README.md)。
 
 ### 目标部署示意
 
@@ -123,7 +124,7 @@ stateDiagram-v2
 ## P2P 协议草案
 
 - 发现采用局域网 mDNS 加手动地址。发现信息只用于定位。扫码携带一次性配对会话和公钥指纹，双方通过成熟配对库核对短码，确认后绑定设备身份。使用 QUIC/TLS 1.3 双向认证并核对已配对公钥。禁用修改状态的 0-RTT 请求。
-- 采用 [智能体通信协议 v0.4](protocol.md)。每跳验证对端身份，最终写入方另验原始命令签名。仅信任已登记并具备对应权限的发起者。接入 Host 无权代替客户端批准读取。
+- 采用 [智能体通信协议](protocol.md)。每跳验证对端身份，最终写入方另验原始命令签名。仅信任已登记并具备对应权限的发起者。接入 Host 无权代替客户端批准读取。
 - 重连先同步信任状态、群成员与任务代次，再检查本地授权和发件箱，最后补齐可见事件。相关权威设备不可达时等待，禁止凭缓存权限继续读取或外发。
 - 首版不做跨网段自动穿透。后续若引入公网发现和中继，保持设备端认证与端到端加密，独立评估元数据暴露、带宽和运营成本。
 

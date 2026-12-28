@@ -6,7 +6,7 @@
 
 在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py`。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。首个客户端发现相邻的 `onagents-host` 后进入本机工作台，自动连接或启动 [Harness](../../docs/harness.md)。关闭工作台后服务继续处理已授权的任务。查看 [Host 构建依赖与离线测试](../host/README.md)和[重构验证结果](../../docs/refactor-results.md)。
 
-从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。没有任何远程任务或文件权限。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
+从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。在[跨设备协作](lib/collaboration)里选定开放的智能体，收发留言、查看请求、允许本机处理和确认回传。普通目录不会授予执行或文件权限。详见[直连投递](../../docs/delivery.md)。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
 
 ## Android 内测
 

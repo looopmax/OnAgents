@@ -4,18 +4,32 @@
 
 ## 独立接入多 Host
 
-普通源码包包含 `onagents-cluster` 的空间成员规则和 `onagents-storage::HostStore`。`python3 tool/build_harness.py --with-hosts` 在完整仓库中生成带 `onagents-network` 的源码包。它额外需要 CMake 和可编译 AWS-LC 的工具链。在解压后的工作区执行以下命令，可在回环网络验证三个实例关停再恢复、一张邀请被同时领取、同名设备的撤销以及空间容量。测试不会向局域网投放邀请。
+普通源码包包含 `onagents-cluster` 的空间成员规则和 `onagents-storage::HostStore`。`python3 tool/build_harness.py --with-hosts` 在完整仓库中生成带 `onagents-network` 的源码包。它额外需要 CMake 和可编译 AWS-LC 的工具链。在解压后的工作区执行以下命令，可在回环网络验证配对、重启恢复、同名设备、并发投递、撤销与持久化失败。测试不会向局域网投放邀请。
 
 ```sh
 cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage
 ```
 
 1. 只在拥有本机实例的受信宿主中装配 `Links`。用私有目录的 `HostStore::open` 提供独立信任库，或实现 `onagents_cluster::Repository`。向 `Links::open` 传入仓库和本机 `DeviceProfile`。不持有网络资源的嵌入端可以省去整层。
-2. 在启用 I/O 和计时的 Tokio 运行时中串行操作。同一份本机 v3 正文只路由一次。先由 `Request::decode` 校验，再用 `Request::host_control` 区分管理请求。将有效的管理操作交给 `Links::control`，普通工作区命令交回 `Request::submit`。两条路径都需要经过宿主对本机调用者的认证。
+2. 在启用 I/O 和计时的 Tokio 运行时中串行操作。同一份本机 v3 正文只路由一次。先由 `Request::decode` 校验，再用 `Request::host_control` 区分管理请求。将有效的管理操作交给 `Links::manage`（会返回目录或单条详情），普通工作区命令交回 `Request::submit`。两条路径都需要经过宿主对本机调用者的认证。
 3. 宿主定期调用 `Links::tick().await`，Linux 实现每 120 毫秒一次。用 `update_device` 和 `set_model_ready` 更新可见资料，用 `view` 生成 `Snapshot.hosts`。保存的目录仅供离线展示，重新握手后才有在线状态。停止时释放 `Links`，持久暂停使用 `PAUSE_LINKS`。
-4. `protocols/hosts.proto` 定义对等链路的邀请、身份声明、在线报告和目录。远程请求不进入 `Request::decode`，访问设备目录不具备读取资料、发起推理或批准任务的权限。
+4. `protocols/hosts.proto` 定义对等链路的邀请、身份声明、在线报告、目录和点对点投递。远程请求不进入 `Request::decode`，访问设备目录不具备读取资料、发起推理或批准任务的权限。
 
-`crates/network/src/links/tests.rs` 是独立装配示例。完整的接入与撤销时序见[空间协议](https://github.com/looopmax/OnAgents/blob/main/docs/hosts.md)。
+## 可选的智能体协作
+
+1. 只使用设备目录的宿主无需注册智能体。需要协作时，由本机宿主在启动和每次配置变更后调用 `Links::update_agents`。可传一组 `onagents_core::agents::LocalAgent`，也可用 `workspace_agents(primary.as_ref(), &teams)` 从当前工作区生成。用稳定的本机槽位标记同一份配置。槽位、小组和提示词留在本机。注册不会自动开放智能体。
+2. 使用 `HostStore` 或提供 `Repository::read_mailbox` 和 `save_mailbox` 的实现。后者必须保证提交成功后才返回，连带成员变更时需要同一事务。默认实现不接受投递写入。先完成可信本机的开放操作，才能得到直连目录。每台最多开放 4 位。
+3. 宿主空闲且模型就绪时，在一次 `tick` 后调用 `Links::reserve`。只有接收方本机用户已经允许、身份和发布记录仍有效的请求才会返回。用 `Harness::begin_text(&job.id, &job.member, &job.text, env)` 取得一次模型调用。它与本机任务共用一个执行位置，不能触发工作区工具或带入聊天历史。
+4. 继续驱动 `tick`，处理每条本机控制后也要检查 `Links::is_running`。若任务失效，停止推理并用 `Harness::end_text` 释放凭据。正常完成时也用该方法归还结果，再对仍在执行的记录调用 `Links::finish(&job.id, result.as_deref())`，其中 `result` 为 `Option<String>`。启动失败或没有结果时传 `None`。持久化失败应停止该驱动并重新打开仓库，不能重放已开始的推理。
+5. 结果先留在接收端，用户单独确认后才可回传。断线不影响本机任务。关闭前终止工作并释放凭据和 `Links`。移动 C 接口目前没有装配此网络驱动。
+
+独立示例见 `crates/network/src/links/tests.rs`、`crates/network/src/links/tests/delivery.rs` 和 `tests/embedded/harness.rs`。带网络的源码包还可以直接复验两台设备同时请求第三台执行、第一项在运行中被撤销、第二项接续且旧回调失效。下面的测试在进程内装配 Harness、三个独立的 SQLite 信任库与真实 QUIC，推理使用固定回复。入口为 `crates/network/src/links/tests/delivery/embedded.rs`。
+
+```sh
+cargo test --locked -p onagents-network revoking_one_sender
+```
+
+完整流程见[空间协议](https://github.com/looopmax/OnAgents/blob/main/docs/hosts.md)和[投递说明](https://github.com/looopmax/OnAgents/blob/main/docs/delivery.md)。
 
 ## 从源码包运行
 

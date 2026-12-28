@@ -1,10 +1,14 @@
 # OnAgents 线协议
 
-## Host 间的成员目录 v1
+## Host 间的成员目录与点对点投递 v1
 
-[hosts.proto](hosts.proto) 只用于设备间 QUIC，命名空间 `onagents.hosts.v1`，ALPN 为 `onagents/hosts/1`。每条双向流收发一次有界的 Protobuf 正文，单侧上限 16 KiB。`Claim` 在固定管理证书的 TLS 连接中领取邀请。`Presence` 必须在双向认证后逐次校验身份、空间和接纳代次。只有 `ADMITTED` 才带目录。成员不会收到同级设备的私网地址或证书。详见[成员规则](../docs/hosts.md)。
+[hosts.proto](hosts.proto) 只用于设备间 QUIC，命名空间 `onagents.hosts.v1`，ALPN 为 `onagents/hosts/1`。每条双向流收发一次 Protobuf 正文，以流结束为边界，请求最多 16 KiB，回执最多 32 KiB。`Claim` 在固定管理证书的 TLS 连接中领取邀请。`Presence` 必须在双向认证后逐次校验身份、空间和接纳代次。只有 `ADMITTED` 才带目录。普通设备目录不包含同级设备的私网地址或证书。详见[成员规则](../docs/hosts.md)。
+
+`Roster.delivery_version = 1` 表示管理端支持直连协作。只有主动报告开放智能体及端口的成员才能获得含接纳标识和直连路由的目录。`Exchange` 只在参与方间直传。`DELIVER` 携带文字，`POLL` 和 `WITHDRAW` 只携带同一头部。投递 ID 为固定字段头部的 Protobuf 编码摘要，包含正文摘要、双方地址、用途、空间、创建时间及随机量。`Receipt` 只在 `SHARED` 时允许带结果。协议未开放传送本机命令、提示词配置或文件的字段。见[任务状态与重试](../docs/delivery.md)。
 
 本机 `onagents.local.v3` 新增可选 `Snapshot.hosts` 与 `MANAGE_HOSTS`。旧服务缺少该字段时客户端隐藏关联入口。`HostControl.expected_change` 必须来自用户看到的视图。确认和移除要求完整目标指纹，只有加入可以附邀请，只有改址可以附 IPv4。管理操作不写入工作区命令回执，重放时旧版本失效。丢失回执后先刷新，禁止自动重复操作。
+
+`HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
 
 ## M0 模拟协议
 

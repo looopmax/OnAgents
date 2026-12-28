@@ -15,7 +15,9 @@
 | 资料身份与读取 | [tools](../crates/tools/src/lib.rs) | 统一限制与 `FileAccess` 接口。Linux 的固定文件描述符实现需要显式启用 `linux-files` |
 | 数据库、事务、备份与恢复 | [storage](../crates/storage/src) | 实现 `Repository` 和 `Journal`。SQLite 文件锁、迁移和 WAL 归适配器所有 |
 | 空间成员关系、身份、控制版本与撤销 | [cluster](../crates/cluster/src) | 独立可移植库，只依赖共享类型和通用编解码、摘要库。`HostStore` 实现独立的持久化接口 |
-| Host 间通信 | [network/links](../crates/network/src/links) | 可选 QUIC 适配器，负责认证连接、邀请和在线状态。不能调用工作区调度器 |
+| 开放与收发 | [agents](../crates/cluster/src/agents.rs) 和 [mailbox](../crates/cluster/src/mailbox) | 校验地址、投递去重、持久审批和任务领取。驱动接入见[独立装配](../crates/README.md) |
+| 隔离推理 | [isolated](../crates/runtime/src/isolated.rs) | 一次纯文本调用，与本机工作互斥。网络层无法调用模型 |
+| Host 间通信 | [network/links](../crates/network/src/links) | 可选 QUIC 适配器，负责认证连接、邀请、在线状态和直连传输。不能调用工作区调度器 |
 | 附近设备发现 | [network](../crates/network/src/lib.rs) | 显式开启和限时收发，发现信息不授予执行权限 |
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
 | 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
@@ -65,7 +67,9 @@ flowchart TB
   Model --> Mem
 ```
 
-通过本机身份认证后，宿主调用 `Request::host_control` 区分设备管理和工作区命令。前者验证显示版本后进入 `Links`，后者进入 `Harness`。远端仅解码 [Host 消息](../protocols/hosts.proto)。任何网络入口都不持有 `Harness` 引用或资料授权。
+通过本机身份认证后，宿主调用 `Request::host_control` 区分设备管理和工作区命令。前者验证显示版本后进入 `Links`，后者进入 `Harness`。远端仅解码 [Host 消息](../protocols/hosts.proto)。任何生产网络入口都不持有 `Harness` 引用或资料授权。
+
+[协作驱动](../crates/network/src/links/mesh)只向可信宿主交出持久化后的任务。宿主在本机执行位置空闲时调用 `Links::reserve`，用 `begin_text` 和 `end_text` 管理独立调用，并在每次轮询检查任务是否仍有效。宿主挂起后不得使用超出在线窗口的核验结果。见[脱离应用的并发示例](../crates/network/src/links/tests/delivery/embedded.rs)和[复验步骤](delivery.md#如何复验)。
 
 运行时数据首先通过本机 IPC 或宿主提供的字节交换进入 `bridge`。SDK 和 Harness 两端各自按 [v3 协议](../protocols/local.proto)编码。进程间的长度头、同用户认证、系统生命周期均由外层处理。按默认特性构建的运行时与协议桥没有监听端口、进程启动、Tokio、SQLite、HTTP 客户端、llama.cpp 或 Flutter 依赖。
 
@@ -86,7 +90,7 @@ flowchart TB
 - **事务**　替换存储时，任务、事件、会话游标、投影、用量和回执必须在同一事务内提交。出错时全部回滚。终态写入失败后停止受理工作，重新打开仓库进行恢复。随包 SQLite 保证迁移与 `RETURNING` 语法兼容，替换为系统 SQLite 须验证版本和锁语义。
 - **副作用**　同一命令 ID 只允许相同的原始字节。命令回执用于防重复提交，安装和临时发现的实际状态以最新快照为准。启动安装或发现时保留动作给出的活动标识，后续在 `Environment` 中原样传回。提交后进程意外退出不自动补发副作用。失败或结束的发现需用户重新开启，旧命令不能恢复监听。
 - **资料**　提供方的 `inspect` 只捕获元数据与不可变版本。用户看到的清单必须和绑定逐项一致。批准后由 `read_approved` 固定版本并验证读取前后身份，拒绝替换和内容变化。后续角色只接收受限的内存交接。系统选择器和模型表单无权代替用户批准。
-- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。移动端的 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 单独封装在 `mobile`，JNI 只属于 Android 工程。配对与跨设备执行仍待实现。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
+- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。移动端的 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 单独封装在 `mobile`，JNI 只属于 Android 工程。移动端的配对与跨设备执行仍待接入。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
 
 ## 最小验证路径
 
@@ -99,7 +103,7 @@ cargo test --locked -p onagents-embedded -p onagents-mobile
 ./tool/check.sh --rust-only
 ```
 
-要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.5.0-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。普通包没有应用工程、网络发现和推理引擎。加上 `--with-hosts` 生成 `OnAgents-0.5.0-harness-hosts.tar.gz`，包括可选网络适配器和可脱离 Linux 入口运行的 QUIC 集成测试。详见[独立源码包说明](../crates/README.md)。
+要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.6.0-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。普通包没有应用工程、网络发现和推理引擎。加上 `--with-hosts` 生成 `OnAgents-0.6.0-harness-hosts.tar.gz`，包括可选网络适配器和可脱离 Linux 入口运行的 QUIC 集成测试。详见[独立源码包说明](../crates/README.md)。
 
 [架构检查](../tool/check_architecture.py)检查 Cargo 本地依赖、传递依赖、共享库里的系统调用入口、Dart 包引用与示例隔离。完整检查另需 Flutter、Dart 和 OpenSSL，执行 `./tool/check.sh`。可选的 [代码生成比对](../tool/check_protos.sh)需要 [protoc_plugin](../protocols/README.md)。
 

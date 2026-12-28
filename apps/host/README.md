@@ -4,7 +4,7 @@
 
 ## 多 Host 互联
 
-[个人空间](../../docs/hosts.md)由本机 Linux Host 持有一份 `Links`，通过独立的 `hosts.sqlite3` 保存设备证书、私钥、成员关系和已验证地址。信任库使用单独的写锁和 `0600` 权限，不做额外加密。普通单机启动不开空间监听。管理设备在已有成员或发出邀请时监听可信局域网 UDP 47719，暂停时释放。远端仅能领取邀请和报告状态，无法提交本机命令。
+[个人空间](../../docs/hosts.md)由本机 Linux Host 持有一份 `Links`，通过独立的 `hosts.sqlite3` 保存设备证书、私钥、成员关系和已验证地址。信任库使用单独的写锁和 `0600` 权限，不做额外加密。普通单机启动不开空间监听。管理设备在已有成员或发出邀请时监听可信局域网 UDP 47719，暂停时释放。成员设备仅在主动开放智能体后监听同一端口。[直连投递](../../docs/delivery.md)仅接受有界文本，本机用户逐条授权执行并审核回传。消息、草稿与状态保存在同一信任库。对等端无法提交本机命令。
 
 ## 使用与打包
 
@@ -16,7 +16,7 @@
 CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 ```
 
-输出在 `dist/OnAgents-0.5.0-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
+输出在 `dist/OnAgents-0.6.0-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
 
 ## 边界与恢复
 
