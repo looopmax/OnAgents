@@ -1091,6 +1091,7 @@ dependencies = [
  "if-addrs",
  "onagents-cluster",
  "onagents-core",
+ "onagents-storage",
  "prost",
  "quinn",
  "rcgen",
@@ -1098,6 +1099,7 @@ dependencies = [
  "serde",
  "serde_json",
  "socket2",
+ "tempfile",
  "time",
  "tokio",
 ]

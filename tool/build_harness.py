@@ -1,5 +1,6 @@
 """Package and verify the embeddable Rust workspace without any app sources."""
 
+import argparse
 import gzip
 import hashlib
 import os
@@ -24,12 +25,14 @@ def dependencies(lock: Path) -> set[tuple]:
     }
 
 
-def prepare(stage: Path) -> str:
+def prepare(stage: Path, with_hosts: bool = False) -> str:
     manifest = (ROOT / "Cargo.toml").read_text()
     workspace = tomllib.loads(manifest)["workspace"]
     version = workspace["package"]["version"]
     members = {f"crates/{name}" for name in PORTABLE | {"storage", "mobile"}}
     members.add("tests/embedded")
+    if with_hosts:
+        members.add("crates/network")
     for folder in sorted(members):
         source = ROOT / folder
         for path in [source / "Cargo.toml", *source.rglob("*.rs")]:
@@ -73,19 +76,24 @@ def prepare(stage: Path) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-hosts", action="store_true",
+                        help="Include and test the optional LAN/QUIC adapter")
+    args = parser.parse_args()
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST) as tmp:
         stage = Path(tmp) / "workspace"
-        version = prepare(stage)
+        version = prepare(stage, args.with_hosts)
         # Keep the compiler output outside the source tree and the archive.
         env = {**os.environ, "CARGO_TARGET_DIR": str(Path(tmp) / "target")}
-        subprocess.run(
-            ["cargo", "test", "--locked", "-p", "onagents-embedded", "-p", "onagents-mobile"],
-            cwd=stage, env=env, check=True,
-        )
+        packages = ["bridge", "cluster", "embedded", "mobile", "storage"]
+        if args.with_hosts:
+            packages.append("network")
+        flags = [arg for pkg in packages for arg in ("-p", f"onagents-{pkg}")]
+        subprocess.run(["cargo", "test", "--locked", *flags], cwd=stage, env=env, check=True)
         if platform.system() in {"Linux", "Darwin"}:
             subprocess.run(["bash", "tool/check_mobile_abi.sh"], cwd=stage, env=env, check=True)
-        name = f"OnAgents-{version}-harness"
+        name = f"OnAgents-{version}-harness" + ("-hosts" if args.with_hosts else "")
         archive = Path(tmp) / f"{name}.tar.gz"
         with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb",
                                                      mtime=0) as stream:

@@ -2,7 +2,7 @@
 //! and caller authentication are the transport's responsibility.
 #![forbid(unsafe_code)]
 use onagents_core::{
-    wire::{Command, Reply},
+    wire::{Command, HostControl, Operation, Reply},
     PROTOCOL_VERSION,
 };
 use onagents_runtime::{Dispatch, Environment, FileAccess, Harness, Repository};
@@ -37,6 +37,33 @@ impl Request {
     pub fn command(&self) -> &Command {
         &self.command
     }
+    /// A trusted local embedding may route this variant to its optional
+    /// network adapter. Selection and pagination only shape the local reply.
+    /// Never forward workspace payloads or use this parser on a peer stream.
+    pub fn host_control(&self) -> Result<Option<&HostControl>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::ManageHosts as i32 && cmd.hosts.is_none() {
+            return Ok(None);
+        }
+        let control = cmd.hosts.as_ref().ok_or("缺少设备管理操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 96
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ManageHosts as i32,
+                    task_id: cmd.task_id,
+                    offset: cmd.offset,
+                    hosts: Some(control.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的本机设备管理命令。".into());
+        }
+        Ok(Some(control))
+    }
+
     /// Identical entry point for framed IPC and in-process byte buffers.
     pub fn submit<S: Repository, F: FileAccess>(
         &self,
@@ -77,6 +104,33 @@ mod tests {
         let b = Request::decode(&bytes).unwrap();
         assert_eq!(a.command(), b.command());
         assert_ne!(a.digest, b.digest);
+    }
+
+    #[test]
+    fn membership_messages_never_smuggle_workspace_commands() {
+        let parse = |cmd: &Command| Request::decode(&cmd.encode_to_vec()).unwrap();
+        let mut cmd = Command {
+            version: PROTOCOL_VERSION,
+            command_id: "local-only".into(),
+            operation: Operation::ManageHosts.into(),
+            task_id: 7,
+            offset: 20,
+            hosts: Some(HostControl::default()),
+            ..Default::default()
+        };
+        assert_eq!(parse(&cmd).host_control().unwrap(), cmd.hosts.as_ref());
+        cmd.text = "unexpected payload".into();
+        assert!(parse(&cmd).host_control().is_err());
+        cmd.text.clear();
+        cmd.command_id.clear();
+        assert!(parse(&cmd).host_control().is_err());
+        cmd.command_id = "id".into();
+        cmd.operation = Operation::Sync.into();
+        assert!(parse(&cmd).host_control().is_err());
+        cmd.hosts = None;
+        assert!(parse(&cmd).host_control().unwrap().is_none());
+        cmd.operation = Operation::ManageHosts.into();
+        assert!(parse(&cmd).host_control().is_err());
     }
 
     #[test]

@@ -296,3 +296,130 @@ async fn a_disconnected_applicant_invalidates_the_approval_before_the_next_timeo
     associate(&mut a, &mut b).await;
     assert!(a.control(&approve).is_err());
 }
+
+#[tokio::test]
+async fn standalone_hosts_restore_only_authority_and_authenticated_routes() {
+    // This test also runs from the standalone SDK archive: no Linux service,
+    // workspace tasks, model, SDK process, Flutter or external network.
+    let tmp = tempfile::tempdir().unwrap();
+    let open = |name: &str| {
+        let db = onagents_storage::HostStore::open(&tmp.path().join(name)).unwrap();
+        let mut host = Links::open(
+            Box::new(db),
+            &DeviceProfile {
+                name: name.into(),
+                platform: "Linux".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        host.bind = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
+        host
+    };
+    let (mut a, mut b, mut c) = (open("A"), open("B"), open("C"));
+    associate(&mut a, &mut b).await;
+    associate(&mut a, &mut c).await;
+    let online = |hosts: &[&mut Links]| {
+        hosts.iter().all(|host| {
+            let view = host.view();
+            view.trust_version == 3 && view.peers.len() == 2 && view.peers.iter().all(|p| p.online)
+        })
+    };
+    until(&mut [&mut a, &mut b, &mut c], online).await;
+    let address = a.manager_address().unwrap().parse().unwrap();
+    let owner = a.book.local_id.clone();
+    let previous = a.view().change;
+    let _pending = invite(&mut a);
+    drop((a, b, c));
+    let (mut a, mut b, mut c) = (open("A"), open("B"), open("C"));
+    a.bind = Some(address);
+    assert_ne!(previous, a.view().change);
+    for node in [&a, &b, &c] {
+        let view = node.view();
+        assert_eq!(view.manager_id, owner);
+        assert_eq!(view.peers.len(), 2);
+        assert!(view.peers.iter().all(|p| !p.online && !p.model_ready));
+        assert!(view.invitation.is_empty() && view.pending.is_none() && view.seconds_left == 0);
+    }
+    until(&mut [&mut a, &mut b, &mut c], online).await;
+    assert_eq!(b.book.bindings().count(), 1);
+    assert_eq!(c.book.bindings().count(), 1);
+}
+
+#[tokio::test]
+async fn a_single_invitation_cannot_admit_two_concurrent_claimants() {
+    let (mut a, mut b, mut c) = (node("A"), node("同名"), node("同名"));
+    let card = invite(&mut a);
+    join(&mut b, &card);
+    join(&mut c, &card);
+    until(&mut [&mut a, &mut b, &mut c], |n| {
+        n[0].view().pending.is_some() && (n[1].joining.is_none() || n[2].joining.is_none())
+    })
+    .await;
+    let pending = a.view().pending.unwrap().host_id;
+    let (winner, rejected) = if pending == b.book.local_id {
+        (&mut b, &mut c)
+    } else {
+        (&mut c, &mut b)
+    };
+    assert!(rejected.joining.is_none());
+    assert_eq!(pending, winner.book.local_id);
+    a.control(&HostControl {
+        host_id: pending,
+        ..cmd(&a, HostAction::ConfirmHost)
+    })
+    .unwrap();
+    until(&mut [&mut a, winner, rejected], |n| {
+        n[1].book.role() == HostRole::Participant
+    })
+    .await;
+    assert_eq!(a.view().peers.len(), 1);
+    assert!(rejected.view().peers.is_empty());
+    assert_eq!(rejected.book.role(), HostRole::Standalone);
+    assert!(a.book.binding(&rejected.book.local_id).is_none());
+}
+
+#[tokio::test]
+async fn a_full_space_converges_and_only_the_revoked_member_loses_access() {
+    use onagents_cluster::MAX_HOSTS;
+    let mut owner = node("管理设备");
+    let mut members: Vec<_> = (1..MAX_HOSTS).map(|_| node("工作站")).collect();
+    for member in &mut members {
+        associate(&mut owner, member).await;
+    }
+    assert!(owner
+        .control(&cmd(&owner, HostAction::CreateInvite))
+        .is_err());
+    let mut hosts: Vec<_> = std::iter::once(&mut owner)
+        .chain(members.iter_mut())
+        .collect();
+    until(&mut hosts, |all| {
+        all.iter().all(|host| {
+            let d = host.view();
+            d.trust_version as usize == MAX_HOSTS
+                && d.peers.len() == MAX_HOSTS - 1
+                && d.peers.iter().all(|p| p.online)
+        })
+    })
+    .await;
+    let removed = hosts.last().unwrap().book.local_id.clone();
+    let remove = HostControl {
+        host_id: removed.clone(),
+        ..cmd(hosts[0], HostAction::RevokeHost)
+    };
+    hosts[0].control(&remove).unwrap();
+    until(&mut hosts, |all| {
+        all.iter().all(|host| {
+            let d = host.view();
+            if d.host_id == removed {
+                d.peers.iter().all(|p| !p.online)
+            } else {
+                d.trust_version as usize == MAX_HOSTS + 1
+                    && d.peers.len() == MAX_HOSTS - 2
+                    && d.peers.iter().all(|p| p.online && p.host_id != removed)
+            }
+        })
+    })
+    .await;
+    assert!(!hosts[0].book.full());
+}

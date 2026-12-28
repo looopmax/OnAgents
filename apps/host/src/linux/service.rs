@@ -139,28 +139,15 @@ impl Host {
 
     // Only local, uid-checked IPC reaches this method. The remote transport
     // decodes a separate schema and has no handle to this Host or its Harness.
-    fn manage(&mut self, cmd: &Command) -> Result<Reply, String> {
-        if self.stopping()
-            || cmd.command_id.is_empty()
-            || cmd.command_id.len() > 96
-            || *cmd
-                != (Command {
-                    version: PROTOCOL_VERSION,
-                    command_id: cmd.command_id.clone(),
-                    operation: Operation::ManageHosts as i32,
-                    task_id: cmd.task_id,
-                    offset: cmd.offset,
-                    hosts: cmd.hosts.clone(),
-                    ..Default::default()
-                })
-        {
-            return Err("无效的本机设备管理命令。".into());
+    fn manage(&mut self, cmd: &Command, control: &HostControl) -> Result<Reply, String> {
+        if self.stopping() {
+            return Err("本机服务正在停止。".into());
         }
         let mut view = self.snapshot(cmd.task_id, cmd.offset)?;
         self.links
             .as_mut()
             .map_err(|e| e.clone())?
-            .control(cmd.hosts.as_ref().ok_or("缺少设备管理操作。")?)?;
+            .control(control)?;
         view.hosts = Some(self.directory());
         Ok(Reply {
             version: PROTOCOL_VERSION,
@@ -274,8 +261,8 @@ impl Host {
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         let cmd = request.command();
-        if cmd.operation == Operation::ManageHosts as i32 {
-            return self.manage(cmd);
+        if let Some(control) = request.host_control()? {
+            return self.manage(cmd, control);
         }
         let env = self.conditions(cmd);
         let Dispatch {

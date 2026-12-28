@@ -2,12 +2,27 @@
 
 一套可在原生进程内运行的 Rust 库。独立源码包包含运行时、协议、SQLite 适配器和一组可执行的接入示例。无需安装 Flutter、启动桌面服务、打开网络端口或下载模型。构建需要 Rust 1.85+、Cargo、protoc 和 C 编译器。首次构建可能需要获取 Cargo 的锁定依赖。
 
+## 独立接入多 Host
+
+普通源码包包含 `onagents-cluster` 的空间成员规则和 `onagents-storage::HostStore`。`python3 tool/build_harness.py --with-hosts` 在完整仓库中生成带 `onagents-network` 的源码包。它额外需要 CMake 和可编译 AWS-LC 的工具链。在解压后的工作区执行以下命令，可在回环网络验证三个实例关停再恢复、一张邀请被同时领取、同名设备的撤销以及空间容量。测试不会向局域网投放邀请。
+
+```sh
+cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage
+```
+
+1. 只在拥有本机实例的受信宿主中装配 `Links`。用私有目录的 `HostStore::open` 提供独立信任库，或实现 `onagents_cluster::Repository`。向 `Links::open` 传入仓库和本机 `DeviceProfile`。不持有网络资源的嵌入端可以省去整层。
+2. 在启用 I/O 和计时的 Tokio 运行时中串行操作。同一份本机 v3 正文只路由一次。先由 `Request::decode` 校验，再用 `Request::host_control` 区分管理请求。将有效的管理操作交给 `Links::control`，普通工作区命令交回 `Request::submit`。两条路径都需要经过宿主对本机调用者的认证。
+3. 宿主定期调用 `Links::tick().await`，Linux 实现每 120 毫秒一次。用 `update_device` 和 `set_model_ready` 更新可见资料，用 `view` 生成 `Snapshot.hosts`。保存的目录仅供离线展示，重新握手后才有在线状态。停止时释放 `Links`，持久暂停使用 `PAUSE_LINKS`。
+4. `protocols/hosts.proto` 定义对等链路的邀请、身份声明、在线报告和目录。远程请求不进入 `Request::decode`，访问设备目录不具备读取资料、发起推理或批准任务的权限。
+
+`crates/network/src/links/tests.rs` 是独立装配示例。完整的接入与撤销时序见[空间协议](https://github.com/looopmax/OnAgents/blob/main/docs/hosts.md)。
+
 ## 从源码包运行
 
 解压后在包含 `Cargo.toml` 的目录执行。完整仓库中也可在仓库根目录执行相同命令。
 
 ```sh
-cargo build --locked -p onagents-runtime -p onagents-bridge
+cargo build --locked -p onagents-runtime -p onagents-bridge -p onagents-cluster
 cargo test --locked -p onagents-embedded -p onagents-mobile
 ./tool/check_mobile_abi.sh
 ```
@@ -39,4 +54,4 @@ Swift 6 可在模块搜索路径加入 `crates/mobile/include`，通过 `import 
 4. 用 `snapshot` 查询结果，`encode_reply` 编码有界回执。用户停止请求走 v3 的活动校验。挂起或终止前停止原生工作，调用 `shutdown` 并释放实例。遇到终态写入失败时关闭写入器，重新打开仓库恢复中断记录。
 5. 参照 `tests/embedded/grants.rs` 注入 `FileAccess`。检查元数据和读取正文分开执行，授权必须绑定用户看到的资源和不可变版本。用 `Repository` 和 `Journal` 可替换 SQLite 并保留事务语义。
 
-`tests/embedded` 为模型提供可重复的测试回复。源码包不包含推理引擎、系统通信或移动平台插件。正式工作区的边界和 Linux 驱动见[工程说明](https://github.com/looopmax/OnAgents/blob/main/docs/engineering.md)。
+`tests/embedded` 为模型提供可重复的测试回复。两个源码包均不包含推理引擎、Linux 应用入口或移动平台插件。正式工作区的边界和 Linux 驱动见[工程说明](https://github.com/looopmax/OnAgents/blob/main/docs/engineering.md)。
