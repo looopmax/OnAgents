@@ -82,13 +82,13 @@ impl Links {
                     .as_ref()
                     .filter(|b| b.id() == control.host_id)
                     .ok_or(STALE)?;
-                let (_, profile) = offer
+                let proof = offer
                     .proof
                     .as_ref()
-                    .filter(|(t, _)| t.elapsed() < ONLINE)
+                    .filter(|proof| proof.fresh())
                     .ok_or(STALE)?;
                 let mut next = self.book.clone();
-                next.admit(binding.clone(), profile)?;
+                next.admit(binding.clone(), &proof.profile)?;
                 self.commit(next)?;
                 self.offer = None;
             }

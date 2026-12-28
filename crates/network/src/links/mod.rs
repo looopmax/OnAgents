@@ -20,6 +20,7 @@ use prost::Message;
 use std::{
     collections::BTreeMap,
     net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket},
+    sync::Weak,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use transport::{Client, Server};
@@ -84,10 +85,22 @@ fn now_secs() -> u64 {
         .as_secs()
 }
 
+struct Report {
+    at: Instant,
+    profile: Profile,
+    session: Weak<()>,
+}
+
+impl Report {
+    fn fresh(&self) -> bool {
+        self.session.strong_count() != 0 && self.at.elapsed() < ONLINE
+    }
+}
+
 struct Offer {
     invitation: Invitation,
     candidate: Option<Binding>,
-    proof: Option<(Instant, Profile)>,
+    proof: Option<Report>,
     deadline: Instant,
 }
 
@@ -110,7 +123,7 @@ pub struct Links {
     joining: Option<Joining>,
     server: Option<Server>,
     client: Client,
-    live: BTreeMap<String, (Instant, Profile)>,
+    live: BTreeMap<String, Report>,
     last_sync: Option<Instant>,
     directory: Vec<LinkedHost>,
     next: Instant,
@@ -266,8 +279,8 @@ impl Links {
     fn fresh(&self, id: &str) -> Option<Profile> {
         self.live
             .get(id)
-            .filter(|(t, _)| t.elapsed() < ONLINE)
-            .map(|(_, p)| p.clone())
+            .filter(|report| report.fresh())
+            .map(|report| report.profile.clone())
     }
 
     pub fn view(&self) -> HostDirectory {
@@ -327,9 +340,9 @@ impl Links {
                     "{PREFIX}{}",
                     URL_SAFE_NO_PAD.encode(offer.invitation.encode_to_vec())
                 );
-            } else if let (Some(b), Some((t, p))) = (&offer.candidate, &offer.proof) {
-                if t.elapsed() < ONLINE {
-                    view.pending = Some(peer(&b.id(), p, true))
+            } else if let (Some(b), Some(proof)) = (&offer.candidate, &offer.proof) {
+                if proof.fresh() {
+                    view.pending = Some(peer(&b.id(), &proof.profile, true))
                 }
             }
         }
@@ -343,6 +356,12 @@ impl Links {
     }
 
     fn expire(&mut self) {
+        if let Some(offer) = &mut self.offer {
+            if offer.proof.as_ref().is_some_and(|proof| !proof.fresh()) {
+                offer.proof = None;
+                self.change += 1;
+            }
+        }
         if self
             .offer
             .as_ref()
@@ -405,7 +424,7 @@ impl Links {
                 if query.answer.is_closed() {
                     continue;
                 }
-                let response = self.handle(query.identity.as_deref(), query.request);
+                let response = self.handle(query.session, query.identity.as_deref(), query.request);
                 let _ = query.answer.send(response);
             }
         } else if self.joining.is_some() || self.book.role() == HostRole::Participant {
@@ -528,13 +547,16 @@ impl Links {
         Ok(())
     }
 
-    fn handle(&mut self, identity: Option<&[u8]>, request: Request) -> Response {
+    fn handle(&mut self, session: Weak<()>, identity: Option<&[u8]>, request: Request) -> Response {
         let mut reply = Response {
             version: PROTOCOL,
             space_id: request.space_id.clone(),
             ..Default::default()
         };
-        if request.version != PROTOCOL || request.space_id != self.book.space_id || self.book.paused
+        if session.strong_count() == 0
+            || request.version != PROTOCOL
+            || request.space_id != self.book.space_id
+            || self.book.paused
         {
             return reply;
         }
@@ -555,7 +577,14 @@ impl Links {
                     {
                         return reply;
                     }
-                    self.live.insert(id, (Instant::now(), profile));
+                    self.live.insert(
+                        id,
+                        Report {
+                            at: Instant::now(),
+                            profile,
+                            session,
+                        },
+                    );
                     reply.status = Status::Admitted.into();
                     reply.roster = Some(self.book.roster(&self.profile, |id| self.fresh(id)));
                 } else if let Some(offer) = &mut self.offer {
@@ -564,12 +593,19 @@ impl Links {
                             b.certificate == cert && b.membership_id == p.membership_id
                         })
                     {
-                        if offer.proof.as_ref().is_none_or(|(_, prev)| {
-                            prev.name != profile.name || prev.platform != profile.platform
+                        if offer.proof.as_ref().is_none_or(|prev| {
+                            !prev.fresh()
+                                || !prev.session.ptr_eq(&session)
+                                || prev.profile.name != profile.name
+                                || prev.profile.platform != profile.platform
                         }) {
                             self.change += 1;
                         }
-                        offer.proof = Some((Instant::now(), profile));
+                        offer.proof = Some(Report {
+                            at: Instant::now(),
+                            profile,
+                            session,
+                        });
                         reply.status = Status::Pending.into();
                     }
                 }

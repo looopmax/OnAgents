@@ -176,6 +176,8 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
         ..cmd(&a, HostAction::ConfirmHost)
     };
     assert!(a.control(&confirm).is_err()); // No mTLS proof.
+    let active = std::sync::Arc::new(());
+    let session = std::sync::Arc::downgrade(&active);
     let req = Request {
         space_id: a.book.space_id.clone(),
         version: PROTOCOL,
@@ -184,13 +186,18 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
             profile: Some(b.profile.clone()),
         })),
     };
-    assert_eq!(a.handle(None, req.clone()).status(), Status::Denied);
     assert_eq!(
-        a.handle(Some(&c.key.cert), req.clone()).status(),
+        a.handle(session.clone(), None, req.clone()).status(),
+        Status::Denied
+    );
+    assert_eq!(
+        a.handle(session.clone(), Some(&c.key.cert), req.clone())
+            .status(),
         Status::Denied
     );
     assert_eq!(
         a.handle(
+            session.clone(),
             Some(&b.key.cert),
             Request {
                 space_id: "wrong".into(),
@@ -202,6 +209,7 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
     );
     assert_eq!(
         a.handle(
+            session.clone(),
             Some(&b.key.cert),
             Request {
                 version: 99,
@@ -211,7 +219,10 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
         .status(),
         Status::Denied
     );
-    assert_eq!(a.handle(Some(&b.key.cert), req).status(), Status::Pending);
+    assert_eq!(
+        a.handle(session.clone(), Some(&b.key.cert), req).status(),
+        Status::Pending
+    );
     a.store = Box::new(Memory { fail: true });
     let confirm = HostControl {
         host_id: b.book.local_id.clone(),
@@ -262,4 +273,26 @@ fn unicast_only_lan_requires_an_unambiguous_private_address() {
         only_lan([public, lan, lan].into_iter()).unwrap(),
         SocketAddrV4::new(lan, PORT)
     );
+}
+
+#[tokio::test]
+async fn a_disconnected_applicant_invalidates_the_approval_before_the_next_timeout() {
+    let (mut a, mut b) = (node("A"), node("B"));
+    let code = invite(&mut a);
+    join(&mut b, &code);
+    until(&mut [&mut a, &mut b], |n| n[0].view().pending.is_some()).await;
+    let approve = HostControl {
+        host_id: b.book.local_id.clone(),
+        ..cmd(&a, HostAction::ConfirmHost)
+    };
+    let before = Instant::now();
+    b.control(&cmd(&b, HostAction::CancelPairing)).unwrap();
+    until(&mut [&mut a, &mut b], |n| n[0].view().pending.is_none()).await;
+    assert!(before.elapsed() < ONLINE);
+    assert!(a.control(&approve).is_err());
+    assert_eq!(b.view().role(), HostRole::Standalone);
+    assert!(a.view().peers.is_empty());
+    a.control(&cmd(&a, HostAction::CancelPairing)).unwrap();
+    associate(&mut a, &mut b).await;
+    assert!(a.control(&approve).is_err());
 }

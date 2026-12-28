@@ -21,12 +21,16 @@ const TIMEOUT: Duration = Duration::from_secs(4);
 
 pub struct Query {
     pub identity: Option<Vec<u8>>,
+    pub session: std::sync::Weak<()>,
     pub request: Request,
     pub answer: oneshot::Sender<Response>,
 }
 
 async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), ()> {
     let identity = tls::identity(&connection).map_err(|_| ())?;
+    // The server task alone keeps this alive. A queued message or a cached
+    // proof cannot prolong a disconnected session.
+    let session = Arc::new(());
     loop {
         let (mut writer, mut reader) = timeout(Duration::from_secs(10), connection.accept_bi())
             .await
@@ -38,6 +42,7 @@ async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), 
             let (answer, receiver) = oneshot::channel();
             send.try_send(Query {
                 identity: identity.clone(),
+                session: Arc::downgrade(&session),
                 request,
                 answer,
             })
