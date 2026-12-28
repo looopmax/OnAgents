@@ -9,7 +9,7 @@
 - [rule.ts](rule.ts) 用 AssemblyScript 的 `i32` 接口计算「影响程度 × 发生概率」。生成的 Wasm 内不包含 Bun。
 - [verify.ts](verify.ts) 是普通 TypeScript。Bun 对 25 组输入核对输出并检查模块没有导入。
 - [src/lib.rs](src/lib.rs) 将固定的 Wasm 编译进 Rust 库。每次调用先校验两个输入都在 1–5 之间，再用 wasmi 解释执行。没有宿主函数，只有一个实例、最多一个 64 KiB 线性内存和 1,000 单位的执行预算。拒绝非法输入返回 -1，规则执行或输出校验失败返回 -2。
-- [ProbeActivity.java](android/ProbeActivity.java) 从普通 Android Activity 调用 JNI，显示 25 组结果以及两种越界输入的拒绝结果。清单没有申请网络权限。
+- [ProbeActivity.java](android/ProbeActivity.java) 从普通 Android Activity 调用 JNI，显示 25 组结果以及两种越界输入的拒绝结果。可选对照包还会在工作线程启动随包提供的 Bun 子进程。两种包的清单都没有申请网络权限。
 
 ## 本机复现
 
@@ -46,9 +46,35 @@ adb logcat -d -s OnAgentsProbe:I
 
 API 25 上已看到 `JNI + Rust + Wasm   25/25   rejected=true`。构建脚本读取默认的开发调试密钥，不会生成或上传生产签名。ARM64 构建和验签通过，真机运行未验证。
 
-## 单独验证 Bun 的 Android 发行文件
+## 可选对照实验，在 APK 中同时运行 Bun 和 Rust
 
-从 [Bun 官方发行页](https://github.com/oven-sh/bun/releases/tag/bun-v1.5.0) 取得与设备架构对应的压缩包并核对发行摘要。在自有开发模拟器内，将解压的可执行文件、`verify.ts` 和 `build/rule.wasm` 按本目录结构放在同一个测试目录中，在 adb shell 中进入该目录，运行 `./bun verify.ts`。API 30 x86_64 使用 x64 baseline 包执行成功，API 25 无法加载。这个步骤只测试命令行环境，正式应用没有此依赖。
+从 [Bun v1.5.0 官方发行页](https://github.com/oven-sh/bun/releases/tag/bun-v1.5.0) 取得原始压缩包。x86_64 使用 `bun-linux-x64-android-baseline.zip`，ARM64 使用 `bun-linux-aarch64-android.zip`。脚本用 `sha256sum` 核验对应版本与架构的发布摘要，使用 `unzip` 提取。请在已完成开机的自有测试设备上运行。对照包复用同一测试包名，不会修改 OnAgents 客户端。
+
+```bash
+BUN_ANDROID_ZIP=/path/to/bun-linux-x64-android-baseline.zip ./android/build-apk.sh x86_64
+adb install -r build/android-x86_64-bun/probe.apk
+adb shell am start -W -n dev.looopmax.onagents.probe/.ProbeActivity
+adb logcat -d -s OnAgentsProbe:I
+```
+
+对照包由系统安装随包的原生可执行文件，文件名为 `libbun_cli.so`。应用通过 `ProcessBuilder` 启动该程序，执行来自 APK 的固定 `verify.ts`，不接收外部代码、命令或路径。Bun 与应用共享系统权限。它没有作为 JNI 库嵌入 Rust，Rust 也不依赖这个进程才能执行。
+
+Android 9 x86_64 模拟器的实际日志如下。检查同一进程对应的三条输出，最后一条出现在首屏之后。
+
+```text
+JNI + Rust + Wasm   25/25   rejected=true
+Bun: {"bun":"1.5.0","platform":"android","arch":"x64","imports":0,"cases":25,"score":12}
+Bun exit=0
+```
+
+| 架构 | JNI + Rust + wasmi | 增加 Bun 和规则资源 | 执行证据 |
+| --- | ---: | ---: | --- |
+| x86_64 | 0.70 MiB | 77.40 MiB | API 25 执行基础包，API 28 分别执行两种包 |
+| ARM64 | 0.70 MiB | 73.25 MiB | 两包均构建与验签，尚未上机 |
+
+这组数字是测试 APK 的压缩文件大小。完整产品的安装占用、内存、耗电和响应速度需要另外测量。仓库不分发 Bun 二进制或对照 APK。
+
+单独检查命令行时，将解压的可执行文件、`verify.ts` 和 `build/rule.wasm` 按本目录结构放在开发模拟器的同一测试目录中。在 adb shell 进入该目录，运行 `./bun verify.ts`。API 28、30 的 x86_64 模拟器成功执行，API 25 无法加载。API 30 模拟器在安装对照包时系统服务重启，未完成应用内测试。
 
 ## iOS 目标
 

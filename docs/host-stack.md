@@ -13,6 +13,26 @@
 | Bun | 运行开发工具、生成配置、校验样例、跑单测。需要成熟 JS 依赖时可试验桌面辅助进程 | 先保持桌面产品可独立启动。若随包附带辅助进程，要验证签名、资源占用、退出回收与权限隔离 |
 | WebAssembly | 需要跨端一致的少量计算，如风险排序、格式检查。只考虑随应用交付的自研规则 | 可以用 Rust 编译或用 AssemblyScript 编写类型受限的规则。普通 TypeScript、任意 npm 依赖和 Bun API 无法直接当作 Wasm 模块加载 |
 
+```mermaid
+flowchart TD
+  subgraph build[开发与打包]
+    TS[TypeScript 工作流] --> Bun[Bun 校验与生成]
+    Bun --> Spec[版本化流程数据]
+    Rule[自研计算规则] --> Wasm[可选 Wasm 模块]
+  end
+  subgraph computer[个人电脑]
+    Host[Rust Host · 调度与授权] --> Desktop[本地模型与已授权工具]
+    Host --> Interpreter[Rust 中的 Wasm 解释器]
+  end
+  subgraph mobile[手机或平板]
+    UI[Flutter] -.可选前台计算.-> Core[同进程 Rust 库]
+  end
+  Spec --> Host
+  Wasm --> Interpreter
+  Wasm -.随包交付.-> Core
+  UI <-->|已配对的加密连接| Host
+```
+
 ### 一次周报任务
 
 1. 团队用 TypeScript 编写「整理、审阅、交稿」的流程。Bun 在构建时检查节点、成员引用、允许调用的工具和版本。产出只含数据的流程定义。
@@ -27,11 +47,13 @@
 | 对象 | 可实施的形态 | 不作承诺的部分 |
 | --- | --- | --- |
 | macOS、Windows、Linux | 独立 Rust 服务与 Flutter 客户端，按需通过本机 IPC 调用自研辅助进程 | 桌面辅助进程的体积、签名与权限未完成三端验证 |
-| Android | Kotlin/JNI 或 Dart FFI 接入 NDK 编译的 Rust `.so`。可在前台解释执行随包 Wasm | Bun 有 Android 可执行文件。应用内启动、设备兼容、后台持续性和商店准入要分别验证 |
+| Android | Kotlin/JNI 或 Dart FFI 接入 NDK 编译的 Rust `.so`。可在前台解释执行随包 Wasm。Android 9 模拟器已跑通随包 Bun 子进程 | 子进程与应用共享权限。仍需验证新系统、不同厂商设备、后台限制和商店准入 |
 | iOS / iPadOS | 将 Rust 静态库按设备和模拟器区分，后续用 Xcode 组装 XCFramework。通过 C ABI 接入随包解释器，无需 Wasm JIT | 本轮 Bun 发布清单未提供 iOS 产物。macOS ARM64 程序无法直接充当 iOS 库。设备签名、执行、内存及审核仍待验证 |
 | 鸿蒙 NEXT | 保持现有客户端方案，单独验证原生接口及构建链 | Android 的 JNI 与 APK 结果不能代替 HAP 真机验证 |
 
 Android 的长时前台服务有启动条件、用途类型和可见通知要求。iOS 的后台执行由系统按具体用途调度，锁屏后进程可能挂起。两端都需要可中断、可恢复的工作单元。**不把移动设备设为群内唯一的常驻协调器。** 如果后续需要纯手机使用，优先评估用户打开应用时运行的单机模式，测试任务检查点、热量、电量、内存和离线恢复。
+
+如果必须复用一段普通 TypeScript 业务逻辑，另一种候选方案是构建成无平台依赖的 JavaScript，随应用发布。iOS 可单独评估 JavaScriptCore。它不提供 Bun 的文件、进程和包管理 API，首版无需因此引入第二套运行时。
 
 ## 这轮实际验证了什么
 
@@ -41,11 +63,18 @@ Android 的长时前台服务有启动条件、用途类型和可见通知要求
 | --- | --- |
 | Bun 1.5.0 正式发布清单 | 提供 Android x64、x64 baseline、ARM64 可执行文件。下载的 x64 baseline 与 ARM64 文件均标注 Android API 28。未列出 iOS |
 | Android 7.1，API 25，x86_64 | Bun 启动时因系统缺少 `getrandom` 符号失败。独立测试 APK 通过 JNI 调用 Rust + wasmi，25 个分数全部正确，两种非法输入被拒绝 |
-| Android 11，API 30，x86_64 | 通过 adb 的命令行入口运行 Bun 1.5.0、TypeScript 与 Wasm，25 组输入一致。该环境使用无硬件加速的模拟器 |
+| Android 9，API 28，x86_64 | 命令行与应用内两种方式均通过。同一个无网络权限的 APK 先经 JNI 运行 Rust + wasmi，再从应用启动随包的 Bun 子进程运行 TypeScript + Wasm。两条路径各通过 25 组，Bun 正常退出 |
+| Android 11，API 30，x86_64 | 通过 adb 的命令行入口运行 Bun 1.5.0、TypeScript 与 Wasm，25 组输入一致。模拟器安装对照包时系统包管理服务重启，应用内执行未获验证 |
 | Android ARM64 | 构建 API 24 Rust 共享库，打出调试签名测试 APK，通过验签。未做 ARM64 真机运行测试 |
 | iOS ARM64 与 Apple Silicon 模拟器 | 两份 Rust + wasmi 静态库均已交叉编译。检查了 Mach-O 目标与 `_oa_score` 符号。当前环境缺少 Xcode 与 iOS SDK，尚未链接应用、签名或运行 |
 
 实验禁止客体模块导入文件、网络等能力。Rust 限制每次调用的指令预算、实例数和线性内存，校验输入和输出。指令预算无法替代完整的进程内存、超时或系统权限控制。移动端的后台限制也不会因改用 Wasm 而消失。
+
+### 为什么 Android 上跑通了也不默认带 Bun
+
+同一测试应用的 x86_64 APK 只带 Rust 和 wasmi 时约 0.70 MiB，附带 Bun 1.5.0、固定 TypeScript 和同一份规则后约 77.40 MiB。ARM64 的两份包分别约 0.70 MiB 和 73.25 MiB。这个比较只反映实验包的压缩体积，不能据此推算完整产品的内存或速度。主客户端最低 Android API 为 24，而本轮 Bun 二进制标注为 28，API 25 实测也确实无法加载。
+
+对照实验验证了两条并行路径。Java 调用 Rust，再由 Rust 解释 Wasm。另一路由 Android 启动 Bun 可执行文件，TypeScript 使用其内置 WebAssembly API 执行同一模块。两路间没有建立生产 RPC、共享任务队列或后台保活能力。若全部业务逻辑都依赖 Bun，iOS 端还需要单独实现这部分逻辑。
 
 ## 何时值得引入额外运行时
 

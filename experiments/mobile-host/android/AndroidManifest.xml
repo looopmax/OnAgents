@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.looopmax.onagents.probe">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
-    <application android:label="OnAgents probe" android:allowBackup="false">
+    <application android:label="OnAgents probe" android:allowBackup="false"
+        android:extractNativeLibs="true">
         <activity android:name=".ProbeActivity" android:exported="true" />
     </application>
 </manifest>
