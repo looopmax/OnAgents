@@ -13,6 +13,10 @@ impl Links {
     }
 
     pub(in crate::links) fn listen_address(&self) -> Result<SocketAddrV4, String> {
+        self.listen_address_for(self.endpoint())
+    }
+
+    fn listen_address_for(&self, endpoint: &str) -> Result<SocketAddrV4, String> {
         if let Some(addr) = self.bind {
             return Ok(addr);
         }
@@ -20,7 +24,7 @@ impl Links {
             return route();
         }
         // Select the interface used to reach this specific manager.
-        let remote = self.remote(self.route_probe.as_ref().unwrap_or(&self.book.endpoint))?;
+        let remote = self.remote(endpoint)?;
         let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|_| NO_ROUTE)?;
         sock.connect(remote).map_err(|_| NO_ROUTE)?;
         match sock.local_addr() {
@@ -29,6 +33,27 @@ impl Links {
             }
             _ => Err(NO_ROUTE.into()),
         }
+    }
+
+    /// Prepare a participant's listener before changing durable publication
+    /// state or interrupting a working connection. Reuse the existing socket
+    /// for the same interface. New peers require a fresh roster.
+    pub(in crate::links) fn prepare_listener(
+        &self,
+        endpoint: &str,
+    ) -> Result<Option<Server>, String> {
+        let addr = self.listen_address_for(endpoint)?;
+        if let Some(server) = &self.server {
+            let bound = self.remote(&server.address()?)?;
+            if bound == addr || (addr.port() == 0 && bound.ip() == addr.ip()) {
+                return Ok(None);
+            }
+        }
+        let manager = self.book.binding(&self.book.manager_id).ok_or(INVALID)?;
+        let config = self
+            .key
+            .listener(std::iter::once(manager.certificate.as_slice()), false)?;
+        Server::bind(addr, config).map(Some)
     }
 
     pub(in crate::links) fn agent_port(&self) -> Result<u32, String> {

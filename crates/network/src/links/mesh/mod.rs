@@ -197,7 +197,18 @@ impl Links {
         let nonce = format!("{:032x}", u128::from_be_bytes(random()?));
         let mut next = self.mailbox.clone();
         next.control(&self.book, catalog, &self.mesh.routes, cmd, &nonce, now())?;
+        let prepared = if cmd.action() == Local::PublishAgent
+            && self.book.role() == HostRole::Participant
+            && !self.mailbox.enabled()
+        {
+            self.prepare_listener(self.endpoint())?
+        } else {
+            None
+        };
         self.save(next)?;
+        if let Some(server) = prepared {
+            self.server = Some(server);
+        }
         self.change += 1;
         self.mesh.notice.clear();
         if matches!(cmd.action(), Local::PublishAgent | Local::HideAgent) {

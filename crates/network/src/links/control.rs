@@ -137,8 +137,22 @@ impl Links {
                     .map_err(|_| BAD_ADDRESS)?;
                 let address = SocketAddrV4::new(ip, PORT).to_string();
                 self.remote(&address).map_err(|_| BAD_ADDRESS)?;
-                self.stop_transient();
-                self.route_probe = Some(address);
+                if self.needs_listener() {
+                    match self.prepare_listener(&address) {
+                        Ok(Some(server)) => self.server = Some(server),
+                        Ok(None) => {}
+                        Err(_) => {
+                            self.notice = ROUTE_RETAINED.into();
+                            self.change += 1;
+                            return Ok(());
+                        }
+                    }
+                }
+                self.reset_connection();
+                self.route_probe = Some(RouteProbe {
+                    endpoint: address,
+                    deadline: Instant::now() + ONLINE,
+                });
             }
             HostAction::LeaveSpace if !matches!(role, HostRole::Standalone) && idle => {
                 if role == HostRole::Manager && self.book.cached().next().is_some() {

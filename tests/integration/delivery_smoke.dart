@@ -355,6 +355,22 @@ Future<void> main(List<String> args) async {
       'implicit publication',
     );
     await trace.record('opt_in_only');
+    await b.until(hosts.complete, 'directory after profile change');
+    await withBusyPort(b, () async {
+      check(
+        !await b.session.collaborate(
+          b.directory,
+          Act.PUBLISH_AGENT,
+          agent: b.hub.local.single,
+        ),
+        'published without a listening port',
+      );
+      await b.refresh();
+      check(b.hub.local.single.address.isEmpty, 'unexpected publication');
+      check(hosts.complete(b.directory), 'port conflict broke directory sync');
+    });
+    await b.listener();
+    await trace.record('port_conflict_rejected');
     await b.publish();
     await b.listener(address: '192.168.88.2');
     await b.until((d) => d.collaboration.connected, 'routing sync');
@@ -368,6 +384,32 @@ Future<void> main(List<String> args) async {
       'incorrect address',
     );
     await trace.record('two_adverts');
+
+    // These namespaces only have a connected /24. A probe with no local
+    // route used to postpone its own retry forever on a publishing member.
+    final manager = b.directory.managerAddress;
+    final original = b.hub.local.single.address;
+    await b.manage(HostAction.UPDATE_ROUTE, address: '10.0.0.1');
+    await b.until(
+      (d) => d.checkingAddress.isEmpty && d.collaboration.connected,
+      'unroutable address rollback',
+    );
+    check(
+      b.directory.managerAddress == manager &&
+          b.hub.local.single.address == original,
+      'failed probe changed a saved address',
+    );
+    await b.listener(address: '192.168.88.2');
+    await b.manage(HostAction.UPDATE_ROUTE, address: manager);
+    await b.linked();
+    check(
+      b.directory.checkingAddress.isEmpty &&
+          b.directory.managerAddress == manager &&
+          b.directory.managerId == a.identity &&
+          b.hub.local.single.address == original,
+      'retry lost a verified identity',
+    );
+    await trace.record('published_route_recovered');
 
     // A remains reachable throughout. B must not fall back to relaying
     // a private body through A if only the direct B-C path disappears.

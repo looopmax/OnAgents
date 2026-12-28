@@ -37,6 +37,7 @@ const WINDOW: Duration = Duration::from_secs(120);
 const ONLINE: Duration = Duration::from_secs(7);
 const BAD_CODE: &str = "邀请无效或已过期，请从管理设备重新获取。";
 const NO_ROUTE: &str = "当前没有可用的局域网地址，请检查网络。";
+const ROUTE_RETAINED: &str = "未能在新地址验证管理设备，已保留原连接地址。";
 const BAD_ADDRESS: &str = "请输入管理设备当前显示的局域网 IPv4 地址。";
 const DIRECTORY_ONLY: &str = "当前管理设备仅支持设备目录，请升级后再开放跨设备协作。";
 const DELIVERY_VERSION: u32 = 1;
@@ -120,6 +121,11 @@ struct Joining {
     deadline: Instant,
 }
 
+struct RouteProbe {
+    endpoint: String,
+    deadline: Instant,
+}
+
 pub struct Links {
     key: tls::Key,
     store: Box<dyn Repository>,
@@ -141,7 +147,7 @@ pub struct Links {
     directory: Vec<LinkedHost>,
     next: Instant,
     next_route_check: Instant,
-    route_probe: Option<String>,
+    route_probe: Option<RouteProbe>,
     failures: u32,
     notice: String,
     // Test networks may explicitly select a loopback interface. Production
@@ -239,6 +245,12 @@ impl Links {
         }
     }
 
+    fn endpoint(&self) -> &str {
+        self.route_probe
+            .as_ref()
+            .map_or(&self.book.endpoint, |probe| &probe.endpoint)
+    }
+
     // A changing IP is not a new identity. Never keep listening on a stale
     // interface or reuse an invitation for a different local address.
     fn refresh_listener(&mut self) {
@@ -301,7 +313,7 @@ impl Links {
         if let Err(message) = self.configure() {
             self.server = None;
             self.notice = message;
-            self.next = Instant::now() + Duration::from_secs(3);
+            self.next_route_check = Instant::now() + Duration::from_secs(3);
         }
     }
 
@@ -321,7 +333,10 @@ impl Links {
         };
         let mut view = HostDirectory {
             manager_address: ip(self.manager_address().as_deref()),
-            checking_address: ip(self.route_probe.as_deref()),
+            checking_address: ip(self
+                .route_probe
+                .as_ref()
+                .map(|probe| probe.endpoint.as_str())),
             host_id: self.book.local_id.clone(),
             role: self.book.role() as i32,
             space_id: self.book.space_id.clone(),
@@ -416,6 +431,13 @@ impl Links {
             self.change += 1;
             self.notice = "邀请已过期，请重新关联。".into();
         }
+        if self
+            .route_probe
+            .as_ref()
+            .is_some_and(|probe| Instant::now() >= probe.deadline)
+        {
+            self.failed(NO_ROUTE.into());
+        }
     }
 
     fn stop_transient(&mut self) {
@@ -423,13 +445,18 @@ impl Links {
         self.joining = None;
         self.route_probe = None;
         self.server = None;
+        self.live.clear();
+        self.reset_connection();
+    }
+
+    fn reset_connection(&mut self) {
         self.client = Client::default();
         self.last_sync = None;
         self.directory.clear();
-        self.live.clear();
         self.mesh = mesh::Mesh::default();
         self.failures = 0;
         self.next = Instant::now();
+        self.next_route_check = Instant::now();
     }
 
     /// Network waits run in separate bounded tasks. This poll only processes
@@ -455,11 +482,18 @@ impl Links {
             self.next = Instant::now();
         }
         self.refresh_listener();
-        if self.server.is_none() && self.needs_listener() && Instant::now() >= self.next {
-            self.reconfigure();
-            if self.server.is_some() {
-                self.notice.clear();
+        if self.server.is_none() && self.needs_listener() {
+            // Binding and heartbeats have independent retry clocks. Never
+            // advertise a missing route as an intentional withdrawal.
+            if Instant::now() < self.next_route_check {
+                return;
             }
+            self.reconfigure();
+            if self.server.is_none() {
+                return;
+            }
+            self.notice.clear();
+            self.next = Instant::now();
         }
         self.drain_server();
         if self.book.role() == HostRole::Manager {
@@ -489,14 +523,20 @@ impl Links {
         if self.retirement.is_some() {
             return;
         }
+        let probing = self.route_probe.take().is_some();
+        if probing {
+            // Re-evaluate the listener against the last authenticated route.
+            self.next_route_check = Instant::now();
+            self.refresh_listener();
+        }
         self.reset_routes();
         self.client = Client::default();
         self.failures = self.failures.saturating_add(1);
         self.next = Instant::now() + Duration::from_secs(1u64 << self.failures.min(3));
         self.last_sync = None;
-        self.notice = if self.route_probe.take().is_some() {
+        self.notice = if probing {
             self.change += 1;
-            "未能在新地址验证管理设备，已保留原连接地址。".into()
+            ROUTE_RETAINED.into()
         } else {
             reason
         };
@@ -504,12 +544,12 @@ impl Links {
 
     fn dial(&mut self) -> Result<(), String> {
         let (owner, space, endpoint, ticket) = if let Some(j) = &self.joining {
-            (&j.owner, &j.space, &j.endpoint, j.ticket.as_ref())
+            (&j.owner, &j.space, j.endpoint.as_str(), j.ticket.as_ref())
         } else {
             (
                 self.book.binding(&self.book.manager_id).ok_or(INVALID)?,
                 &self.book.space_id,
-                self.route_probe.as_ref().unwrap_or(&self.book.endpoint),
+                self.endpoint(),
                 None,
             )
         };
@@ -564,11 +604,11 @@ impl Links {
             }
             Status::Admitted => {
                 let (binding, endpoint) = match &self.joining {
-                    Some(j) if j.ticket.is_none() => (&j.owner, &j.endpoint),
+                    Some(j) if j.ticket.is_none() => (&j.owner, j.endpoint.as_str()),
                     Some(_) => return Err(INVALID.into()),
                     None => (
                         self.book.binding(&self.book.manager_id).ok_or(INVALID)?,
-                        self.route_probe.as_ref().unwrap_or(&self.book.endpoint),
+                        self.endpoint(),
                     ),
                 };
                 let mut book = self.book.clone();

@@ -5,6 +5,35 @@ import 'dart:io';
 import 'hosts_smoke.dart' show Node;
 import 'smoke_support.dart';
 
+/// Hold the real LAN port in just this node's throwaway namespace.
+Future<void> withBusyPort(Node n, Future<void> Function() run) async {
+  final holder = await Process.start('nsenter', [
+    '--target',
+    n.namespace,
+    '--net',
+    '--',
+    'python3',
+    '-c',
+    '''
+import socket, sys
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.bind(('0.0.0.0', 47719))
+    print("ready", flush=True)
+    sys.stdin.read()
+''',
+  ]);
+  try {
+    await holder.stdout.first.timeout(const Duration(seconds: 5));
+    await run();
+  } finally {
+    await holder.stdin.close();
+    check(
+      await holder.exitCode.timeout(const Duration(seconds: 5)) == 0,
+      'cannot hold the Host port in the test namespace',
+    );
+  }
+}
+
 // Abort just the trust-version update, after SQLite has begun the transaction.
 // Regular mailbox writes must work so that a real worker can start first.
 Future<void> failMembershipWrite(Node n, bool fail) async {
