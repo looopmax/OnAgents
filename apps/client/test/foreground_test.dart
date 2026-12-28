@@ -61,6 +61,12 @@ void main() {
         expect(host.calls, [Operation.SYNC]);
         await state(AppLifecycleState.hidden);
         await state(AppLifecycleState.paused);
+        await state(AppLifecycleState.hidden);
+        // The app is visible in split screen while another window has focus.
+        await state(AppLifecycleState.inactive);
+        await tester.pumpAndSettle();
+        expect(host.calls, [Operation.SYNC, Operation.SYNC]);
+        expect(find.text('编辑成员'), findsOneWidget);
         await state(AppLifecycleState.resumed);
         await tester.pumpAndSettle();
         expect(host.calls, [Operation.SYNC, Operation.SYNC]);

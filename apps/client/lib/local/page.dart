@@ -47,11 +47,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         session.pause();
-      case AppLifecycleState.resumed:
-        session.resume();
       case AppLifecycleState.inactive:
-        // A permission prompt or split screen can briefly take focus.
-        break;
+      case AppLifecycleState.resumed:
+        // A split-screen window can become visible before it gets focus.
+        // resume() only reconnects after a real pause.
+        session.resume();
     }
   }
 

@@ -91,6 +91,12 @@ internal class HarnessChannel(
     private val app: Context,
     messenger: BinaryMessenger,
 ) {
+    // Main thread only. Reject an old engine even if its first open failed
+    // and it has no Rust token yet. A retry must never steal ownership.
+    private companion object {
+        var visible: Foreground? = null
+    }
+
     private val channel = MethodChannel(messenger, "dev.looopmax.onagents/harness.v1")
     private var current: Foreground? = null
     private var detached = false
@@ -101,12 +107,14 @@ internal class HarnessChannel(
         if (detached || current != null) return
         val owner = Foreground(app)
         current = owner
+        visible = owner
         worker.execute(owner::enter)
     }
 
     fun leave() {
         val owner = current ?: return
         current = null
+        if (visible === owner) visible = null
         // Finish already accepted work before checkpointing and dropping the writer.
         worker.execute(owner::leave)
     }
@@ -119,6 +127,7 @@ internal class HarnessChannel(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val owner = current ?: return result.error("inactive", null, null)
+        if (visible !== owner) return result.error("inactive", null, null)
         val command = when (call.method) {
             "start" -> {
                 if (call.arguments != null) return result.error("invalid", null, null)
@@ -144,7 +153,7 @@ internal class HarnessChannel(
             main.post {
                 when {
                     detached -> Unit
-                    current !== owner -> result.error("inactive", null, null)
+                    visible !== owner -> result.error("inactive", null, null)
                     code < 0 -> result.error(failure(code), null, null)
                     else -> result.success(bytes)
                 }
