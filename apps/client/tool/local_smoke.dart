@@ -26,17 +26,19 @@ Command command(
   int revision = 0,
   int draft = 0,
   Member? member,
+  Team? team,
   String text = '',
   List<String> paths = const [],
   String? commandId,
 }) => Command(
-  version: 1,
+  version: 2,
   commandId: commandId ?? id(),
   operation: op,
   taskId: task,
   revision: revision,
   draftVersion: draft,
   member: member,
+  team: team,
   text: text,
   paths: paths,
 );
@@ -159,8 +161,8 @@ Future<void> weeklyReport(String socket, Directory root) async {
 
 Future<void> main(List<String> args) async {
   check(
-    args.length == 2,
-    'usage: dart run tool/local_smoke.dart /abs/host /abs/model.gguf',
+    args.length == 2 || (args.length == 3 && args.last == '--team-only'),
+    'usage: dart run tool/local_smoke.dart /abs/host /abs/model.gguf [--team-only]',
   );
   final host = File(args[0]);
   final model = File(args[1]);
@@ -241,6 +243,39 @@ Future<void> main(List<String> args) async {
           r.snapshot.hasModel() && r.snapshot.model.stage == InstallStage.READY,
       'model READY',
     );
+
+    Future<void> checkTeamAndRestart() async {
+      await teamReport(socketPath, root);
+      await ok(socketPath, command(Operation.STOP_HOST));
+      await stopProcess();
+      await startHost();
+      final restored = await waitFor(
+        socketPath,
+        (r) => r.snapshot.hasSelected() && r.snapshot.selected.hasTeam(),
+        'team recovered',
+      );
+      final task = restored.snapshot.selected;
+      check(
+        task.row.stage == Stage.ACCEPTED &&
+            task.row.teamName.isNotEmpty &&
+            task.row.teamName == task.team.name &&
+            task.attempts == 8 &&
+            restored.snapshot.pendingByTeam.isEmpty &&
+            task.drafts.length == 2 &&
+            task.drafts.every(
+              (d) => d.turns.length == 3 && d.turns.first.citations.length == 5,
+            ),
+        'restart lost accepted team state, exchanges or evidence',
+      );
+    }
+
+    if (args.length == 3) {
+      await checkTeamAndRestart();
+      await ok(socketPath, command(Operation.STOP_HOST));
+      await stopProcess();
+      log('PASS');
+      return;
+    }
 
     final marker = 'WEEK-${id().substring(0, 8).toUpperCase()}';
     final note = File('${root.path}/weekly.txt');
@@ -416,6 +451,7 @@ Future<void> main(List<String> args) async {
     );
     log('restart recovered accepted history');
     await weeklyReport(socketPath, root);
+    await checkTeamAndRestart();
     await ok(socketPath, command(Operation.STOP_HOST));
     await stopProcess();
     log('PASS');
@@ -436,4 +472,155 @@ Future<void> main(List<String> args) async {
     }
     await root.delete(recursive: true);
   }
+}
+
+// Synthetic sources only. Every fact, quote and line can be checked locally.
+Future<void> teamReport(String socket, Directory root) async {
+  final group = newLocalTeam(
+    Member(name: defaultMemberName, instructions: defaultMemberInstructions),
+  );
+  final saved = await ok(socket, command(Operation.SAVE_TEAM, team: group));
+  final team = saved.snapshot.teams.single;
+  final lines = [
+    ['项目代号：ASTER-7481', '计划周四发布，实际在周五完成发布。'],
+    ['本周把冷启动耗时从 3 秒降至 2 秒。'],
+    ['风险：尚未完成回滚演练。', '下一步：下周二进行回滚演练。'],
+  ];
+  final paths = <String>[];
+  for (var n = 0; n < lines.length; n++) {
+    final file = File('${root.path}/记录-$n.md');
+    await file.writeAsString(lines[n].join('\n'));
+    paths.add(file.path);
+  }
+  var task = selected(
+    await ok(
+      socket,
+      command(
+        Operation.START,
+        team: Team(id: team.id, revision: team.revision),
+        text: weeklyGoal,
+        paths: paths,
+      ),
+    ),
+  );
+  final taskId = task.row.id;
+  for (var version = 1; version <= 2; version++) {
+    check(
+      task.row.stage == Stage.WAITING &&
+          task.turns.isEmpty &&
+          task.attempts == (version - 1) * 4 &&
+          task.team.id == team.id,
+      'team must wait for a fresh grant',
+    );
+    final approval = command(
+      Operation.APPROVE,
+      task: taskId,
+      revision: task.row.revision,
+    );
+    await ok(socket, approval);
+    final seen = <Step>{};
+    task = selected(
+      await waitFor(socket, (reply) {
+        final t = reply.snapshot.selected;
+        if (t.row.stage == Stage.RUNNING && seen.add(t.step)) {
+          log('${t.step.name} call ${t.attempts}');
+          check(
+            t.step == Step.WRITE || t.partial.isEmpty,
+            'unverified output exposed',
+          );
+        }
+        return t.row.id == taskId &&
+            t.row.stage == Stage.REVIEW &&
+            t.drafts.length == version;
+      }, 'three roles delivered v$version'),
+    );
+    final d = task.drafts.last;
+    check(
+      task.attempts == version * 4 &&
+          task.step == Step.IDLE &&
+          task.turns.isEmpty &&
+          d.turns.length == 3 &&
+          d.turns[0].step == Step.COLLECT &&
+          d.turns[1].step == Step.QUESTION &&
+          d.turns[2].step == Step.ANSWER &&
+          d.turns.every((t) => t.outputTokens > 0 && t.inputTokens > 0),
+      'incorrect team steps or usage',
+    );
+    final citations = d.turns.first.citations;
+    check(citations.isNotEmpty && citations.length <= 8, 'empty evidence');
+    for (final c in citations) {
+      check(
+        lines[c.file - 1][c.line - 1].contains(c.quote),
+        'quote does not match original',
+      );
+    }
+    check(
+      d.turns[1].text.contains(RegExp('[？?]')) && d.turns[2].text.isNotEmpty,
+      'review exchange incomplete',
+    );
+    final text = d.text.replaceAll(RegExp(r'\s'), '');
+    log(
+      '${citations.length} quotes · ${d.turns[1].text} · ${d.turns[2].text}\n${d.text}',
+    );
+    check(
+      [
+            'ASTER-7481',
+            '周四',
+            '周五',
+            '下周二',
+            '回滚演练',
+            '冷启动',
+            '3秒',
+            '2秒',
+          ].every(text.contains) &&
+          text.indexOf('周四') < text.indexOf('周五') &&
+          text.indexOf('3秒') < text.indexOf('2秒') &&
+          text.contains('风险') &&
+          (text.indexOf('风险') < text.indexOf('冷启动')) == (version == 2),
+      'team report v$version missed a source fact or the requested order',
+    );
+    final replay = selected(await ok(socket, approval));
+    check(
+      replay.attempts == 4 * version && replay.drafts.length == version,
+      'duplicate grant triggered more work',
+    );
+    if (version == 1) {
+      task = selected(
+        await ok(
+          socket,
+          command(
+            Operation.REVISE,
+            task: taskId,
+            revision: task.row.revision,
+            draft: 1,
+            text: '第一行保留项目代号，然后先写风险和下一步，最后写本周进展，保留计划和实际时间、数据变化。',
+          ),
+        ),
+      );
+    }
+  }
+  final stale = await send(
+    socket,
+    command(
+      Operation.ACCEPT,
+      task: taskId,
+      revision: task.row.revision,
+      draft: 1,
+    ),
+  );
+  check(stale.error.isNotEmpty, 'an older team version was accepted');
+  final accepted = await ok(
+    socket,
+    command(
+      Operation.ACCEPT,
+      task: taskId,
+      revision: task.row.revision,
+      draft: 2,
+    ),
+  );
+  check(
+    selected(accepted).row.stage == Stage.ACCEPTED &&
+        !accepted.snapshot.pendingByTeam.containsKey(team.id),
+    'the accepted team is still busy',
+  );
 }

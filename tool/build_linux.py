@@ -58,7 +58,7 @@ def main() -> None:
     if bool(args.gles) != bool(args.gles_license):
         parser.error("Supply both --gles and --gles-license, or neither.")
     if platform.system() != "Linux" or platform.machine() != "x86_64":
-        parser.error("The M1 desktop package currently targets Linux x86-64.")
+        parser.error("The desktop package currently targets Linux x86-64.")
 
     subprocess.run(["cargo", "build", "--release", *FEATURES], cwd=HOST, check=True)
     metadata = json.loads(subprocess.check_output(

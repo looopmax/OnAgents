@@ -1,10 +1,11 @@
+mod collaboration;
 mod engine;
 mod files;
 mod model;
 mod runtime;
 mod store;
 mod wire {
-    include!(concat!(env!("OUT_DIR"), "/onagents.local.v1.rs"));
+    include!(concat!(env!("OUT_DIR"), "/onagents.local.v2.rs"));
 }
 
 use fs2::FileExt;
@@ -64,14 +65,14 @@ async fn respond(mut stream: UnixStream, host: Arc<Mutex<Host>>, stopped: Arc<No
         Err(_) => return,
     };
     let reply = result.unwrap_or_else(|error| Reply {
-        version: 1,
+        version: 2,
         error,
         ..Default::default()
     });
     let mut body = reply.encode_to_vec();
     if body.len() > MAX_REPLY {
         body = Reply {
-            version: 1,
+            version: 2,
             error: "回复超过本机传输上限。".into(),
             ..Default::default()
         }

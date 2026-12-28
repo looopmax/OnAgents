@@ -11,6 +11,7 @@ import 'generated/local.pb.dart';
 import 'prompts.dart';
 import 'session.dart';
 import 'setup.dart';
+import 'team_timeline.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -34,17 +35,62 @@ const _ideas = {
   '列出待办': '整理待办事项，按优先级排序。负责人和截止时间未明确的请标注待确认。',
 };
 
+/// Kept in memory by the local workbench, separately for every recipient.
+class LocalEntry {
+  String goal = '';
+  final files = <String>[];
+}
+
+class TeamPortrait extends StatelessWidget {
+  const TeamPortrait(this.team, {super.key, this.size = 34});
+  final Team team;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Stack(
+      children: [
+        Align(
+          alignment: Alignment.topLeft,
+          child: Avatar(team.researcher.avatar, size: size * .59),
+        ),
+        Align(
+          alignment: Alignment.topRight,
+          child: Avatar(team.reviewer.avatar, size: size * .59),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Avatar(team.editor.avatar, size: size * .64),
+        ),
+      ],
+    ),
+  );
+}
+
 class NewLocalTask extends StatefulWidget {
-  const NewLocalTask(this.session, {required this.onStarted, super.key});
+  const NewLocalTask(
+    this.session, {
+    required this.onStarted,
+    this.team,
+    required this.entry,
+    super.key,
+  });
   final LocalSession session;
   final VoidCallback onStarted;
+  final Team? team;
+  final LocalEntry entry;
   @override
   State<NewLocalTask> createState() => _NewLocalTaskState();
 }
 
 class _NewLocalTaskState extends State<NewLocalTask> {
-  final goal = TextEditingController();
-  final files = <String>[];
+  late final goal = TextEditingController(text: widget.entry.goal)
+    ..addListener(_saveText);
+  List<String> get files => widget.entry.files;
+
+  void _saveText() => widget.entry.goal = goal.text;
+
   @override
   void dispose() {
     goal.dispose();
@@ -77,6 +123,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
   Future<void> submit() async {
     if (await widget.session.submit(
           Operation.START,
+          team: widget.team,
           text: goal.text.trim(),
           paths: List.of(files),
         ) &&
@@ -88,7 +135,8 @@ class _NewLocalTaskState extends State<NewLocalTask> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final member = session.view!.member;
+    final team = widget.team;
+    final member = team?.editor ?? session.view!.member;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(26),
@@ -99,16 +147,60 @@ class _NewLocalTaskState extends State<NewLocalTask> {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: Avatar(member.avatar, size: 56),
+                child: team == null
+                    ? Avatar(member.avatar, size: 56)
+                    : Wrap(
+                        spacing: 18,
+                        runSpacing: 12,
+                        children: [
+                          for (final (role, profile) in [
+                            ('资料员', team.researcher),
+                            ('审校', team.reviewer),
+                            ('编辑', team.editor),
+                          ])
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Avatar(profile.avatar, size: 42),
+                                const SizedBox(width: 9),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        profile.name,
+                                        style: type(
+                                          15,
+                                          weight: FontWeight.w600,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
+                                      Text(
+                                        role,
+                                        style: type(12, color: subtle),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
               ),
               const SizedBox(height: 18),
               Text(
-                '今天交给${member.name}什么任务？',
+                team == null
+                    ? '今天交给${member.name}什么任务？'
+                    : '想让${team.name}一起做什么？',
                 style: type(27, weight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               Text(
-                member.instructions,
+                team == null
+                    ? member.instructions
+                    : '${team.researcher.name}摘录原文并回答${team.reviewer.name}的提问，${team.editor.name}根据摘录和问答完成初稿。',
                 style: type(15, color: subtle),
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
@@ -180,6 +272,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                             builder: (context, value, _) => FilledButton.icon(
                               onPressed:
                                   value.text.trim().isEmpty ||
+                                      (team != null && files.isEmpty) ||
                                       session.sending ||
                                       session.working
                                   ? null
@@ -198,6 +291,8 @@ class _NewLocalTaskState extends State<NewLocalTask> {
               Text(
                 session.working
                     ? '本机正在处理另一项工作，完成后即可发起新任务。'
+                    : team != null
+                    ? '请选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取，每版调用本机模型 4 次。'
                     : '可选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取。',
                 style: type(13, color: subtle),
               ),
@@ -385,7 +480,12 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            '允许${task.member.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？正文只交给本机模型，成果与文件路径会保存在本机。',
+            task.hasTeam()
+                ? '允许资料员${task.team.researcher.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？'
+                      '审校${task.team.reviewer.name}和编辑${task.team.editor.name}通过摘录和问答协作。'
+                      '${task.drafts.isEmpty ? '' : '编辑还会参考上一版和修改意见。'}'
+                      '最多共享 8 段原文，每段不超过 96 个字符。文件路径、摘录、问答和成果会保存在本机。本次最多调用 4 次。'
+                : '允许${task.member.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？正文只交给本机模型，成果与文件路径会保存在本机。',
             style: type(14, color: body, height: 1.7),
           ),
           const SizedBox(height: 12),
@@ -501,6 +601,11 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                 ),
               ],
             ),
+            if (draft.turns.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              TeamTimeline(task: task, draft: draft),
+              const SizedBox(height: 8),
+            ],
             if (draft.instruction.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -523,13 +628,25 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             ),
             if (stage == Stage.REVIEW && latest) ...[
               const SizedBox(height: 16),
+              if (task.budgetExhausted)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    '剩余调用次数或时间不足以改稿。仍可验收本版，或取消后新建任务。',
+                    style: type(13, color: subtle),
+                  ),
+                ),
               Wrap(
                 alignment: WrapAlignment.end,
                 runSpacing: 8,
                 spacing: 10,
                 children: [
                   OutlinedButton(
-                    onPressed: enabled && session.ready && !session.working
+                    onPressed:
+                        enabled &&
+                            session.ready &&
+                            !session.working &&
+                            !task.budgetExhausted
                         ? revise
                         : null,
                     child: const Text('要求修改'),
@@ -562,10 +679,14 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
     Stage.RUNNING => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          task.partial.isEmpty ? '正在加载本机模型…' : '${task.partial} ▍',
-          style: type(16, color: body, height: 1.7),
-        ),
+        if (task.hasTeam()) TeamTimeline(task: task),
+        if (!task.hasTeam() || task.partial.isNotEmpty) ...[
+          if (task.hasTeam()) const SizedBox(height: 14),
+          Text(
+            task.partial.isEmpty ? '正在加载本机模型…' : '${task.partial} ▍',
+            style: type(16, color: body, height: 1.7),
+          ),
+        ],
         const SizedBox(height: 16),
         const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 10),
@@ -580,12 +701,15 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           style: type(15, color: body),
         ),
         const SizedBox(height: 12),
-        OutlinedButton(
-          onPressed: enabled && session.ready && !session.working
-              ? () => session.submit(Operation.RETRY, target: task)
-              : null,
-          child: Text(task.sources.isEmpty ? '重新生成' : '重新申请读取'),
-        ),
+        if (task.budgetExhausted)
+          Text('剩余调用次数或时间不足以重试。请取消当前任务后新建任务。', style: type(13, color: subtle))
+        else
+          OutlinedButton(
+            onPressed: enabled && session.ready && !session.working
+                ? () => session.submit(Operation.RETRY, target: task)
+                : null,
+            child: Text(task.sources.isEmpty ? '重新生成' : '重新申请读取'),
+          ),
       ],
     ),
     Stage.CANCELLED => Text('任务已取消，不会继续生成。', style: type(15, color: subtle)),
@@ -619,7 +743,10 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       ),
       if (task.sources.isNotEmpty) ...[
         _files(),
-        Text('文件内容只用于本次批准的生成。', style: type(12, color: subtle)),
+        Text(
+          task.hasTeam() ? '仅资料员可读取原件。核对用的摘录随版本保存。' : '文件内容只用于本次批准的生成。',
+          style: type(12, color: subtle),
+        ),
       ] else
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -630,20 +757,37 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       const SizedBox(height: 18),
       Text('执行成员', style: type(14, weight: FontWeight.w600)),
       const SizedBox(height: 10),
-      Row(
-        children: [
-          Avatar(task.member.avatar, size: 32),
-          const SizedBox(width: 9),
-          Expanded(child: Text(task.member.name, style: type(15))),
+      for (final (role, profile) in [
+        if (task.hasTeam()) ...[
+          ('资料员', task.team.researcher),
+          ('审校', task.team.reviewer),
         ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        task.member.instructions,
-        style: type(13, color: subtle),
-        maxLines: 8,
-        overflow: TextOverflow.ellipsis,
-      ),
+        (task.hasTeam() ? '编辑' : '', task.member),
+      ]) ...[
+        Row(
+          children: [
+            Avatar(profile.avatar, size: 32),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                profile.name,
+                style: type(15),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (role.isNotEmpty) Text(role, style: type(12, color: subtle)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          profile.instructions,
+          style: type(13, color: subtle),
+          maxLines: task.hasTeam() ? 3 : 8,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 14),
+      ],
     ],
   );
 
@@ -704,11 +848,16 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                       const SizedBox(height: 29),
                       Row(
                         children: [
-                          Avatar(task.member.avatar, size: 36),
+                          if (task.hasTeam())
+                            TeamPortrait(task.team, size: 36)
+                          else
+                            Avatar(task.member.avatar, size: 36),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              task.member.name,
+                              task.hasTeam()
+                                  ? task.team.name
+                                  : task.member.name,
                               style: type(16, weight: FontWeight.w600),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

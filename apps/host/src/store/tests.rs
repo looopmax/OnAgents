@@ -13,7 +13,7 @@ fn available() -> Conditions {
 }
 fn command(op: Operation, id: &str, task: u32, revision: u32) -> Command {
     Command {
-        version: 1,
+        version: 2,
         operation: op as i32,
         command_id: id.into(),
         task_id: task,
@@ -55,6 +55,7 @@ fn finish(s: &Store, revision: u32) {
         Duration::from_secs(2),
         Ok(Completion {
             text: format!("完成 {revision}"),
+            turns: vec![],
             input_tokens: 123,
             output_tokens: 8,
         }),
@@ -263,6 +264,7 @@ fn unchanged_text_is_not_a_new_version() {
         Duration::from_secs(4),
         Ok(Completion {
             text: "完成  1  ".into(),
+            turns: vec![],
             input_tokens: 200,
             output_tokens: 8,
         }),

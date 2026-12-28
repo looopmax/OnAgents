@@ -5,6 +5,7 @@ import 'package:onagents/design.dart';
 import 'package:onagents/local/compare.dart';
 import 'package:onagents/local/generated/local.pb.dart';
 import 'package:onagents/local/page.dart';
+import 'package:onagents/local/prompts.dart';
 import 'package:onagents/local/session.dart';
 import 'package:onagents/local/transport.dart';
 
@@ -12,6 +13,8 @@ class MemoryLink implements LocalTransport {
   MemoryLink(this.snapshot, {this.running = true});
   Snapshot snapshot;
   bool running;
+  bool legacy = false;
+  bool jobStartedDuringUpgrade = false;
   int starts = 0;
   final requests = <Command>[];
   bool dropNext = false;
@@ -26,6 +29,21 @@ class MemoryLink implements LocalTransport {
   Future<Reply> request(Command c) async {
     requests.add(c);
     if (!running) throw const HarnessUnavailable();
+    if (legacy) {
+      if (c.version == 2 && c.operation == Operation.SYNC) {
+        throw const LegacyHarness();
+      }
+      if (c.version != 1) throw const FormatException();
+      if (c.operation == Operation.SYNC) {
+        return Reply(version: 1, snapshot: snapshot.deepCopy());
+      }
+      if (c.operation == Operation.STOP_HOST && c.expectedActivity.isEmpty) {
+        if (jobStartedDuringUpgrade) return Reply(version: 1, error: 'busy');
+        legacy = running = false;
+        return Reply(version: 1, stopping: true);
+      }
+      throw StateError('unexpected v1 operation');
+    }
     if (dropNext) {
       dropNext = false;
       throw StateError('disconnected');
@@ -34,9 +52,16 @@ class MemoryLink implements LocalTransport {
       return pending!.future;
     }
     if (c.operation == Operation.SAVE_MEMBER) snapshot.member = c.member;
+    if (c.operation == Operation.SAVE_TEAM) {
+      final group = c.team.deepCopy();
+      if (group.id == 0) group.id = snapshot.teams.length + 1;
+      group.revision++;
+      snapshot.teams.removeWhere((team) => team.id == group.id);
+      snapshot.teams.add(group);
+    }
     if (c.operation == Operation.STOP_HOST) {
       running = false;
-      return Reply(version: 1, stopping: true);
+      return Reply(version: 2, stopping: true);
     }
     if (c.operation == Operation.START) {
       snapshot.selected = fixture(Stage.REVIEW).selected..row.goal = c.text;
@@ -50,7 +75,7 @@ class MemoryLink implements LocalTransport {
     if (c.operation == Operation.ACCEPT) {
       snapshot = fixture(Stage.ACCEPTED, versions: c.draftVersion);
     }
-    return Reply(version: 1, snapshot: snapshot.deepCopy());
+    return Reply(version: 2, snapshot: snapshot.deepCopy());
   }
 }
 
@@ -115,6 +140,81 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'switching an idle old Harness requires confirmation and only starts once',
+    (t) async {
+      final link = MemoryLink(fixture(Stage.ACCEPTED, versions: 1))
+        ..legacy = true;
+      await show(t, link);
+      expect(link.requests.single.operation, Operation.SYNC);
+      expect(link.starts, 0);
+      await tap(t, find.text('升级服务'));
+      expect(find.text('升级本机服务？'), findsOneWidget);
+      await tap(t, find.byTooltip('关闭'));
+      expect(link.requests, hasLength(1));
+      await tap(t, find.text('升级服务'));
+      await tap(t, find.text('确认升级'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('第1版报告'), findsOneWidget);
+      expect(link.starts, 1);
+      final stop = link.requests
+          .where((c) => c.operation == Operation.STOP_HOST)
+          .single;
+      expect(stop.version, 1);
+      expect(stop.commandId, isNotEmpty);
+      expect(stop.expectedActivity, isEmpty);
+      expect(link.requests.last.version, 2);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  test(
+    'a busy legacy job or a job that races confirmation cannot be stopped',
+    () async {
+      final link = MemoryLink(fixture(Stage.RUNNING))..legacy = true;
+      final session = LocalSession(link);
+      addTearDown(session.dispose);
+      await session.connect();
+      expect(session.legacy, isTrue);
+      await session.connect(upgrade: true);
+      expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
+      expect(session.error, contains('仍在工作'));
+      link.snapshot = fixture(null)..model.stage = InstallStage.DOWNLOADING;
+      await session.connect(upgrade: true);
+      expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
+      link.snapshot = fixture(null);
+      link.jobStartedDuringUpgrade = true;
+      await session.connect(upgrade: true);
+      expect(
+        link.requests.where((c) => c.operation == Operation.STOP_HOST),
+        hasLength(1),
+      );
+      expect(link.running, isTrue);
+      expect(session.online, isFalse);
+      expect(session.error, contains('状态有变化'));
+      expect(link.starts, 0);
+    },
+  );
+
+  testWidgets('out of budget keeps acceptance available but disables edits', (
+    t,
+  ) async {
+    final view = fixture(Stage.REVIEW)..selected.budgetExhausted = true;
+    final link = MemoryLink(view);
+    await show(t, link);
+    expect(find.textContaining('不足以改稿'), findsOneWidget);
+    expect(
+      t
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '要求修改'))
+          .onPressed,
+      isNull,
+    );
+    await tap(t, find.text('验收 v1'));
+    expect(find.text('已验收的成果'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   test(
     'moving or indenting a line is not a deletion, duplicates still count',
     () {
@@ -177,7 +277,7 @@ void main() {
     final session = LocalSession(link);
     addTearDown(session.dispose);
     await session.connect();
-    final old = Reply(version: 1, snapshot: link.snapshot.deepCopy());
+    final old = Reply(version: 2, snapshot: link.snapshot.deepCopy());
     link.pending = Completer<Reply>();
     final pending = session.refresh();
     expect(
@@ -334,6 +434,84 @@ void main() {
     expect(link.running, isTrue);
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets('team and individual composers keep distinct unsent goals', (
+    t,
+  ) async {
+    final link = MemoryLink(fixture(null));
+    await show(t, link);
+    await t.enterText(find.byType(TextField), '留给个人的未发草稿');
+    await tap(t, find.text('创建第一个小组'));
+    await tap(t, find.text('保存配置'));
+    expect(link.requests.last.operation, Operation.SAVE_TEAM);
+    expect(find.textContaining('想让周报组'), findsOneWidget);
+    expect(find.text('留给个人的未发草稿'), findsNothing);
+    await t.enterText(find.byType(TextField), '小组工作');
+    await t.pump();
+    await tap(t, find.text('发起任务'));
+    expect(link.requests.any((c) => c.operation == Operation.START), isFalse);
+    await tap(t, find.text('新任务'));
+    expect(find.text('留给个人的未发草稿'), findsOneWidget);
+    await tap(t, find.byKey(const ValueKey('team-1')));
+    expect(find.text('小组工作'), findsOneWidget);
+    expect(
+      link.requests.where((c) => c.operation == Operation.SAVE_TEAM),
+      hasLength(1),
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
+  test(
+    'starting a team task sends a frozen reference without role text',
+    () async {
+      final link = MemoryLink(fixture(null));
+      final session = LocalSession(link);
+      addTearDown(session.dispose);
+      await session.connect();
+      final team = newLocalTeam(link.snapshot.member)
+        ..id = 2
+        ..revision = 7;
+      expect(
+        await session.submit(
+          Operation.START,
+          team: team,
+          text: '选择一份资料',
+          paths: ['/demo.txt'],
+        ),
+        isTrue,
+      );
+      expect(link.requests.last.team, Team(id: 2, revision: 7));
+      expect(link.requests.last.hasMember(), isFalse);
+    },
+  );
+
+  for (final size in [const Size(350, 660), const Size(1320, 860)]) {
+    testWidgets('team approval and reopening the same task at $size', (
+      t,
+    ) async {
+      final view = fixture(Stage.WAITING);
+      final group = newLocalTeam(view.member)
+        ..id = 1
+        ..revision = 1;
+      view.teams.add(group);
+      view.pendingByTeam[1] = view.selected.row.id;
+      view.selected.team = group;
+      view.selected.row.teamId = 1;
+      final link = MemoryLink(view);
+      await show(t, link, size: size);
+      expect(find.textContaining('允许资料员知秋'), findsOneWidget);
+      expect(find.textContaining('最多共享 8 段'), findsOneWidget);
+      if (size.width < 790) await tap(t, find.byTooltip('打开导航'));
+      await tap(t, find.text('继续任务'));
+      expect(link.requests.last.operation, Operation.SYNC);
+      expect(link.requests.last.taskId, 7);
+      await tap(t, find.text('拒绝'));
+      expect(link.requests.last.operation, Operation.DECLINE);
+      expect(link.requests.last.revision, 4);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 
   for (final size in [
     const Size(390, 700),

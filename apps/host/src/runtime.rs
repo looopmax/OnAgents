@@ -1,5 +1,7 @@
 use crate::{
-    engine, files, model,
+    collaboration::{Flow, Next},
+    engine::{self, Call, Mode},
+    files, model,
     store::{Conditions, Effect, Record, Store, LIMIT_MS},
     wire::*,
 };
@@ -16,6 +18,7 @@ struct Run {
     rev: u32,
     spent: Duration,
     start: Instant,
+    flow: Flow,
     partial: watch::Receiver<String>,
     handle: JoinHandle<Result<engine::Completion, String>>,
 }
@@ -24,44 +27,53 @@ impl Run {
     fn elapsed(&self) -> Duration {
         self.spent + self.start.elapsed()
     }
-    fn new(rec: Record, model: PathBuf, activity_id: String) -> Self {
+    fn new(rec: Record, model: PathBuf, activity_id: String) -> Result<Self, String> {
         let start = Instant::now();
         let spent = Duration::from_millis(rec.spent_ms);
-        let remaining = Duration::from_millis(LIMIT_MS) - spent;
-        let (output, partial) = watch::channel(String::new());
         let id = rec.row().id;
         let rev = rec.row().revision;
-        // The approval and attempt are already committed. No request can
-        // interleave with this bounded read or supply a different path list.
+        // Read the frozen file set only after durable approval. Each later
+        // step is a bounded in-memory handoff and cannot reopen any source.
         let docs = if rec.files.is_empty() {
-            Ok(vec![])
+            vec![]
         } else {
-            files::read_approved(&rec.files)
+            files::read_approved(&rec.files)?
         };
-        let handle = tokio::spawn(async move {
-            let docs = docs?;
-            let wanted = engine::requested_codes(&rec.task, &docs);
-            let prompt = engine::prompt(&rec.task, &docs);
-            let answer = tokio::time::timeout(
-                remaining,
-                engine::infer(&model, &prompt, |text| {
-                    output.send_replace(text.to_owned());
-                }),
-            )
-            .await
-            .map_err(|_| "已达到任务的 15 分钟执行上限。")??;
-            engine::check_codes(&answer.text, &wanted)?;
-            Ok(answer)
-        });
-        Self {
+        let (flow, call) = Flow::begin(rec.task, docs)?;
+        let (output, partial) = watch::channel(String::new());
+        let handle = Self::launch(model, call, spent + start.elapsed(), output);
+        Ok(Self {
             activity_id,
             id,
             rev,
             spent,
             start,
+            flow,
             partial,
             handle,
-        }
+        })
+    }
+
+    fn launch(
+        model: PathBuf,
+        call: Call,
+        spent: Duration,
+        output: watch::Sender<String>,
+    ) -> JoinHandle<Result<engine::Completion, String>> {
+        tokio::spawn(async move {
+            let remaining = Duration::from_millis(LIMIT_MS).saturating_sub(spent);
+            let public = call.mode == Mode::Text;
+            tokio::time::timeout(
+                remaining,
+                engine::infer(&model, call, |text| {
+                    if public {
+                        output.send_replace(text.to_owned());
+                    }
+                }),
+            )
+            .await
+            .map_err(|_| "已达到任务的 15 分钟执行上限。")?
+        })
     }
 }
 
@@ -142,6 +154,8 @@ impl Host {
         if let (Some(r), Some(task)) = (&self.running, &mut view.selected) {
             if task.row.as_ref().is_some_and(|row| row.id == r.id) {
                 task.partial = r.partial.borrow().clone();
+                task.set_step(r.flow.step);
+                task.turns.clone_from(&r.flow.turns);
             }
         }
         Ok(view)
@@ -181,13 +195,29 @@ impl Host {
             .as_ref()
             .is_some_and(|r| r.handle.is_finished())
         {
-            let r = self.running.take().unwrap();
-            let elapsed = r.elapsed();
-            let result = r
-                .handle
+            let mut run = self.running.take().unwrap();
+            let elapsed = run.elapsed();
+            let next = (&mut run.handle)
                 .await
-                .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
-            self.store.complete(r.id, r.rev, elapsed, result)?;
+                .unwrap_or_else(|_| Err("推理进程意外退出。".into()))
+                .and_then(|output| run.flow.advance(output));
+            let result = match next {
+                Ok(Next::Run(call)) => match self.store.reserve_next(run.id, run.rev, elapsed) {
+                    Ok(()) => {
+                        let (output, partial) = watch::channel(String::new());
+                        run.partial = partial;
+                        run.handle =
+                            Run::launch(self.dir.join(model::ACTIVE), call, run.elapsed(), output);
+                        self.running = Some(run);
+                        self.checkpoint = Instant::now();
+                        return Ok(());
+                    }
+                    Err(reason) => Err(reason),
+                },
+                Ok(Next::Finish(answer)) => Ok(answer),
+                Err(reason) => Err(reason),
+            };
+            self.store.complete(run.id, run.rev, elapsed, result)?;
         } else if self.running.is_some() && self.checkpoint.elapsed() > Duration::from_secs(2) {
             self.checkpoint()?;
         }
@@ -235,7 +265,7 @@ impl Host {
     }
 
     pub async fn handle(&mut self, cmd: Command, digest: &[u8]) -> Result<Reply, String> {
-        if cmd.version != 1 {
+        if cmd.version != 2 {
             return Err("客户端和本机服务版本不兼容。".into());
         }
         if self.stopping {
@@ -255,7 +285,12 @@ impl Host {
             Effect::None => {}
             Effect::Run(rec) => {
                 self.checkpoint = Instant::now();
-                self.running = Some(Run::new(*rec, self.dir.join(model::ACTIVE), cmd.command_id));
+                let (id, rev) = (rec.row().id, rec.row().revision);
+                let spent = Duration::from_millis(rec.spent_ms);
+                match Run::new(*rec, self.dir.join(model::ACTIVE), cmd.command_id) {
+                    Ok(run) => self.running = Some(run),
+                    Err(reason) => self.store.complete(id, rev, spent, Err(reason))?,
+                }
             }
             Effect::Cancel => self.cancel_run().await,
             Effect::Install(source) => {
@@ -289,7 +324,7 @@ impl Host {
             }
         }
         Ok(Reply {
-            version: 1,
+            version: 2,
             stopping: self.stopping,
             snapshot: if self.stopping {
                 None

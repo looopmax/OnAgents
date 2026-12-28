@@ -33,6 +33,7 @@ class Command extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? paths,
     $core.int? offset,
     $core.String? expectedActivity,
+    Team? team,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -46,6 +47,7 @@ class Command extends $pb.GeneratedMessage {
     if (paths != null) result.paths.addAll(paths);
     if (offset != null) result.offset = offset;
     if (expectedActivity != null) result.expectedActivity = expectedActivity;
+    if (team != null) result.team = team;
     return result;
   }
 
@@ -61,7 +63,7 @@ class Command extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Command',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'commandId')
@@ -76,6 +78,7 @@ class Command extends $pb.GeneratedMessage {
     ..pPS(9, _omitFieldNames ? '' : 'paths')
     ..aI(10, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
     ..aOS(11, _omitFieldNames ? '' : 'expectedActivity')
+    ..aOM<Team>(12, _omitFieldNames ? '' : 'team', subBuilder: Team.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -190,6 +193,17 @@ class Command extends $pb.GeneratedMessage {
   $core.bool hasExpectedActivity() => $_has(10);
   @$pb.TagNumber(11)
   void clearExpectedActivity() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  Team get team => $_getN(11);
+  @$pb.TagNumber(12)
+  set team(Team value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasTeam() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearTeam() => $_clearField(12);
+  @$pb.TagNumber(12)
+  Team ensureTeam() => $_ensure(11);
 }
 
 class Member extends $pb.GeneratedMessage {
@@ -217,7 +231,7 @@ class Member extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Member',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'instructions')
@@ -270,6 +284,306 @@ class Member extends $pb.GeneratedMessage {
   void clearAvatar() => $_clearField(3);
 }
 
+/// Each team owns its profiles. Reusing a name does not share memory or grants.
+class Team extends $pb.GeneratedMessage {
+  factory Team({
+    $core.int? id,
+    $core.int? revision,
+    $core.String? name,
+    Member? editor,
+    Member? researcher,
+    Member? reviewer,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    if (editor != null) result.editor = editor;
+    if (researcher != null) result.researcher = researcher;
+    if (reviewer != null) result.reviewer = reviewer;
+    return result;
+  }
+
+  Team._();
+
+  factory Team.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Team.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Team',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'id', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aOM<Member>(4, _omitFieldNames ? '' : 'editor', subBuilder: Member.create)
+    ..aOM<Member>(5, _omitFieldNames ? '' : 'researcher',
+        subBuilder: Member.create)
+    ..aOM<Member>(6, _omitFieldNames ? '' : 'reviewer',
+        subBuilder: Member.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Team clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Team copyWith(void Function(Team) updates) =>
+      super.copyWith((message) => updates(message as Team)) as Team;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Team create() => Team._();
+  @$core.override
+  Team createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Team getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Team>(create);
+  static Team? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get id => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set id($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  Member get editor => $_getN(3);
+  @$pb.TagNumber(4)
+  set editor(Member value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEditor() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEditor() => $_clearField(4);
+  @$pb.TagNumber(4)
+  Member ensureEditor() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  Member get researcher => $_getN(4);
+  @$pb.TagNumber(5)
+  set researcher(Member value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasResearcher() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearResearcher() => $_clearField(5);
+  @$pb.TagNumber(5)
+  Member ensureResearcher() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  Member get reviewer => $_getN(5);
+  @$pb.TagNumber(6)
+  set reviewer(Member value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasReviewer() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearReviewer() => $_clearField(6);
+  @$pb.TagNumber(6)
+  Member ensureReviewer() => $_ensure(5);
+}
+
+class Citation extends $pb.GeneratedMessage {
+  factory Citation({
+    $core.int? file,
+    $core.int? line,
+    $core.String? quote,
+  }) {
+    final result = create();
+    if (file != null) result.file = file;
+    if (line != null) result.line = line;
+    if (quote != null) result.quote = quote;
+    return result;
+  }
+
+  Citation._();
+
+  factory Citation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Citation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Citation',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'file', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'line', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'quote')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Citation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Citation copyWith(void Function(Citation) updates) =>
+      super.copyWith((message) => updates(message as Citation)) as Citation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Citation create() => Citation._();
+  @$core.override
+  Citation createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Citation getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Citation>(create);
+  static Citation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get file => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set file($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFile() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFile() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get line => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set line($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLine() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLine() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get quote => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set quote($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasQuote() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearQuote() => $_clearField(3);
+}
+
+class Turn extends $pb.GeneratedMessage {
+  factory Turn({
+    Step? step,
+    $core.String? text,
+    $core.Iterable<Citation>? citations,
+    $core.int? inputTokens,
+    $core.int? outputTokens,
+  }) {
+    final result = create();
+    if (step != null) result.step = step;
+    if (text != null) result.text = text;
+    if (citations != null) result.citations.addAll(citations);
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (outputTokens != null) result.outputTokens = outputTokens;
+    return result;
+  }
+
+  Turn._();
+
+  factory Turn.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Turn.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Turn',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
+      createEmptyInstance: create)
+    ..aE<Step>(1, _omitFieldNames ? '' : 'step', enumValues: Step.values)
+    ..aOS(2, _omitFieldNames ? '' : 'text')
+    ..pPM<Citation>(3, _omitFieldNames ? '' : 'citations',
+        subBuilder: Citation.create)
+    ..aI(4, _omitFieldNames ? '' : 'inputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'outputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Turn clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Turn copyWith(void Function(Turn) updates) =>
+      super.copyWith((message) => updates(message as Turn)) as Turn;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Turn create() => Turn._();
+  @$core.override
+  Turn createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Turn getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Turn>(create);
+  static Turn? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Step get step => $_getN(0);
+  @$pb.TagNumber(1)
+  set step(Step value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStep() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStep() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get text => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set text($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasText() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearText() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<Citation> get citations => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.int get inputTokens => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set inputTokens($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInputTokens() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInputTokens() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get outputTokens => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set outputTokens($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOutputTokens() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOutputTokens() => $_clearField(5);
+}
+
 class TaskRow extends $pb.GeneratedMessage {
   factory TaskRow({
     $core.int? id,
@@ -278,6 +592,8 @@ class TaskRow extends $pb.GeneratedMessage {
     $core.int? revision,
     $core.int? created,
     $core.String? memberName,
+    $core.int? teamId,
+    $core.String? teamName,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -286,6 +602,8 @@ class TaskRow extends $pb.GeneratedMessage {
     if (revision != null) result.revision = revision;
     if (created != null) result.created = created;
     if (memberName != null) result.memberName = memberName;
+    if (teamId != null) result.teamId = teamId;
+    if (teamName != null) result.teamName = teamName;
     return result;
   }
 
@@ -301,7 +619,7 @@ class TaskRow extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'TaskRow',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aI(1, _omitFieldNames ? '' : 'id', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'goal')
@@ -309,6 +627,8 @@ class TaskRow extends $pb.GeneratedMessage {
     ..aI(4, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
     ..aI(5, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
     ..aOS(6, _omitFieldNames ? '' : 'memberName')
+    ..aI(7, _omitFieldNames ? '' : 'teamId', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(8, _omitFieldNames ? '' : 'teamName')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -382,6 +702,24 @@ class TaskRow extends $pb.GeneratedMessage {
   $core.bool hasMemberName() => $_has(5);
   @$pb.TagNumber(6)
   void clearMemberName() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get teamId => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set teamId($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTeamId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTeamId() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get teamName => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set teamName($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTeamName() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTeamName() => $_clearField(8);
 }
 
 class Source extends $pb.GeneratedMessage {
@@ -407,7 +745,7 @@ class Source extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Source',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'path')
     ..aI(2, _omitFieldNames ? '' : 'bytes', fieldType: $pb.PbFieldType.OU3)
@@ -458,6 +796,7 @@ class Draft extends $pb.GeneratedMessage {
     $core.int? inputTokens,
     $core.int? outputTokens,
     $core.int? created,
+    $core.Iterable<Turn>? turns,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -466,6 +805,7 @@ class Draft extends $pb.GeneratedMessage {
     if (inputTokens != null) result.inputTokens = inputTokens;
     if (outputTokens != null) result.outputTokens = outputTokens;
     if (created != null) result.created = created;
+    if (turns != null) result.turns.addAll(turns);
     return result;
   }
 
@@ -481,7 +821,7 @@ class Draft extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Draft',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'text')
@@ -491,6 +831,7 @@ class Draft extends $pb.GeneratedMessage {
     ..aI(5, _omitFieldNames ? '' : 'outputTokens',
         fieldType: $pb.PbFieldType.OU3)
     ..aI(6, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<Turn>(7, _omitFieldNames ? '' : 'turns', subBuilder: Turn.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -564,6 +905,9 @@ class Draft extends $pb.GeneratedMessage {
   $core.bool hasCreated() => $_has(5);
   @$pb.TagNumber(6)
   void clearCreated() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $pb.PbList<Turn> get turns => $_getList(6);
 }
 
 class Task extends $pb.GeneratedMessage {
@@ -576,6 +920,10 @@ class Task extends $pb.GeneratedMessage {
     $core.String? error,
     $core.int? attempts,
     $core.String? partial,
+    Team? team,
+    Step? step,
+    $core.Iterable<Turn>? turns,
+    $core.bool? budgetExhausted,
   }) {
     final result = create();
     if (row != null) result.row = row;
@@ -586,6 +934,10 @@ class Task extends $pb.GeneratedMessage {
     if (error != null) result.error = error;
     if (attempts != null) result.attempts = attempts;
     if (partial != null) result.partial = partial;
+    if (team != null) result.team = team;
+    if (step != null) result.step = step;
+    if (turns != null) result.turns.addAll(turns);
+    if (budgetExhausted != null) result.budgetExhausted = budgetExhausted;
     return result;
   }
 
@@ -601,7 +953,7 @@ class Task extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Task',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aOM<TaskRow>(1, _omitFieldNames ? '' : 'row', subBuilder: TaskRow.create)
     ..aOM<Member>(2, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
@@ -612,6 +964,10 @@ class Task extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'error')
     ..aI(7, _omitFieldNames ? '' : 'attempts', fieldType: $pb.PbFieldType.OU3)
     ..aOS(8, _omitFieldNames ? '' : 'partial')
+    ..aOM<Team>(9, _omitFieldNames ? '' : 'team', subBuilder: Team.create)
+    ..aE<Step>(10, _omitFieldNames ? '' : 'step', enumValues: Step.values)
+    ..pPM<Turn>(11, _omitFieldNames ? '' : 'turns', subBuilder: Turn.create)
+    ..aOB(12, _omitFieldNames ? '' : 'budgetExhausted')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -695,6 +1051,38 @@ class Task extends $pb.GeneratedMessage {
   $core.bool hasPartial() => $_has(7);
   @$pb.TagNumber(8)
   void clearPartial() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  Team get team => $_getN(8);
+  @$pb.TagNumber(9)
+  set team(Team value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTeam() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTeam() => $_clearField(9);
+  @$pb.TagNumber(9)
+  Team ensureTeam() => $_ensure(8);
+
+  @$pb.TagNumber(10)
+  Step get step => $_getN(9);
+  @$pb.TagNumber(10)
+  set step(Step value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasStep() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearStep() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $pb.PbList<Turn> get turns => $_getList(10);
+
+  @$pb.TagNumber(12)
+  $core.bool get budgetExhausted => $_getBF(11);
+  @$pb.TagNumber(12)
+  set budgetExhausted($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasBudgetExhausted() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearBudgetExhausted() => $_clearField(12);
 }
 
 class Model extends $pb.GeneratedMessage {
@@ -738,7 +1126,7 @@ class Model extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Model',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'sha256')
@@ -882,6 +1270,8 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.int? busyTask,
     Task? selected,
     $core.String? activityId,
+    $core.Iterable<Team>? teams,
+    $core.Iterable<$core.MapEntry<$core.int, $core.int>>? pendingByTeam,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -891,6 +1281,8 @@ class Snapshot extends $pb.GeneratedMessage {
     if (busyTask != null) result.busyTask = busyTask;
     if (selected != null) result.selected = selected;
     if (activityId != null) result.activityId = activityId;
+    if (teams != null) result.teams.addAll(teams);
+    if (pendingByTeam != null) result.pendingByTeam.addEntries(pendingByTeam);
     return result;
   }
 
@@ -906,7 +1298,7 @@ class Snapshot extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Snapshot',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aOM<Member>(1, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
     ..aOM<Model>(2, _omitFieldNames ? '' : 'model', subBuilder: Model.create)
@@ -916,6 +1308,12 @@ class Snapshot extends $pb.GeneratedMessage {
     ..aI(5, _omitFieldNames ? '' : 'busyTask', fieldType: $pb.PbFieldType.OU3)
     ..aOM<Task>(6, _omitFieldNames ? '' : 'selected', subBuilder: Task.create)
     ..aOS(7, _omitFieldNames ? '' : 'activityId')
+    ..pPM<Team>(8, _omitFieldNames ? '' : 'teams', subBuilder: Team.create)
+    ..m<$core.int, $core.int>(9, _omitFieldNames ? '' : 'pendingByTeam',
+        entryClassName: 'Snapshot.PendingByTeamEntry',
+        keyFieldType: $pb.PbFieldType.OU3,
+        valueFieldType: $pb.PbFieldType.OU3,
+        packageName: const $pb.PackageName('onagents.local.v2'))
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -998,6 +1396,12 @@ class Snapshot extends $pb.GeneratedMessage {
   $core.bool hasActivityId() => $_has(6);
   @$pb.TagNumber(7)
   void clearActivityId() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<Team> get teams => $_getList(7);
+
+  @$pb.TagNumber(9)
+  $pb.PbMap<$core.int, $core.int> get pendingByTeam => $_getMap(8);
 }
 
 class Reply extends $pb.GeneratedMessage {
@@ -1027,7 +1431,7 @@ class Reply extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Reply',
       package:
-          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v2'),
       createEmptyInstance: create)
     ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'error')

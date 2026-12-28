@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../design.dart';
-import '../dialogs.dart' show FormBlock, panel;
+import '../dialogs.dart' show FormBlock, panel, confirm;
 import 'generated/local.pb.dart';
 import 'prompts.dart';
 import 'session.dart';
@@ -320,6 +320,17 @@ class _ModelSettings extends StatelessWidget {
 class LocalSetup extends StatelessWidget {
   const LocalSetup(this.session, {super.key});
   final LocalSession session;
+
+  Future<void> _upgrade(BuildContext context) async {
+    final yes = await confirm(
+      context,
+      '升级本机服务？',
+      '将停止空闲的旧版服务，启动当前版本，并在本机备份原数据库。升级后的数据不能用旧版本打开。正在执行的工作不会被打断。',
+      '确认升级',
+    );
+    if (context.mounted && yes) await session.connect(upgrade: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final on = session.online;
@@ -358,14 +369,24 @@ class LocalSetup extends StatelessWidget {
                 _Step(
                   icon: LucideIcons.monitor,
                   title: '本机服务',
-                  detail: session.connecting ? '正在连接' : '尚未连接',
+                  detail: session.connecting
+                      ? '正在连接'
+                      : session.legacy
+                      ? '发现旧版本'
+                      : '尚未连接',
                   done: false,
                   action: session.connecting
                       ? '连接中…'
+                      : session.legacy
+                      ? '升级服务'
                       : previous
                       ? '重新启动'
                       : '重试',
-                  tap: session.connecting ? null : session.connect,
+                  tap: session.connecting
+                      ? null
+                      : session.legacy
+                      ? () => _upgrade(context)
+                      : session.connect,
                 ),
                 const Divider(),
               ],

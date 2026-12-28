@@ -1,5 +1,5 @@
 syntax = "proto3";
-package onagents.local.v1;
+package onagents.local.v2;
 
 // One request and one reply per private Unix socket. Four-byte big-endian size.
 enum Operation {
@@ -16,6 +16,7 @@ enum Operation {
   CANCEL = 10;
   RETRY = 11;
   STOP_HOST = 12;
+  SAVE_TEAM = 13;
 }
 message Command {
   uint32 version = 1;
@@ -29,11 +30,40 @@ message Command {
   repeated string paths = 9;
   uint32 offset = 10;       // First displayed history row, newest first.
   string expected_activity = 11; // STOP_HOST / CANCEL_INSTALL: activity shown to the user.
+  Team team = 12; // SAVE_TEAM: full configuration. START: id and revision only.
 }
 message Member {
   string name = 1;
   string instructions = 2;
   uint32 avatar = 3;
+}
+// Each team owns its profiles. Reusing a name does not share memory or grants.
+message Team {
+  uint32 id = 1; // Zero creates a new team.
+  uint32 revision = 2;
+  string name = 3;
+  Member editor = 4;
+  Member researcher = 5;
+  Member reviewer = 6;
+}
+enum Step {
+  IDLE = 0;
+  COLLECT = 1;
+  QUESTION = 2;
+  ANSWER = 3;
+  WRITE = 4;
+}
+message Citation {
+  uint32 file = 1; // 1-based index into the approved files.
+  uint32 line = 2;
+  string quote = 3; // Exact, bounded excerpt from the line, selected on the Host.
+}
+message Turn {
+  Step step = 1;
+  string text = 2;
+  repeated Citation citations = 3;
+  uint32 input_tokens = 4;
+  uint32 output_tokens = 5;
 }
 enum Stage {
   WAITING = 0;
@@ -51,6 +81,8 @@ message TaskRow {
   uint32 revision = 4;
   uint32 created = 5;
   string member_name = 6;
+  uint32 team_id = 7;
+  string team_name = 8; // Historical name at task creation, even after renaming.
 }
 message Source {
   string path = 1;
@@ -63,6 +95,7 @@ message Draft {
   uint32 input_tokens = 4;
   uint32 output_tokens = 5;
   uint32 created = 6;
+  repeated Turn turns = 7; // Evidence and exchanges used for this version only.
 }
 message Task {
   TaskRow row = 1;
@@ -73,6 +106,10 @@ message Task {
   string error = 6;
   uint32 attempts = 7;
   string partial = 8; // Temporary display only, never persisted.
+  Team team = 9; // Configuration frozen at task creation.
+  Step step = 10; // Temporary progress, separate from the persisted Stage.
+  repeated Turn turns = 11; // Current generation only.
+  bool budget_exhausted = 12; // Snapshot only. Cannot afford another full generation.
 }
 enum InstallStage {
   MISSING = 0;
@@ -103,6 +140,8 @@ message Snapshot {
   uint32 busy_task = 5;
   Task selected = 6;
   string activity_id = 7; // Command that started the current job, empty when idle.
+  repeated Team teams = 8;
+  map<uint32,uint32> pending_by_team = 9; // team id -> non-terminal task, across all pages.
 }
 message Reply {
   uint32 version = 1;

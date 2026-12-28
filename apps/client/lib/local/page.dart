@@ -8,6 +8,7 @@ import 'generated/local.pb.dart';
 import 'session.dart';
 import 'setup.dart';
 import 'task.dart';
+import 'team_form.dart';
 import 'transport.dart';
 
 class LocalPage extends StatefulWidget {
@@ -22,6 +23,8 @@ class LocalPage extends StatefulWidget {
 class _LocalPageState extends State<LocalPage> {
   late final LocalSession session;
   bool drafting = false;
+  int? composingFor;
+  final entries = <int, LocalEntry>{};
   final scaffold = GlobalKey<ScaffoldState>();
 
   @override
@@ -74,6 +77,41 @@ class _LocalPageState extends State<LocalPage> {
     if (mounted && session.task?.row.id == id) setState(() => drafting = false);
   }
 
+  void compose([Team? team]) {
+    final pending = session.view?.pendingByTeam[team?.id];
+    if (pending != null) {
+      select(pending);
+      return;
+    }
+    closeMenu();
+    setState(() {
+      drafting = true;
+      composingFor = team?.id;
+    });
+  }
+
+  Future<void> configure([Team? current]) async {
+    closeMenu();
+    final before = session.view!;
+    final edit = await teamForm(
+      context,
+      editor: before.member,
+      current: current,
+      takenNames: {
+        for (final team in before.teams)
+          if (team.id != current?.id) team.name,
+      },
+    );
+    if (!mounted || edit == null) return;
+    if (!await session.submit(Operation.SAVE_TEAM, team: edit) || !mounted) {
+      return;
+    }
+    final saved = session.view!.teams
+        .where((t) => t.name == edit.name)
+        .firstOrNull;
+    if (saved != null) compose(saved);
+  }
+
   Widget _sidebar() {
     final view = session.online ? session.view : null;
     final member = view?.hasMember() == true ? view!.member : null;
@@ -111,12 +149,7 @@ class _LocalPageState extends State<LocalPage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: FilledButton.icon(
-                        onPressed: session.sending
-                            ? null
-                            : () {
-                                closeMenu();
-                                setState(() => drafting = true);
-                              },
+                        onPressed: session.sending ? null : () => compose(),
                         icon: const Icon(LucideIcons.plus, size: 19),
                         label: const Text('新任务'),
                         style: FilledButton.styleFrom(
@@ -155,6 +188,70 @@ class _LocalPageState extends State<LocalPage> {
                       ),
                       child: Divider(color: Color(0x22ffffff)),
                     ),
+                    if (member != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '我的小组',
+                                style: type(12, color: navSecondary),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: view.teams.length >= 16
+                                  ? '最多保存 16 个小组'
+                                  : '新建小组',
+                              onPressed:
+                                  session.sending || view.teams.length >= 16
+                                  ? null
+                                  : () => configure(),
+                              icon: const Icon(LucideIcons.plus, size: 18),
+                              color: navText,
+                              disabledColor: const Color(0x55ffffff),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (view.teams.isEmpty)
+                        _Nav(
+                          title: '创建第一个小组',
+                          leading: const Icon(
+                            LucideIcons.users,
+                            size: 20,
+                            color: navText,
+                          ),
+                          onTap: () => configure(),
+                        ),
+                      for (final team in view.teams)
+                        _Nav(
+                          key: ValueKey('team-${team.id}'),
+                          leading: TeamPortrait(team),
+                          title: team.name,
+                          selected: drafting
+                              ? composingFor == team.id
+                              : session.task?.row.teamId == team.id,
+                          caption: view.pendingByTeam.containsKey(team.id)
+                              ? '继续任务'
+                              : '3 位成员',
+                          onTap: () => compose(team),
+                          action: IconButton(
+                            tooltip: view.pendingByTeam.containsKey(team.id)
+                                ? '请先验收或取消当前任务'
+                                : '编辑${team.name}',
+                            onPressed:
+                                session.sending ||
+                                    view.pendingByTeam.containsKey(team.id)
+                                ? null
+                                : () => configure(team),
+                            icon: const Icon(LucideIcons.edit3, size: 15),
+                            color: navSecondary,
+                            disabledColor: const Color(0x55ffffff),
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                    ],
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
                       child: Text('任务记录', style: type(12, color: navSecondary)),
@@ -183,7 +280,9 @@ class _LocalPageState extends State<LocalPage> {
                           size: 19,
                         ),
                         title: row.goal,
-                        caption: phaseLabel(row.stage),
+                        caption: row.teamId == 0
+                            ? phaseLabel(row.stage)
+                            : '${phaseLabel(row.stage)} · ${row.teamName}',
                         selected: current == row.id,
                         onTap: () => select(row.id),
                       ),
@@ -254,7 +353,7 @@ class _LocalPageState extends State<LocalPage> {
     );
   }
 
-  Widget _top(bool compact, Task? task) {
+  Widget _top(bool compact, Task? task, Team? group) {
     final online = session.online;
     return Container(
       height: 76,
@@ -270,8 +369,11 @@ class _LocalPageState extends State<LocalPage> {
               icon: const Icon(LucideIcons.menu),
               tooltip: '打开导航',
             ),
-          if (task != null && !compact) ...[
-            Avatar(task.member.avatar, size: 39),
+          if ((task != null || group != null) && !compact) ...[
+            if (group != null)
+              TeamPortrait(group, size: 39)
+            else
+              Avatar(task!.member.avatar, size: 39),
             const SizedBox(width: 11),
           ],
           Expanded(
@@ -280,7 +382,7 @@ class _LocalPageState extends State<LocalPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  task?.member.name ?? '本机工作台',
+                  group?.name ?? task?.member.name ?? '本机工作台',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: type(18, weight: FontWeight.w700),
@@ -310,7 +412,7 @@ class _LocalPageState extends State<LocalPage> {
           if (online) ...[
             if (compact && session.ready && session.view!.hasMember())
               IconButton(
-                onPressed: () => setState(() => drafting = true),
+                onPressed: () => compose(),
                 icon: const Icon(LucideIcons.plus),
                 tooltip: '新任务',
               ),
@@ -342,6 +444,11 @@ class _LocalPageState extends State<LocalPage> {
     builder: (context, _) {
       final compact = MediaQuery.sizeOf(context).width < 790;
       final task = session.online && !drafting ? session.task : null;
+      final group = task?.hasTeam() == true
+          ? task!.team
+          : session.online && drafting
+          ? session.view!.teams.where((t) => t.id == composingFor).firstOrNull
+          : null;
       final setup =
           !session.online || !session.view!.hasMember() || !session.ready;
       return Scaffold(
@@ -355,7 +462,7 @@ class _LocalPageState extends State<LocalPage> {
               child: SafeArea(
                 child: Column(
                   children: [
-                    _top(compact, task),
+                    _top(compact, task, group),
                     if (session.error.isNotEmpty)
                       ColoredBox(
                         color: const Color(0xfffff4e6),
@@ -389,7 +496,16 @@ class _LocalPageState extends State<LocalPage> {
                           ? LocalSetup(session)
                           : NewLocalTask(
                               session,
-                              onStarted: () => setState(() => drafting = false),
+                              key: ValueKey('compose-${group?.id ?? 0}'),
+                              team: group,
+                              entry: entries.putIfAbsent(
+                                group?.id ?? 0,
+                                LocalEntry.new,
+                              ),
+                              onStarted: () => setState(() {
+                                entries.remove(group?.id ?? 0);
+                                drafting = false;
+                              }),
                             ),
                     ),
                   ],
@@ -410,6 +526,7 @@ class _Nav extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.trailing,
+    this.action,
     this.caption,
     this.selected = false,
   });
@@ -417,6 +534,7 @@ class _Nav extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
   final IconData? trailing;
+  final Widget? action;
   final String? caption;
   final bool selected;
   @override
@@ -455,6 +573,8 @@ class _Nav extends StatelessWidget {
                         child: Text(
                           caption!,
                           style: type(12, color: navSecondary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                   ],
@@ -462,6 +582,7 @@ class _Nav extends StatelessWidget {
               ),
               if (trailing != null)
                 Icon(trailing, color: navSecondary, size: 16),
+              ?action,
             ],
           ),
         ),

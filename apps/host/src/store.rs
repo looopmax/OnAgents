@@ -1,5 +1,8 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
+#[cfg(test)]
+mod team_tests;
+mod teams;
 use crate::{engine::Completion, files, wire::*};
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -53,8 +56,17 @@ impl Record {
         Ok(())
     }
 
-    fn schedule(&mut self, approved: bool) -> Result<(), String> {
+    fn check_generation_budget(&self) -> Result<(), String> {
         self.check_budget()?;
+        if self.task.team.is_some() && self.task.attempts + crate::collaboration::CALLS > MAX_CALLS
+        {
+            return Err("小组协作需要 4 次调用，剩余额度不足，请新建任务。".into());
+        }
+        Ok(())
+    }
+
+    fn schedule(&mut self, approved: bool) -> Result<(), String> {
+        self.check_generation_budget()?;
         self.task.error.clear();
         if !self.files.is_empty() && !approved {
             self.transition(Stage::Waiting);
@@ -126,9 +138,9 @@ fn record(conn: &Connection, id: u32) -> Result<Record, String> {
 fn save(conn: &Connection, rec: &Record) -> Result<(), String> {
     let row = rec.row();
     let data = serde_json::to_vec(rec).map_err(|_| DB)?;
-    conn.execute("INSERT INTO tasks (id,stage,summary,data) VALUES (?,?,?,?)
+    conn.execute("INSERT INTO tasks (id,stage,summary,data,team_id) VALUES (?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,summary=excluded.summary,data=excluded.data",
-        params![row.id,row.stage,row.encode_to_vec(),data]).map_err(db)?;
+        params![row.id,row.stage,row.encode_to_vec(),data,row.team_id]).map_err(db)?;
     Ok(())
 }
 
@@ -139,13 +151,38 @@ fn interrupt(conn: &Connection, id: u32) -> Result<(), String> {
     save(conn, &rec)
 }
 
+// Keep a standalone, consistent v1 image including any WAL pages. Never
+// replace an older backup. Failure leaves the original schema untouched.
+fn backup_before_upgrade(conn: &Connection, path: &Path) -> Result<(), String> {
+    use std::{fs::File, os::unix::fs::OpenOptionsExt};
+    const BACKUP: &str = "无法备份旧版数据库，请检查本机可用空间和目录权限。";
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = path.with_extension(format!("v1-{stamp}.sqlite3"));
+    let file = File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .map_err(|_| BACKUP)?;
+    conn.execute("VACUUM INTO ?1", [path.to_str().ok_or(BACKUP)?])
+        .map_err(|_| BACKUP)?;
+    file.sync_all().map_err(|_| BACKUP)?;
+    File::open(path.parent().ok_or(BACKUP)?)
+        .and_then(|d| d.sync_all())
+        .map_err(|_| BACKUP)?;
+    Ok(())
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         let conn = Connection::open(path).map_err(db)?;
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if version > 1 {
+        if !(0..=2).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -157,6 +194,12 @@ impl Store {
                 CREATE TABLE receipts(id TEXT PRIMARY KEY, digest BLOB NOT NULL, selected INTEGER NOT NULL);
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
+        }
+        if version == 1 {
+            backup_before_upgrade(&conn, path)?;
+        }
+        if version < 2 {
+            teams::migrate(&conn)?;
         }
         // Crashes leave the attempt charged. Never infer or access files on boot.
         let mut query = conn
@@ -194,12 +237,16 @@ impl Store {
         };
         Ok(Snapshot {
             member: member(&self.0)?,
+            teams: teams::list(&self.0)?,
+            pending_by_team: teams::pending(&self.0)?,
             history,
             total,
             selected: if selected == 0 {
                 None
             } else {
-                Some(record(&self.0, selected)?.task)
+                let mut rec = record(&self.0, selected)?;
+                rec.task.budget_exhausted = rec.check_generation_budget().is_err();
+                Some(rec.task)
             },
             ..Default::default()
         })
@@ -235,14 +282,20 @@ impl Store {
         }
         let mut selected = cmd.task_id;
         let mut effect = Effect::None;
-        // A dialog may outlive the job it described, especially with two
-        // windows open. A previous confirmation cannot abort a different job.
+        // A dialog may outlive the job it described. A previous confirmation
+        // cannot abort a different job.
         if matches!(op, Operation::StopHost | Operation::CancelInstall)
             && cmd.expected_activity != env.activity_id
         {
             return Err("本机正在执行的工作已变化，请查看最新状态后重新确认。".into());
         }
         match op {
+            Operation::SaveTeam => {
+                if member(&tx)?.is_none() {
+                    return Err("请先创建本机成员。".into());
+                }
+                teams::save_team(&tx, cmd.team.as_ref().ok_or("请先配置小组。")?)?;
+            }
             Operation::SaveMember => {
                 let mut m = cmd.member.clone().ok_or("请填写成员资料。")?;
                 m.name = checked(&m.name, 24, "名字")?;
@@ -278,7 +331,21 @@ impl Store {
             _ => {
                 let mut rec = if op == Operation::Start {
                     env.can_run.clone()?;
-                    let member = member(&tx)?.ok_or("请先创建本机成员。")?;
+                    let team = cmd
+                        .team
+                        .as_ref()
+                        .map(|t| teams::resolve(&tx, t))
+                        .transpose()?;
+                    if let Some(t) = &team {
+                        teams::require_idle(&tx, t.id)?;
+                    }
+                    if team.is_some() && cmd.paths.is_empty() {
+                        return Err("请为小组选择需要核对的资料。".into());
+                    }
+                    let member = match &team {
+                        Some(t) => t.editor.clone().ok_or(DB)?,
+                        None => member(&tx)?.ok_or("请先创建本机成员。")?,
+                    };
                     let paths = if cmd.paths.is_empty() {
                         vec![]
                     } else {
@@ -293,9 +360,12 @@ impl Store {
                             goal: checked(&cmd.text, 1500, "任务目标")?,
                             created: now(),
                             member_name: member.name.clone(),
+                            team_id: team.as_ref().map_or(0, |t| t.id),
+                            team_name: team.as_ref().map(|t| t.name.clone()).unwrap_or_default(),
                             ..Default::default()
                         }),
                         member: Some(member),
+                        team,
                         sources: paths
                             .iter()
                             .map(|s| Source {
@@ -377,6 +447,22 @@ impl Store {
         Ok((selected, effect))
     }
 
+    // The coordinator must durably reserve each subsequent call before it
+    // hands work to the next role. The first reservation is part of APPROVE.
+    pub fn reserve_next(&self, id: u32, revision: u32, elapsed: Duration) -> Result<(), String> {
+        let mut rec = record(&self.0, id)?;
+        if rec.row().stage() != Stage::Running
+            || rec.row().revision != revision
+            || rec.task.team.is_none()
+        {
+            return Err(CONFLICT.into());
+        }
+        rec.spent_ms = elapsed.as_millis() as u64;
+        rec.check_budget()?;
+        rec.task.attempts += 1;
+        save(&self.0, &rec)
+    }
+
     // Persist a small active-time checkpoint. Offline time is not charged.
     pub fn checkpoint(&self, id: u32, revision: u32, elapsed: Duration) -> Result<(), String> {
         let mut rec = record(&self.0, id)?;
@@ -417,6 +503,7 @@ impl Store {
                     input_tokens: c.input_tokens,
                     output_tokens: c.output_tokens,
                     created: now(),
+                    turns: c.turns,
                 });
                 rec.transition(Stage::Review);
             }

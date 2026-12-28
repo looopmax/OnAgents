@@ -39,6 +39,8 @@ class Operation extends $pb.ProtobufEnum {
   static const Operation RETRY = Operation._(11, _omitEnumNames ? '' : 'RETRY');
   static const Operation STOP_HOST =
       Operation._(12, _omitEnumNames ? '' : 'STOP_HOST');
+  static const Operation SAVE_TEAM =
+      Operation._(13, _omitEnumNames ? '' : 'SAVE_TEAM');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -54,14 +56,38 @@ class Operation extends $pb.ProtobufEnum {
     CANCEL,
     RETRY,
     STOP_HOST,
+    SAVE_TEAM,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 12);
+      $pb.ProtobufEnum.$_initByValueList(values, 13);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const Operation._(super.value, super.name);
+}
+
+class Step extends $pb.ProtobufEnum {
+  static const Step IDLE = Step._(0, _omitEnumNames ? '' : 'IDLE');
+  static const Step COLLECT = Step._(1, _omitEnumNames ? '' : 'COLLECT');
+  static const Step QUESTION = Step._(2, _omitEnumNames ? '' : 'QUESTION');
+  static const Step ANSWER = Step._(3, _omitEnumNames ? '' : 'ANSWER');
+  static const Step WRITE = Step._(4, _omitEnumNames ? '' : 'WRITE');
+
+  static const $core.List<Step> values = <Step>[
+    IDLE,
+    COLLECT,
+    QUESTION,
+    ANSWER,
+    WRITE,
+  ];
+
+  static final $core.List<Step?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static Step? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const Step._(super.value, super.name);
 }
 
 class Stage extends $pb.ProtobufEnum {
