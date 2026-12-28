@@ -11,15 +11,27 @@
 
 ## Linux 本地协议
 
-[local.proto](local.proto) 定义 `onagents.local.v2`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
+[local.proto](local.proto) 定义 `onagents.local.v3`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
 
 从 0.2.1 起，[主客户端](../docs/harness.md)固定连接 `$HOME/.local/share/onagents/host.sock`。`XDG_DATA_HOME` 只影响首次启动时选用的存储目录。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，读写超时为 5 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
 
-`Command.version` 和 `Reply.version` 当前为 2。Host 拒绝其他命令版本，客户端校验回执与请求版本一致。仅当只读探测识别 v1 服务并经用户确认升级时，客户端才会发送 v1 SYNC 检查空闲状态。确认空闲后，发送一次携带空 `expected_activity` 的 v1 STOP_HOST。升级过程不会向旧服务发送任务命令。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。除 START 外，任务变更带当前任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
+`Command.version` 和 `Reply.version` 当前为 3。Host 拒绝其他命令版本，客户端校验回执与请求版本一致。仅当只读探测识别 v1 或 v2 服务并经用户确认升级时，客户端才会使用旧服务对应版本的 SYNC 检查空闲状态。确认空闲后，发送一次携带空 `expected_activity` 的同版本 STOP_HOST。升级过程不会向旧服务发送任务命令。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。新建独立任务无需修订号。续接和已有任务变更带所见任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
 
 历史每页最多 40 项，`task_id = 0` 默认选择本页首项。正在执行的生成或安装会在快照中带上 `activity_id`，空闲时为空。停止服务或取消安装必须把用户操作时看到的标识放回 `expected_activity`，后台工作发生变化后会拒绝旧操作。重复命令先检查已持久化的回执，完全匹配时返回最新状态，不再执行副作用。
 
-小组能力使用以下字段。
+### 会话和动态交互
+
+- `START` 默认开新会话。指定 `continue_from` 和 `revision` 时，Harness 检查所选任务是否为最新、是否允许继续。仅支持已验收的无附件个人对话，也可跳过已取消的追问继续。不能借续接添加资料或小组。
+- `TaskRow.session_id` 标识会话，`Snapshot.session` 带最新任务、已验收轮数、退出完整上下文窗口的轮数、能否继续及最近 32 条有序事件。序号仅在一条会话内比较。实际存储与故障边界见[运行循环](../docs/agent-loop.md)。
+- `START.request_input` 允许一次 `DESIGN` 调用。通过校验后进入 `NEEDS_INPUT`，保存 `Task.interaction.surface`。`SUBMIT_INPUT` 必须携带所见任务、修订号和事件。重复使用同一命令 ID 不会多启动一次推理。
+- [agent_ui.proto](agent_ui.proto) 是独立的 `onagents.ui.v1`。表单、动作、控件和选项身份由 Harness 绑定。回答使用文本、选项编号或布尔值，无法携带命令、函数或读文件许可。界面回答不会替代 `APPROVE`。
+
+### 设备
+
+- `Snapshot.device` 是当前本机资料。`Task.execution_device` 是任务创建时的快照，旧任务可能为空。`RENAME_DEVICE` 绑定所见 `device_id`、设备修订号和新名称，不能给附近设备改名。
+- `DISCOVER_DEVICES` 也要核对本机资料。只在显式开启期间返回 `Snapshot.discovery`，包含倒计时和未认证的可见设备。`END_DISCOVERY` 使用 `discovery.activity_id` 作为 `expected_activity`，与任务活动分开。详见[发现协议边界](../docs/devices.md)。
+
+### 小组
 
 - `SAVE_TEAM` 带完整三人配置。创建时 ID 和修订号均为零，编辑须匹配当前修订号。`START` 只携带小组 ID 和修订号。Host 从数据库解析并冻结小组配置，历史列表保留原组名。
 - `Snapshot.pending_by_team` 跨页列出未完任务。每组只能有一项未完任务，验收或取消后解锁。重新进入小组直接打开这项任务。
@@ -33,7 +45,7 @@
 ```sh
 dart pub global activate protoc_plugin 24.0.0
 protoc -Iprotocols --dart_out=packages/demo/lib/src/generated protocols/demo.proto
-protoc -Iprotocols --dart_out=apps/client/lib/local/generated protocols/local.proto
+protoc -Iprotocols --dart_out=apps/client/lib/local/generated protocols/agent_ui.proto protocols/local.proto
 git diff -- packages/demo/lib/src/generated apps/client/lib/local/generated
 ./tool/check.sh
 ```
