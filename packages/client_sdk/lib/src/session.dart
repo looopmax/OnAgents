@@ -141,9 +141,10 @@ class LocalSession {
     if (!online || _disposed || _paused) return;
     // A foreground-only host has no other writers or idle work.
     if (embedded && !working && view?.hasDiscovery() != true) return;
+    final pairing = view?.hasHosts() == true && view!.hosts.secondsLeft > 0;
     final delay = working
         ? const Duration(milliseconds: 320)
-        : view?.hasDiscovery() == true
+        : view?.hasDiscovery() == true || pairing
         ? const Duration(seconds: 1)
         : const Duration(seconds: 4);
     _timer = Timer(delay, () => refresh());
@@ -269,6 +270,23 @@ class LocalSession {
     }
   }
 
+  /// Use the dialog's original change token, even if a newer roster has
+  /// arrived. An approval may never transfer to the next applicant.
+  Future<bool> manageHosts(
+    HostDirectory displayed,
+    HostAction action, {
+    String? hostId,
+    String? invitation,
+  }) => submit(
+    Operation.MANAGE_HOSTS,
+    hosts: HostControl(
+      action: action,
+      expectedChange: displayed.change,
+      hostId: hostId,
+      invitation: invitation,
+    ),
+  );
+
   /// The caller supplies the version it actually displayed. An intervening
   /// refresh must never retarget an approval, revision or acceptance.
   Future<bool> submit(
@@ -282,8 +300,15 @@ class LocalSession {
     bool requestInput = false,
     UiEvent? uiEvent,
     DeviceProfile? device,
+    HostControl? hosts,
   }) async {
     if (!online || sending || _disposed) return false;
+    if (op == Operation.MANAGE_HOSTS &&
+        (view?.hasHosts() != true ||
+            hosts == null ||
+            hosts.expectedChange.isEmpty)) {
+      return false;
+    }
     final generation = ++_generation;
     _timer?.cancel();
     error = '';
@@ -296,6 +321,7 @@ class LocalSession {
       taskId: op == Operation.START ? 0 : target?.row.id ?? _selected,
       revision: device?.revision ?? target?.row.revision,
       deviceId: device?.id,
+      hosts: hosts,
       draftVersion: target?.drafts.lastOrNull?.version,
       member: member,
       team: op == Operation.START && team != null

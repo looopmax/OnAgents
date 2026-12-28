@@ -22,6 +22,7 @@ enum Operation {
   RENAME_DEVICE = 15;
   DISCOVER_DEVICES = 16;
   END_DISCOVERY = 17;
+  MANAGE_HOSTS = 18; // Owner-only local IPC. Never accepted by the peer endpoint.
 }
 message Command {
   uint32 version = 1;
@@ -40,6 +41,54 @@ message Command {
   onagents.ui.v1.UiEvent ui_event = 14; // SUBMIT_INPUT only.
   uint32 continue_from = 15; // START: explicit continuation from the latest eligible task.
   string device_id = 16; // RENAME_DEVICE / DISCOVER_DEVICES. revision targets the displayed profile.
+  HostControl hosts = 17; // Only for MANAGE_HOSTS.
+}
+// Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
+// Never substitute a discovery token, display name or private DeviceProfile.id.
+enum HostAction {
+  HOST_UNSPECIFIED = 0;
+  CREATE_INVITE = 1;
+  JOIN_SPACE = 2;
+  CONFIRM_HOST = 3;
+  CANCEL_PAIRING = 4;
+  REVOKE_HOST = 5;
+  PAUSE_LINKS = 6;
+  RESUME_LINKS = 7;
+  LEAVE_SPACE = 8;
+  UPDATE_ROUTE = 9;
+}
+message HostControl {
+  HostAction action = 1;
+  string expected_change = 2; // Guard against stale dialogs, replay and restart.
+  string host_id = 3;        // Full target fingerprint on confirmation/removal.
+  string invitation = 4;     // JOIN_SPACE or UPDATE_ROUTE only.
+}
+enum HostRole {
+  STANDALONE = 0;
+  MANAGER = 1;
+  PARTICIPANT = 2;
+  JOINING = 3;
+}
+message LinkedHost {
+  string host_id = 1;
+  string name = 2;
+  string platform = 3;
+  bool online = 4;
+  bool model_ready = 5; // Availability only. Does not authorize dispatch.
+}
+message HostDirectory {
+  string host_id = 1;
+  HostRole role = 2;
+  string space_id = 3;
+  string manager_id = 4;
+  uint32 trust_version = 5;
+  string change = 6;
+  bool paused = 7;
+  repeated LinkedHost peers = 8; // Excludes this Host.
+  string invitation = 9;         // Local owner only, cleared on first claim.
+  uint32 seconds_left = 10;
+  LinkedHost pending = 11;       // Visible only after proving key possession.
+  string notice = 12;
 }
 // Private local identity. Never advertised on the network. This identifier
 // is not an authentication credential or a device pairing key.
@@ -231,6 +280,7 @@ message Snapshot {
   DiscoveryView discovery = 12; // Only present during explicit temporary discovery.
   DeviceProfile device = 11; // Describes this local Harness, never a nearby unverified peer.
   HostCapabilities capabilities = 13; // Absent on earlier v3 desktop hosts.
+  HostDirectory hosts = 14; // Absent on hosts with no cluster adapter.
 }
 message Reply {
   uint32 version = 1;

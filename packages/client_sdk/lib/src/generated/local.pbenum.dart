@@ -49,6 +49,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(16, _omitEnumNames ? '' : 'DISCOVER_DEVICES');
   static const Operation END_DISCOVERY =
       Operation._(17, _omitEnumNames ? '' : 'END_DISCOVERY');
+  static const Operation MANAGE_HOSTS =
+      Operation._(18, _omitEnumNames ? '' : 'MANAGE_HOSTS');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -69,14 +71,85 @@ class Operation extends $pb.ProtobufEnum {
     RENAME_DEVICE,
     DISCOVER_DEVICES,
     END_DISCOVERY,
+    MANAGE_HOSTS,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 17);
+      $pb.ProtobufEnum.$_initByValueList(values, 18);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const Operation._(super.value, super.name);
+}
+
+/// Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
+/// Never substitute a discovery token, display name or private DeviceProfile.id.
+class HostAction extends $pb.ProtobufEnum {
+  static const HostAction HOST_UNSPECIFIED =
+      HostAction._(0, _omitEnumNames ? '' : 'HOST_UNSPECIFIED');
+  static const HostAction CREATE_INVITE =
+      HostAction._(1, _omitEnumNames ? '' : 'CREATE_INVITE');
+  static const HostAction JOIN_SPACE =
+      HostAction._(2, _omitEnumNames ? '' : 'JOIN_SPACE');
+  static const HostAction CONFIRM_HOST =
+      HostAction._(3, _omitEnumNames ? '' : 'CONFIRM_HOST');
+  static const HostAction CANCEL_PAIRING =
+      HostAction._(4, _omitEnumNames ? '' : 'CANCEL_PAIRING');
+  static const HostAction REVOKE_HOST =
+      HostAction._(5, _omitEnumNames ? '' : 'REVOKE_HOST');
+  static const HostAction PAUSE_LINKS =
+      HostAction._(6, _omitEnumNames ? '' : 'PAUSE_LINKS');
+  static const HostAction RESUME_LINKS =
+      HostAction._(7, _omitEnumNames ? '' : 'RESUME_LINKS');
+  static const HostAction LEAVE_SPACE =
+      HostAction._(8, _omitEnumNames ? '' : 'LEAVE_SPACE');
+  static const HostAction UPDATE_ROUTE =
+      HostAction._(9, _omitEnumNames ? '' : 'UPDATE_ROUTE');
+
+  static const $core.List<HostAction> values = <HostAction>[
+    HOST_UNSPECIFIED,
+    CREATE_INVITE,
+    JOIN_SPACE,
+    CONFIRM_HOST,
+    CANCEL_PAIRING,
+    REVOKE_HOST,
+    PAUSE_LINKS,
+    RESUME_LINKS,
+    LEAVE_SPACE,
+    UPDATE_ROUTE,
+  ];
+
+  static final $core.List<HostAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
+  static HostAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HostAction._(super.value, super.name);
+}
+
+class HostRole extends $pb.ProtobufEnum {
+  static const HostRole STANDALONE =
+      HostRole._(0, _omitEnumNames ? '' : 'STANDALONE');
+  static const HostRole MANAGER =
+      HostRole._(1, _omitEnumNames ? '' : 'MANAGER');
+  static const HostRole PARTICIPANT =
+      HostRole._(2, _omitEnumNames ? '' : 'PARTICIPANT');
+  static const HostRole JOINING =
+      HostRole._(3, _omitEnumNames ? '' : 'JOINING');
+
+  static const $core.List<HostRole> values = <HostRole>[
+    STANDALONE,
+    MANAGER,
+    PARTICIPANT,
+    JOINING,
+  ];
+
+  static final $core.List<HostRole?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static HostRole? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HostRole._(super.value, super.name);
 }
 
 class Step extends $pb.ProtobufEnum {

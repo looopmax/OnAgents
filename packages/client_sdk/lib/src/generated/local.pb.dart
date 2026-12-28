@@ -39,6 +39,7 @@ class Command extends $pb.GeneratedMessage {
     $0.UiEvent? uiEvent,
     $core.int? continueFrom,
     $core.String? deviceId,
+    HostControl? hosts,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -57,6 +58,7 @@ class Command extends $pb.GeneratedMessage {
     if (uiEvent != null) result.uiEvent = uiEvent;
     if (continueFrom != null) result.continueFrom = continueFrom;
     if (deviceId != null) result.deviceId = deviceId;
+    if (hosts != null) result.hosts = hosts;
     return result;
   }
 
@@ -94,6 +96,8 @@ class Command extends $pb.GeneratedMessage {
     ..aI(15, _omitFieldNames ? '' : 'continueFrom',
         fieldType: $pb.PbFieldType.OU3)
     ..aOS(16, _omitFieldNames ? '' : 'deviceId')
+    ..aOM<HostControl>(17, _omitFieldNames ? '' : 'hosts',
+        subBuilder: HostControl.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -257,6 +261,399 @@ class Command extends $pb.GeneratedMessage {
   $core.bool hasDeviceId() => $_has(15);
   @$pb.TagNumber(16)
   void clearDeviceId() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  HostControl get hosts => $_getN(16);
+  @$pb.TagNumber(17)
+  set hosts(HostControl value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasHosts() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearHosts() => $_clearField(17);
+  @$pb.TagNumber(17)
+  HostControl ensureHosts() => $_ensure(16);
+}
+
+class HostControl extends $pb.GeneratedMessage {
+  factory HostControl({
+    HostAction? action,
+    $core.String? expectedChange,
+    $core.String? hostId,
+    $core.String? invitation,
+  }) {
+    final result = create();
+    if (action != null) result.action = action;
+    if (expectedChange != null) result.expectedChange = expectedChange;
+    if (hostId != null) result.hostId = hostId;
+    if (invitation != null) result.invitation = invitation;
+    return result;
+  }
+
+  HostControl._();
+
+  factory HostControl.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HostControl.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HostControl',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<HostAction>(1, _omitFieldNames ? '' : 'action',
+        enumValues: HostAction.values)
+    ..aOS(2, _omitFieldNames ? '' : 'expectedChange')
+    ..aOS(3, _omitFieldNames ? '' : 'hostId')
+    ..aOS(4, _omitFieldNames ? '' : 'invitation')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostControl clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostControl copyWith(void Function(HostControl) updates) =>
+      super.copyWith((message) => updates(message as HostControl))
+          as HostControl;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HostControl create() => HostControl._();
+  @$core.override
+  HostControl createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HostControl getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HostControl>(create);
+  static HostControl? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  HostAction get action => $_getN(0);
+  @$pb.TagNumber(1)
+  set action(HostAction value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAction() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAction() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get expectedChange => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set expectedChange($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasExpectedChange() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearExpectedChange() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get hostId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set hostId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHostId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHostId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get invitation => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set invitation($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInvitation() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInvitation() => $_clearField(4);
+}
+
+class LinkedHost extends $pb.GeneratedMessage {
+  factory LinkedHost({
+    $core.String? hostId,
+    $core.String? name,
+    $core.String? platform,
+    $core.bool? online,
+    $core.bool? modelReady,
+  }) {
+    final result = create();
+    if (hostId != null) result.hostId = hostId;
+    if (name != null) result.name = name;
+    if (platform != null) result.platform = platform;
+    if (online != null) result.online = online;
+    if (modelReady != null) result.modelReady = modelReady;
+    return result;
+  }
+
+  LinkedHost._();
+
+  factory LinkedHost.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LinkedHost.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LinkedHost',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'hostId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aOS(3, _omitFieldNames ? '' : 'platform')
+    ..aOB(4, _omitFieldNames ? '' : 'online')
+    ..aOB(5, _omitFieldNames ? '' : 'modelReady')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkedHost clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkedHost copyWith(void Function(LinkedHost) updates) =>
+      super.copyWith((message) => updates(message as LinkedHost)) as LinkedHost;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LinkedHost create() => LinkedHost._();
+  @$core.override
+  LinkedHost createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LinkedHost getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LinkedHost>(create);
+  static LinkedHost? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get hostId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set hostId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHostId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHostId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get platform => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set platform($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPlatform() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPlatform() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get online => $_getBF(3);
+  @$pb.TagNumber(4)
+  set online($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasOnline() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearOnline() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get modelReady => $_getBF(4);
+  @$pb.TagNumber(5)
+  set modelReady($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasModelReady() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearModelReady() => $_clearField(5);
+}
+
+class HostDirectory extends $pb.GeneratedMessage {
+  factory HostDirectory({
+    $core.String? hostId,
+    HostRole? role,
+    $core.String? spaceId,
+    $core.String? managerId,
+    $core.int? trustVersion,
+    $core.String? change,
+    $core.bool? paused,
+    $core.Iterable<LinkedHost>? peers,
+    $core.String? invitation,
+    $core.int? secondsLeft,
+    LinkedHost? pending,
+    $core.String? notice,
+  }) {
+    final result = create();
+    if (hostId != null) result.hostId = hostId;
+    if (role != null) result.role = role;
+    if (spaceId != null) result.spaceId = spaceId;
+    if (managerId != null) result.managerId = managerId;
+    if (trustVersion != null) result.trustVersion = trustVersion;
+    if (change != null) result.change = change;
+    if (paused != null) result.paused = paused;
+    if (peers != null) result.peers.addAll(peers);
+    if (invitation != null) result.invitation = invitation;
+    if (secondsLeft != null) result.secondsLeft = secondsLeft;
+    if (pending != null) result.pending = pending;
+    if (notice != null) result.notice = notice;
+    return result;
+  }
+
+  HostDirectory._();
+
+  factory HostDirectory.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HostDirectory.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HostDirectory',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'hostId')
+    ..aE<HostRole>(2, _omitFieldNames ? '' : 'role',
+        enumValues: HostRole.values)
+    ..aOS(3, _omitFieldNames ? '' : 'spaceId')
+    ..aOS(4, _omitFieldNames ? '' : 'managerId')
+    ..aI(5, _omitFieldNames ? '' : 'trustVersion',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'change')
+    ..aOB(7, _omitFieldNames ? '' : 'paused')
+    ..pPM<LinkedHost>(8, _omitFieldNames ? '' : 'peers',
+        subBuilder: LinkedHost.create)
+    ..aOS(9, _omitFieldNames ? '' : 'invitation')
+    ..aI(10, _omitFieldNames ? '' : 'secondsLeft',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<LinkedHost>(11, _omitFieldNames ? '' : 'pending',
+        subBuilder: LinkedHost.create)
+    ..aOS(12, _omitFieldNames ? '' : 'notice')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostDirectory clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostDirectory copyWith(void Function(HostDirectory) updates) =>
+      super.copyWith((message) => updates(message as HostDirectory))
+          as HostDirectory;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HostDirectory create() => HostDirectory._();
+  @$core.override
+  HostDirectory createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HostDirectory getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HostDirectory>(create);
+  static HostDirectory? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get hostId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set hostId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHostId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHostId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  HostRole get role => $_getN(1);
+  @$pb.TagNumber(2)
+  set role(HostRole value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRole() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRole() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get spaceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set spaceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSpaceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSpaceId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get managerId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set managerId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasManagerId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearManagerId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get trustVersion => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set trustVersion($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTrustVersion() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTrustVersion() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get change => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set change($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasChange() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearChange() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get paused => $_getBF(6);
+  @$pb.TagNumber(7)
+  set paused($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPaused() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPaused() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<LinkedHost> get peers => $_getList(7);
+
+  @$pb.TagNumber(9)
+  $core.String get invitation => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set invitation($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasInvitation() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearInvitation() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.int get secondsLeft => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set secondsLeft($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSecondsLeft() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSecondsLeft() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  LinkedHost get pending => $_getN(10);
+  @$pb.TagNumber(11)
+  set pending(LinkedHost value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasPending() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearPending() => $_clearField(11);
+  @$pb.TagNumber(11)
+  LinkedHost ensurePending() => $_ensure(10);
+
+  @$pb.TagNumber(12)
+  $core.String get notice => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set notice($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasNotice() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearNotice() => $_clearField(12);
 }
 
 /// Private local identity. Never advertised on the network. This identifier
@@ -2076,6 +2473,7 @@ class Snapshot extends $pb.GeneratedMessage {
     DeviceProfile? device,
     DiscoveryView? discovery,
     HostCapabilities? capabilities,
+    HostDirectory? hosts,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -2091,6 +2489,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (device != null) result.device = device;
     if (discovery != null) result.discovery = discovery;
     if (capabilities != null) result.capabilities = capabilities;
+    if (hosts != null) result.hosts = hosts;
     return result;
   }
 
@@ -2130,6 +2529,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: DiscoveryView.create)
     ..aOM<HostCapabilities>(13, _omitFieldNames ? '' : 'capabilities',
         subBuilder: HostCapabilities.create)
+    ..aOM<HostDirectory>(14, _omitFieldNames ? '' : 'hosts',
+        subBuilder: HostDirectory.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2262,6 +2663,17 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearCapabilities() => $_clearField(13);
   @$pb.TagNumber(13)
   HostCapabilities ensureCapabilities() => $_ensure(12);
+
+  @$pb.TagNumber(14)
+  HostDirectory get hosts => $_getN(13);
+  @$pb.TagNumber(14)
+  set hosts(HostDirectory value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasHosts() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearHosts() => $_clearField(14);
+  @$pb.TagNumber(14)
+  HostDirectory ensureHosts() => $_ensure(13);
 }
 
 class Reply extends $pb.GeneratedMessage {

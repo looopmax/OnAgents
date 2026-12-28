@@ -1,6 +1,8 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
 mod device;
+mod hosts;
+pub use hosts::HostStore;
 mod lease;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod session_tests;
@@ -100,6 +102,9 @@ fn backup_before_upgrade(conn: &Connection, path: &Path, version: i32) -> Result
 }
 
 impl Sqlite {
+    pub fn device_profile(&self) -> Result<DeviceProfile, String> {
+        device::profile(&self.conn)
+    }
     pub fn open(path: &Path) -> Result<Self, String> {
         let (conn, lease) = lease::open(path)?;
         let version: i32 = conn

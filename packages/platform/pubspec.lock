@@ -230,7 +230,7 @@ packages:
       path: "../client_sdk"
       relative: true
     source: path
-    version: "0.4.2"
+    version: "0.5.0"
   path:
     dependency: transitive
     description:

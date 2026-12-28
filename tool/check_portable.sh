@@ -12,5 +12,5 @@ fi
 for triple in "$@"; do
   printf 'Building embeddable Harness and v3 bridge for %s\n' "$triple"
   python3 tool/check_architecture.py --rust-only --target "$triple"
-  cargo build --locked --lib -p onagents-runtime -p onagents-bridge --target "$triple"
+  cargo build --locked --lib -p onagents-runtime -p onagents-bridge -p onagents-cluster --target "$triple"
 done

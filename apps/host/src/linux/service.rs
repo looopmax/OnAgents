@@ -3,9 +3,9 @@ use super::{engine, model};
 use onagents_bridge::Request;
 use onagents_core::{wire::*, PROTOCOL_VERSION};
 use onagents_models::Completion;
-use onagents_network::Discovery;
+use onagents_network::{links::Links, Discovery};
 use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, Ticket};
-use onagents_storage::Sqlite;
+use onagents_storage::{HostStore, Sqlite};
 use onagents_tools::linux::LinuxFiles;
 use std::{
     fs,
@@ -33,14 +33,21 @@ pub struct Host {
     model: Model,
     running: Option<Run>,
     discovery: Option<Discovery>,
+    links: Result<Links, String>,
     installing: Option<Installation>,
     checkpoint: Instant,
 }
 
 impl Host {
     pub fn open(dir: PathBuf) -> Result<Self, String> {
+        let store = Sqlite::open(&dir.join("workspace.sqlite3"))?;
+        let device = store.device_profile()?;
+        // Corrupt trust state fails closed without taking down local tasks.
+        let links = HostStore::open(&dir.join("hosts.sqlite3"))
+            .and_then(|storage| Links::open(Box::new(storage), &device));
         Ok(Self {
-            harness: Harness::new(Sqlite::open(&dir.join("workspace.sqlite3"))?, LinuxFiles),
+            links,
+            harness: Harness::new(store, LinuxFiles),
             model: model::status(&dir),
             dir,
             running: None,
@@ -115,8 +122,51 @@ impl Host {
             model_management: true,
             nearby_discovery: true,
         });
+        view.hosts = Some(self.directory());
         view.model = Some(model);
         Ok(view)
+    }
+
+    fn directory(&self) -> HostDirectory {
+        match &self.links {
+            Ok(links) => links.view(),
+            Err(message) => HostDirectory {
+                notice: message.clone(),
+                ..Default::default()
+            },
+        }
+    }
+
+    // Only local, uid-checked IPC reaches this method. The remote transport
+    // decodes a separate schema and has no handle to this Host or its Harness.
+    fn manage(&mut self, cmd: &Command) -> Result<Reply, String> {
+        if self.stopping()
+            || cmd.command_id.is_empty()
+            || cmd.command_id.len() > 96
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ManageHosts as i32,
+                    task_id: cmd.task_id,
+                    offset: cmd.offset,
+                    hosts: cmd.hosts.clone(),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的本机设备管理命令。".into());
+        }
+        let mut view = self.snapshot(cmd.task_id, cmd.offset)?;
+        self.links
+            .as_mut()
+            .map_err(|e| e.clone())?
+            .control(cmd.hosts.as_ref().ok_or("缺少设备管理操作。")?)?;
+        view.hosts = Some(self.directory());
+        Ok(Reply {
+            version: PROTOCOL_VERSION,
+            snapshot: Some(view),
+            ..Default::default()
+        })
     }
 
     async fn cancel_install(&mut self) {
@@ -147,10 +197,17 @@ impl Host {
         self.cancel_run().await;
         self.cancel_install().await;
         self.discovery = None;
+        self.links = Err("本机服务已停止。".into());
         self.harness.shutdown()
     }
 
     pub async fn tick(&mut self) -> Result<(), String> {
+        if let Ok(links) = &mut self.links {
+            links.set_model_ready(
+                self.model.stage() == InstallStage::Ready && self.installing.is_none(),
+            );
+            links.tick().await;
+        }
         // Network availability cannot take down inference or the local IPC listener.
         if self.discovery.as_mut().is_some_and(|d| !d.tick()) {
             self.discovery = None;
@@ -217,6 +274,9 @@ impl Host {
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         let cmd = request.command();
+        if cmd.operation == Operation::ManageHosts as i32 {
+            return self.manage(cmd);
+        }
         let env = self.conditions(cmd);
         let Dispatch {
             selected: id,
@@ -275,7 +335,13 @@ impl Host {
             snapshot: if self.harness.stopping() {
                 None
             } else {
-                Some(self.snapshot(id, offset)?)
+                let view = self.snapshot(id, offset)?;
+                if cmd.operation() == Operation::RenameDevice {
+                    if let (Ok(links), Some(device)) = (&mut self.links, &view.device) {
+                        links.update_device(device);
+                    }
+                }
+                Some(view)
             },
             ..Default::default()
         })

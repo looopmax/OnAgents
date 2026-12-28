@@ -1,5 +1,5 @@
-//! Short-lived, opt-in visibility on the local link. There is deliberately
-//! no network command decoder, automatic pairing, response or peer storage.
+//! Optional Host transport. Discovery is untrusted and never grants membership.
+pub mod links;
 use onagents_core::wire::{DeviceProfile, DiscoveryView, NearbyDevice};
 use serde::{Deserialize, Serialize};
 use socket2::{Domain, Socket, Type};

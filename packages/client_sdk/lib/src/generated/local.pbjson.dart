@@ -36,6 +36,7 @@ const Operation$json = {
     {'1': 'RENAME_DEVICE', '2': 15},
     {'1': 'DISCOVER_DEVICES', '2': 16},
     {'1': 'END_DISCOVERY', '2': 17},
+    {'1': 'MANAGE_HOSTS', '2': 18},
   ],
 };
 
@@ -46,7 +47,47 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'QVBQUk9WRRAGEgsKB0RFQ0xJTkUQBxIKCgZSRVZJU0UQCBIKCgZBQ0NFUFQQCRIKCgZDQU5DRU'
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
-    'RJU0NPVkVSWRAR');
+    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxAS');
+
+@$core.Deprecated('Use hostActionDescriptor instead')
+const HostAction$json = {
+  '1': 'HostAction',
+  '2': [
+    {'1': 'HOST_UNSPECIFIED', '2': 0},
+    {'1': 'CREATE_INVITE', '2': 1},
+    {'1': 'JOIN_SPACE', '2': 2},
+    {'1': 'CONFIRM_HOST', '2': 3},
+    {'1': 'CANCEL_PAIRING', '2': 4},
+    {'1': 'REVOKE_HOST', '2': 5},
+    {'1': 'PAUSE_LINKS', '2': 6},
+    {'1': 'RESUME_LINKS', '2': 7},
+    {'1': 'LEAVE_SPACE', '2': 8},
+    {'1': 'UPDATE_ROUTE', '2': 9},
+  ],
+};
+
+/// Descriptor for `HostAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List hostActionDescriptor = $convert.base64Decode(
+    'CgpIb3N0QWN0aW9uEhQKEEhPU1RfVU5TUEVDSUZJRUQQABIRCg1DUkVBVEVfSU5WSVRFEAESDg'
+    'oKSk9JTl9TUEFDRRACEhAKDENPTkZJUk1fSE9TVBADEhIKDkNBTkNFTF9QQUlSSU5HEAQSDwoL'
+    'UkVWT0tFX0hPU1QQBRIPCgtQQVVTRV9MSU5LUxAGEhAKDFJFU1VNRV9MSU5LUxAHEg8KC0xFQV'
+    'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAk=');
+
+@$core.Deprecated('Use hostRoleDescriptor instead')
+const HostRole$json = {
+  '1': 'HostRole',
+  '2': [
+    {'1': 'STANDALONE', '2': 0},
+    {'1': 'MANAGER', '2': 1},
+    {'1': 'PARTICIPANT', '2': 2},
+    {'1': 'JOINING', '2': 3},
+  ],
+};
+
+/// Descriptor for `HostRole`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List hostRoleDescriptor = $convert.base64Decode(
+    'CghIb3N0Um9sZRIOCgpTVEFOREFMT05FEAASCwoHTUFOQUdFUhABEg8KC1BBUlRJQ0lQQU5UEA'
+    'ISCwoHSk9JTklORxAD');
 
 @$core.Deprecated('Use stepDescriptor instead')
 const Step$json = {
@@ -190,6 +231,14 @@ const Command$json = {
     },
     {'1': 'continue_from', '3': 15, '4': 1, '5': 13, '10': 'continueFrom'},
     {'1': 'device_id', '3': 16, '4': 1, '5': 9, '10': 'deviceId'},
+    {
+      '1': 'hosts',
+      '3': 17,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HostControl',
+      '10': 'hosts'
+    },
   ],
 };
 
@@ -205,7 +254,102 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'ABKAsyFy5vbmFnZW50cy5sb2NhbC52My5UZWFtUgR0ZWFtEiMKDXJlcXVlc3RfaW5wdXQYDSAB'
     'KAhSDHJlcXVlc3RJbnB1dBIyCgh1aV9ldmVudBgOIAEoCzIXLm9uYWdlbnRzLnVpLnYxLlVpRX'
     'ZlbnRSB3VpRXZlbnQSIwoNY29udGludWVfZnJvbRgPIAEoDVIMY29udGludWVGcm9tEhsKCWRl'
-    'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQ=');
+    'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQSNAoFaG9zdHMYESABKAsyHi5vbmFnZW50cy5sb2NhbC'
+    '52My5Ib3N0Q29udHJvbFIFaG9zdHM=');
+
+@$core.Deprecated('Use hostControlDescriptor instead')
+const HostControl$json = {
+  '1': 'HostControl',
+  '2': [
+    {
+      '1': 'action',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HostAction',
+      '10': 'action'
+    },
+    {'1': 'expected_change', '3': 2, '4': 1, '5': 9, '10': 'expectedChange'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {'1': 'invitation', '3': 4, '4': 1, '5': 9, '10': 'invitation'},
+  ],
+};
+
+/// Descriptor for `HostControl`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List hostControlDescriptor = $convert.base64Decode(
+    'CgtIb3N0Q29udHJvbBI1CgZhY3Rpb24YASABKA4yHS5vbmFnZW50cy5sb2NhbC52My5Ib3N0QW'
+    'N0aW9uUgZhY3Rpb24SJwoPZXhwZWN0ZWRfY2hhbmdlGAIgASgJUg5leHBlY3RlZENoYW5nZRIX'
+    'Cgdob3N0X2lkGAMgASgJUgZob3N0SWQSHgoKaW52aXRhdGlvbhgEIAEoCVIKaW52aXRhdGlvbg'
+    '==');
+
+@$core.Deprecated('Use linkedHostDescriptor instead')
+const LinkedHost$json = {
+  '1': 'LinkedHost',
+  '2': [
+    {'1': 'host_id', '3': 1, '4': 1, '5': 9, '10': 'hostId'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'platform', '3': 3, '4': 1, '5': 9, '10': 'platform'},
+    {'1': 'online', '3': 4, '4': 1, '5': 8, '10': 'online'},
+    {'1': 'model_ready', '3': 5, '4': 1, '5': 8, '10': 'modelReady'},
+  ],
+};
+
+/// Descriptor for `LinkedHost`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List linkedHostDescriptor = $convert.base64Decode(
+    'CgpMaW5rZWRIb3N0EhcKB2hvc3RfaWQYASABKAlSBmhvc3RJZBISCgRuYW1lGAIgASgJUgRuYW'
+    '1lEhoKCHBsYXRmb3JtGAMgASgJUghwbGF0Zm9ybRIWCgZvbmxpbmUYBCABKAhSBm9ubGluZRIf'
+    'Cgttb2RlbF9yZWFkeRgFIAEoCFIKbW9kZWxSZWFkeQ==');
+
+@$core.Deprecated('Use hostDirectoryDescriptor instead')
+const HostDirectory$json = {
+  '1': 'HostDirectory',
+  '2': [
+    {'1': 'host_id', '3': 1, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'role',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HostRole',
+      '10': 'role'
+    },
+    {'1': 'space_id', '3': 3, '4': 1, '5': 9, '10': 'spaceId'},
+    {'1': 'manager_id', '3': 4, '4': 1, '5': 9, '10': 'managerId'},
+    {'1': 'trust_version', '3': 5, '4': 1, '5': 13, '10': 'trustVersion'},
+    {'1': 'change', '3': 6, '4': 1, '5': 9, '10': 'change'},
+    {'1': 'paused', '3': 7, '4': 1, '5': 8, '10': 'paused'},
+    {
+      '1': 'peers',
+      '3': 8,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.LinkedHost',
+      '10': 'peers'
+    },
+    {'1': 'invitation', '3': 9, '4': 1, '5': 9, '10': 'invitation'},
+    {'1': 'seconds_left', '3': 10, '4': 1, '5': 13, '10': 'secondsLeft'},
+    {
+      '1': 'pending',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.LinkedHost',
+      '10': 'pending'
+    },
+    {'1': 'notice', '3': 12, '4': 1, '5': 9, '10': 'notice'},
+  ],
+};
+
+/// Descriptor for `HostDirectory`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
+    'Cg1Ib3N0RGlyZWN0b3J5EhcKB2hvc3RfaWQYASABKAlSBmhvc3RJZBIvCgRyb2xlGAIgASgOMh'
+    'sub25hZ2VudHMubG9jYWwudjMuSG9zdFJvbGVSBHJvbGUSGQoIc3BhY2VfaWQYAyABKAlSB3Nw'
+    'YWNlSWQSHQoKbWFuYWdlcl9pZBgEIAEoCVIJbWFuYWdlcklkEiMKDXRydXN0X3ZlcnNpb24YBS'
+    'ABKA1SDHRydXN0VmVyc2lvbhIWCgZjaGFuZ2UYBiABKAlSBmNoYW5nZRIWCgZwYXVzZWQYByAB'
+    'KAhSBnBhdXNlZBIzCgVwZWVycxgIIAMoCzIdLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtlZEhvc3'
+    'RSBXBlZXJzEh4KCmludml0YXRpb24YCSABKAlSCmludml0YXRpb24SIQoMc2Vjb25kc19sZWZ0'
+    'GAogASgNUgtzZWNvbmRzTGVmdBI3CgdwZW5kaW5nGAsgASgLMh0ub25hZ2VudHMubG9jYWwudj'
+    'MuTGlua2VkSG9zdFIHcGVuZGluZxIWCgZub3RpY2UYDCABKAlSBm5vdGljZQ==');
 
 @$core.Deprecated('Use deviceProfileDescriptor instead')
 const DeviceProfile$json = {
@@ -783,6 +927,14 @@ const Snapshot$json = {
       '6': '.onagents.local.v3.HostCapabilities',
       '10': 'capabilities'
     },
+    {
+      '1': 'hosts',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HostDirectory',
+      '10': 'hosts'
+    },
   ],
   '3': [Snapshot_PendingByTeamEntry$json],
 };
@@ -811,8 +963,9 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'Njb3ZlcnkYDCABKAsyIC5vbmFnZW50cy5sb2NhbC52My5EaXNjb3ZlcnlWaWV3UglkaXNjb3Zl'
     'cnkSOAoGZGV2aWNlGAsgASgLMiAub25hZ2VudHMubG9jYWwudjMuRGV2aWNlUHJvZmlsZVIGZG'
     'V2aWNlEkcKDGNhcGFiaWxpdGllcxgNIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkhvc3RDYXBh'
-    'YmlsaXRpZXNSDGNhcGFiaWxpdGllcxpAChJQZW5kaW5nQnlUZWFtRW50cnkSEAoDa2V5GAEgAS'
-    'gNUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'YmlsaXRpZXNSDGNhcGFiaWxpdGllcxI2CgVob3N0cxgOIAEoCzIgLm9uYWdlbnRzLmxvY2FsLn'
+    'YzLkhvc3REaXJlY3RvcnlSBWhvc3RzGkAKElBlbmRpbmdCeVRlYW1FbnRyeRIQCgNrZXkYASAB'
+    'KA1SA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {

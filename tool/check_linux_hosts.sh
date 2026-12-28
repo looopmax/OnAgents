@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Three independent installations, one private Ethernet bridge, no WAN.
+set -euo pipefail
+if [[ $# != 1 || ! -x $1 || ! -f $1 ]]; then
+  echo "usage: $0 /path/to/OnAgents/onagents-host" >&2
+  exit 2
+fi
+host=$(realpath "$1")
+cd "$(dirname "$0")/../tests/integration"
+test -f .dart_tool/package_config.json || { echo 'Run flutter pub get in tests/integration first.' >&2; exit 2; }
+exec unshare --user --map-root-user --net bash -eu -o pipefail -s -- "$host" <<'ISOLATED'
+root=$(mktemp -d /tmp/oa-hosts-XXXXXXXX)
+pids=()
+cleanup() {
+  for pid in "${pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+  rm -rf -- "$root"
+}
+trap cleanup EXIT
+ip link add space0 type bridge
+ip link set space0 up
+for n in 1 2 3; do
+  # Keep the network namespace alive when the tested process is killed.
+  unshare --net tail -f /dev/null &
+  pid=$!
+  pids+=("$pid")
+  for _ in {1..100}; do
+    [[ -e /proc/$pid/ns/net && ! /proc/$pid/ns/net -ef /proc/self/ns/net ]] && break
+    sleep 0.02
+  done
+  [[ ! /proc/$pid/ns/net -ef /proc/self/ns/net ]]
+  ip link add "lan$n" type veth peer name host0
+  ip link set host0 netns "$pid"
+  ip link set "lan$n" master space0
+  ip link set "lan$n" up
+  run=(nsenter --target "$pid" --net -- ip)
+  "${run[@]}" link set lo up
+  "${run[@]}" addr add "192.168.88.$n/24" dev host0
+  "${run[@]}" link set host0 up
+  "${run[@]}" route add 239.255.76.65/32 dev host0
+  [[ -z $("${run[@]}" route show default) ]]
+done
+dart --packages=.dart_tool/package_config.json hosts_smoke.dart "$1" "$root" "${pids[@]}"
+ISOLATED

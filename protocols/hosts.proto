@@ -1,0 +1,56 @@
+syntax = "proto3";
+package onagents.hosts.v1;
+
+// Only presence and membership cross this boundary. No workspace commands,
+// agent instructions, local file grants or private device IDs are routable.
+message Profile {
+  string name = 1;
+  string platform = 2;
+  bool model_ready = 3;
+}
+message Invitation {
+  uint32 version = 1;
+  string space_id = 2;
+  string endpoint = 3;
+  bytes manager_certificate = 4;
+  bytes ticket = 5; // 256 random bits. Once, in memory only.
+  uint64 expires_at = 6;
+}
+message Claim {
+  bytes ticket = 1;
+  bytes certificate = 2;
+}
+message Presence {
+  string membership_id = 1; // New for every admission, independent of Host identity.
+  Profile profile = 2;
+}
+message Request {
+  uint32 version = 1;
+  string space_id = 2;
+  oneof action {
+    Claim claim = 3; // Server-pinned TLS. Conveys no authority.
+    Presence presence = 4; // Mutual TLS with an exact pinned certificate.
+  }
+}
+message Entry {
+  string host_id = 1;
+  Profile profile = 2;
+  bool online = 3;
+}
+message Roster {
+  string manager_id = 1;
+  uint32 trust_version = 2;
+  repeated Entry entries = 3;
+}
+message Response {
+  uint32 version = 1;
+  string space_id = 2;
+  enum Status {
+    DENIED = 0;
+    CLAIMED = 1;
+    PENDING = 2;
+    ADMITTED = 3;
+  }
+  Status status = 3;
+  Roster roster = 4; // Only after approval and current membership verification.
+}

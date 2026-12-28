@@ -1,7 +1,7 @@
 name: onagents_chat
 description: OnAgents conversation, structured input and review components.
 publish_to: none
-version: 0.4.2
+version: 0.5.0
 environment:
   sdk: ^3.9.0
 dependencies:

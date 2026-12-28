@@ -17,12 +17,13 @@ RUST = {
     "scheduler": {"core", "memory", "models", "tools"},
     "runtime": {"core", "models", "scheduler", "tools"},
     "bridge": {"core", "runtime"},
-    "network": {"core"},
+    "cluster": {"core"},
+    "network": {"core", "cluster"},
     "mobile": {"bridge", "core", "runtime", "storage", "tools"},
-    "storage": {"core", "memory", "scheduler"},
+    "storage": {"core", "cluster", "memory", "scheduler"},
     "host": {"bridge", "core", "models", "network", "runtime", "storage", "tools"},
 }
-PORTABLE = {"runtime", "bridge", "core", "memory", "models", "scheduler", "tools"}
+PORTABLE = {"cluster", "runtime", "bridge", "core", "memory", "models", "scheduler", "tools"}
 
 DART = {
     "packages/client_sdk": set(),
@@ -88,9 +89,9 @@ def rust(target: str | None) -> None:
     # feature that pulls in a native adapter or executor transitively.
     args = ["--target", target] if target else []
     tree = cargo("tree", "--edges", "normal", "--prefix", "none",
-                 "-p", "onagents-runtime", "-p", "onagents-bridge", *args)
+                 "-p", "onagents-runtime", "-p", "onagents-bridge", "-p", "onagents-cluster", *args)
     names = {line.split()[0] for line in tree.splitlines() if line.strip()}
-    forbidden = {"rusqlite", "libsqlite3-sys", "tokio", "reqwest", "socket2", "fs2",
+    forbidden = {"rusqlite", "libsqlite3-sys", "tokio", "reqwest", "socket2", "quinn", "rustls", "rcgen", "fs2",
                  "llama-cpp-2", "llama-cpp-sys-2", "rustix"}
     blocked = (names & forbidden) | {
         name for name in names if name.startswith("onagents-")

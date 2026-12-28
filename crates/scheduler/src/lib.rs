@@ -85,6 +85,9 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
             return Err("客户端和本机服务版本不兼容。".into());
         }
         let op = Operation::try_from(cmd.operation).map_err(|_| "无法识别的操作。")?;
+        if op == Operation::ManageHosts || cmd.hosts.is_some() {
+            return Err("设备关联仅由本机网络宿主管理。".into());
+        }
         if (cmd.request_input || cmd.continue_from != 0) && op != Operation::Start
             || (!cmd.device_id.is_empty()
                 && !matches!(op, Operation::RenameDevice | Operation::DiscoverDevices))
@@ -178,7 +181,9 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
                     }
                     effect = Effect::Stop;
                 }
-                Operation::Sync | Operation::CancelInstall => return Err(CONFLICT.into()),
+                Operation::Sync | Operation::CancelInstall | Operation::ManageHosts => {
+                    return Err(CONFLICT.into())
+                }
                 _ => (selected, effect) = task::apply(tx, &self.files, cmd, op, env)?,
             }
             tx.remember(&cmd.command_id, digest, selected)?;

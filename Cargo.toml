@@ -9,13 +9,14 @@ members = [
 exclude = ["experiments/mobile-host"]
 
 [workspace.package]
-version = "0.4.2"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.85"
 publish = false
 
 [workspace.dependencies]
 onagents-core = { path = "crates/core" }
+onagents-cluster = { path = "crates/cluster" }
 onagents-memory = { path = "crates/memory" }
 onagents-models = { path = "crates/models" }
 onagents-tools = { path = "crates/tools" }
