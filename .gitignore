@@ -1,0 +1,12 @@
+.dart_tool/
+.packages
+build/
+coverage/
+*.log
+*.iml
+.idea/
+.DS_Store
+.dev-tls/
+
+# Local evaluation packages
+/dist/

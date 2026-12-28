@@ -1,0 +1,11 @@
+name: onagents_demo
+description: Synthetic collaboration engine and wire protocol for the OnAgents M0 prototype.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.9.0
+dependencies:
+  protobuf: ^5.1.0
+dev_dependencies:
+  test: ^1.26.0
+  lints: ^6.0.0

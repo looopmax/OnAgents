@@ -1,0 +1,123 @@
+syntax = "proto3";
+package onagents.demo.v1;
+
+// M0: isolated synthetic workspace. No production identity, file or execution API.
+enum Action {
+  SYNC = 0;
+  CHAT = 1;
+  START = 2;
+  APPROVE = 3;
+  DENY = 4;
+  REOPEN = 5;
+  WITHOUT_SOURCES = 6;
+  PAUSE = 7;
+  RESUME = 8;
+  CANCEL = 9;
+  REVISE = 10;
+  ACCEPT = 11;
+  SAVE_AGENT = 12;
+  SAVE_ROOM = 13;
+  RESET = 14;
+}
+
+message Agent {
+  string id = 1;
+  string name = 2;
+  string role = 3;
+  uint32 style = 4;
+  string instructions = 5;
+}
+
+message RoomSpec {
+  string id = 1;
+  string name = 2;
+  repeated string members = 3;
+  string lead = 4;
+  bool direct = 5;
+}
+
+message ClientCommand {
+  uint32 protocol_version = 1;
+  string command_id = 2;
+  Action action = 3;
+  string room_id = 4;
+  string text = 5;
+  string task_id = 6;
+  uint32 revision = 7;
+  repeated uint32 sources = 8; // 1-based synthetic record IDs
+  uint32 artifact_version = 9;
+  Agent agent = 10;
+  RoomSpec room = 11;
+  string target_id = 12;
+}
+
+enum Phase {
+  IDLE = 0;
+  REQUESTED = 1;
+  DECLINED = 2;
+  RUNNING = 3;
+  PAUSED = 4;
+  REVIEW = 5;
+  ACCEPTED = 6;
+  CANCELLED = 7;
+}
+
+message Report {
+  uint32 version = 1;
+  string summary = 2;
+  string risks = 3;
+  string request = 4;
+  bool risk_first = 5;
+}
+
+message Task {
+  string id = 1;
+  string goal = 2;
+  uint32 revision = 3;
+  Phase phase = 4;
+  repeated uint32 sources = 5;
+  repeated Report reports = 6;
+  uint32 step = 7;
+  string reader = 8;
+  string reviewer = 9;
+}
+
+message Post {
+  string id = 1;
+  string author = 2; // "me", "system" or agent ID
+  string text = 3;
+  string time = 4;
+  string task_id = 5;
+  string reply_to = 6;
+  uint32 version = 7;
+}
+
+message Room {
+  RoomSpec spec = 1;
+  repeated Post posts = 2;
+  repeated Task tasks = 3;
+}
+
+message Workspace {
+  repeated Agent agents = 1;
+  repeated Room rooms = 2;
+}
+
+message TextDelta {
+  string room_id = 1;
+  string post_id = 2;
+  string author = 3;
+  uint32 index = 4;
+  string fragment = 5;
+}
+
+// Full snapshots bound recovery cost in the small M0 fixture. Fragments are transient.
+message ServerFrame {
+  uint32 protocol_version = 1;
+  string command_id = 2;
+  uint32 seq = 3;
+  Workspace snapshot = 4;
+  string error = 5;
+  string focus_id = 6;
+  TextDelta delta = 7;
+}
