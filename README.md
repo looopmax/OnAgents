@@ -14,6 +14,7 @@
 
 - [手机布局与视觉取舍](docs/design.md)
 - [不租服务器，设备如何互联](docs/connectivity.md)
+- [Host 选型与 Android、iOS 实验](docs/host-stack.md)
 - [运行客户端与模拟服务](apps/client/README.md)
 - [Protobuf 样例与 Dart/Rust 互测](protocols/README.md)
 - [M0 验证记录与平台限制](docs/m0-results.md)
@@ -33,7 +34,7 @@
 | [模型网关](docs/models.md) | 首次安装后怎样获得可用的本地推理能力？ |
 | [交付与验收](docs/validation.md) | 如何证明协作有效、权限受控、故障可恢复？ |
 
-架构目标是 Flutter 六端客户端、Rust 独立 Host 和 P2P 通信。当前 Rust 代码负责协议互测。真实推理、设备配对、分布式调度与持久化均属后续阶段。
+架构目标是 Flutter 六端客户端、Rust 独立 Host 和 P2P 通信。当前 Rust 用于协议互测和[可选的移动端执行实验](experiments/mobile-host/README.md)。独立实验使用 Bun 和 TypeScript 检查规则，不改变正式客户端的依赖。真实推理、设备配对、分布式调度与持久化均属后续阶段。
 
 ## 实施顺序
 

@@ -16,6 +16,10 @@
 
 FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行状态归 Host 所有，避免界面重启时重复启动执行器。
 
+### Host 运行时与跨端复用
+
+建议将状态机和授权校验保留在 Rust 内。Bun 与 TypeScript 可用于流程定义、构建时校验和生成测试数据。需要 JS 生态的桌面工具单独评估受限的辅助进程。适合隔离的自研计算规则可编译成随应用交付的 Wasm，在 Rust 中限制资源并解释执行。各端均能在没有 Bun 的情况下启动客户端。依据与实验限制见 [Host 选型](host-stack.md)。
+
 ### 规划目录
 
 - MVP 只包含 `apps/client`（Flutter 客户端）和 `apps/host`（Rust 服务）两个应用入口。
@@ -23,6 +27,7 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 - `packages/{ui,chat,client_sdk,platform}` 存放 Dart 组件、聊天交互、通信 SDK 和平台接口。
 - `crates/{core,runtime,scheduler,memory,models,tools,network,storage,bridge}` 按职责拆分 Rust 模块。无界面构建无需 Flutter 工具链。
 - `protocols/` 存放 Protobuf 定义，`tests/` 存放跨语言协议样例与多设备集成测试。
+- `experiments/mobile-host/` 单独验证 Android JNI、iOS 静态库和 Wasm 可移植性，不参加产品构建。
 
 ```mermaid
 flowchart LR

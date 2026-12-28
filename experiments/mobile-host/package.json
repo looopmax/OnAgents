@@ -1,0 +1,10 @@
+{
+  "name": "onagents-mobile-probe",
+  "private": true,
+  "scripts": {
+    "build": "mkdir -p build && bun ./node_modules/assemblyscript/bin/asc.js rule.ts --runtime stub --optimize --noAssert --outFile build/rule.wasm && bun verify.ts"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.21"
+  }
+}

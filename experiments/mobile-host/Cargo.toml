@@ -1,0 +1,13 @@
+[package]
+name = "onagents-mobile-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wasmi = { version = "=2.0.6", default-features = false, features = ["stable", "std", "validate", "portable-dispatch"] }
+
+[profile.release]
+opt-level = "s"
+strip = "debuginfo"
+panic = "abort"
