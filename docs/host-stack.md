@@ -2,6 +2,8 @@
 
 2026-12-28 · 选型建议和独立实验 · 不改变 [M0 交付范围](validation.md)
 
+[0.2.0 Linux 完整包](m1-results.md)已用 Rust 和 Tokio 实现独立 Host，通过 SQLite 保留任务，调用随包的 llama.cpp。客户端使用 Flutter。Bun、TypeScript 和 Wasm 仍在独立实验中，使用体验包无需安装它们。
+
 **让 Rust 持有运行状态，把开发效率放到 TypeScript 工具链上。** 在一台电脑上运行一个完整的 Host，手机直接与它连接。需要在手机前台处理少量数据时，再把同一份 Rust 库链接进应用。没有业务需要隔离的小模块时可以直接用 Rust，省掉一次跨语言调用。
 
 ## 四种技术各自负责什么

@@ -1,5 +1,7 @@
 # 技术架构提案 · 多设备上的一个个人空间 · v0.4
 
+**当前实现**　[Linux 本机工作台](m1-results.md)以 Flutter 客户端连接独立的 [Rust Host](../apps/host/README.md)。两者通过同一系统用户的 Unix 套接字通信。任务和版本写入 SQLite，模型通过本机子进程生成文字。本页其余部分描述六端与多设备的目标架构，配对、设备身份和 P2P 尚未上线。
+
 ## 运行边界与选型
 
 采用 [Flutter 六端客户端](clients.md)。Rust + Tokio Host 服务负责调度、网络与权限，使用 SQLite（WAL）和本地文件存储，系统安全存储保管设备私钥。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
