@@ -52,6 +52,21 @@ class DevicePreview extends StatefulWidget {
 
 class _DevicePreviewState extends State<DevicePreview> {
   int selected = 0;
+  final detailsKey = GlobalKey();
+  bool get compact => MediaQuery.sizeOf(context).width < 500;
+  void select(int index) {
+    setState(() => selected = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final details = detailsKey.currentContext;
+      if (!mounted || details == null) return;
+      Scrollable.ensureVisible(
+        details,
+        duration: const Duration(milliseconds: 190),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -64,17 +79,18 @@ class _DevicePreviewState extends State<DevicePreview> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '以下设备和状态仅供体验。选择一台，看看它在同一项任务中的分工。',
+              compact ? '选择设备，查看它在任务中的分工。' : '以下设备和状态仅供体验。选择一台，看看它在同一项任务中的分工。',
               style: type(14, color: body),
             ),
           ),
         ],
       ),
-      const SizedBox(height: 19),
+      SizedBox(height: compact ? 12 : 19),
       for (var i = 0; i < _example.length; i++) _row(i),
-      const SizedBox(height: 9),
+      SizedBox(height: compact ? 5 : 9),
       Container(
-        padding: const EdgeInsets.all(17),
+        key: detailsKey,
+        padding: EdgeInsets.all(compact ? 12 : 17),
         decoration: BoxDecoration(
           color: surface,
           borderRadius: BorderRadius.circular(13),
@@ -102,7 +118,7 @@ class _DevicePreviewState extends State<DevicePreview> {
     final offline = status == '离线';
     final active = index == selected;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: compact ? 6 : 8),
       child: Semantics(
         button: true,
         selected: active,
@@ -115,9 +131,12 @@ class _DevicePreviewState extends State<DevicePreview> {
           child: InkWell(
             key: ValueKey('device-example-$index'),
             borderRadius: BorderRadius.circular(14),
-            onTap: () => setState(() => selected = index),
+            onTap: () => select(index),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              padding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: compact ? 8 : 14,
+              ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final narrow = constraints.maxWidth < 360;

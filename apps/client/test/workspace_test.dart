@@ -40,6 +40,24 @@ Future<void> tap(WidgetTester tester, Finder f) async {
 
 void main() {
   testWidgets(
+    'a phone opens the device example directly and shows the selected role',
+    (t) async {
+      await launch(t, width: 384, height: 611);
+      await tap(t, find.byTooltip('多设备协作示例'));
+      expect(find.text('书房工作站'), findsOneWidget);
+      await tap(t, find.byKey(const ValueKey('device-example-2')));
+      final note = find.textContaining('原件保留在这台电脑');
+      expect(note, findsOneWidget);
+      expect(
+        t.getBottomLeft(note).dy,
+        lessThanOrEqualTo(t.getBottomLeft(find.byType(Dialog)).dy),
+      );
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'desktop weekly group approves, inspects evidence and accepts only the latest revision',
     (t) async {
       final s = await launch(t);

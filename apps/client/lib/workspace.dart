@@ -468,7 +468,13 @@ class _Header extends StatelessWidget {
                 ],
               ),
             ),
-            if (!spec.direct && (!compact || width >= 372))
+            if (compact)
+              IconButton(
+                tooltip: '多设备协作示例',
+                onPressed: () => previewDevices(context),
+                icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
+              ),
+            if (!spec.direct && (!compact || width >= 396))
               Tooltip(
                 message: '成员与权限',
                 child: InkWell(
