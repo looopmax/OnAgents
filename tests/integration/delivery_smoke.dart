@@ -144,18 +144,103 @@ Future<void> directPath(Node n, bool enabled) async {
   check(result.exitCode == 0, 'isolated direct link setup failed');
 }
 
+// Only the packaged client is signalled. The service and sender keep running.
+Future<Process> receiverWindow(Node receiver) async {
+  final bundle = File(hosts.binary).parent;
+  final client = await Process.start(
+    'nsenter',
+    ['--target', receiver.namespace, '--net', '--', '${bundle.path}/onagents'],
+    workingDirectory: bundle.path,
+    environment: {
+      'HOME': receiver.home,
+      'XDG_DATA_HOME': '${receiver.home}/.local/share',
+      'DBUS_SESSION_BUS_ADDRESS': 'unix:path=${receiver.home}/no-bus',
+      'GDK_BACKEND': 'x11',
+      'LIBGL_ALWAYS_SOFTWARE': '1',
+    },
+  );
+  unawaited(client.stdout.drain<void>());
+  unawaited(client.stderr.drain<void>());
+  try {
+    final clock = Stopwatch()..start();
+    while (clock.elapsed < const Duration(seconds: 25)) {
+      final result = await Process.run('xdotool', [
+        'search',
+        '--all',
+        '--onlyvisible',
+        '--pid',
+        '${client.pid}',
+        '--name',
+        r'^OnAgents$',
+      ]);
+      if (result.exitCode == 0 && (result.stdout as String).trim().isNotEmpty) {
+        return client;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException('Missing packaged receiver window');
+  } catch (_) {
+    client.kill(ProcessSignal.sigkill);
+    await client.exitCode.timeout(const Duration(seconds: 10));
+    rethrow;
+  }
+}
+
+bool get freezeUi => Platform.environment['ONAGENTS_TEST_FREEZE_UI'] == '1';
+
+Future<void> approveWithIsolation(Node b, Node c, String id) async {
+  final receiverId = c.identity;
+  final transport = c.session.transport;
+  final client = freezeUi ? await receiverWindow(c) : null;
+  try {
+    final old = c.directory.deepCopy();
+    final row = c.row(id).deepCopy();
+    await c.decide(id, Act.ALLOW_RUN);
+    check(
+      !await c.session.collaborate(old, Act.ALLOW_RUN, delivery: row),
+      'replayed approval',
+    );
+    if (client == null) return;
+    await c.reaches(id, Phase.EXECUTING);
+    // No test-session polling or Flutter work on C may drive the model or network.
+    c.session.dispose();
+    check(client.pid != c.child!.pid, 'expected a separate process');
+    check(client.kill(ProcessSignal.sigstop), 'cannot freeze receiver');
+    final status = File('/proc/${client.pid}/status');
+    bool frozen() => status.readAsStringSync().contains('T (stopped)');
+    for (var i = 0; i < 50 && !frozen(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    check(frozen(), 'receiver did not stop');
+    await b.reaches(id, Phase.PRIVATE_DRAFT, seconds: 120);
+    final remote = await b.session.readDelivery(b.directory, b.row(id));
+    check(remote != null && remote.result.isEmpty, 'private draft leaked');
+    check(frozen(), 'UI unexpectedly resumed');
+    log('PASS B saw only PRIVATE_DRAFT status with UI ${client.pid} frozen');
+  } finally {
+    if (client != null) {
+      client.kill(ProcessSignal.sigkill);
+      await client.exitCode.timeout(const Duration(seconds: 10));
+    }
+  }
+  final note = await b.sendTo(receiverId, '工作台离线期间的消息', work: false);
+  await b.reaches(note, Phase.DELIVERED);
+  c.session = LocalSession(transport);
+  await c.session.connect();
+  check(
+    c.session.online && c.identity == receiverId,
+    'receiver lost its identity',
+  );
+  await c.reaches(note, Phase.DELIVERED);
+  log('PASS B received an acknowledgement after the receiver UI was killed');
+}
+
 Future<void> modelRun(Node b, Node c, Timeline trace) async {
   check(c.session.ready, 'real inference unavailable');
   final id = await b.sendTo(c.identity, '请只用两个汉字回答，中国的首都是哪个城市？');
   await c.reaches(id, Phase.AWAITING_APPROVAL);
   await b.reaches(id, Phase.AWAITING_APPROVAL);
-  final old = c.directory.deepCopy();
-  final row = c.row(id).deepCopy();
-  await c.decide(id, Act.ALLOW_RUN);
-  check(
-    !await c.session.collaborate(old, Act.ALLOW_RUN, delivery: row),
-    'replayed approval',
-  );
+  await approveWithIsolation(b, c, id);
   await c.reaches(id, Phase.PRIVATE_DRAFT, seconds: 120);
   await b.reaches(id, Phase.PRIVATE_DRAFT);
   final draft = await c.session.readDelivery(c.directory, c.row(id));
@@ -205,9 +290,15 @@ Future<void> main(List<String> args) async {
       b = Node('B', two, allowProfile: true),
       c = Node('C', three, allowProfile: true);
   final nodes = [a, b, c];
+  final fixture = Platform.environment['ONAGENTS_TEST_MODEL'];
+  if (freezeUi) {
+    check(
+      fixture != null && Platform.environment['DISPLAY'] != null,
+      'UI isolation requires a model and X11',
+    );
+  }
   final previous = Platform.environment['ONAGENTS_TEST_PREVIOUS_HOST'];
   if (previous != null) await mixedVersions(previous, one, two, three);
-  final fixture = Platform.environment['ONAGENTS_TEST_MODEL'];
   final trace = Timeline(nodes);
   try {
     if (fixture != null) await installFixture(c, fixture);
