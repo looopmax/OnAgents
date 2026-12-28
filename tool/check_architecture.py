@@ -1,10 +1,11 @@
-"""Enforce the production boundaries using Cargo and pub's resolved graphs."""
+"""Check production dependency graphs and the Android process boundary."""
 
 import argparse
 import json
 from pathlib import Path
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -109,6 +110,28 @@ def rust(target: str | None) -> None:
     print("PASS  Rust dependency boundaries", target or "(native)")
 
 
+def android() -> None:
+    root = ROOT / "apps/client/android/app/src/main"
+    app = ET.parse(root / "AndroidManifest.xml").find("application")
+    ns = "{http://schemas.android.com/apk/res/android}"
+    check(app is not None and app.get(ns + "process") is None, "unexpected client process")
+    clients = [a for a in app.findall("activity") if a.get(ns + "name") == ".MainActivity"]
+    check(len(clients) == 1 and clients[0].get(ns + "process") is None,
+          "MainActivity must run in the client process")
+    services = [s for s in app.findall("service") if s.get(ns + "name") == ".HarnessService"]
+    check(len(services) == 1 and services[0].get(ns + "process") == ":harness"
+          and services[0].get(ns + "exported") == "false"
+          and services[0].get(ns + "stopWithTask") == "false",
+          "HarnessService must run privately and independently of the UI task")
+    for source in root.rglob("*"):
+        if source.suffix not in {".kt", ".java"} or source.name == "HarnessEndpoint.kt":
+            continue
+        code = re.sub(r"(?m)//.*$|/\*[\s\S]*?\*/", "", source.read_text())
+        check(not re.search(r'\bNativeHarness\b|loadLibrary\s*\(\s*"onagents_mobile"', code),
+              f"{source} bypasses the private Harness endpoint")
+    print("PASS  Android client and private Harness service boundary")
+
+
 def dart() -> None:
     for path, allowed in DART.items():
         folder = ROOT / path
@@ -162,3 +185,4 @@ if __name__ == "__main__":
     rust(options.target)
     if not options.rust_only:
         dart()
+        android()

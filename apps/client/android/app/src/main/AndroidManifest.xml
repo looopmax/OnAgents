@@ -27,6 +27,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Keep the workspace writer and JNI out of the Flutter process. -->
+        <service
+            android:name=".HarnessService"
+            android:exported="false"
+            android:process=":harness"
+            android:stopWithTask="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

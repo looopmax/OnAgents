@@ -1,40 +1,30 @@
 package dev.looopmax.onagents
 
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-// One FIFO across engine recreation. Neither library loading nor SQLite runs
-// on the Android main thread. Keep Activity and FlutterEngine out of this object.
-// Release the thread when idle. The Rust process slot outlives the thread.
+// Client process only. Serialize IPC across engine replacement without
+// blocking the Flutter or Android main thread. Holds no native writer.
 private val worker = ThreadPoolExecutor(
     0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(),
-) { Thread(it, "OnAgents-Harness") }
+) { Thread(it, "OnAgents-IPC") }
 private val main = Handler(Looper.getMainLooper())
 
-internal object NativeHarness {
-    init { System.loadLibrary("onagents_mobile") }
-
-    external fun enter(directory: ByteArray): Long
-    external fun leave(owner: Long): Int
-    external fun restart(owner: Long): Int
-    external fun exchange(owner: Long, command: ByteArray, reply: ByteArray): Int
-}
-
-private const val INVALID = -1
-private const val INACTIVE = -2
-private const val STOPPED = -3
-private const val STORAGE = -4
-private const val INTERNAL = -5
-private const val MAX_COMMAND = 64 * 1024
-private const val MAX_REPLY = 1024 * 1024
+internal const val INVALID = -1
+internal const val INACTIVE = -2
+internal const val STOPPED = -3
+internal const val STORAGE = -4
+internal const val INTERNAL = -5
+internal const val MAX_COMMAND = 64 * 1024
+internal const val MAX_REPLY = 1024 * 1024
+internal const val CHUNK = 48 * 1024
 
 private fun failure(code: Int) = when (code) {
     INVALID -> "invalid"
@@ -44,55 +34,56 @@ private fun failure(code: Int) = when (code) {
     else -> "internal"
 }
 
-// Worker-only state for one visible interval. Rust owns the process singleton.
-// A directory and an ownership token are never sent over the Flutter channel.
-private class Foreground(private val app: Context) {
-    private var token = 0L
-    private val output by lazy { ByteArray(MAX_REPLY) }
+internal interface HarnessConnection {
+    fun service(): CompletableFuture<IHarness>
+    fun close()
+}
 
-    fun enter() {
-        token = try {
-            val directory = app.noBackupFilesDir.absolutePath.encodeToByteArray()
-            NativeHarness.enter(directory)
-        } catch (_: LinkageError) {
-            INTERNAL.toLong()
-        } catch (_: Exception) {
-            STORAGE.toLong()
-        }
-    }
+// Worker only. Tokens belong to a particular Binder instance. On reconnect,
+// acquire a new one, even if a restarted process reuses the same token number.
+private class Foreground(val connection: HarnessConnection) {
+    private var remote: IHarness? = null
+    private var token = 0L
 
     fun leave() {
-        if (token > 0) {
-            val code = NativeHarness.leave(token)
-            if (code < 0 && code != INACTIVE) {
-                Log.w("OnAgents", "Harness shutdown failed ($code)")
-            }
+        try {
+            if (token > 0) remote?.detach(token)
+        } catch (_: Exception) {
+            // A dead process has already released its file locks.
+        } finally {
+            main.post { connection.close() }
         }
-        token = 0
     }
 
-    fun call(command: ByteArray?): Pair<Int, ByteArray?> {
-        if (token <= 0) enter()
-        if (token <= 0) return token.toInt() to null
-        if (command == null) return NativeHarness.restart(token) to null
-        val count = NativeHarness.exchange(token, command, output)
-        // A terminal storage failure or a trapped panic retires the native
-        // workspace. Let the next explicit SYNC acquire a new owner.
-        if (count == STORAGE || count == INTERNAL) leave()
-        return if (count in 1..MAX_REPLY) {
-            0 to output.copyOf(count)
-        } else {
-            (if (count < 0) count else INTERNAL) to null
+    fun call(service: IHarness, command: ByteArray?): Pair<Int, ByteArray?> {
+        if (service !== remote || token <= 0) {
+            remote = service
+            token = service.attach()
+            if (token <= 0) return token.toInt() to null
         }
+        if (command == null) return service.restart(token) to null
+        val size = service.exchange(token, command)
+        if (size !in 1..MAX_REPLY) {
+            if (size == INTERNAL || size == STORAGE) token = 0
+            return (if (size < 0) size else INTERNAL) to null
+        }
+        val bytes = ByteArray(size)
+        var offset = 0
+        while (offset < size) {
+            val chunk = service.read(token, offset)
+            if (chunk.size != minOf(size - offset, CHUNK)) return INTERNAL to null
+            chunk.copyInto(bytes, offset)
+            offset += chunk.size
+        }
+        return 0 to bytes
     }
 }
 
 internal class HarnessChannel(
-    private val app: Context,
     messenger: BinaryMessenger,
+    private val connect: () -> HarnessConnection,
 ) {
-    // Main thread only. Reject an old engine even if its first open failed
-    // and it has no Rust token yet. A retry must never steal ownership.
+    // Main thread only. A failed or replaced engine cannot steal ownership.
     private companion object {
         var visible: Foreground? = null
     }
@@ -105,17 +96,16 @@ internal class HarnessChannel(
 
     fun enter() {
         if (detached || current != null) return
-        val owner = Foreground(app)
+        val owner = Foreground(connect())
         current = owner
         visible = owner
-        worker.execute(owner::enter)
     }
 
     fun leave() {
         val owner = current ?: return
         current = null
         if (visible === owner) visible = null
-        // Finish already accepted work before checkpointing and dropping the writer.
+        // Drain accepted calls before relinquishing the foreground lease.
         worker.execute(owner::leave)
     }
 
@@ -142,11 +132,10 @@ internal class HarnessChannel(
             }
             else -> return result.notImplemented()
         }
+        val service = owner.connection.service()
         worker.execute {
             val (code, bytes) = try {
-                owner.call(command)
-            } catch (_: LinkageError) {
-                INTERNAL to null
+                owner.call(service.get(7, TimeUnit.SECONDS), command)
             } catch (_: Exception) {
                 INTERNAL to null
             }

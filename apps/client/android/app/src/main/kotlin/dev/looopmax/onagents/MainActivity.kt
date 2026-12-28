@@ -8,11 +8,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        harness = HarnessChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val app = applicationContext
+        harness = HarnessChannel(flutterEngine.dartExecutor.binaryMessenger) { HarnessBinding(app) }
     }
 
     override fun onStart() {
-        // Queue enter before Flutter delivers the foreground notification.
+        // Bind before Flutter delivers its foreground notification.
         harness?.enter()
         super.onStart()
     }

@@ -7,7 +7,8 @@ public class Context {
     public volatile int opens;
 
     public File getNoBackupFilesDir() {
-        assert Thread.currentThread().getName().equals("OnAgents-Harness");
+        // JVM tests dispatch Binder inline on the client IPC worker.
+        assert Thread.currentThread().getName().equals("OnAgents-IPC");
         opens++;
         return directory;
     }

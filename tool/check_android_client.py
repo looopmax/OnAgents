@@ -13,6 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 
 PACKAGE = "dev.looopmax.onagents"
+SERVICE = f"{PACKAGE}:harness"
 COMPONENT = f"{PACKAGE}/.MainActivity"
 SERIAL = os.environ.get("ANDROID_SERIAL", "")
 LEASE = f"/data/data/{PACKAGE}/no_backup/workspace.sqlite3.writer"
@@ -70,7 +71,7 @@ def launch(recreate: bool = False, expected: str = "本机工作台") -> None:
 
 def identity() -> tuple[str, str]:
     pid = shell(f"pidof {PACKAGE}")
-    require(pid.isdigit(), "Expected a single application PID")
+    require(pid.isdigit(), "Expected a single client PID")
     rows = [
         row for row in shell("dumpsys activity activities").splitlines()
         if re.search(r"\bHist\s*#\d+", row) and COMPONENT in row
@@ -81,7 +82,14 @@ def identity() -> tuple[str, str]:
     return pid, "/".join(record.groups())
 
 
-def writer(pid: str, held: bool) -> None:
+def harness_pid(client: str) -> str:
+    pid = shell(f"pidof {SERVICE} || true")
+    require(pid.isdigit() and pid != client, f"Expected a separate Harness PID, got {pid!r}")
+    return pid
+
+
+def writer(client: str, held: bool) -> None:
+    pid = harness_pid(client) if held else None
     # Optional Linux lock evidence on an already privileged AOSP test image.
     # Never request elevated access or touch the contents of the database.
     if shell("id -u") != "0":
@@ -97,6 +105,58 @@ def writer(pid: str, held: bool) -> None:
             return
         time.sleep(0.25)
     raise SystemExit(f"Unexpected SQLite writer state, expected held={held}")
+
+
+def isolation(client: tuple[str, str], device: str, has_member: bool) -> tuple[str, str]:
+    pid = client[0]
+    service = harness_pid(pid)
+    writer(pid, True)
+    # Only signal the selected emulator's exact client PID. A force-stop
+    # would terminate all package processes and would not test isolation.
+    check = f'test "$(pidof {PACKAGE})" = "{pid}"'
+    shell(f"{check} && kill -STOP {pid}")
+    try:
+        require("T (stopped)" in shell(f"cat /proc/{pid}/status"), "Client did not freeze")
+        require(harness_pid(pid) == service, "Freezing the client restarted the Harness")
+        writer(pid, True)
+        # ActivityManager dispatches this to the service's main thread.
+        # An inert process retaining a lock would not answer the dump.
+        dump = shell(f"dumpsys activity service {PACKAGE}/.HarnessService")
+        require(f"pid={service}" in dump and "nothing to dump" in dump,
+                "Harness service did not respond independently of its frozen UI")
+        shell(f"{check} && kill -KILL {pid}")
+    finally:
+        shell(f"{check} && kill -CONT {pid} || true")
+    require(harness_pid(pid) == service, "Killing the client also killed the Harness")
+    writer(pid, True)
+    launch()
+    controls = screen("停止本机服务")
+    replacement = identity()
+    require(replacement[0] != pid and harness_pid(replacement[0]) == service,
+            "Cold UI failed to reconnect to the original service")
+    require(profile(controls) == device and (not has_member or "成员已保存" in controls),
+            "Reconnection changed the workspace")
+    writer(replacement[0], True)
+    print(f"PASS  Frozen/killed Client {pid}, new Client {replacement[0]}, "
+          f"same Harness and sole writer {service}", flush=True)
+    return replacement
+
+
+def recover_service(client: tuple[str, str], device: str, has_member: bool) -> None:
+    pid = harness_pid(client[0])
+    shell(f'test "$(pidof {SERVICE})" = "{pid}" && kill -KILL {pid}')
+    require(identity() == client, "Losing the service replaced the UI")
+    # Re-enter the foreground to request a read-only SYNC, never a retry of
+    # a previously submitted write. Android supplies a fresh Binder.
+    shell("input keyevent KEYCODE_HOME")
+    launch()
+    controls = screen("停止本机服务")
+    require(identity() == client and harness_pid(client[0]) != pid,
+            "Client did not reconnect after Harness death")
+    writer(client[0], True)
+    require(profile(controls) == device and (not has_member or "成员已保存" in controls),
+            "Recovered Harness lost committed data")
+    print("PASS  Harness process recovery without replacing the Client", flush=True)
 
 
 def profile(controls: dict[str, str]) -> str:
@@ -136,11 +196,15 @@ def main() -> None:
                         help="Save the default member only if the workspace is empty")
     parser.add_argument("--check-conflict", action="store_true",
                         help="Also simulate a competing writer on an already rooted AOSP emulator")
+    parser.add_argument("--check-isolation", action="store_true",
+                        help="Stop the UI and service separately on a rooted AOSP emulator")
     args = parser.parse_args()
     require(SERIAL.startswith("emulator-") and shell("getprop ro.kernel.qemu") == "1",
             "Set ANDROID_SERIAL to a disposable Android emulator")
     require(shell(f"pm path {PACKAGE}").startswith("package:"), "Install the APK first")
     privileged = shell("id -u") == "0"
+    if args.check_isolation:
+        require(privileged, "Isolation checks require a disposable rooted AOSP emulator")
     if args.check_conflict:
         require(privileged and shell("command -v flock || true"), "Test image must allow flock")
     print("SQLite writer checks:", "enabled" if privileged else "skipped (non-root)")
@@ -209,6 +273,9 @@ def main() -> None:
     require(not has_member or "成员已保存" in cold, "Member missing after process death")
     writer(replacement[0], True)
     print("PASS  Cold recovery after process termination", replacement, flush=True)
+    if args.check_isolation:
+        replacement = isolation(replacement, device, has_member)
+        recover_service(replacement, device, has_member)
     if args.check_conflict:
         conflict(replacement, device)
 

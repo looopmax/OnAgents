@@ -1,6 +1,9 @@
 import android.content.Context;
 import android.os.Handler;
 import dev.looopmax.onagents.HarnessChannel;
+import dev.looopmax.onagents.HarnessConnection;
+import dev.looopmax.onagents.HarnessEndpoint;
+import dev.looopmax.onagents.IHarness;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.FlutterException;
 import io.flutter.plugin.common.MethodCall;
@@ -8,9 +11,10 @@ import io.flutter.plugin.common.StandardMethodCodec;
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 
-// One real MethodChannel per engine. Only the Android event loop and the app
-// directory are controlled here. The payloads are raw local.proto v3 messages.
+// Use the generated Binder interface locally. The emulator exercises process
+// death and serialization with the same APK. Messages are local.proto v3.
 public final class OwnershipTest implements BinaryMessenger {
     private static final StandardMethodCodec CODEC = StandardMethodCodec.INSTANCE;
     private static final byte[] SYNC = {8, 3};
@@ -49,7 +53,7 @@ public final class OwnershipTest implements BinaryMessenger {
     }
 
     private void receive(String expected) throws InterruptedException {
-        if (outcome == null) Handler.deliver();
+        while (outcome == null) Handler.deliver();
         assert expected.equals(outcome) : "Expected " + expected + ", got " + outcome;
     }
 
@@ -58,15 +62,73 @@ public final class OwnershipTest implements BinaryMessenger {
         receive(status);
     }
 
+    private static final class Connection implements HarnessConnection {
+        CompletableFuture<IHarness> future;
+        boolean closed;
+        Connection(IHarness endpoint) { future = CompletableFuture.completedFuture(endpoint); }
+        @Override public CompletableFuture<IHarness> service() {
+            assert !closed;
+            return future;
+        }
+        @Override public void close() { closed = true; }
+    }
+
+    private static final class LargeReply extends IHarness.Default {
+        final byte[] reply = new byte[1024 * 1024];
+        int calls, opens, reads;
+        boolean broken;
+        LargeReply() {
+            for (int i = 0; i < reply.length; i++) reply[i] = (byte) (i % 251);
+        }
+        @Override public long attach() { opens++; return 1L; }
+        @Override public int exchange(long token, byte[] bytes) {
+            assert token == 1L;
+            calls++;
+            return reply.length;
+        }
+        @Override public byte[] read(long token, int offset) {
+            reads++;
+            if (broken && offset > 0) return new byte[0];
+            return Arrays.copyOfRange(reply, offset, Math.min(offset + 48 * 1024, reply.length));
+        }
+    }
+
+    private static void replies() throws InterruptedException {
+        var engine = new OwnershipTest();
+        var first = new LargeReply();
+        var connection = new Connection(first);
+        var channel = new HarnessChannel(engine, () -> connection);
+        channel.enter();
+        engine.expect(SYNC, "ok");
+        assert Arrays.equals(engine.reply, first.reply) && first.reads == 22;
+        first.broken = true;
+        engine.expect(SYNC, "internal");
+        assert first.calls == 2 : "A lost chunk replayed a command";
+        var pending = new CompletableFuture<IHarness>();
+        connection.future = pending;
+        engine.submit(STOP);
+        var replacement = new LargeReply();
+        connection.future = CompletableFuture.completedFuture(replacement);
+        pending.completeExceptionally(new IllegalStateException("Binder died"));
+        engine.receive("internal");
+        assert replacement.calls == 0 : "Queued STOP migrated to a new service";
+        engine.expect(SYNC, "ok");
+        assert first.opens == 1 && replacement.opens == 1 && replacement.calls == 1;
+        channel.detach();
+        while (!connection.closed) Handler.deliver();
+        System.out.println("PASS  1 MiB replies, truncated transfer, fresh binding, no replay");
+    }
+
     private static void run(File workspace) throws InterruptedException {
         var app = new Context();
         app.directory = new File(workspace, "missing");
         var old = new OwnershipTest();
         var current = new OwnershipTest();
         var next = new OwnershipTest();
-        var first = new HarnessChannel(app, old);
-        var second = new HarnessChannel(app, current);
-        var third = new HarnessChannel(app, next);
+        var service = new HarnessEndpoint(app);
+        var first = new HarnessChannel(old, () -> new Connection(service));
+        var second = new HarnessChannel(current, () -> new Connection(service));
+        var third = new HarnessChannel(next, () -> new Connection(service));
 
         first.enter();
         old.expect(SYNC, "storage");
@@ -126,6 +188,7 @@ public final class OwnershipTest implements BinaryMessenger {
             System.exit(1);
         });
         run(new File(args[0]));
+        replies();
         // Do not wait for the idle timeout of the Android process worker.
         System.exit(0);
     }

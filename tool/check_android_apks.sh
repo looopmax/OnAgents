@@ -24,6 +24,16 @@ for arch in "$@"; do
   grep -Eq 'android:launchMode\(.*\)=\(type 0x10\)0x2$' "$tmp/manifest"
   grep -Eq 'android:documentLaunchMode\(.*\)=\(type 0x10\)0x3$' "$tmp/manifest"
   grep -Eq 'android:allowBackup\(.*\)=\(type 0x12\)0x0$' "$tmp/manifest"
+  # Verify all attributes on the same service in the merged APK, not just
+  # matches somewhere in the manifest (other services can be contributed).
+  awk '/E: / {service = /E: service /} service {print}' "$tmp/manifest" |
+    awk '/E: service / {if (block ~ /"dev\.looopmax\.onagents\.HarnessService"/) print block; block=""}
+         {block=block $0 "\n"}
+         END {if (block ~ /"dev\.looopmax\.onagents\.HarnessService"/) print block}' >"$tmp/service"
+  test "$(grep -c 'E: service ' "$tmp/service")" = 1
+  grep -Eq 'android:process\(.*\)=":harness"' "$tmp/service"
+  grep -Eq 'android:exported\(.*\)=\(type 0x12\)0x0$' "$tmp/service"
+  grep -Eq 'android:stopWithTask\(.*\)=\(type 0x12\)0x0$' "$tmp/service"
 
   for lib in libapp.so libflutter.so libonagents_mobile.so; do
     unzip -p "$apk" "lib/$arch/$lib" >"$tmp/$lib"
