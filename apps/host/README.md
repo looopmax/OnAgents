@@ -37,6 +37,18 @@ CMAKE_BUILD_PARALLEL_LEVEL=3 cargo build --locked --release --features inference
 
 默认特性不编译原生推理引擎，适合快速验证数据库、文件、协议及真实进程通信。此构建会明确报告缺少推理组件。`--features inference` 构建才能安装模型并生成正文。
 
+### 双端设备发现
+
+在仓库根目录执行下列命令。先在 `apps/client` 安装 Flutter 依赖。Linux 需允许普通用户创建用户与网络命名空间，安装 util-linux、iproute2，内核支持 veth。向[脚本](../../tool/check_linux_discovery.sh)传入解压后的服务路径即可，无需模型。脚本新建两个临时工作区，通过虚拟网卡连接两个真实进程。隔离失败即退出，不会改用现有局域网。
+
+```sh
+./tool/check_linux_discovery.sh /path/to/OnAgents/onagents-host
+```
+
+[客户端测试](../client/tool/discovery_smoke.dart)验证默认关闭、改名、双方可见、对方退出后过期、再次加入更新临时标识以及拒绝过期操作。[运行截图](../../docs/screenshots/devices-nearby.png)来自同样的隔离方式。
+
+### 本机模型与会话
+
 已完成客户端依赖安装后，可在仓库根目录执行下列额外测试。将 `MODEL` 指向与支持清单匹配的模型文件。测试创建隔离数据目录，额外占用约 1.1 GiB，正常结束后清理。它启动真实进程并导入模型，不自动下载权重。推荐 `--harness` 路径。模型按目标生成问题，暂停后重启，提交类型化回答并重复提交，再续接与验收四轮，检查压缩事件、重启恢复和首轮原文。历史资料样例另有 `--team-only` 测试。无参数模式保留了之前的专项样例断言，结果受小模型内容质量影响。
 
 ```sh

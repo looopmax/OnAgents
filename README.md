@@ -14,9 +14,9 @@
 4. 结果可修改、对比版本、复制或导出 Markdown。个人无附件任务验收后可以[继续对话](docs/screenshots/agent-continue.png)。早期对话会按完整问答对压缩为节选，任务原文仍可打开。「新任务」从独立会话开始。
 5. 需要多位成员时，在「我的小组」创建小组。当前支持资料员、审校和编辑三种职责，从 1–3 份 UTF-8 文本或 Markdown 中选取依据，保留问答和来源行号。
 
-| [我的设备](docs/devices.md) | [多设备分工示例](docs/screenshots/devices-offline.png) |
+| [Linux 局域网发现实测](docs/devices.md) | [多设备分工示例](docs/screenshots/devices-offline.png) |
 | --- | --- |
-| ![本机的名称、模型和运行状态](docs/screenshots/devices-local.png) | ![模拟的工作站、手机、笔记本、平板](docs/screenshots/devices-preview.png) |
+| ![隔离网络中两个独立服务互相发现，附近的客厅电脑标为未配对](docs/screenshots/devices-nearby.png) | ![模拟的工作站、手机、笔记本、平板](docs/screenshots/devices-preview.png) |
 
 在可信局域网内，两台 Linux 电脑都开启 2 分钟发现后可查看附近设备。**发现到的设备未配对，当前不能跨设备派工。** [手机端多设备示例](docs/screenshots/devices-android.png)可从群聊顶部打开，带有独立的模拟标识。真实配对、授权同步与 P2P 传输见[后续设计](docs/connectivity.md)。
 
