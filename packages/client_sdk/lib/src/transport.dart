@@ -1,0 +1,70 @@
+import 'dart:typed_data';
+
+import 'package:protobuf/protobuf.dart' show InvalidProtocolBufferException;
+
+import 'generated/local.pb.dart';
+
+/// No listener owns the endpoint. A timeout, rejected command, incompatible
+/// reply or dropped connection must never trigger a second launch.
+class HarnessUnavailable implements Exception {
+  const HarnessUnavailable();
+}
+
+const protocolVersion = 3;
+
+/// Only raised by a read-only probe against a known older listener.
+class LegacyHarness implements Exception {
+  const LegacyHarness(this.version);
+  final int version;
+}
+
+abstract interface class LocalTransport {
+  Future<void> start();
+  Future<Reply> request(Command command);
+}
+
+const maxCommandBytes = 64 * 1024;
+const maxReplyBytes = 1024 * 1024;
+
+/// The only wire contract needed by IPC and future in-process bindings.
+/// A transport owns its envelope, lifecycle and caller authentication.
+abstract class BinaryTransport implements LocalTransport {
+  Future<Uint8List> exchange(Uint8List body);
+
+  @override
+  Future<Reply> request(Command command) async {
+    final bytes = command.writeToBuffer();
+    if (bytes.isEmpty || bytes.length > maxCommandBytes) {
+      throw const FormatException('命令长度无效。');
+    }
+    final data = await exchange(bytes);
+    if (data.isEmpty || data.length > maxReplyBytes) {
+      throw const FormatException('回执长度无效。');
+    }
+    final Reply reply;
+    try {
+      reply = Reply.fromBuffer(data);
+    } on InvalidProtocolBufferException {
+      throw const FormatException('无法解码回执。');
+    }
+    if (command.version == protocolVersion &&
+        command.operation == Operation.SYNC &&
+        const {1, 2}.contains(reply.version)) {
+      throw LegacyHarness(reply.version);
+    }
+    if (reply.version != command.version) {
+      throw const FormatException('请检查本机服务版本。');
+    }
+    // An empty success must not be interpreted as a committed decision.
+    if ([
+              reply.hasSnapshot(),
+              reply.stopping,
+              reply.error.isNotEmpty,
+            ].where((value) => value).length !=
+            1 ||
+        (reply.stopping && command.operation != Operation.STOP_HOST)) {
+      throw const FormatException('无法确认操作结果。');
+    }
+    return reply;
+  }
+}

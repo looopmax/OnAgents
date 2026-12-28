@@ -1,33 +1,58 @@
 #!/usr/bin/env bash
-# Developer verification. Model weights and the native inference build are optional.
+# Run from a clean checkout. Model weights and native inference are optional.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-root="$PWD"
-if [[ "$(uname -s)" == Linux ]]; then
-  (
-    cd apps/host
-    cargo fmt --check
-    cargo test --locked
-  )
+
+if [[ $# -gt 1 || ($# == 1 && $1 != --rust-only) ]]; then
+  echo 'usage: tool/check.sh [--rust-only]' >&2
+  exit 2
 fi
+
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+if [[ $# == 1 ]]; then
+  exec python3 tool/check_architecture.py --rust-only
+fi
+
+cargo build -p onagents-interop --locked
+target=$(cargo metadata --locked --no-deps --format-version 1 |
+  python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
+fixture="$target/debug/onagents-interop"
+if [[ -x "$fixture.exe" ]]; then fixture="$fixture.exe"; fi
+if command -v protoc-gen-dart >/dev/null; then
+  ./tool/check_protos.sh
+else
+  echo 'Skipping optional Dart codegen comparison (install protoc_plugin per protocols/README.md).'
+fi
+
+for package in client_sdk demo; do
+  (
+    cd "packages/$package"
+    dart pub get --enforce-lockfile
+    if [[ "$package" == demo ]]; then scripts=bin; else scripts=tool; fi
+    dart format --output=none --set-exit-if-changed "$scripts" lib/*.dart lib/src/*.dart test
+    dart analyze --fatal-infos
+    dart test --reporter=expanded
+    dart run "$scripts/interop.dart" "$fixture"
+  )
+done
+
+for package in packages/platform packages/ui packages/chat apps/client examples/demo; do
+  (
+    cd "$package"
+    flutter pub get --enforce-lockfile
+    sources=(lib test)
+    if [[ -d tool ]]; then sources+=(tool); fi
+    dart format --output=none --set-exit-if-changed "${sources[@]}"
+    flutter analyze --no-pub
+    flutter test --no-pub --reporter=expanded
+  )
+done
 (
-  cd protocols/interop
-  cargo fmt --check
-  cargo test --locked
-  cargo build --locked
-)
-(
-  cd packages/demo
-  dart pub get --enforce-lockfile
-  dart format --output=none --set-exit-if-changed bin lib/*.dart lib/src/*.dart test
-  dart analyze --fatal-infos
-  dart test --reporter=expanded
-  dart run bin/interop.dart "$root/protocols/interop/target/debug/onagents-interop"
-)
-(
-  cd apps/client
+  cd tests/integration
   flutter pub get --enforce-lockfile
-  dart format --output=none --set-exit-if-changed lib/*.dart lib/agent_ui lib/devices lib/local/*.dart test tool
-  flutter analyze --no-pub
-  flutter test --no-pub --reporter=expanded
+  dart format --output=none --set-exit-if-changed ./*.dart
+  dart analyze --fatal-infos
 )
+python3 tool/check_architecture.py

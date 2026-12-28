@@ -1,0 +1,11 @@
+[package]
+name = "onagents-models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+onagents-core.workspace = true
+onagents-memory.workspace = true
+serde.workspace = true

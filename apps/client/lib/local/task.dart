@@ -1,19 +1,13 @@
-import 'dart:convert';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' hide Step;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_chat/onagents_chat.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 
-import '../design.dart';
 import '../devices/devices.dart';
-import '../dialogs.dart' show panel, confirm;
-import 'compare.dart';
-import 'generated/local.pb.dart';
-import '../agent_ui/surface.dart';
-import 'conversation.dart';
-import 'session.dart';
 import 'setup.dart';
-import 'team_timeline.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -97,13 +91,9 @@ class _NewLocalTaskState extends State<NewLocalTask> {
 
   Future<void> attach() async {
     try {
-      final chosen = await openFiles(
-        acceptedTypeGroups: const [
-          XTypeGroup(label: '文本与 Markdown', extensions: ['txt', 'md']),
-        ],
-      );
+      final chosen = await chooseDocuments();
       if (!mounted || chosen.isEmpty) return;
-      final merged = {...files, ...chosen.map((f) => f.path)};
+      final merged = {...files, ...chosen};
       if (merged.length > 3) {
         _notice(context, '每项任务最多选择三份资料。');
         return;
@@ -397,17 +387,11 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
   Future<void> export(Draft draft) async {
     final output = '${draft.text}\n';
     try {
-      final location = await getSaveLocation(
-        suggestedName: 'OnAgents-${task.row.id}-v${draft.version}.md',
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'Markdown', extensions: ['md']),
-        ],
+      final saved = await saveMarkdown(
+        'OnAgents-${task.row.id}-v${draft.version}.md',
+        output,
       );
-      if (location == null) return;
-      await XFile.fromData(
-        utf8.encode(output),
-        mimeType: 'text/markdown',
-      ).saveTo(location.path);
+      if (!saved) return;
       if (mounted) _notice(context, '已导出 v${draft.version}。');
     } catch (_) {
       if (mounted) _notice(context, '未能保存文件，请检查位置与写入权限。');
@@ -812,6 +796,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final displayed = task;
       final wide = box.maxWidth >= 900;
       final narrow = box.maxWidth < 550;
       final showCancel = stage != Stage.ACCEPTED && stage != Stage.CANCELLED;
@@ -931,8 +916,18 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           session.view?.session.canContinue == true)
                         NextTurn(
                           key: ValueKey(task.row.id),
-                          task: task,
-                          session: session,
+                          cancelled: stage == Stage.CANCELLED,
+                          onSubmit:
+                              session.ready &&
+                                  !session.working &&
+                                  !session.sending
+                              ? (text, ask) => session.submit(
+                                  Operation.START,
+                                  target: displayed,
+                                  text: text,
+                                  requestInput: ask,
+                                )
+                              : null,
                         ),
                     ],
                   ),

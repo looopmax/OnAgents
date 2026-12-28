@@ -49,6 +49,6 @@
 
 ## 工程验证
 
-在仓库根目录运行 `./tool/check.sh`。本轮通过 Host 18 项单测和 3 项真实进程测试、Rust 协议 3 项、Dart 模拟服务 16 项以及 Flutter 32 项，共 72 项。另有 Dart 与 Rust 协议互测、格式检查、静态分析、Rust Clippy 和带推理特性的 release 测试。真实模型回归需要单独运行 [local_smoke.dart](../apps/client/tool/local_smoke.dart)，复现命令见 [Host 开发说明](../apps/host/README.md)。
+在仓库根目录运行 `./tool/check.sh`。本轮通过 Host 18 项单测和 3 项真实进程测试、Rust 协议 3 项、Dart 模拟服务 16 项以及 Flutter 32 项，共 72 项。另有 Dart 与 Rust 协议互测、格式检查、静态分析、Rust Clippy 和带推理特性的 release 测试。真实模型回归需要单独运行 [local_smoke.dart](../tests/integration/local_smoke.dart)，复现命令见 [Host 开发说明](../apps/host/README.md)。
 
 执行端只包含一个本机成员。多成员模拟群的聊天、资料、权限和历史均与本机任务隔离。下一阶段将按 [M2 验收计划](validation.md)检验真实成员间的提问、资料隔离、预算和协作成果。

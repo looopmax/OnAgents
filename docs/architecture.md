@@ -1,14 +1,14 @@
-# 技术架构提案 · 多设备上的一个个人空间 · v0.4
+# 技术架构提案 · 多设备上的一个个人空间 · v0.4.1
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**当前实现**　[Linux 工作台](foundation-results.md)以 Flutter 客户端连接独立的 [Rust Harness](../apps/host/README.md)。本机用户通过 Unix 套接字提交命令。[执行循环](agent-loop.md)负责提问、权限、调用预留和恢复。SQLite 保存原始任务、执行设备、会话事件和上下文缓存。[临时发现](devices.md)只交换展示信息。其余章节描述目标架构，跨设备身份认证、配对和调度尚未上线。
+**当前实现**　[Linux 工作台](refactor-results.md)以 Flutter 客户端连接持有 [Rust Harness](../crates/runtime) 的 [Linux Host](../apps/host/README.md)。本机用户通过 Unix 套接字提交命令。[执行循环](agent-loop.md)负责提问、权限、调用预留和恢复。SQLite 保存原始任务、执行设备、会话事件和上下文缓存。[临时发现](devices.md)只交换展示信息。其余章节描述目标架构，跨设备身份认证、配对和调度尚未上线。
 
 ## 运行边界与选型
 
-采用 [Flutter 六端客户端](clients.md)。Rust + Tokio Host 服务负责调度、网络与权限，使用 SQLite（WAL）和本地文件存储，系统安全存储保管设备私钥。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
+采用 [Flutter 六端客户端](clients.md)。Rust Harness 负责调度和授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite（WAL）保存数据。未来接入配对后由系统安全存储保管设备私钥。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
 
-### 部署方式
+### 目标部署方式
 
 | 形态 | 运行方式 | 生命周期 |
 | --- | --- | --- |
@@ -22,16 +22,23 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 ### Host 运行时与跨端复用
 
-建议将状态机和授权校验保留在 Rust 内。Bun 与 TypeScript 可用于流程定义、构建时校验和生成测试数据。需要 JS 生态的桌面工具单独评估受限的辅助进程。适合隔离的自研计算规则可编译成随应用交付的 Wasm，在 Rust 中限制资源并解释执行。各端均能在没有 Bun 的情况下启动客户端。依据与实验限制见 [Host 选型](host-stack.md)。
+状态机和授权校验位于共享 Rust 库。Bun 与 TypeScript 可用于流程定义、构建时校验和生成测试数据。需要 JS 生态的桌面工具单独评估受限的辅助进程。适合隔离的自研计算规则可编译成随应用交付的 Wasm，在 Rust 中限制资源并解释执行。各端均能在没有 Bun 的情况下启动客户端。依据与实验限制见 [Host 选型](host-stack.md)。
 
-### 规划目录
+### 已落地的工程目录
 
-- MVP 只包含 `apps/client`（Flutter 客户端）和 `apps/host`（Rust 服务）两个应用入口。
-- 预留 `apps/cli` 作为后续可选的服务器运维、网络诊断与开发调试入口。它复用 Host 管理接口和权限校验，客户端与 Host 的构建、启动和运行均不依赖它。
-- `packages/{ui,chat,client_sdk,platform}` 存放 Dart 组件、聊天交互、通信 SDK 和平台接口。
-- `crates/{core,runtime,scheduler,memory,models,tools,network,storage,bridge}` 按职责拆分 Rust 模块。无界面构建无需 Flutter 工具链。
-- `protocols/` 存放 Protobuf 定义，`tests/` 存放跨语言协议样例与多设备集成测试。
-- `experiments/mobile-host/` 单独验证 Android JNI、iOS 静态库和 Wasm 可移植性，不参加产品构建。
+在 0.4.1 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)。
+
+- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。两个正式入口分别独立构建。
+- `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
+- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 是可嵌入的 Rust 代码。`crates/storage` 提供 SQLite 实现，`crates/network` 提供可选发现。运行时接受仓库和文件能力，并向宿主返回模型调用，不依赖具体数据库、推理引擎或异步执行器。
+- `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
+- `examples/demo` 和 `packages/demo` 组成独立模拟环境。`experiments/mobile-host` 单独验证 Android JNI、iOS 静态库和 Wasm。这两条路径均不参与生产启动。
+
+当前没有 `apps/cli`。若未来出现独立运维需求，可在复用 Host 权限检查的前提下增加诊断入口。
+
+### 目标部署示意
+
+下图说明配对后的协作目标，当前仍限本机执行。
 
 ```mermaid
 flowchart LR

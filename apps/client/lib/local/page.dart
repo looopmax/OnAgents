@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 
-import '../design.dart';
 import '../devices/devices.dart';
-import '../dialogs.dart' show confirm;
-import 'generated/local.pb.dart';
-import 'session.dart';
 import 'setup.dart';
 import 'task.dart';
 import 'team_form.dart';
-import 'transport.dart';
 
 class LocalPage extends StatefulWidget {
   const LocalPage({super.key, this.transport, this.session})
-    : assert(transport == null || session == null);
+    : assert((transport == null) != (session == null));
   final LocalTransport? transport;
   final LocalSession? session;
   @override
@@ -31,9 +27,7 @@ class _LocalPageState extends State<LocalPage> {
   @override
   void initState() {
     super.initState();
-    session =
-        widget.session ??
-        (LocalSession(widget.transport ?? localTransport())..connect());
+    session = widget.session ?? (LocalSession(widget.transport!)..connect());
   }
 
   @override
@@ -349,23 +343,6 @@ class _LocalPageState extends State<LocalPage> {
                 ],
               ),
             ),
-            const Divider(color: Color(0x22ffffff)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-              child: _Nav(
-                leading: const Icon(
-                  LucideIcons.messagesSquare,
-                  color: navSecondary,
-                  size: 19,
-                ),
-                title: '体验模拟群聊',
-                trailing: LucideIcons.arrowUpRight,
-                onTap: () {
-                  closeMenu();
-                  context.go('/room/weekly');
-                },
-              ),
-            ),
           ],
         ),
       ),
@@ -466,8 +443,8 @@ class _LocalPageState extends State<LocalPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session,
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: session.changes,
     builder: (context, _) {
       final compact = MediaQuery.sizeOf(context).width < 790;
       final task = session.online && !drafting ? session.task : null;

@@ -10,3 +10,13 @@ coverage/
 
 # Local evaluation packages
 /dist/
+
+# Cargo workspace
+target/
+
+# Flutter plugin discovery
+.flutter-plugins-dependencies
+.flutter-plugins
+
+# Python build tools
+__pycache__/

@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/host",
+    "crates/*",
+    "tests/interop",
+    "tests/embedded",
+]
+exclude = ["experiments/mobile-host"]
+
+[workspace.package]
+version = "0.4.1"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[workspace.dependencies]
+onagents-core = { path = "crates/core" }
+onagents-memory = { path = "crates/memory" }
+onagents-models = { path = "crates/models" }
+onagents-tools = { path = "crates/tools" }
+onagents-scheduler = { path = "crates/scheduler" }
+onagents-runtime = { path = "crates/runtime" }
+onagents-bridge = { path = "crates/bridge" }
+onagents-network = { path = "crates/network" }
+onagents-storage = { path = "crates/storage" }
+
+fs2 = "0.4"
+libc = "0.2"
+prost = "0.13"
+prost-build = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"

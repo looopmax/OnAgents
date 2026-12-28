@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-
-import '../design.dart';
-import '../dialogs.dart' show panel;
-import '../local/generated/local.pb.dart';
-import '../local/session.dart';
-import 'device_art.dart';
-import 'preview.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 
 Future<void> showDevices(BuildContext context, LocalSession session) =>
     panel<void>(context, '我的设备', _Devices(session), width: 618);
@@ -294,8 +289,8 @@ class _DevicesState extends State<_Devices> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session,
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: session.changes,
     builder: (context, _) {
       final view = session.view;
       if (view == null || !view.hasDevice()) {

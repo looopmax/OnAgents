@@ -31,7 +31,7 @@ android {
 
     buildTypes {
         release {
-            // M0 packages are for local evaluation only, never Play Store distribution.
+            // Development packages are for local evaluation only, never Play Store distribution.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -1,0 +1,11 @@
+name: onagents_client_sdk
+description: Transport-neutral Dart client for the OnAgents Harness.
+publish_to: none
+version: 0.4.1
+environment:
+  sdk: ^3.9.0
+dependencies:
+  protobuf: ^5.1.0
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

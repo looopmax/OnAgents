@@ -2,7 +2,9 @@
 
 用自己的电脑和手机，组建一支个人智能体团队。在群里说出目标，成员之间可以提问、分工、互相审阅，最后交付一份可追溯的成果。
 
-**0.4.0 的 Linux 完整包**带有 Flutter 工作台和自研 Rust Harness。打开客户端会自动启动或连接本机服务。模型安装好后可以断网工作。当前可用能力包括个人会话、按目标生成交互、小组核对资料、本机任务追溯和临时发现附近设备。其他平台当前提供模拟界面。日常使用无需命令行。
+**0.4.1 的 Linux 完整包**带有 Flutter 工作台和自研 Rust Harness。打开客户端会自动启动或连接本机服务。模型安装好后可以断网工作。当前可用能力包括个人会话、按目标生成交互、小组核对资料、本机任务追溯和临时发现附近设备。日常使用无需命令行。
+
+**本轮暂停扩展业务。** [共享 Harness](docs/engineering.md) 已从 Linux 进程中拆出，Rust 运行时和协议桥在六个目标完成编译。Android 模拟器已运行进程内测试。当前只有 Linux 完整包接通真实模型、文件权限和界面，详见[验证记录](docs/refactor-results.md)。
 
 ## 先看设备，再交给成员
 
@@ -18,27 +20,29 @@
 | --- | --- |
 | ![隔离网络中两个独立服务互相发现，附近的客厅电脑标为未配对](docs/screenshots/devices-nearby.png) | ![模拟的工作站、手机、笔记本、平板](docs/screenshots/devices-preview.png) |
 
-在可信局域网内，两台 Linux 电脑都开启 2 分钟发现后可查看附近设备。**发现到的设备未配对，当前不能跨设备派工。** [手机端多设备示例](docs/screenshots/devices-android.png)可从群聊顶部打开，带有独立的模拟标识。真实配对、授权同步与 P2P 传输见[后续设计](docs/connectivity.md)。
+在可信局域网内，两台 Linux 电脑都开启 2 分钟发现后可查看附近设备。**发现到的设备未配对，当前不能跨设备派工。** 独立演示中的[手机端多设备示例](docs/screenshots/devices-android.png)可从群聊顶部打开，带有独立的模拟标识。真实配对、授权同步与 P2P 传输见[后续设计](docs/connectivity.md)。
 
-关闭窗口后，已启动的工作和本次发现仍由本机服务管理。右上角电源按钮可停止服务。升级前先关闭旧窗口，确认后仅停止空闲的旧服务，旧数据库会先备份。详见[启动与升级](docs/harness.md)。
+关闭窗口后，已启动的工作和本次发现仍由本机服务管理。右上角电源按钮可停止服务。从 0.4.0 切换时，先等任务结束，停止旧服务并关闭旧窗口。两版共用 v3 协议和数据格式。更早的 v1、v2 数据库会在迁移前自动备份。详见[启动与升级](docs/harness.md)。
 
 本机数据库和备份未加密，包含已提交回答、任务原文、文件路径和可能的引用摘录。小模型可能理解错误或遗漏事实，请在验收前核对。
 
 ## 从工作台到执行服务
 
+- [独立 Harness 源码包](crates/README.md)可用 `python3 tool/build_harness.py` 生成。解压后直接运行 `cargo test --locked -p onagents-embedded`，不需要客户端、Flutter 或模型。
+- [工程目录、依赖方向与新宿主接入](docs/engineering.md)说明哪些代码在各端共用，以及如何在没有 Flutter 的环境测试。
 - [Harness 源码调研与取舍](docs/harness-research.md)覆盖运行循环、会话、暂停恢复、压缩与声明式界面。
 - [运行循环和会话存储](docs/agent-loop.md)解释本机实现、事务、用量和恢复边界。
-- [0.4 验证记录](docs/foundation-results.md)汇总真实推理、旧库迁移、发现及测试限制。
+- [0.4.0 历史验证](docs/foundation-results.md)汇总真实推理、旧库迁移、发现及测试限制。
 - [完整包构建与离线测试](apps/host/README.md)和[本机协议](protocols/README.md)面向开发者。
 
 ## 体验模拟群聊
 
-完整包可从侧栏进入「体验模拟群聊」。单独构建 Flutter 客户端时默认进入模拟模式。可在此体验成员交流、待办、审批、离线和多设备角色。模拟数据在内存里，不会读取项目原件或调用模型。开发者可使用独立 WSS 服务让两台客户端观察同一个模拟任务。
+模拟群聊已移至独立的 [examples/demo](examples/demo/README.md)。生产客户端缺少服务时会说明原因，不会进入模拟群聊。可在此体验成员交流、待办、审批、离线和多设备角色。模拟数据在内存里，不会读取项目原件或调用模型。开发者可使用独立 WSS 服务让两台客户端观察同一个模拟任务。
 
 - [手机布局与视觉取舍](docs/design.md)
 - [不租服务器，设备如何互联](docs/connectivity.md)
 - [Host 选型与 Android、iOS 实验](docs/host-stack.md)
-- [运行客户端与模拟服务](apps/client/README.md)
+- [生产客户端](apps/client/README.md)和[模拟客户端与 WSS 服务](examples/demo/README.md)
 - [Protobuf 样例与 Dart/Rust 互测](protocols/README.md)
 - [M0 验证记录与平台限制](docs/m0-results.md)
 - [六端手工验证清单](docs/m0-platforms.md)
@@ -57,7 +61,7 @@
 | [模型网关](docs/models.md) | 首次安装后怎样获得可用的本地推理能力？ |
 | [交付与验收](docs/validation.md) | 如何证明协作有效、权限受控、故障可恢复？ |
 
-架构目标是 Flutter 六端客户端、Rust 独立 Host 和 P2P 通信。当前 Rust Host 已在 Linux 运行，使用本机 Unix 套接字和 SQLite。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。设备配对和分布式调度仍待实现。
+架构目标是 Flutter 六端客户端、可嵌入的 Rust Harness 和 Host 间的 P2P 通信。Linux Host 通过本机 Unix 套接字连接客户端，使用 SQLite 持久化。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。设备配对和分布式调度仍待实现。
 
 ## 实施顺序
 

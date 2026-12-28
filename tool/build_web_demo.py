@@ -1,4 +1,4 @@
-"""Build the local-only UI review from the locked Flutter client on Debian."""
+"""Build the local-only UI review from the isolated Flutter example on Debian."""
 
 from pathlib import Path
 import shutil
@@ -15,16 +15,15 @@ LICENSE = Path("/usr/share/doc/fonts-noto-cjk/copyright")
 
 
 def build(stage: Path) -> None:
-    # Keep desktop and mobile bundles free of the web font. The two packages
-    # retain their existing relative paths and the client's dependency lock.
-    for package in ("apps/client", "packages/demo"):
+    # Keep desktop and mobile bundles free of the web font. These packages
+    # retain their existing relative paths and the example's dependency lock.
+    for package in ("examples/demo", "packages/demo", "packages/ui"):
         src, dst = ROOT / package, stage / package
         shutil.copytree(src / "lib", dst / "lib")
         for name in ("pubspec.yaml", "pubspec.lock"):
             shutil.copyfile(src / name, dst / name)
 
-    client = stage / "apps/client"
-    shutil.copytree(ROOT / "apps/client/assets", client / "assets")
+    client = stage / "examples/demo"
     web = client / "web"
     shutil.copytree(ROOT / "tool/web_demo", web)
     shutil.copyfile(ROOT / "apps/client/linux/runner/onagents.png", web / "favicon.png")

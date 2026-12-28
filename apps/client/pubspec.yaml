@@ -1,22 +1,23 @@
 name: onagents
-description: OnAgents personal agent workspace and local desktop client.
+description: Production OnAgents client and workstation screens.
 publish_to: none
-version: 0.4.0+5
+version: 0.4.1+6
 environment:
   sdk: ^3.9.0
 dependencies:
-  cupertino_icons: ^1.0.8
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  file_selector: ^1.0.4
-  protobuf: ^5.1.0
-  flutter_riverpod: ^2.6.1
-  go_router: ^16.2.5
   lucide_icons: ^0.257.0
-  onagents_demo:
-    path: ../../packages/demo
+  onagents_chat:
+    path: ../../packages/chat
+  onagents_client_sdk:
+    path: ../../packages/client_sdk
+  onagents_platform:
+    path: ../../packages/platform
+  onagents_ui:
+    path: ../../packages/ui
 dev_dependencies:
   flutter_test:
     sdk: flutter

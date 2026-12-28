@@ -1,14 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:onagents/design.dart';
-import 'package:onagents/local/compare.dart';
-import 'package:onagents/local/generated/agent_ui.pb.dart';
-import 'package:onagents/local/generated/local.pb.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/local/prompts.dart';
-import 'package:onagents/local/session.dart';
-import 'package:onagents/local/transport.dart';
+import 'package:onagents_chat/onagents_chat.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 
 class MemoryLink implements LocalTransport {
   MemoryLink(this.snapshot, {this.running = true});

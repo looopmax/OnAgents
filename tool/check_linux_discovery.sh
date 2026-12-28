@@ -7,8 +7,8 @@ if [[ $# != 1 || ! -x $1 || ! -f $1 ]]; then
   exit 2
 fi
 host="$(realpath "$1")"
-cd "$(dirname "$0")/../apps/client"
-test -f .dart_tool/package_config.json || { echo 'Run flutter pub get in apps/client first.' >&2; exit 2; }
+cd "$(dirname "$0")/../tests/integration"
+test -f .dart_tool/package_config.json || { echo 'Run flutter pub get in tests/integration first.' >&2; exit 2; }
 
 # Keep *all* network setup inside a fresh user and network namespace.
 # If unshare is unavailable, fail without falling back to the user's network.
@@ -49,5 +49,5 @@ for pair in "$left:oa-a:1" "$right:oa-b:2"; do
   "${run[@]}" link set "$dev" up
   "${run[@]}" route add 239.255.76.65/32 dev "$dev"
 done
-dart --packages=.dart_tool/package_config.json tool/discovery_smoke.dart "$a" "$b"
+dart --packages=.dart_tool/package_config.json discovery_smoke.dart "$a" "$b"
 ISOLATED

@@ -1,5 +1,7 @@
+#![cfg(all(target_os = "linux", not(target_env = "ohos")))]
 //! Exercise the same executable, framing and database used by the desktop.
 //! A fresh data directory keeps these tests independent of installed models.
+use onagents_core::wire;
 use prost::Message;
 use std::{
     fs,
@@ -10,9 +12,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-#[path = "../src/schema.rs"]
-mod schema;
-use schema::local::v3 as wire;
 use wire::{Command, Member, Operation, Reply};
 
 const TIMEOUT: Duration = Duration::from_secs(5);

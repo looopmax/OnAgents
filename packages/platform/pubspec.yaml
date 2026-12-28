@@ -1,0 +1,16 @@
+name: onagents_platform
+description: Platform adapters for OnAgents IPC, startup and native file dialogs.
+publish_to: none
+version: 0.4.1
+environment:
+  sdk: ^3.9.0
+dependencies:
+  flutter:
+    sdk: flutter
+  file_selector: ^1.0.4
+  onagents_client_sdk:
+    path: ../client_sdk
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

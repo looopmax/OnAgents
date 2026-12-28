@@ -1,0 +1,12 @@
+[package]
+name = "onagents-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+onagents-core.workspace = true
+onagents-models.workspace = true
+onagents-scheduler.workspace = true
+onagents-tools.workspace = true

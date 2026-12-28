@@ -1,0 +1,12 @@
+[package]
+name = "onagents-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+onagents-core.workspace = true
+onagents-runtime.workspace = true
+prost.workspace = true
+sha2.workspace = true

@@ -1,29 +1,31 @@
 [package]
 name = "onagents-host"
-version = "0.4.0"
-edition = "2021"
-rust-version = "1.85"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The desktop process is a Linux adapter. Embedded clients use onagents-runtime directly.
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
+onagents-bridge.workspace = true
+onagents-core.workspace = true
+onagents-models.workspace = true
+onagents-network.workspace = true
+onagents-runtime.workspace = true
+onagents-storage.workspace = true
+onagents-tools = { workspace = true, features = ["linux-files"] }
+fs2.workspace = true
+libc.workspace = true
+llama-cpp-2 = { version = "=0.1.161", default-features = false, optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "system-proxy"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
 
 [features]
 inference = ["dep:llama-cpp-2"]
 
-[dependencies]
-fs2 = "0.4"
-libc = "0.2"
-llama-cpp-2 = { version = "=0.1.161", default-features = false, optional = true }
-prost = "0.13"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "system-proxy"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
-rustix = { version = "1", features = ["fs"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.10"
-socket2 = { version = "0.6", features = ["all"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
-
-[build-dependencies]
-prost-build = "0.13"
-
 [dev-dependencies]
-tempfile = "3"
+prost.workspace = true
+tempfile.workspace = true

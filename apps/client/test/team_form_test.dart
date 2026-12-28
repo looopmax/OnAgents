@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:onagents/local/generated/local.pb.dart';
 import 'package:onagents/local/team_form.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
 void main() {
   Future<void> openForm(

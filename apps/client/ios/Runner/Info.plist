@@ -4,8 +4,6 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>连接局域网内的 OnAgents 模拟协作服务。</string>
 	<key>CFBundleDisplayName</key>
 	<string>OnAgents</string>
 	<key>CFBundleExecutable</key>

@@ -12,7 +12,7 @@
 
 ## 两台客户端交接同一任务
 
-测试使用默认群 `weekly`、三份合成周记、一个运行在开发机回环地址的 Dart WSS 模拟服务。Linux GTK 调试客户端和 Android x86_64 release 客户端连接同一服务，Android 通过 `adb reverse tcp:9443 tcp:9443` 映射端口。客户端只加载开发证书的公有部分。可按[双端步骤](../apps/client/README.md)复现。
+测试使用默认群 `weekly`、三份合成周记、一个运行在开发机回环地址的 Dart WSS 模拟服务。Linux GTK 调试客户端和 Android x86_64 release 客户端连接同一服务，Android 通过 `adb reverse tcp:9443 tcp:9443` 映射端口。客户端只加载开发证书的公有部分。可按[双端步骤](../examples/demo/README.md)复现。
 
 | 操作 | 观察与证据 |
 | --- | --- |
@@ -52,7 +52,7 @@ Flutter 3.38.9、Dart 3.10.8、Rust 1.85.1、protoc 3.21.12。仓库根目录运
 
 ## 连续输出的性能
 
-使用 [stream_profile.dart](../apps/client/tool/stream_profile.dart) 在 1320 × 860 窗口运行 profile 构建。云端容器有 4 核 CPU 配额，无独立 GPU。先装入 10,000 条中文历史，再由四位成员各每秒发送 20 个数字片段，持续 60 秒。逐人核对 1,200 个片段，合计 4,800 个，两个后端的内容均正确。
+使用 [stream_profile.dart](../examples/demo/tool/stream_profile.dart) 在 1320 × 860 窗口运行 profile 构建。云端容器有 4 核 CPU 配额，无独立 GPU。先装入 10,000 条中文历史，再由四位成员各每秒发送 20 个数字片段，持续 60 秒。逐人核对 1,200 个片段，合计 4,800 个，两个后端的内容均正确。
 
 任一帧的构建或栅格化超过 16,667 微秒即记为慢帧。P95 取每帧两者的较大值。分母是 Flutter 上报的实际帧数。两组均达到至少 1,080 帧的样本要求。
 
@@ -74,4 +74,4 @@ Flutter 3.38.9、Dart 3.10.8、Rust 1.85.1、protoc 3.21.12。仓库根目录运
 | Mesa llvmpipe，基线 | 500 / 1,341 | 37.29% | 68.95 ms | 307.5 MiB | 2 |
 | Mesa llvmpipe，候选 | 438 / 1,467 | 29.86% | 40.81 ms | 280.8 MiB | 2 |
 
-软件渲染通过本轮建议阈值。Mesa 的栅格化仍有 419 帧超标。前者用 `FLUTTER_LINUX_RENDERER=software`，后者用 `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe`。应用没有强制用户切换渲染后端。运行环境有波动，单轮对比不能代表真机或给出稳定提升幅度。保留[时间线回归测试](../apps/client/test/timeline_perf_test.dart)，还需 60 Hz 参考机复测。
+软件渲染通过本轮建议阈值。Mesa 的栅格化仍有 419 帧超标。前者用 `FLUTTER_LINUX_RENDERER=software`，后者用 `LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe`。应用没有强制用户切换渲染后端。运行环境有波动，单轮对比不能代表真机或给出稳定提升幅度。保留[时间线回归测试](../examples/demo/test/timeline_perf_test.dart)，还需 60 Hz 参考机复测。

@@ -1,4 +1,4 @@
-import 'generated/local.pb.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
 const defaultMemberName = '阿澈';
 const defaultMemberInstructions = '根据用户目标整理信息并给出具体、可执行的建议。缺少依据时明确说明。';

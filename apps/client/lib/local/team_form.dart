@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 
-import '../design.dart';
-import '../dialogs.dart' show FormBlock;
-import 'generated/local.pb.dart';
 import 'prompts.dart';
 
 /// Opens the configuration form for a self-contained local three-person team.

@@ -1,0 +1,7 @@
+/// Protobuf v3 commands, structured input, transports and session lifecycle.
+library;
+
+export 'src/generated/agent_ui.pb.dart';
+export 'src/generated/local.pb.dart';
+export 'src/session.dart';
+export 'src/transport.dart';

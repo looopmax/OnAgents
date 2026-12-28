@@ -44,4 +44,4 @@
 | 阅读 | 桌面正文 16、紧凑正文 15、标题 17–20 逻辑像素 | 跟随系统缩放，标题过长省略，正文自然换行。任务栏收起后仍有任务入口 |
 | 分栏 | 宽度 760 起显示常驻侧栏，1130 起可同时展示任务栏 | 文字显著放大时优先会话可读性。正文区域最大宽度 920，超宽窗口不拉长单行 |
 
-具体组件见[主题](../apps/client/lib/design.dart)、[头像与品牌](../apps/client/lib/art.dart)、[任务封面](../apps/client/lib/landscape.dart)、[消息与输入](../apps/client/lib/timeline.dart)和[审批与成果](../apps/client/lib/tasks.dart)。
+具体组件见[主题](../packages/ui/lib/src/design.dart)、[头像与品牌](../packages/ui/lib/src/art.dart)、[任务封面](../packages/ui/lib/src/landscape.dart)、[消息与输入](../examples/demo/lib/timeline.dart)和[审批与成果](../examples/demo/lib/tasks.dart)。

@@ -35,7 +35,7 @@ def notices(packages: list[dict], output: Path) -> None:
     shutil.copyfile(CLIENT / "assets/licenses/Apache-2.0.txt", output / "Apache-2.0.txt")
     with (output / "Rust-dependencies.txt").open("w", encoding="utf-8") as out:
         for item in sorted(packages, key=lambda p: p["name"]):
-            if item["name"] == "onagents-host":
+            if item["source"] is None:
                 continue
             directory = Path(item["manifest_path"]).parent
             print("\n" + "=" * 72, file=out)

@@ -1,0 +1,15 @@
+name: onagents_integration
+description: Linux multi-process integration drivers using the public client and platform packages.
+publish_to: none
+version: 0.4.1
+environment:
+  sdk: ^3.9.0
+dependencies:
+  onagents:
+    path: ../../apps/client
+  onagents_client_sdk:
+    path: ../../packages/client_sdk
+  onagents_platform:
+    path: ../../packages/platform
+dev_dependencies:
+  flutter_lints: ^6.0.0

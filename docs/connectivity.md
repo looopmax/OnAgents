@@ -49,4 +49,4 @@ flowchart LR
 
 0.4 的两个 Linux Harness 已通过一对隔离的虚拟网卡[互相发现](screenshots/devices-nearby.png)。各自使用独立的数据库和网络命名空间，无外网路由。测试覆盖关闭发现、对方条目过期和再次加入。设备仍处于未配对状态。验证条件和限制见[验证记录](foundation-results.md)。
 
-M0 仅用合成周记和内存状态验证交互。Linux 与 Android 模拟器可以通过开发机上的测试 WSS 服务交接同一份任务，详见[实测记录](m0-results.md)与[复现步骤](../apps/client/README.md)。该实验用回环地址和模拟器端口映射。真实扫码配对、mDNS、Host 之间的 QUIC、离线持久化与跨网穿透均未在此实验中验证。
+M0 仅用合成周记和内存状态验证交互。Linux 与 Android 模拟器可以通过开发机上的测试 WSS 服务交接同一份任务，详见[实测记录](m0-results.md)与[复现步骤](../examples/demo/README.md)。该实验用回环地址和模拟器端口映射。真实扫码配对、mDNS、Host 之间的 QUIC、离线持久化与跨网穿透均未在此实验中验证。

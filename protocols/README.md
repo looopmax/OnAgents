@@ -9,11 +9,13 @@
 - 资料编号从 1 开始。审批只允许非空、不重复的有效编号。拒绝后可以重新申请，或交付标明缺口的草稿。
 - 临时片段按消息标识和从零开始的序号追加。缺片时等待最终快照，重连先取快照。没有离线提交队列。
 
-## Linux 本地协议
+## 本机协议和进程内调用
 
-[local.proto](local.proto) 定义 `onagents.local.v3`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
+[local.proto](local.proto) 定义 `onagents.local.v3`，供本机客户端和嵌入式宿主提交命令。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
 
-从 0.2.1 起，[主客户端](../docs/harness.md)固定连接 `$HOME/.local/share/onagents/host.sock`。`XDG_DATA_HOME` 只影响首次启动时选用的存储目录。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，读写超时为 5 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
+[协议桥](../crates/bridge/src/lib.rs)处理命令正文和回执。Linux 进程先验证同一系统用户并移除长度前缀，进程内调用直接传入原始 Protobuf 字节。原始命令摘要包含未知字段，不可先解码、重编码再计算。调用方身份、消息帧和生命周期由外层管理。[进程内测试](../tests/embedded/harness.rs)复用相同入口。
+
+从 0.2.1 起，Linux [主客户端](../docs/harness.md)固定连接 `$HOME/.local/share/onagents/host.sock`。`XDG_DATA_HOME` 只影响首次启动时选用的存储目录。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，Host 读写超时为 5 秒，客户端等待回执的超时为 6 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
 
 `Command.version` 和 `Reply.version` 当前为 3。Host 拒绝其他命令版本，客户端校验回执与请求版本一致。仅当只读探测识别 v1 或 v2 服务并经用户确认升级时，客户端才会使用旧服务对应版本的 SYNC 检查空闲状态。确认空闲后，发送一次携带空 `expected_activity` 的同版本 STOP_HOST。升级过程不会向旧服务发送任务命令。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。新建独立任务无需修订号。续接和已有任务变更带所见任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
 
@@ -29,7 +31,7 @@
 ### 设备
 
 - `Snapshot.device` 是当前本机资料。`Task.execution_device` 是任务创建时的快照，旧任务可能为空。`RENAME_DEVICE` 绑定所见 `device_id`、设备修订号和新名称，不能给附近设备改名。
-- `DISCOVER_DEVICES` 也要核对本机资料。只在显式开启期间返回 `Snapshot.discovery`，包含倒计时和未认证的可见设备。`END_DISCOVERY` 使用 `discovery.activity_id` 作为 `expected_activity`，与任务活动分开。详见[发现协议边界](../docs/devices.md)。
+- `DISCOVER_DEVICES` 也要核对本机资料。只在显式开启期间返回 `Snapshot.discovery`，包含倒计时和未认证的可见设备。`END_DISCOVERY` 使用 `discovery.activity_id` 作为 `expected_activity`，与任务活动分开。发现的活动 ID 取自发起命令的 ID。同一活动仍在进行时，重复命令返回当前快照。过期的启动和关闭命令都不能影响新的发现。详见[发现协议边界](../docs/devices.md)。
 
 ### 小组
 
@@ -40,16 +42,19 @@
 
 ## 生成与核对
 
-使用 protoc 3.21.12、Dart protoc_plugin 24.0.0 和 protobuf 5.1.0。在仓库根目录执行，先将 Pub 全局可执行目录加入 PATH。Dart 生成文件提交在客户端源码中，Rust Host 由 `apps/host/build.rs` 在 Cargo 构建时直接从 proto 生成。
+使用 protoc 3.21.12、Dart protoc_plugin 24.0.0 和 protobuf 5.1.0。在仓库根目录执行，先将 Pub 全局可执行目录加入 PATH。生产 Dart 生成文件提交在纯 Dart SDK 中，模拟协议留在模拟包内。共享 Rust 类型由 `crates/core/build.rs` 在 Cargo 构建时直接从 proto 生成。
 
 ```sh
 dart pub global activate protoc_plugin 24.0.0
 protoc -Iprotocols --dart_out=packages/demo/lib/src/generated protocols/demo.proto
-protoc -Iprotocols --dart_out=apps/client/lib/local/generated protocols/agent_ui.proto protocols/local.proto
-git diff -- packages/demo/lib/src/generated apps/client/lib/local/generated
+protoc -Iprotocols --dart_out=packages/client_sdk/lib/src/generated protocols/agent_ui.proto protocols/local.proto
+git diff -- packages/demo/lib/src/generated packages/client_sdk/lib/src/generated
+./tool/check_protos.sh
 ./tool/check.sh
 ```
 
-Rust 的 prost-build 在构建时直接读取协议。验证程序让 Rust 编码一条批准命令，Dart 解码后检查字段，再把有中文修改意见的命令交给 Rust 解码。两次传输都附带一个未知字段，并单独断言拒绝主版本冲突。该程序只供工程测试，不是用户端 CLI。
+[生产协议互测](../tests/interop/src/local.rs)使用 [Dart SDK](../packages/client_sdk/tool/interop.dart) 编码一份 v3 表单回答，Rust 通过正式协议桥解码、验证 UI v1 并生成回执，再由 Dart 校验版本、回答和任务快照。
 
-`./tool/check.sh` 覆盖客户端、模拟协议的 Rust/Dart 互测以及 Linux 上的 Host 测试。Linux 的[进程测试](../apps/host/tests/ipc.rs)通过真实套接字检查帧错误、单实例、目录权限和持久化。另用 [Dart 与真实推理组件的端到端测试](../apps/host/README.md)核对本机工作流。
+模拟协议验证程序让 Rust 编码一条批准命令，Dart 解码后检查字段，再把有中文修改意见的命令交给 Rust 解码。两次传输都附带一个未知字段，并单独断言拒绝主版本冲突。该程序只供工程测试，不是用户端 CLI。
+
+`./tool/check.sh` 覆盖客户端、两种协议的 Rust/Dart 互测以及 Linux 上的 Host 测试。安装 protoc-gen-dart 后会自动在临时目录重新生成并比对两套代码。Linux 的[进程测试](../apps/host/tests/ipc.rs)通过真实套接字检查帧错误、单实例、目录权限和持久化。另用 [Dart 与真实推理组件的端到端测试](../apps/host/README.md)核对本机工作流。

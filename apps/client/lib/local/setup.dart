@@ -1,12 +1,11 @@
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import '../design.dart';
-import '../dialogs.dart' show FormBlock, panel, confirm;
-import 'generated/local.pb.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart';
+import 'package:onagents_ui/onagents_ui.dart';
+
 import 'prompts.dart';
-import 'session.dart';
 
 Future<void> editMember(BuildContext context, LocalSession session) async {
   final current = session.view!.hasMember() ? session.view!.member : null;
@@ -109,8 +108,8 @@ Future<void> modelSettings(BuildContext context, LocalSession session) =>
     panel<void>(
       context,
       '本地模型',
-      ListenableBuilder(
-        listenable: session,
+      StreamBuilder<void>(
+        stream: session.changes,
         builder: (context, _) => _ModelSettings(session),
       ),
       width: 525,
@@ -122,13 +121,9 @@ class _ModelSettings extends StatelessWidget {
 
   Future<void> _import(BuildContext context) async {
     try {
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(label: 'GGUF 模型', extensions: ['gguf']),
-        ],
-      );
+      final file = await chooseModel();
       if (file != null && context.mounted) {
-        await session.submit(Operation.IMPORT_MODEL, text: file.path);
+        await session.submit(Operation.IMPORT_MODEL, text: file);
       }
     } catch (_) {
       if (context.mounted) {

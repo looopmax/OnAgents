@@ -1,0 +1,21 @@
+[package]
+name = "onagents-embedded"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A second, headless consumer. Nothing here is linked into a release application.
+[[test]]
+name = "embedded"
+path = "harness.rs"
+
+[dev-dependencies]
+onagents-bridge.workspace = true
+onagents-core.workspace = true
+onagents-models.workspace = true
+onagents-runtime.workspace = true
+onagents-storage.workspace = true
+onagents-tools.workspace = true
+prost.workspace = true
+tempfile.workspace = true
