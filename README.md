@@ -50,8 +50,8 @@ B、C 在核验身份后通过 QUIC 直连，正文和结果不经过 A。消息
 
 ## 从工作台到执行服务
 
+- [架构基建核查](docs/foundation-audit.md)对照产品目标梳理实际运行边界、六端证据、故障回归和下一步验收条件。
 - [多 Host 独立源码包](crates/README.md)可用 `python3 tool/build_harness.py --with-hosts` 生成。自带成员规则、可选的 QUIC 适配器、存储和多实例测试，可脱离客户端运行。
-
 - [独立 Harness 源码包](crates/README.md)可用 `python3 tool/build_harness.py` 生成。解压后直接运行 `cargo test --locked -p onagents-embedded`，不需要客户端、Flutter 或模型。
 - [工程目录、依赖方向与新宿主接入](docs/engineering.md)说明哪些代码在各端共用，以及如何在没有 Flutter 的环境测试。
 - [Harness 源码调研与取舍](docs/harness-research.md)覆盖运行循环、会话、暂停恢复、压缩与声明式界面。

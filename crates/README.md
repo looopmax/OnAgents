@@ -19,9 +19,11 @@ cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage
 
 1. 只使用设备目录的宿主无需注册智能体。需要协作时，由本机宿主在启动和每次配置变更后调用 `Links::update_agents`。可传一组 `onagents_core::agents::LocalAgent`，也可用 `workspace_agents(primary.as_ref(), &teams)` 从当前工作区生成。用稳定的本机槽位标记同一份配置。槽位、小组和提示词留在本机。注册不会自动开放智能体。
 2. 使用 `HostStore` 或提供 `Repository::read_mailbox` 和 `save_mailbox` 的实现。后者必须保证提交成功后才返回，连带成员变更时需要同一事务。默认实现不接受投递写入。先完成可信本机的开放操作，才能得到直连目录。每台最多开放 4 位。
-3. 宿主空闲且模型就绪时，在一次 `tick` 后调用 `Links::reserve`。只有接收方本机用户已经允许、身份和发布记录仍有效的请求才会返回。用 `Harness::begin_text(&job.id, &job.member, &job.text, env)` 取得一次模型调用。它与本机任务共用一个执行位置，不能触发工作区工具或带入聊天历史。
-4. 继续驱动 `tick`，处理每条本机控制后也要检查 `Links::is_running`。若任务失效，停止推理并用 `Harness::end_text` 释放凭据。正常完成时也用该方法归还结果，再对仍在执行的记录调用 `Links::finish(&job.id, result.as_deref())`，其中 `result` 为 `Option<String>`。启动失败或没有结果时传 `None`。持久化失败应停止该驱动并重新打开仓库，不能重放已开始的推理。
+3. 宿主空闲且模型就绪时，在一次 `tick` 后调用 `Links::reserve`。调度器从可达、已获批且身份和发布仍有效的请求中按本机批准顺序领取。用 `Harness::begin_text(&job.id, &job.member, &job.text, env)` 取得一次模型调用。它与本机任务共用一个执行位置，不能触发工作区工具或带入聊天历史。
+4. 每次 `tick` 和本机控制后检查 `Links::is_running`。若任务失效，停止推理并用 `Harness::end_text` 释放凭据。已核验的撤销导致运行中任务失效时，即使事务失败也要停止推理，继续驱动 `tick` 以便补写。正常完成时也用 `end_text` 归还结果，再对仍在执行的记录调用 `Links::finish(&job.id, result.as_deref())`，其中 `result` 为 `Option<String>`。启动失败或没有结果时传 `None`。`reserve` 或 `finish` 返回持久化错误应停止该驱动并重新打开仓库，不能重放已开始的推理。
 5. 结果先留在接收端，用户单独确认后才可回传。断线不影响本机任务。关闭前终止工作并释放凭据和 `Links`。移动 C 接口目前没有装配此网络驱动。
+
+随包的 `HostStore` 在同一笔事务中分别保存旧版可读的收件箱和本机批准顺序。旧程序写入收件箱时，数据库清除过时的排序索引。自定义仓库若需要兼容旧程序，可用 `Mailbox::split_approval_order` 拆分保存，用 `with_approval_order` 恢复后再调用 `validate`。索引只能排序，不能赋予执行权。远端撤回、已核验的撤权和任务到期都可能使运行失效，宿主应在每次轮询后检查执行凭据。
 
 独立示例见 `crates/network/src/links/tests.rs`、`crates/network/src/links/tests/delivery.rs` 和 `tests/embedded/harness.rs`。带网络的源码包还可以直接复验两台设备同时请求第三台执行、第一项在运行中被撤销、第二项接续且旧回调失效。下面的测试在进程内装配 Harness、三个独立的 SQLite 信任库与真实 QUIC，推理使用固定回复。入口为 `crates/network/src/links/tests/delivery/embedded.rs`。
 

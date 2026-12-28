@@ -96,6 +96,8 @@ flowchart TB
 
 ## 最小验证路径
 
+[架构检查](../tool/check_architecture.py)要求生产 Rust 工作区成员、应用与 Dart 包先登记依赖方向。单独的网络适配器不能链接工作区执行器，平台通道由 `packages/platform` 创建，Android 只有独立服务可以构造 `HarnessEndpoint`。接入新平台或模块时，同步核对依赖表和[反例测试](../tool/test_architecture.py)。这些静态检查覆盖依赖图、清单和典型源码写法，进程与授权边界还需实际故障测试。
+
 在仓库根目录执行。Rust 需要 1.85 或更新版本、Cargo 和 protoc。验证和打包脚本需要 Python 3.11+。构建 SQLite 适配器还需要 C 编译器。
 
 ```sh
