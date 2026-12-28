@@ -200,6 +200,28 @@ fn legacy_approvals_precede_new_work_without_synthesizing_approval() {
 }
 
 #[test]
+fn approval_index_only_orders_jobs_already_authorized_by_the_receiver() {
+    let (mut a, mut b) = pair();
+    let id = b.receive(&a.send(true, 3)).unwrap().id;
+    let fake = BTreeMap::from([(id.clone(), 1)]);
+    assert!(b.db.clone().with_approval_order(fake).is_err());
+    b.decide(Action::AllowRun, &id).unwrap();
+    let (body, order) = b.db.split_approval_order();
+    assert!(!serde_json::to_string(&body)
+        .unwrap()
+        .contains("approval_order"));
+    assert!(
+        body.into_owned()
+            .with_approval_order(order.clone())
+            .unwrap()
+            == b.db
+    );
+    b.decide(Action::RefuseWork, &id).unwrap();
+    assert!(b.db.clone().with_approval_order(order).is_err());
+    assert!(b.reserve().is_none());
+}
+
+#[test]
 fn invalid_local_approval_order_is_rejected_and_refusal_frees_its_position() {
     let (mut a, mut b) = pair();
     let first = b.receive(&a.send(true, 3)).unwrap().id;

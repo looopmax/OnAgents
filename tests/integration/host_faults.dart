@@ -34,9 +34,11 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
   }
 }
 
-// Abort just the trust-version update, after SQLite has begun the transaction.
-// Regular mailbox writes must work so that a real worker can start first.
-Future<void> failMembershipWrite(Node n, bool fail) async {
+enum WriteFault { membership, approvalOrder }
+
+// Abort one specific write after SQLite has begun the transaction. All
+// unrelated writes must still work, including a real worker's reservation.
+Future<void> failWrite(Node n, WriteFault fault, bool fail) async {
   final database = '${n.home}/.local/share/onagents/hosts.sqlite3';
   final result = await Process.run('python3', [
     '-c',
@@ -46,15 +48,21 @@ import sqlite3, sys
 db = Path(sys.argv[1]).resolve(strict=True)
 assert db.is_relative_to('/tmp') and db.parents[4].name.startswith('oa-hosts-')
 with sqlite3.connect(db.as_uri() + '?mode=rw', uri=True) as conn:
-    if sys.argv[2] == 'true':
-        conn.execute('''CREATE TRIGGER fail_trust_update AFTER UPDATE OF book ON host_registration
+    if sys.argv[3] == 'false':
+        conn.execute('DROP TRIGGER test_write_failure')
+    elif sys.argv[2] == 'membership':
+        conn.execute('''CREATE TRIGGER test_write_failure AFTER UPDATE OF book ON host_registration
             WHEN json_extract(CAST(new.book AS TEXT), '$.trust_version') >
                  json_extract(CAST(old.book AS TEXT), '$.trust_version')
             BEGIN SELECT RAISE(ABORT, 'test trust update'); END''')
+    elif sys.argv[2] == 'approvalOrder':
+        conn.execute('''CREATE TRIGGER test_write_failure AFTER INSERT ON host_approval_order
+            BEGIN SELECT RAISE(ABORT, 'test approval ordering'); END''')
     else:
-        conn.execute('DROP TRIGGER fail_trust_update')
+        raise ValueError('unknown failure')
 """,
     database,
+    fault.name,
     fail.toString(),
   ]);
   check(

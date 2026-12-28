@@ -296,6 +296,44 @@ async fn fresh_authority_required_after_queueing_and_before_reserving() {
 }
 
 #[tokio::test]
+async fn sqlite_restores_receiver_approval_order_and_clears_it_on_claim() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut a, mut b) = (node("A"), persisted_node(&tmp, "B"));
+    associate(&mut a, &mut b).await;
+    pub_agent(&mut a);
+    pub_agent(&mut b);
+    b.set_model_ready(true);
+    until(&mut [&mut a, &mut b], |n| view(n[0]).peers.len() == 1).await;
+    let ids: Vec<_> = (0..3)
+        .map(|_| send(&mut a, &b.book.local_id, Act::RequestWork))
+        .collect();
+    until(&mut [&mut a, &mut b], |n| {
+        ids.iter()
+            .all(|id| stage(n[1], id, Phase::AwaitingApproval))
+    })
+    .await;
+    for id in ids.iter().rev() {
+        decision(&mut b, id, Act::AllowRun).unwrap();
+    }
+    let expected = b.mailbox.clone();
+    drop(b);
+    let mut b = persisted_node(&tmp, "B");
+    register(&mut b);
+    b.set_model_ready(true);
+    assert!(b.mailbox == expected);
+    until(&mut [&mut a, &mut b], |n| {
+        n[1].mesh.verified.is_some() && !view(n[1]).peers.is_empty()
+    })
+    .await;
+    for id in ids.iter().rev() {
+        assert_eq!(b.reserve().unwrap().unwrap().id, *id);
+        b.finish(id, None).unwrap();
+        assert!(b.store.read_mailbox().unwrap().unwrap() == b.mailbox);
+    }
+    assert!(b.mailbox.split_approval_order().1.is_empty());
+}
+
+#[tokio::test]
 async fn a_restored_approval_cannot_use_a_directory_older_than_the_online_window() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut a, mut b) = (node("A"), persisted_node(&tmp, "B"));

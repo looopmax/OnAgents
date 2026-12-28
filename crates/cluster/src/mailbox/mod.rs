@@ -15,6 +15,7 @@ use onagents_core::wire::{
 };
 use prost::Message;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const TTL: u32 = 24 * 60 * 60;
@@ -67,6 +68,41 @@ pub struct Reservation {
 }
 
 impl Mailbox {
+    /// Older embedders reject unknown fields in an item. A shared store
+    /// can commit the legacy body and this local ordering index atomically.
+    pub fn split_approval_order(&self) -> (Cow<'_, Self>, BTreeMap<String, u64>) {
+        let mut body = Cow::Borrowed(self);
+        let mut order = BTreeMap::new();
+        if self
+            .items
+            .values()
+            .any(|item| item.approval_order.is_some())
+        {
+            for (id, item) in &mut body.to_mut().items {
+                if let Some(n) = item.approval_order.take() {
+                    order.insert(id.clone(), n);
+                }
+            }
+        }
+        (body, order)
+    }
+
+    /// An index can only order existing receiver-side approvals. It can
+    /// never change a phase, grant permission or restore a removed job.
+    pub fn with_approval_order(mut self, order: BTreeMap<String, u64>) -> Result<Self, String> {
+        for (id, n) in order {
+            let item = self
+                .items
+                .get_mut(&id)
+                .filter(|i| {
+                    !i.outgoing && i.phase == Phase::Authorized && i.approval_order.is_none()
+                })
+                .ok_or(INVALID)?;
+            item.approval_order = Some(n);
+        }
+        Ok(self)
+    }
+
     pub fn validate(&self, book: &Book) -> Result<(), String> {
         if *self == Self::default() {
             return Ok(());
@@ -89,6 +125,7 @@ impl Mailbox {
                     || *id != i.header.id()
                     || i.approval_order.is_some_and(|n| !approvals.insert(n))
             })
+            || approvals.len() > LIMIT
             || self
                 .items
                 .values()

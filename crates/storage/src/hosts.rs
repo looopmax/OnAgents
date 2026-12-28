@@ -32,7 +32,16 @@ impl HostStore {
             );
             CREATE TABLE IF NOT EXISTS host_mailbox(
                 slot INTEGER PRIMARY KEY CHECK(slot=1), state BLOB NOT NULL
-            );",
+            );
+            CREATE TABLE IF NOT EXISTS host_approval_order(
+                slot INTEGER PRIMARY KEY CHECK(slot=1), ordering BLOB NOT NULL
+            );
+            -- A pre-index binary can still write the mailbox. Such a write
+            -- must not retain stale ordering data from a newer binary.
+            CREATE TRIGGER IF NOT EXISTS clear_approval_order
+            AFTER UPDATE OF state ON host_mailbox BEGIN
+                DELETE FROM host_approval_order WHERE slot=NEW.slot;
+            END;",
         )
         .map_err(failure)?;
         Ok(Self {
@@ -96,16 +105,27 @@ impl Repository for HostStore {
     fn read_mailbox(&self) -> Result<Option<Mailbox>, String> {
         let data = self
             .conn
-            .query_row("SELECT state FROM host_mailbox WHERE slot=1", [], |r| {
-                r.get::<_, Vec<u8>>(0)
-            })
+            .query_row(
+                "SELECT state, ordering FROM host_mailbox
+                 LEFT JOIN host_approval_order USING(slot) WHERE slot=1",
+                [],
+                |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Option<Vec<u8>>>(1)?)),
+            )
             .optional()
             .map_err(failure)?;
-        data.map(|bytes| {
+        data.map(|(bytes, ordering)| {
             if bytes.len() > MAX_STATE {
                 return Err(UNAVAILABLE.into());
             }
-            let state: Mailbox = serde_json::from_slice(&bytes).map_err(failure)?;
+            let mut state: Mailbox = serde_json::from_slice(&bytes).map_err(failure)?;
+            if let Some(ordering) = ordering {
+                // At most 64 local approvals with 64-byte IDs and u64 positions.
+                if ordering.len() > 8192 {
+                    return Err(UNAVAILABLE.into());
+                }
+                let order = serde_json::from_slice(&ordering).map_err(failure)?;
+                state = state.with_approval_order(order)?;
+            }
             let book = self.load()?.ok_or(UNAVAILABLE)?.book;
             state.validate(&book)?;
             Ok(state)
@@ -114,7 +134,8 @@ impl Repository for HostStore {
     }
 
     fn save_mailbox(&mut self, book: Option<&Book>, state: &Mailbox) -> Result<(), String> {
-        let encoded = serde_json::to_vec(state).map_err(failure)?;
+        let (body, order) = state.split_approval_order();
+        let encoded = serde_json::to_vec(&body).map_err(failure)?;
         if encoded.len() > MAX_STATE {
             return Err(UNAVAILABLE.into());
         }
@@ -136,6 +157,14 @@ impl Repository for HostStore {
             [encoded],
         )
         .map_err(failure)?;
+        if !order.is_empty() {
+            let ordering = serde_json::to_vec(&order).map_err(failure)?;
+            tx.execute(
+                "INSERT INTO host_approval_order(slot,ordering) VALUES(1,?)",
+                [ordering],
+            )
+            .map_err(failure)?;
+        }
         tx.commit().map_err(failure)
     }
 }

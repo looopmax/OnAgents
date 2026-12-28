@@ -241,6 +241,27 @@ Future<void> modelRun(Node b, Node c, Timeline trace) async {
   final id = await b.sendTo(c.identity, '请只用两个汉字回答，中国的首都是哪个城市？');
   await c.reaches(id, Phase.AWAITING_APPROVAL);
   await b.reaches(id, Phase.AWAITING_APPROVAL);
+  await failWrite(c, WriteFault.approvalOrder, true);
+  try {
+    check(
+      !await c.session.collaborate(
+        c.directory,
+        Act.ALLOW_RUN,
+        delivery: c.row(id),
+      ),
+      'failed queue commit acknowledged an approval',
+    );
+  } finally {
+    await failWrite(c, WriteFault.approvalOrder, false);
+  }
+  await c.stop(crash: true);
+  await c.start();
+  await c.linked();
+  check(
+    c.row(id).phase == Phase.AWAITING_APPROVAL && !c.session.working,
+    'queue write failure persisted permission or started work',
+  );
+  await trace.record('approval_write_rolled_back');
   await approveWithIsolation(b, c, id);
   await c.reaches(id, Phase.PRIVATE_DRAFT, seconds: 120);
   await b.reaches(id, Phase.PRIVATE_DRAFT);
@@ -283,11 +304,45 @@ Future<void> modelRun(Node b, Node c, Timeline trace) async {
   await trace.record('crash_during_compute');
 }
 
+// An older 0.6 Host has a strict mailbox decoder. Keep A suspended so that
+// neither version can claim work between approval and reopening the database.
+Future<void> queuedDowngrade(Node a, Node b, Node c, String old) async {
+  final receiver = c.identity;
+  final id = await b.sendTo(receiver, '仅测试批准排队和版本切换。');
+  await c.reaches(id, Phase.AWAITING_APPROVAL);
+  final manager = a.child!;
+  check(manager.kill(ProcessSignal.sigstop), 'cannot suspend test manager');
+  try {
+    await c.decide(id, Act.ALLOW_RUN);
+    check(c.row(id).phase == Phase.AUTHORIZED, 'approval not queued');
+    await c.stop(crash: true);
+    await c.start(executable: old);
+    check(
+      c.identity == receiver && c.row(id).phase == Phase.AUTHORIZED,
+      'previous Host lost queued work',
+    );
+    // The old writer cannot maintain new ordering metadata. Verify that
+    // its refusal takes precedence over any earlier ordering information.
+    await c.decide(id, Act.REFUSE_WORK);
+    await c.stop();
+    await c.start();
+    check(
+      c.identity == receiver && c.row(id).phase == Phase.REFUSED,
+      'upgrade revived a refused job',
+    );
+  } finally {
+    manager.kill(ProcessSignal.sigcont);
+  }
+  await c.linked();
+  await b.linked();
+  await b.reaches(id, Phase.REFUSED);
+}
+
 Future<void> revokeDuringRun(Node a, Node b, Node c, Timeline trace) async {
   final id = await b.sendTo(c.identity, '请用九百字详细描述江南小镇从早到晚的风景。');
   await c.reaches(id, Phase.AWAITING_APPROVAL);
   final version = c.directory.trustVersion;
-  await failMembershipWrite(c, true);
+  await failWrite(c, WriteFault.membership, true);
   try {
     await c.decide(id, Act.ALLOW_RUN);
     await c.reaches(id, Phase.EXECUTING);
@@ -306,7 +361,7 @@ Future<void> revokeDuringRun(Node a, Node b, Node c, Timeline trace) async {
     await expectWorkerExit(worker);
     await trace.record('revocation_stopped_worker_before_commit');
   } finally {
-    await failMembershipWrite(c, false);
+    await failWrite(c, WriteFault.membership, false);
   }
   await c.until((d) => d.trustVersion > version, 'revocation commit retry');
   await c.stop(crash: true);
@@ -463,6 +518,12 @@ Future<void> main(List<String> args) async {
     await c.reaches(recall, Phase.WITHDRAWN);
     await trace.record('confirmed_withdrawal');
 
+    final baseline = Platform.environment['ONAGENTS_TEST_BASELINE_HOST'];
+    if (baseline != null) {
+      check(fixture != null, 'downgrade test requires a model');
+      await queuedDowngrade(a, b, c, baseline);
+      await trace.record('queued_downgrade');
+    }
     if (fixture != null) await modelRun(b, c, trace);
     final retired = await b.sendTo(c.identity, '更换职责后必须作废。');
     await c.reaches(retired, Phase.AWAITING_APPROVAL);
