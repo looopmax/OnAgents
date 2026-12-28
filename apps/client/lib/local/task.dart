@@ -1,0 +1,777 @@
+import 'dart:convert';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../design.dart';
+import '../dialogs.dart' show panel, confirm;
+import 'compare.dart';
+import 'generated/local.pb.dart';
+import 'prompts.dart';
+import 'session.dart';
+import 'setup.dart';
+
+String phaseLabel(Stage stage) => switch (stage) {
+  Stage.WAITING => '等待授权',
+  Stage.RUNNING => '正在生成',
+  Stage.REVIEW => '待验收',
+  Stage.ACCEPTED => '已验收',
+  Stage.DECLINED => '已拒绝',
+  Stage.CANCELLED => '已取消',
+  _ => '生成中断',
+};
+
+String dateLabel(int seconds) {
+  final time = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${time.month} 月 ${time.day} 日  ${two(time.hour)}:${two(time.minute)}';
+}
+
+const _ideas = {
+  '整理周报': weeklyGoal,
+  '提炼要点': '提炼最重要的三点，并列出还需要核实的内容。',
+  '列出待办': '整理待办事项，按优先级排序。负责人和截止时间未明确的请标注待确认。',
+};
+
+class NewLocalTask extends StatefulWidget {
+  const NewLocalTask(this.session, {required this.onStarted, super.key});
+  final LocalSession session;
+  final VoidCallback onStarted;
+  @override
+  State<NewLocalTask> createState() => _NewLocalTaskState();
+}
+
+class _NewLocalTaskState extends State<NewLocalTask> {
+  final goal = TextEditingController();
+  final files = <String>[];
+  @override
+  void dispose() {
+    goal.dispose();
+    super.dispose();
+  }
+
+  Future<void> attach() async {
+    try {
+      final chosen = await openFiles(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: '文本与 Markdown', extensions: ['txt', 'md']),
+        ],
+      );
+      if (!mounted || chosen.isEmpty) return;
+      final merged = {...files, ...chosen.map((f) => f.path)};
+      if (merged.length > 3) {
+        _notice(context, '每项任务最多选择三份资料。');
+        return;
+      }
+      setState(
+        () => files
+          ..clear()
+          ..addAll(merged),
+      );
+    } catch (_) {
+      if (mounted) _notice(context, '无法打开文件选择器。');
+    }
+  }
+
+  Future<void> submit() async {
+    if (await widget.session.submit(
+          Operation.START,
+          text: goal.text.trim(),
+          paths: List.of(files),
+        ) &&
+        mounted) {
+      widget.onStarted();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    final member = session.view!.member;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(26),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 696),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Avatar(member.avatar, size: 56),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                '今天交给${member.name}什么任务？',
+                style: type(27, weight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                member.instructions,
+                style: type(15, color: subtle),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 26),
+              DecoratedBox(
+                decoration: _sheet,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: goal,
+                        autofocus: true,
+                        minLines: 4,
+                        maxLines: 9,
+                        maxLength: 1500,
+                        style: type(16, height: 1.65),
+                        decoration: const InputDecoration(
+                          hintText: '描述目标、要求和希望收到的成果…',
+                          counterText: '',
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                      if (files.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final path in files)
+                                Tooltip(
+                                  message: path,
+                                  child: InputChip(
+                                    label: Text(
+                                      path.split('/').last,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    avatar: const Icon(
+                                      LucideIcons.fileText,
+                                      size: 16,
+                                    ),
+                                    onDeleted: () =>
+                                        setState(() => files.remove(path)),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 8,
+                        children: [
+                          TextButton.icon(
+                            onPressed: files.length == 3 ? null : attach,
+                            icon: const Icon(LucideIcons.paperclip, size: 18),
+                            label: Text(files.isEmpty ? '选择资料' : '继续添加'),
+                          ),
+                          ValueListenableBuilder(
+                            valueListenable: goal,
+                            builder: (context, value, _) => FilledButton.icon(
+                              onPressed:
+                                  value.text.trim().isEmpty ||
+                                      session.sending ||
+                                      session.working
+                                  ? null
+                                  : submit,
+                              icon: const Icon(LucideIcons.arrowUp, size: 18),
+                              label: const Text('发起任务'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                session.working
+                    ? '本机正在处理另一项工作，完成后即可发起新任务。'
+                    : '可选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取。',
+                style: type(13, color: subtle),
+              ),
+              const SizedBox(height: 24),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final idea in _ideas.entries)
+                    ActionChip(
+                      label: Text(idea.key),
+                      backgroundColor: paper,
+                      onPressed: () => goal.value = TextEditingValue(
+                        text: idea.value,
+                        selection: TextSelection.collapsed(
+                          offset: idea.value.length,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final _sheet = BoxDecoration(
+  color: Colors.white,
+  border: Border.all(color: const Color(0xffd9e4da)),
+  borderRadius: BorderRadius.circular(16),
+  boxShadow: const [
+    BoxShadow(color: Color(0x0e183e31), blurRadius: 25, offset: Offset(0, 6)),
+  ],
+);
+
+void _notice(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+class LocalTaskPage extends StatefulWidget {
+  const LocalTaskPage(this.session, this.task, {super.key});
+  final LocalSession session;
+  final Task task;
+  @override
+  State<LocalTaskPage> createState() => _LocalTaskPageState();
+}
+
+class _LocalTaskPageState extends State<LocalTaskPage> {
+  int? chosen;
+  Task get task => widget.task;
+  LocalSession get session => widget.session;
+  bool get enabled => session.online && !session.sending;
+  Stage get stage => task.row.stage;
+
+  @override
+  void didUpdateWidget(LocalTaskPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.task.drafts.length != task.drafts.length) chosen = null;
+  }
+
+  Future<void> revise() async {
+    final displayed = task;
+    var text = '';
+    final edit = await panel<String>(
+      context,
+      '要求修改',
+      StatefulBuilder(
+        builder: (context, update) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              autofocus: true,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 800,
+              decoration: const InputDecoration(hintText: '例如，把风险和下一步放在前面'),
+              onChanged: (v) => update(() => text = v),
+            ),
+            if (displayed.sources.isNotEmpty)
+              Text('修改需要再次授权读取原资料。旧版本仍可查看。', style: type(13, color: subtle)),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, text.trim()),
+              child: const Text('提交修改意见'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && edit != null) {
+      await session.submit(Operation.REVISE, target: displayed, text: edit);
+    }
+  }
+
+  Future<void> cancel() async {
+    final displayed = task;
+    final yes = await confirm(
+      context,
+      '取消这项任务？',
+      '将停止生成，保留已有版本和任务记录。取消后不能继续此任务。',
+      '确认取消',
+    );
+    if (mounted && yes) {
+      await session.submit(Operation.CANCEL, target: displayed);
+    }
+  }
+
+  Future<void> export(Draft draft) async {
+    final output = '${draft.text}\n';
+    try {
+      final location = await getSaveLocation(
+        suggestedName: 'OnAgents-${task.row.id}-v${draft.version}.md',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'Markdown', extensions: ['md']),
+        ],
+      );
+      if (location == null) return;
+      await XFile.fromData(
+        utf8.encode(output),
+        mimeType: 'text/markdown',
+      ).saveTo(location.path);
+      if (mounted) _notice(context, '已导出 v${draft.version}。');
+    } catch (_) {
+      if (mounted) _notice(context, '未能保存文件，请检查位置与写入权限。');
+    }
+  }
+
+  Widget _files({bool full = false}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final file in task.sources)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(LucideIcons.fileText, size: 17, color: accent),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      file.path.split('/').last,
+                      style: type(14, weight: FontWeight.w600),
+                    ),
+                    if (full)
+                      SelectableText(file.path, style: type(12, color: subtle)),
+                    Text('${file.bytes} 字节', style: type(12, color: subtle)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  Widget _approval() => DecoratedBox(
+    decoration: _sheet,
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.shieldCheck, color: accent),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text('申请读取资料', style: type(17, weight: FontWeight.w700)),
+              ),
+              const Label('只读'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '允许${task.member.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？正文只交给本机模型，成果与文件路径会保存在本机。',
+            style: type(14, color: body, height: 1.7),
+          ),
+          const SizedBox(height: 12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: _files(full: true),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: enabled
+                    ? () => session.submit(Operation.DECLINE, target: task)
+                    : null,
+                child: const Text('拒绝'),
+              ),
+              FilledButton.icon(
+                onPressed: enabled && session.ready && !session.working
+                    ? () => session.submit(Operation.APPROVE, target: task)
+                    : null,
+                icon: const Icon(LucideIcons.check, size: 17),
+                label: const Text('允许本次'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _result() {
+    final draft = task.drafts[(chosen ?? task.drafts.length) - 1];
+    final latest = draft.version == task.drafts.length;
+    return DecoratedBox(
+      decoration: _sheet,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      stage == Stage.ACCEPTED && latest ? '已验收的成果' : '任务草稿',
+                      style: type(17, weight: FontWeight.w700),
+                    ),
+                    if (task.drafts.length > 1)
+                      PopupMenuButton<int>(
+                        tooltip: '查看其他版本',
+                        initialValue: draft.version,
+                        itemBuilder: (_) => [
+                          for (final d in task.drafts.reversed)
+                            PopupMenuItem(
+                              value: d.version,
+                              child: Text(
+                                'v${d.version}   ${dateLabel(d.created)}',
+                              ),
+                            ),
+                        ],
+                        onSelected: (v) => setState(() => chosen = v),
+                        child: Label('v${draft.version}  ▾'),
+                      )
+                    else
+                      Label('v${draft.version}'),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (draft.version > 1)
+                      TextButton.icon(
+                        onPressed: () => compareDrafts(
+                          context,
+                          task.drafts[draft.version - 2],
+                          draft,
+                        ),
+                        icon: const Icon(LucideIcons.columns, size: 16),
+                        label: const Text('对比上一版'),
+                      ),
+                    IconButton(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: draft.text),
+                        );
+                        if (mounted) _notice(context, '已复制 v${draft.version}。');
+                      },
+                      tooltip: '复制正文',
+                      icon: const Icon(LucideIcons.copy, size: 18),
+                    ),
+                    IconButton(
+                      onPressed: () => export(draft),
+                      tooltip: '导出 Markdown',
+                      icon: const Icon(LucideIcons.download, size: 19),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (draft.instruction.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '修改要求 · ${draft.instruction}',
+                  style: type(13, color: subtle),
+                ),
+              ),
+            const SizedBox(height: 14),
+            SelectableText(
+              draft.text,
+              style: type(16, color: body, height: 1.78),
+            ),
+            const SizedBox(height: 22),
+            const Divider(),
+            const SizedBox(height: 14),
+            Text(
+              '${dateLabel(draft.created)}  ·  输入 ${draft.inputTokens} / 输出 ${draft.outputTokens} token',
+              style: type(12, color: subtle),
+            ),
+            if (stage == Stage.REVIEW && latest) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                runSpacing: 8,
+                spacing: 10,
+                children: [
+                  OutlinedButton(
+                    onPressed: enabled && session.ready && !session.working
+                        ? revise
+                        : null,
+                    child: const Text('要求修改'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: enabled
+                        ? () => session.submit(Operation.ACCEPT, target: task)
+                        : null,
+                    icon: const Icon(LucideIcons.check, size: 17),
+                    label: Text('验收 v${draft.version}'),
+                  ),
+                ],
+              ),
+            ] else if (!latest)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => setState(() => chosen = null),
+                  child: const Text('返回最新版本'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _status() => switch (stage) {
+    Stage.WAITING => _approval(),
+    Stage.RUNNING => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          task.partial.isEmpty ? '正在加载本机模型…' : '${task.partial} ▍',
+          style: type(16, color: body, height: 1.7),
+        ),
+        const SizedBox(height: 16),
+        const LinearProgressIndicator(minHeight: 2),
+        const SizedBox(height: 10),
+        Text('正在本机生成，关闭窗口后仍会继续。', style: type(13, color: subtle)),
+      ],
+    ),
+    Stage.DECLINED || Stage.INTERRUPTED => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          stage == Stage.DECLINED ? '本次申请已拒绝，没有读取文件。' : task.error,
+          style: type(15, color: body),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: enabled && session.ready && !session.working
+              ? () => session.submit(Operation.RETRY, target: task)
+              : null,
+          child: Text(task.sources.isEmpty ? '重新生成' : '重新申请读取'),
+        ),
+      ],
+    ),
+    Stage.CANCELLED => Text('任务已取消，不会继续生成。', style: type(15, color: subtle)),
+    _ => const SizedBox.shrink(),
+  };
+
+  Widget _details() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Landscape(height: 116),
+      const SizedBox(height: 19),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          Text('任务详情', style: type(16, weight: FontWeight.w700)),
+          Label(phaseLabel(stage), dot: true),
+        ],
+      ),
+      const SizedBox(height: 13),
+      Text(dateLabel(task.row.created), style: type(13, color: subtle)),
+      const SizedBox(height: 16),
+      Text('本地推理 · ${task.attempts} / 12 次调用', style: type(13, color: subtle)),
+      const SizedBox(height: 18),
+      const Divider(),
+      const SizedBox(height: 18),
+      Text(
+        '任务资料 · ${task.sources.length} 份',
+        style: type(14, weight: FontWeight.w600),
+      ),
+      if (task.sources.isNotEmpty) ...[
+        _files(),
+        Text('文件内容只用于本次批准的生成。', style: type(12, color: subtle)),
+      ] else
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('仅使用任务描述和本任务的修改记录。', style: type(13, color: subtle)),
+        ),
+      const SizedBox(height: 18),
+      const Divider(),
+      const SizedBox(height: 18),
+      Text('执行成员', style: type(14, weight: FontWeight.w600)),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Avatar(task.member.avatar, size: 32),
+          const SizedBox(width: 9),
+          Expanded(child: Text(task.member.name, style: type(15))),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        task.member.instructions,
+        style: type(13, color: subtle),
+        maxLines: 8,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth >= 900;
+      final narrow = box.maxWidth < 550;
+      final showCancel = stage != Stage.ACCEPTED && stage != Stage.CANCELLED;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: narrow ? 15 : 32,
+                vertical: 28,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 740),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!wide)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                panel<void>(context, '本机记录', _details()),
+                            icon: const Icon(LucideIcons.listChecks, size: 17),
+                            label: Text('任务详情 · ${phaseLabel(stage)}'),
+                          ),
+                        ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Container(
+                          margin: const EdgeInsets.only(left: 35),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 14,
+                            horizontal: 18,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: tint,
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(15),
+                              bottomLeft: Radius.circular(15),
+                              bottomRight: Radius.circular(15),
+                              topRight: Radius.circular(4),
+                            ),
+                          ),
+                          child: SelectableText(
+                            task.row.goal,
+                            style: type(16, color: forest, height: 1.6),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 29),
+                      Row(
+                        children: [
+                          Avatar(task.member.avatar, size: 36),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              task.member.name,
+                              style: type(16, weight: FontWeight.w600),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (showCancel)
+                            TextButton.icon(
+                              onPressed: enabled ? cancel : null,
+                              icon: const Icon(LucideIcons.ban, size: 15),
+                              label: const Text('取消任务'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (!session.ready && showCancel)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => modelSettings(context, session),
+                            child: const Text('模型未就绪，打开设置'),
+                          ),
+                        ),
+                      if (stage == Stage.REVIEW && task.error.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            task.error,
+                            style: type(14, color: amber),
+                          ),
+                        ),
+                      if (task.instruction.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Text(
+                            '修改要求 · ${task.instruction}',
+                            style: type(14, color: subtle),
+                          ),
+                        ),
+                      if (stage != Stage.REVIEW && stage != Stage.ACCEPTED) ...[
+                        _status(),
+                        const SizedBox(height: 22),
+                      ],
+                      if (task.drafts.isNotEmpty) _result(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (wide)
+            Container(
+              width: 292,
+              decoration: const BoxDecoration(
+                color: paper,
+                border: Border(left: BorderSide(color: line)),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: _details(),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}

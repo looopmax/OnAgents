@@ -1,0 +1,1099 @@
+// This is a generated file - do not edit.
+//
+// Generated from local.proto.
+
+// @dart = 3.3
+
+// ignore_for_file: annotate_overrides, camel_case_types, comment_references
+// ignore_for_file: constant_identifier_names
+// ignore_for_file: curly_braces_in_flow_control_structures
+// ignore_for_file: deprecated_member_use_from_same_package, library_prefixes
+// ignore_for_file: non_constant_identifier_names
+
+import 'dart:core' as $core;
+
+import 'package:protobuf/protobuf.dart' as $pb;
+
+import 'local.pbenum.dart';
+
+export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'local.pbenum.dart';
+
+class Command extends $pb.GeneratedMessage {
+  factory Command({
+    $core.int? version,
+    $core.String? commandId,
+    Operation? operation,
+    $core.int? taskId,
+    $core.int? revision,
+    $core.int? draftVersion,
+    Member? member,
+    $core.String? text,
+    $core.Iterable<$core.String>? paths,
+    $core.int? offset,
+    $core.String? expectedActivity,
+  }) {
+    final result = create();
+    if (version != null) result.version = version;
+    if (commandId != null) result.commandId = commandId;
+    if (operation != null) result.operation = operation;
+    if (taskId != null) result.taskId = taskId;
+    if (revision != null) result.revision = revision;
+    if (draftVersion != null) result.draftVersion = draftVersion;
+    if (member != null) result.member = member;
+    if (text != null) result.text = text;
+    if (paths != null) result.paths.addAll(paths);
+    if (offset != null) result.offset = offset;
+    if (expectedActivity != null) result.expectedActivity = expectedActivity;
+    return result;
+  }
+
+  Command._();
+
+  factory Command.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Command.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Command',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'commandId')
+    ..aE<Operation>(3, _omitFieldNames ? '' : 'operation',
+        enumValues: Operation.values)
+    ..aI(4, _omitFieldNames ? '' : 'taskId', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'draftVersion',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<Member>(7, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
+    ..aOS(8, _omitFieldNames ? '' : 'text')
+    ..pPS(9, _omitFieldNames ? '' : 'paths')
+    ..aI(10, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(11, _omitFieldNames ? '' : 'expectedActivity')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Command clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Command copyWith(void Function(Command) updates) =>
+      super.copyWith((message) => updates(message as Command)) as Command;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Command create() => Command._();
+  @$core.override
+  Command createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Command getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Command>(create);
+  static Command? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get version => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set version($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get commandId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set commandId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCommandId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCommandId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Operation get operation => $_getN(2);
+  @$pb.TagNumber(3)
+  set operation(Operation value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOperation() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOperation() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get taskId => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set taskId($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTaskId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTaskId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get revision => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set revision($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRevision() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRevision() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get draftVersion => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set draftVersion($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasDraftVersion() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearDraftVersion() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  Member get member => $_getN(6);
+  @$pb.TagNumber(7)
+  set member(Member value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMember() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMember() => $_clearField(7);
+  @$pb.TagNumber(7)
+  Member ensureMember() => $_ensure(6);
+
+  @$pb.TagNumber(8)
+  $core.String get text => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set text($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasText() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearText() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $pb.PbList<$core.String> get paths => $_getList(8);
+
+  @$pb.TagNumber(10)
+  $core.int get offset => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set offset($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasOffset() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearOffset() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get expectedActivity => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set expectedActivity($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasExpectedActivity() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearExpectedActivity() => $_clearField(11);
+}
+
+class Member extends $pb.GeneratedMessage {
+  factory Member({
+    $core.String? name,
+    $core.String? instructions,
+    $core.int? avatar,
+  }) {
+    final result = create();
+    if (name != null) result.name = name;
+    if (instructions != null) result.instructions = instructions;
+    if (avatar != null) result.avatar = avatar;
+    return result;
+  }
+
+  Member._();
+
+  factory Member.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Member.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Member',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOS(2, _omitFieldNames ? '' : 'instructions')
+    ..aI(3, _omitFieldNames ? '' : 'avatar', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Member clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Member copyWith(void Function(Member) updates) =>
+      super.copyWith((message) => updates(message as Member)) as Member;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Member create() => Member._();
+  @$core.override
+  Member createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Member getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Member>(create);
+  static Member? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get instructions => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set instructions($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInstructions() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInstructions() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get avatar => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set avatar($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAvatar() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAvatar() => $_clearField(3);
+}
+
+class TaskRow extends $pb.GeneratedMessage {
+  factory TaskRow({
+    $core.int? id,
+    $core.String? goal,
+    Stage? stage,
+    $core.int? revision,
+    $core.int? created,
+    $core.String? memberName,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (goal != null) result.goal = goal;
+    if (stage != null) result.stage = stage;
+    if (revision != null) result.revision = revision;
+    if (created != null) result.created = created;
+    if (memberName != null) result.memberName = memberName;
+    return result;
+  }
+
+  TaskRow._();
+
+  factory TaskRow.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TaskRow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TaskRow',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'id', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'goal')
+    ..aE<Stage>(3, _omitFieldNames ? '' : 'stage', enumValues: Stage.values)
+    ..aI(4, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'memberName')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskRow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskRow copyWith(void Function(TaskRow) updates) =>
+      super.copyWith((message) => updates(message as TaskRow)) as TaskRow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TaskRow create() => TaskRow._();
+  @$core.override
+  TaskRow createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TaskRow getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TaskRow>(create);
+  static TaskRow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get id => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set id($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get goal => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set goal($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasGoal() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearGoal() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Stage get stage => $_getN(2);
+  @$pb.TagNumber(3)
+  set stage(Stage value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStage() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStage() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get revision => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set revision($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRevision() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRevision() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get created => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set created($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCreated() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCreated() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get memberName => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set memberName($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasMemberName() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearMemberName() => $_clearField(6);
+}
+
+class Source extends $pb.GeneratedMessage {
+  factory Source({
+    $core.String? path,
+    $core.int? bytes,
+  }) {
+    final result = create();
+    if (path != null) result.path = path;
+    if (bytes != null) result.bytes = bytes;
+    return result;
+  }
+
+  Source._();
+
+  factory Source.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Source.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Source',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'path')
+    ..aI(2, _omitFieldNames ? '' : 'bytes', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Source clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Source copyWith(void Function(Source) updates) =>
+      super.copyWith((message) => updates(message as Source)) as Source;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Source create() => Source._();
+  @$core.override
+  Source createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Source getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Source>(create);
+  static Source? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get path => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set path($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPath() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPath() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get bytes => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set bytes($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasBytes() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearBytes() => $_clearField(2);
+}
+
+class Draft extends $pb.GeneratedMessage {
+  factory Draft({
+    $core.int? version,
+    $core.String? text,
+    $core.String? instruction,
+    $core.int? inputTokens,
+    $core.int? outputTokens,
+    $core.int? created,
+  }) {
+    final result = create();
+    if (version != null) result.version = version;
+    if (text != null) result.text = text;
+    if (instruction != null) result.instruction = instruction;
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (outputTokens != null) result.outputTokens = outputTokens;
+    if (created != null) result.created = created;
+    return result;
+  }
+
+  Draft._();
+
+  factory Draft.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Draft.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Draft',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'text')
+    ..aOS(3, _omitFieldNames ? '' : 'instruction')
+    ..aI(4, _omitFieldNames ? '' : 'inputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'outputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Draft clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Draft copyWith(void Function(Draft) updates) =>
+      super.copyWith((message) => updates(message as Draft)) as Draft;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Draft create() => Draft._();
+  @$core.override
+  Draft createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Draft getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Draft>(create);
+  static Draft? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get version => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set version($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get text => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set text($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasText() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearText() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get instruction => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set instruction($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasInstruction() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearInstruction() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get inputTokens => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set inputTokens($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasInputTokens() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearInputTokens() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get outputTokens => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set outputTokens($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOutputTokens() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOutputTokens() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get created => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set created($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCreated() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCreated() => $_clearField(6);
+}
+
+class Task extends $pb.GeneratedMessage {
+  factory Task({
+    TaskRow? row,
+    Member? member,
+    $core.Iterable<Source>? sources,
+    $core.Iterable<Draft>? drafts,
+    $core.String? instruction,
+    $core.String? error,
+    $core.int? attempts,
+    $core.String? partial,
+  }) {
+    final result = create();
+    if (row != null) result.row = row;
+    if (member != null) result.member = member;
+    if (sources != null) result.sources.addAll(sources);
+    if (drafts != null) result.drafts.addAll(drafts);
+    if (instruction != null) result.instruction = instruction;
+    if (error != null) result.error = error;
+    if (attempts != null) result.attempts = attempts;
+    if (partial != null) result.partial = partial;
+    return result;
+  }
+
+  Task._();
+
+  factory Task.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Task.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Task',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aOM<TaskRow>(1, _omitFieldNames ? '' : 'row', subBuilder: TaskRow.create)
+    ..aOM<Member>(2, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
+    ..pPM<Source>(3, _omitFieldNames ? '' : 'sources',
+        subBuilder: Source.create)
+    ..pPM<Draft>(4, _omitFieldNames ? '' : 'drafts', subBuilder: Draft.create)
+    ..aOS(5, _omitFieldNames ? '' : 'instruction')
+    ..aOS(6, _omitFieldNames ? '' : 'error')
+    ..aI(7, _omitFieldNames ? '' : 'attempts', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(8, _omitFieldNames ? '' : 'partial')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Task clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Task copyWith(void Function(Task) updates) =>
+      super.copyWith((message) => updates(message as Task)) as Task;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Task create() => Task._();
+  @$core.override
+  Task createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Task getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Task>(create);
+  static Task? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  TaskRow get row => $_getN(0);
+  @$pb.TagNumber(1)
+  set row(TaskRow value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRow() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRow() => $_clearField(1);
+  @$pb.TagNumber(1)
+  TaskRow ensureRow() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  Member get member => $_getN(1);
+  @$pb.TagNumber(2)
+  set member(Member value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMember() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMember() => $_clearField(2);
+  @$pb.TagNumber(2)
+  Member ensureMember() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<Source> get sources => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<Draft> get drafts => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $core.String get instruction => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set instruction($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasInstruction() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearInstruction() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get error => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set error($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasError() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearError() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get attempts => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set attempts($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasAttempts() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearAttempts() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get partial => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set partial($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasPartial() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearPartial() => $_clearField(8);
+}
+
+class Model extends $pb.GeneratedMessage {
+  factory Model({
+    $core.String? name,
+    $core.String? sha256,
+    $core.int? size,
+    InstallStage? stage,
+    $core.int? received,
+    $core.String? error,
+    $core.int? diskMib,
+    $core.int? memoryMib,
+    $core.int? requiredMemoryMib,
+    $core.bool? engine,
+    $core.String? fileName,
+  }) {
+    final result = create();
+    if (name != null) result.name = name;
+    if (sha256 != null) result.sha256 = sha256;
+    if (size != null) result.size = size;
+    if (stage != null) result.stage = stage;
+    if (received != null) result.received = received;
+    if (error != null) result.error = error;
+    if (diskMib != null) result.diskMib = diskMib;
+    if (memoryMib != null) result.memoryMib = memoryMib;
+    if (requiredMemoryMib != null) result.requiredMemoryMib = requiredMemoryMib;
+    if (engine != null) result.engine = engine;
+    if (fileName != null) result.fileName = fileName;
+    return result;
+  }
+
+  Model._();
+
+  factory Model.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Model.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Model',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOS(2, _omitFieldNames ? '' : 'sha256')
+    ..aI(3, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aE<InstallStage>(4, _omitFieldNames ? '' : 'stage',
+        enumValues: InstallStage.values)
+    ..aI(5, _omitFieldNames ? '' : 'received', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'error')
+    ..aI(7, _omitFieldNames ? '' : 'diskMib', fieldType: $pb.PbFieldType.OU3)
+    ..aI(8, _omitFieldNames ? '' : 'memoryMib', fieldType: $pb.PbFieldType.OU3)
+    ..aI(9, _omitFieldNames ? '' : 'requiredMemoryMib',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOB(10, _omitFieldNames ? '' : 'engine')
+    ..aOS(11, _omitFieldNames ? '' : 'fileName')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Model clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Model copyWith(void Function(Model) updates) =>
+      super.copyWith((message) => updates(message as Model)) as Model;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Model create() => Model._();
+  @$core.override
+  Model createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Model getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Model>(create);
+  static Model? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get sha256 => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set sha256($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSha256() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSha256() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get size => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set size($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSize() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSize() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  InstallStage get stage => $_getN(3);
+  @$pb.TagNumber(4)
+  set stage(InstallStage value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStage() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStage() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get received => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set received($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasReceived() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearReceived() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get error => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set error($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasError() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearError() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get diskMib => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set diskMib($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDiskMib() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDiskMib() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get memoryMib => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set memoryMib($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasMemoryMib() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearMemoryMib() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get requiredMemoryMib => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set requiredMemoryMib($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasRequiredMemoryMib() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearRequiredMemoryMib() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.bool get engine => $_getBF(9);
+  @$pb.TagNumber(10)
+  set engine($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasEngine() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearEngine() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get fileName => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set fileName($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasFileName() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearFileName() => $_clearField(11);
+}
+
+class Snapshot extends $pb.GeneratedMessage {
+  factory Snapshot({
+    Member? member,
+    Model? model,
+    $core.Iterable<TaskRow>? history,
+    $core.int? total,
+    $core.int? busyTask,
+    Task? selected,
+    $core.String? activityId,
+  }) {
+    final result = create();
+    if (member != null) result.member = member;
+    if (model != null) result.model = model;
+    if (history != null) result.history.addAll(history);
+    if (total != null) result.total = total;
+    if (busyTask != null) result.busyTask = busyTask;
+    if (selected != null) result.selected = selected;
+    if (activityId != null) result.activityId = activityId;
+    return result;
+  }
+
+  Snapshot._();
+
+  factory Snapshot.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Snapshot.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Snapshot',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aOM<Member>(1, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
+    ..aOM<Model>(2, _omitFieldNames ? '' : 'model', subBuilder: Model.create)
+    ..pPM<TaskRow>(3, _omitFieldNames ? '' : 'history',
+        subBuilder: TaskRow.create)
+    ..aI(4, _omitFieldNames ? '' : 'total', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'busyTask', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<Task>(6, _omitFieldNames ? '' : 'selected', subBuilder: Task.create)
+    ..aOS(7, _omitFieldNames ? '' : 'activityId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Snapshot clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Snapshot copyWith(void Function(Snapshot) updates) =>
+      super.copyWith((message) => updates(message as Snapshot)) as Snapshot;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Snapshot create() => Snapshot._();
+  @$core.override
+  Snapshot createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Snapshot getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Snapshot>(create);
+  static Snapshot? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  Member get member => $_getN(0);
+  @$pb.TagNumber(1)
+  set member(Member value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMember() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMember() => $_clearField(1);
+  @$pb.TagNumber(1)
+  Member ensureMember() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  Model get model => $_getN(1);
+  @$pb.TagNumber(2)
+  set model(Model value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasModel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearModel() => $_clearField(2);
+  @$pb.TagNumber(2)
+  Model ensureModel() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<TaskRow> get history => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.int get total => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set total($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTotal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTotal() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get busyTask => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set busyTask($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasBusyTask() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearBusyTask() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  Task get selected => $_getN(5);
+  @$pb.TagNumber(6)
+  set selected(Task value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasSelected() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearSelected() => $_clearField(6);
+  @$pb.TagNumber(6)
+  Task ensureSelected() => $_ensure(5);
+
+  @$pb.TagNumber(7)
+  $core.String get activityId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set activityId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasActivityId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearActivityId() => $_clearField(7);
+}
+
+class Reply extends $pb.GeneratedMessage {
+  factory Reply({
+    $core.int? version,
+    $core.String? error,
+    Snapshot? snapshot,
+    $core.bool? stopping,
+  }) {
+    final result = create();
+    if (version != null) result.version = version;
+    if (error != null) result.error = error;
+    if (snapshot != null) result.snapshot = snapshot;
+    if (stopping != null) result.stopping = stopping;
+    return result;
+  }
+
+  Reply._();
+
+  factory Reply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Reply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Reply',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v1'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'error')
+    ..aOM<Snapshot>(3, _omitFieldNames ? '' : 'snapshot',
+        subBuilder: Snapshot.create)
+    ..aOB(4, _omitFieldNames ? '' : 'stopping')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Reply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Reply copyWith(void Function(Reply) updates) =>
+      super.copyWith((message) => updates(message as Reply)) as Reply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Reply create() => Reply._();
+  @$core.override
+  Reply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Reply getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Reply>(create);
+  static Reply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get version => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set version($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get error => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set error($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasError() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearError() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Snapshot get snapshot => $_getN(2);
+  @$pb.TagNumber(3)
+  set snapshot(Snapshot value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSnapshot() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSnapshot() => $_clearField(3);
+  @$pb.TagNumber(3)
+  Snapshot ensureSnapshot() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.bool get stopping => $_getBF(3);
+  @$pb.TagNumber(4)
+  set stopping($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStopping() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStopping() => $_clearField(4);
+}
+
+const $core.bool _omitFieldNames =
+    $core.bool.fromEnvironment('protobuf.omit_field_names');
+const $core.bool _omitMessageNames =
+    $core.bool.fromEnvironment('protobuf.omit_message_names');

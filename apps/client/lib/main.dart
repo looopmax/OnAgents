@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'design.dart';
 import 'workspace.dart';
+import 'local/page.dart';
+import 'local/transport.dart';
+import 'session.dart' show remoteUrl;
 
 void main() => runApp(const ProviderScope(child: OnAgents()));
 
@@ -16,7 +19,13 @@ class OnAgents extends StatefulWidget {
 class _OnAgentsState extends State<OnAgents> {
   late final _router = GoRouter(
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => '/room/weekly'),
+      GoRoute(
+        path: '/',
+        redirect: (_, _) =>
+            localAvailable && remoteUrl.isEmpty ? '/local' : '/room/weekly',
+      ),
+      if (localAvailable)
+        GoRoute(path: '/local', builder: (_, _) => const LocalPage()),
       GoRoute(
         path: '/room/:room',
         pageBuilder: (ctx, state) => NoTransitionPage(

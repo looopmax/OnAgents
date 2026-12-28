@@ -62,6 +62,11 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
+  // Flutter's Linux exit handler detaches the window before GTK shutdown.
+  // Stop the engine while its view still holds a valid graphics context.
+  // This joins the raster thread before process exit tears down Mesa/LLVM.
+  g_signal_connect_object(application, "shutdown", G_CALLBACK(g_object_run_dispose),
+                          fl_view_get_engine(view), G_CONNECT_SWAPPED);
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #ffffff00
   // for transparent.
@@ -113,10 +118,6 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
-
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 

@@ -1,0 +1,467 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../design.dart';
+import '../dialogs.dart' show confirm;
+import 'generated/local.pb.dart';
+import 'session.dart';
+import 'setup.dart';
+import 'task.dart';
+import 'transport.dart';
+
+class LocalPage extends StatefulWidget {
+  const LocalPage({super.key, this.transport});
+  final LocalTransport? transport;
+  @override
+  State<LocalPage> createState() => _LocalPageState();
+}
+
+class _LocalPageState extends State<LocalPage> {
+  late final LocalSession session;
+  bool drafting = false;
+  final scaffold = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    session = LocalSession(widget.transport ?? localTransport())..connect();
+  }
+
+  @override
+  void dispose() {
+    session.dispose();
+    super.dispose();
+  }
+
+  void closeMenu() {
+    if (scaffold.currentState?.isDrawerOpen == true) {
+      scaffold.currentState!.closeDrawer();
+    }
+  }
+
+  Future<void> stop() async {
+    final displayed = session.view!;
+    final busy = displayed.busyTask;
+    final row = displayed.history.where((row) => row.id == busy).firstOrNull;
+    final name = row == null ? '任务 #$busy' : '「${row.goal}」';
+    final action = session.installing
+        ? '安装将中断，已下载的部分可以续传。'
+        : busy != 0
+        ? '正在生成的任务会中断，未完成的草稿不会保存。下次需要你确认重试。\n\n$name'
+        : '停止后无法继续执行任务，历史成果将保留在这台电脑。';
+    final yes = await confirm(
+      context,
+      '停止本机服务？',
+      '$action\n\n如果只是关闭窗口，服务会继续运行。',
+      '停止服务',
+    );
+    if (yes && mounted) {
+      await session.submit(
+        Operation.STOP_HOST,
+        expectedActivity: displayed.activityId,
+      );
+    }
+  }
+
+  Future<void> select(int id) async {
+    closeMenu();
+    await session.refresh(select: id);
+    if (mounted && session.task?.row.id == id) setState(() => drafting = false);
+  }
+
+  Widget _sidebar() {
+    final view = session.online ? session.view : null;
+    final member = view?.hasMember() == true ? view!.member : null;
+    final current = drafting ? null : session.task?.row.id;
+    return Material(
+      color: sidebar,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(21, 24, 17, 24),
+              child: Row(
+                children: [
+                  const Brand(size: 32, onDark: true),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'OnAgents',
+                      style: type(
+                        22,
+                        color: Colors.white,
+                        weight: FontWeight.w700,
+                      ).copyWith(letterSpacing: -.7),
+                    ),
+                  ),
+                  const Label('本机', fg: navText, bg: Color(0x20ffffff)),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                children: [
+                  if (member != null && session.ready)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: FilledButton.icon(
+                        onPressed: session.sending
+                            ? null
+                            : () {
+                                closeMenu();
+                                setState(() => drafting = true);
+                              },
+                        icon: const Icon(LucideIcons.plus, size: 19),
+                        label: const Text('新任务'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xffd7efdc),
+                          foregroundColor: sidebar,
+                        ),
+                      ),
+                    ),
+                  if (view != null) ...[
+                    _Nav(
+                      leading: member == null
+                          ? const Icon(LucideIcons.userPlus, color: navText)
+                          : Avatar(member.avatar, size: 34),
+                      title: member?.name ?? '创建成员',
+                      trailing: LucideIcons.edit3,
+                      onTap: () {
+                        closeMenu();
+                        editMember(context, session);
+                      },
+                    ),
+                    _Nav(
+                      leading: const Icon(LucideIcons.cpu, color: navText),
+                      title: '本地模型',
+                      trailing: session.ready
+                          ? LucideIcons.check
+                          : LucideIcons.chevronRight,
+                      onTap: () {
+                        closeMenu();
+                        modelSettings(context, session);
+                      },
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 16,
+                        horizontal: 6,
+                      ),
+                      child: Divider(color: Color(0x22ffffff)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                      child: Text('任务记录', style: type(12, color: navSecondary)),
+                    ),
+                    if (view.total == 0)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          '新任务会保存在这里',
+                          style: type(13, color: navSecondary),
+                        ),
+                      ),
+                    for (final row in view.history)
+                      _Nav(
+                        key: ValueKey('history-${row.id}'),
+                        leading: Icon(
+                          row.stage == Stage.ACCEPTED
+                              ? LucideIcons.fileCheck
+                              : LucideIcons.fileText,
+                          color: row.stage == Stage.ACCEPTED
+                              ? const Color(0xffaaddb4)
+                              : navText,
+                          size: 19,
+                        ),
+                        title: row.goal,
+                        caption: phaseLabel(row.stage),
+                        selected: current == row.id,
+                        onTap: () => select(row.id),
+                      ),
+                    if (view.total > 40)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          IconButton(
+                            onPressed: session.offset == 0
+                                ? null
+                                : () => session.refresh(
+                                    page: session.offset - 40,
+                                  ),
+                            icon: const Icon(
+                              LucideIcons.chevronLeft,
+                              color: navText,
+                            ),
+                            tooltip: '上一页',
+                          ),
+                          Text(
+                            '${session.offset ~/ 40 + 1} / ${(view.total / 40).ceil()}',
+                            style: type(13, color: navSecondary),
+                          ),
+                          IconButton(
+                            onPressed: session.offset + 40 >= view.total
+                                ? null
+                                : () => session.refresh(
+                                    page: session.offset + 40,
+                                  ),
+                            icon: const Icon(
+                              LucideIcons.chevronRight,
+                              color: navText,
+                            ),
+                            tooltip: '下一页',
+                          ),
+                        ],
+                      ),
+                  ] else
+                    _Nav(
+                      leading: const Icon(LucideIcons.monitor, color: navText),
+                      title: '本机工作台',
+                      selected: true,
+                      onTap: closeMenu,
+                    ),
+                ],
+              ),
+            ),
+            const Divider(color: Color(0x22ffffff)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+              child: _Nav(
+                leading: const Icon(
+                  LucideIcons.messagesSquare,
+                  color: navSecondary,
+                  size: 19,
+                ),
+                title: '体验模拟群聊',
+                trailing: LucideIcons.arrowUpRight,
+                onTap: () {
+                  closeMenu();
+                  context.go('/room/weekly');
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _top(bool compact, Task? task) {
+    final online = session.online;
+    return Container(
+      height: 76,
+      padding: EdgeInsets.only(left: compact ? 8 : 28, right: compact ? 8 : 22),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: line)),
+      ),
+      child: Row(
+        children: [
+          if (compact)
+            IconButton(
+              onPressed: () => scaffold.currentState?.openDrawer(),
+              icon: const Icon(LucideIcons.menu),
+              tooltip: '打开导航',
+            ),
+          if (task != null && !compact) ...[
+            Avatar(task.member.avatar, size: 39),
+            const SizedBox(width: 11),
+          ],
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  task?.member.name ?? '本机工作台',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: type(18, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Dot(online ? teal : muted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        online
+                            ? '服务运行中 · 仅此设备'
+                            : session.connecting
+                            ? '正在连接'
+                            : '服务未连接',
+                        style: type(12, color: subtle),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (online) ...[
+            if (compact && session.ready && session.view!.hasMember())
+              IconButton(
+                onPressed: () => setState(() => drafting = true),
+                icon: const Icon(LucideIcons.plus),
+                tooltip: '新任务',
+              ),
+            if (!compact)
+              TextButton.icon(
+                onPressed: () => modelSettings(context, session),
+                icon: const Icon(LucideIcons.cpu, size: 17),
+                label: Text(
+                  session.ready
+                      ? session.view!.model.name.split(' · ').first
+                      : modelStatus(session.view!.model),
+                ),
+              ),
+            const SizedBox(width: 6),
+            IconButton(
+              onPressed: session.sending ? null : stop,
+              icon: const Icon(LucideIcons.power, size: 19),
+              tooltip: '停止本机服务',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      final compact = MediaQuery.sizeOf(context).width < 790;
+      final task = session.online && !drafting ? session.task : null;
+      final setup =
+          !session.online || !session.view!.hasMember() || !session.ready;
+      return Scaffold(
+        key: scaffold,
+        drawer: compact ? Drawer(width: 260, child: _sidebar()) : null,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!compact) SizedBox(width: 250, child: _sidebar()),
+            Expanded(
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    _top(compact, task),
+                    if (session.error.isNotEmpty)
+                      ColoredBox(
+                        color: const Color(0xfffff4e6),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 20, right: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  session.error,
+                                  style: type(13, color: amber),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: session.clearError,
+                                icon: const Icon(LucideIcons.x, size: 17),
+                                tooltip: '关闭提示',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: task != null
+                          ? LocalTaskPage(
+                              session,
+                              task,
+                              key: ValueKey(task.row.id),
+                            )
+                          : setup
+                          ? LocalSetup(session)
+                          : NewLocalTask(
+                              session,
+                              onStarted: () => setState(() => drafting = false),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _Nav extends StatelessWidget {
+  const _Nav({
+    super.key,
+    required this.leading,
+    required this.title,
+    required this.onTap,
+    this.trailing,
+    this.caption,
+    this.selected = false,
+  });
+  final Widget leading;
+  final String title;
+  final VoidCallback onTap;
+  final IconData? trailing;
+  final String? caption;
+  final bool selected;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Material(
+      color: selected ? const Color(0xff33584f) : Colors.transparent,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        hoverColor: const Color(0x11ffffff),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 11),
+          child: Row(
+            children: [
+              SizedBox(width: 34, child: Center(child: leading)),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: type(
+                        14,
+                        color: navText,
+                        weight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (caption != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          caption!,
+                          style: type(12, color: navSecondary),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (trailing != null)
+                Icon(trailing, color: navSecondary, size: 16),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

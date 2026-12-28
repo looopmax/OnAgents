@@ -24,6 +24,7 @@ def build(stage: Path) -> None:
             shutil.copyfile(src / name, dst / name)
 
     client = stage / "apps/client"
+    shutil.copytree(ROOT / "apps/client/assets", client / "assets")
     web = client / "web"
     shutil.copytree(ROOT / "tool/web_demo", web)
     shutil.copyfile(ROOT / "apps/client/linux/runner/onagents.png", web / "favicon.png")

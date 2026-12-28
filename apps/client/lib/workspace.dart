@@ -8,6 +8,7 @@ import 'package:onagents_demo/onagents_demo.dart';
 import 'design.dart';
 import 'dialogs.dart';
 import 'session.dart';
+import 'local/transport.dart';
 import 'tasks.dart';
 import 'timeline.dart';
 
@@ -637,6 +638,12 @@ class _SidebarState extends State<Sidebar> {
                         )
                       : null,
                 ),
+                if (localAvailable)
+                  _NavItem(
+                    '返回本机工作台',
+                    const Icon(LucideIcons.monitor, color: navText, size: 20),
+                    onTap: () => context.go('/local'),
+                  ),
                 _NavItem(
                   '智能体',
                   const Icon(LucideIcons.bot, color: navText, size: 20),

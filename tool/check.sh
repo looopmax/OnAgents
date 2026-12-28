@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# Developer verification. No Host, real model or network beyond locked packages.
+# Developer verification. Model weights and the native inference build are optional.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+if [[ "$(uname -s)" == Linux ]]; then
+  (
+    cd apps/host
+    cargo fmt --check
+    cargo test --locked
+  )
+fi
 (
   cd protocols/interop
   cargo fmt --check
@@ -20,7 +27,7 @@ root="$PWD"
 (
   cd apps/client
   flutter pub get --enforce-lockfile
-  dart format --output=none --set-exit-if-changed lib test tool
+  dart format --output=none --set-exit-if-changed lib/*.dart lib/local/*.dart test tool
   flutter analyze --no-pub
   flutter test --no-pub --reporter=expanded
 )
