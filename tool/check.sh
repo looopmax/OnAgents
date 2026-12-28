@@ -59,3 +59,4 @@ done
   dart analyze --fatal-infos
 )
 python3 tool/check_architecture.py
+python3 tool/test_architecture.py

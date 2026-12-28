@@ -65,6 +65,12 @@ def portable_sources(name: str, folder: Path) -> None:
 def rust(target: str | None) -> None:
     manifests = json.loads(cargo("metadata", "--no-deps", "--format-version", "1"))
     packages = {pkg["name"]: pkg for pkg in manifests["packages"]}
+    # Cargo expands crates/* even if no existing crate depends on the new
+    # member. Do not let a production component skip review by omission.
+    production = {name for name, pkg in packages.items()
+                  if not Path(pkg["manifest_path"]).is_relative_to(ROOT / "tests")}
+    unknown = production - {f"onagents-{name}" for name in RUST}
+    check(not unknown, f"unclassified Rust components: {sorted(unknown)}")
     for name, allowed in RUST.items():
         pkg = packages.get(f"onagents-{name}")
         folder = ROOT / ("apps" if name == "host" else "crates") / name
@@ -74,8 +80,8 @@ def rust(target: str | None) -> None:
         for dep in pkg["dependencies"]:
             if dep["kind"] == "dev":
                 continue
-            if dep.get("path"):
-                check(dep["name"] in {f"onagents-{d}" for d in allowed}
+            if dep.get("path") or dep["name"].startswith("onagents-"):
+                check(dep.get("path") and dep["name"] in {f"onagents-{d}" for d in allowed}
                       and Path(dep["path"]) == ROOT / "crates" / dep["name"].removeprefix("onagents-"),
                       f'{name} imports {dep["name"]}')
             elif name in PORTABLE and dep["kind"] != "build":
@@ -118,21 +124,34 @@ def android() -> None:
     clients = [a for a in app.findall("activity") if a.get(ns + "name") == ".MainActivity"]
     check(len(clients) == 1 and clients[0].get(ns + "process") is None,
           "MainActivity must run in the client process")
+    check(clients[0].get(ns + "launchMode") == "singleTask"
+          and clients[0].get(ns + "documentLaunchMode") == "never",
+          "MainActivity must reuse the existing client task")
     services = [s for s in app.findall("service") if s.get(ns + "name") == ".HarnessService"]
     check(len(services) == 1 and services[0].get(ns + "process") == ":harness"
           and services[0].get(ns + "exported") == "false"
           and services[0].get(ns + "stopWithTask") == "false",
           "HarnessService must run privately and independently of the UI task")
+    package = root / "kotlin/dev/looopmax/onagents"
+    endpoint, service = package / "HarnessEndpoint.kt", package / "HarnessService.kt"
+    check(endpoint.is_file() and service.is_file(), "missing private Harness service or endpoint")
     for source in root.rglob("*"):
-        if source.suffix not in {".kt", ".java"} or source.name == "HarnessEndpoint.kt":
+        if source.suffix not in {".kt", ".java"} or source == endpoint:
             continue
         code = re.sub(r"(?m)//.*$|/\*[\s\S]*?\*/", "", source.read_text())
+        check(source == service or not re.search(r"\bHarnessEndpoint\b", code),
+              f"{source} references the service-side HarnessEndpoint")
         check(not re.search(r'\bNativeHarness\b|loadLibrary\s*\(\s*"onagents_mobile"', code),
               f"{source} bypasses the private Harness endpoint")
     print("PASS  Android client and private Harness service boundary")
 
 
 def dart() -> None:
+    manifests = {p.parent.relative_to(ROOT).as_posix()
+                 for base in ("apps", "packages", "examples")
+                 for p in (ROOT / base).glob("*/pubspec.yaml")}
+    unknown = manifests - DART.keys()
+    check(not unknown, f"unclassified Dart components: {sorted(unknown)}")
     for path, allowed in DART.items():
         folder = ROOT / path
         graph = folder / ".dart_tool/package_graph.json"
@@ -160,8 +179,15 @@ def dart() -> None:
         if path == "packages/client_sdk":
             check("flutter" not in reachable, "Dart SDK depends on Flutter")
         for source in (folder / "lib").rglob("*.dart"):
+            code = source.read_text()
+            if path in {"packages/client_sdk", "packages/ui", "packages/chat", "apps/client"}:
+                # A channel can bypass the adapter even without dart:io/ffi.
+                uncommented = re.sub(r"(?m)//.*$|/\*[\s\S]*?\*/", "", code)
+                channel = r"\b(?:MethodChannel|EventChannel|BasicMessageChannel)\s*(?:<[^;]+>)?\s*\("
+                check(not re.search(channel, uncommented),
+                      f"{source} must construct native channels in the platform adapter")
             # Conditional imports can select another library on non-Linux hosts.
-            directives = re.findall(r"(?m)^\s*(?:import|export|part)\s+([^;]+);", source.read_text())
+            directives = re.findall(r"(?m)^\s*(?:import|export|part)\s+([^;]+);", code)
             for uri in re.findall(r"""['"]([^'"]+)['"]""", " ".join(directives)):
                 if uri.startswith("package:"):
                     package, _, rest = uri[8:].partition("/")
