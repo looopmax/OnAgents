@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart' hide Action;
 import 'package:lucide_icons/lucide_icons.dart';
 
@@ -22,8 +22,20 @@ const tint = Color(0xffe4f1e8);
 const teal = Color(0xff1a805f);
 const amber = Color(0xffa04c0e);
 const danger = Color(0xffb63a39);
-// The self-contained review build provides CJK glyphs for button labels too.
-const _reviewFont = kIsWeb ? 'Noto Sans CJK SC' : null;
+// Prefer the bundled web font and its system counterpart on Linux.
+String? get _primaryFont =>
+    kIsWeb || defaultTargetPlatform == TargetPlatform.linux
+    ? 'Noto Sans CJK SC'
+    : null;
+
+// Material buttons consume their own TextStyle, bypassing the TextTheme.
+const _fallback = [
+  'PingFang SC',
+  'Microsoft YaHei',
+  'Noto Sans CJK SC',
+  'Noto Sans SC',
+  'sans-serif',
+];
 
 TextStyle type(
   double size, {
@@ -31,7 +43,8 @@ TextStyle type(
   FontWeight weight = FontWeight.w400,
   double height = 1.45,
 }) => TextStyle(
-  fontFamily: _reviewFont,
+  fontFamily: _primaryFont,
+  fontFamilyFallback: _fallback,
   fontSize: size,
   fontWeight: weight,
   color: color,
@@ -54,14 +67,8 @@ ThemeData buildTheme() {
       surface: Colors.white,
       onSurface: ink,
     ),
-    fontFamily: _reviewFont,
-    fontFamilyFallback: const [
-      'PingFang SC',
-      'Microsoft YaHei',
-      'Noto Sans CJK SC',
-      'Noto Sans SC',
-      'sans-serif',
-    ],
+    fontFamily: _primaryFont,
+    fontFamilyFallback: _fallback,
     scaffoldBackgroundColor: Colors.white,
     dividerColor: line,
   );

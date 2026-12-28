@@ -56,7 +56,7 @@ class _DevicesState extends State<_Devices> {
         ? '正在安装模型'
         : session.ready
         ? '${view.model.name.split(' · ').first} · 本机推理'
-        : '尚未就绪';
+        : '本机模型未就绪';
     final status = !live
         ? '服务未连接'
         : busy

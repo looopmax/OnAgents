@@ -46,7 +46,7 @@ class _Space extends MemoryLink {
   }
 }
 
-Future<_Space> open(WidgetTester t, HostDirectory directory, Size size) async {
+Future<_Space> _open(WidgetTester t, HostDirectory directory, Size size) async {
   final link = _Space(directory);
   await show(t, link, size: size);
   await tap(
@@ -66,7 +66,7 @@ void main() {
     testWidgets('duplicate names stay distinct on the real directory $size', (
       t,
     ) async {
-      final link = await open(
+      final link = await _open(
         t,
         HostDirectory(
           change: 'one',
@@ -114,7 +114,7 @@ void main() {
     testWidgets(
       'pending proof names both fingerprints and targets one Host $size',
       (t) async {
-        final link = await open(
+        final link = await _open(
           t,
           HostDirectory(
             change: 'proof',
@@ -144,7 +144,7 @@ void main() {
     testWidgets(
       'join input is explicit, transient and kept out of prompts $size',
       (t) async {
-        final link = await open(
+        final link = await _open(
           t,
           HostDirectory(
             change: 'first',
@@ -175,7 +175,7 @@ void main() {
   testWidgets('route repair can never become a new space invitation', (
     t,
   ) async {
-    final link = await open(
+    final link = await _open(
       t,
       HostDirectory(
         change: 'former-address',
@@ -220,7 +220,7 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    final link = await open(
+    final link = await _open(
       t,
       HostDirectory(
         change: 'invite',
@@ -245,7 +245,7 @@ void main() {
   testWidgets('participants cannot manage peers or report cached readiness', (
     t,
   ) async {
-    final link = await open(
+    final link = await _open(
       t,
       HostDirectory(
         change: 'idle',

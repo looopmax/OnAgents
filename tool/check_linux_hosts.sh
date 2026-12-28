@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Three independent installations, one private Ethernet bridge, no WAN.
 set -euo pipefail
+mode=service
+if [[ ${1:-} == --client ]]; then mode=client; shift; fi
 if [[ $# != 1 || ! -x $1 || ! -f $1 ]]; then
-  echo "usage: $0 /path/to/OnAgents/onagents-host" >&2
+  echo "usage: $0 [--client] /path/to/OnAgents/onagents-host" >&2
   exit 2
 fi
 host=$(realpath "$1")
 cd "$(dirname "$0")/../tests/integration"
 test -f .dart_tool/package_config.json || { echo 'Run flutter pub get in tests/integration first.' >&2; exit 2; }
-exec unshare --user --map-root-user --net bash -eu -o pipefail -s -- "$host" <<'ISOLATED'
+exec unshare --user --map-root-user --net bash -eu -o pipefail -s -- "$host" "$mode" <<'ISOLATED'
 root=$(mktemp -d /tmp/oa-hosts-XXXXXXXX)
 pids=()
 cleanup() {
@@ -42,5 +44,12 @@ for n in 1 2 3; do
   # QUIC association must also work when multicast discovery is unavailable.
   [[ -z $("${run[@]}" route show default) ]]
 done
-dart --packages=.dart_tool/package_config.json hosts_smoke.dart "$1" "$root" "${pids[@]}"
+if [[ $2 == client ]]; then
+  # The Flutter runner needs local loopback for its VM service.
+  ip link set lo up
+  export OA_TEST_HOST="$1" OA_TEST_ROOT="$root" OA_TEST_NAMESPACES="${pids[*]}"
+  flutter test --no-pub --reporter expanded hosts_ui_test.dart
+else
+  dart --packages=.dart_tool/package_config.json hosts_smoke.dart "$1" "$root" "${pids[@]}"
+fi
 ISOLATED
