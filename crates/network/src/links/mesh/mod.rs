@@ -57,6 +57,19 @@ impl Links {
         if self.catalog.as_ref() == Some(&catalog) {
             return Ok(());
         }
+        if let Some(retired) = &mut self.retirement {
+            // A local profile edit must not restore a withdrawn slot on retry.
+            retired.state.reconcile(
+                &retired.book,
+                Some(&catalog),
+                &Routes::default(),
+                now(),
+                false,
+            );
+            self.catalog = Some(catalog);
+            self.change += 1;
+            return Ok(());
+        }
         let mut state = self.mailbox.clone();
         state.reconcile(&self.book, Some(&catalog), &Routes::default(), now(), false);
         if let Err(reason) = self.save(state) {
@@ -102,7 +115,8 @@ impl Links {
     }
 
     fn participating(&self) -> bool {
-        !self.directory_only
+        self.retirement.is_none()
+            && !self.directory_only
             && !self.book.paused
             && self.catalog.is_some()
             && self.mailbox.enabled()
@@ -138,7 +152,7 @@ impl Links {
         {
             return None;
         }
-        let mut view = self.mailbox.view(catalog, &self.mesh.routes);
+        let mut view = self.effective_mailbox().view(catalog, &self.mesh.routes);
         view.notice = self.mesh.notice.clone();
         Some(view)
     }
@@ -162,8 +176,10 @@ impl Links {
                     return Err(STALE.into());
                 }
                 let mut directory = self.view();
-                directory.collaboration.as_mut().ok_or(STALE)?.detail =
-                    Some(self.mailbox.detail(&cmd.id, &self.mesh.routes)?);
+                directory.collaboration.as_mut().ok_or(STALE)?.detail = Some(
+                    self.effective_mailbox()
+                        .detail(&cmd.id, &self.mesh.routes)?,
+                );
                 return Ok(directory);
             }
         }
@@ -226,9 +242,12 @@ impl Links {
         // Ownership is durable. Loss of directory capability blocks all new
         // reservations and transfers, but must not strand an existing job.
         // Pause, expiry and revocation retire it through reconcile().
-        self.mailbox.running() == Some(id)
+        self.effective_mailbox().running() == Some(id)
     }
     pub fn finish(&mut self, id: &str, result: Option<&str>) -> Result<(), String> {
+        if self.retirement.is_some() {
+            return Err(STALE.into());
+        }
         let mut state = self.mailbox.clone();
         state.finish(id, result, now())?;
         self.save(state)

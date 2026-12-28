@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'host_faults.dart';
 import 'hosts_smoke.dart' as hosts;
 import 'smoke_support.dart';
 
@@ -282,6 +283,41 @@ Future<void> modelRun(Node b, Node c, Timeline trace) async {
   await trace.record('crash_during_compute');
 }
 
+Future<void> revokeDuringRun(Node a, Node b, Node c, Timeline trace) async {
+  final id = await b.sendTo(c.identity, '请用九百字详细描述江南小镇从早到晚的风景。');
+  await c.reaches(id, Phase.AWAITING_APPROVAL);
+  final version = c.directory.trustVersion;
+  await failMembershipWrite(c, true);
+  try {
+    await c.decide(id, Act.ALLOW_RUN);
+    await c.reaches(id, Phase.EXECUTING);
+    final worker = await inferenceProcess(c);
+    await a.refresh();
+    await a.manage(HostAction.REVOKE_HOST, target: b.identity);
+    await c.reaches(id, Phase.INVALIDATED);
+    check(
+      c.directory.trustVersion == version && c.directory.notice.isNotEmpty,
+      'failed transaction published new credentials',
+    );
+    check(
+      !c.session.working && !c.hub.connected,
+      'failed revocation left an active delivery',
+    );
+    await expectWorkerExit(worker);
+    await trace.record('revocation_stopped_worker_before_commit');
+  } finally {
+    await failMembershipWrite(c, false);
+  }
+  await c.until((d) => d.trustVersion > version, 'revocation commit retry');
+  await c.stop(crash: true);
+  await c.start();
+  check(
+    c.directory.trustVersion > version && c.row(id).phase == Phase.INVALIDATED,
+    'restart lost the revocation',
+  );
+  await trace.record('revocation_commit_recovered');
+}
+
 Future<void> main(List<String> args) async {
   final [path, dir, one, two, three] = args;
   hosts.binary = path;
@@ -413,8 +449,12 @@ Future<void> main(List<String> args) async {
     await trace.record('retired_address');
     final blocked = await b.sendTo(c.identity, '移除设备后不得执行。');
     await c.reaches(blocked, Phase.AWAITING_APPROVAL);
-    await a.refresh();
-    await a.manage(HostAction.REVOKE_HOST, target: b.identity);
+    if (fixture == null) {
+      await a.refresh();
+      await a.manage(HostAction.REVOKE_HOST, target: b.identity);
+    } else {
+      await revokeDuringRun(a, b, c, trace);
+    }
     await c.reaches(blocked, Phase.INVALIDATED);
     check(
       !await c.session.collaborate(

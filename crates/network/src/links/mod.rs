@@ -2,6 +2,7 @@
 //! local embedding can publish an agent or authorize use of the model.
 mod control;
 mod mesh;
+mod reconcile;
 pub use onagents_cluster::mailbox::Reservation;
 mod tls;
 mod transport;
@@ -124,6 +125,7 @@ pub struct Links {
     store: Box<dyn Repository>,
     book: Book,
     mailbox: Mailbox,
+    retirement: Option<reconcile::Retirement>,
     catalog: Option<Catalog>,
     mesh: mesh::Mesh,
     directory_only: bool,
@@ -176,6 +178,7 @@ impl Links {
         Ok(Self {
             key,
             mailbox,
+            retirement: None,
             catalog: None,
             mesh: mesh::Mesh::default(),
             directory_only: false,
@@ -302,37 +305,6 @@ impl Links {
         }
     }
 
-    fn commit(&mut self, next: Book) -> Result<(), String> {
-        if next != self.book {
-            let mut state = self.mailbox.clone();
-            state.reconcile(
-                &next,
-                self.catalog.as_ref(),
-                &Routes::default(),
-                mesh::now(),
-                false,
-            );
-            if state != self.mailbox {
-                self.store.save_mailbox(Some(&next), &state)?;
-                self.mailbox = state;
-            } else {
-                self.store.commit(&next)?;
-            }
-            if self.book.trust_version != next.trust_version
-                || self.book.paused != next.paused
-                || self.book.space_id != next.space_id
-                || self.book.endpoint != next.endpoint
-            {
-                self.change += 1;
-            }
-            if self.book.space_id != next.space_id {
-                self.directory_only = false;
-            }
-            self.book = next;
-        }
-        Ok(())
-    }
-
     fn fresh(&self, id: &str) -> Option<Profile> {
         self.live
             .get(id)
@@ -357,7 +329,9 @@ impl Links {
             trust_version: self.book.trust_version,
             paused: self.book.paused,
             change: self.token(),
-            notice: if self.directory_only && self.notice.is_empty() && !self.book.paused {
+            notice: if self.retirement.is_some() {
+                format!("{} 已停止失效任务，正在重试保存。", self.notice)
+            } else if self.directory_only && self.notice.is_empty() && !self.book.paused {
                 DIRECTORY_ONLY.into()
             } else {
                 self.notice.clone()
@@ -461,6 +435,9 @@ impl Links {
     /// Network waits run in separate bounded tasks. This poll only processes
     /// completed work and never waits for a member or a manager to be online.
     pub async fn tick(&mut self) {
+        if !self.retry_retirement() {
+            return;
+        }
         self.expire();
         self.mesh.verified = None;
         self.maintain_mailbox();
@@ -494,6 +471,9 @@ impl Links {
                 }
             }
         }
+        if self.retirement.is_some() {
+            return;
+        }
         self.drive_mesh().await;
         if (self.joining.is_some() || self.book.role() == HostRole::Participant)
             && !self.client.busy()
@@ -506,6 +486,9 @@ impl Links {
     }
 
     fn failed(&mut self, reason: String) {
+        if self.retirement.is_some() {
+            return;
+        }
         self.reset_routes();
         self.client = Client::default();
         self.failures = self.failures.saturating_add(1);
@@ -597,7 +580,7 @@ impl Links {
                 )?;
                 let roster = response.roster.as_ref().ok_or(INVALID)?;
                 let routes = self.validate_routes(&book, roster)?;
-                self.commit(book)?;
+                self.commit_directory(book, Some(&routes))?;
                 let directory_only = roster.delivery_version != DELIVERY_VERSION;
                 if directory_only != self.directory_only {
                     self.directory_only = directory_only;

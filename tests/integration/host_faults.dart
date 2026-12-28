@@ -1,0 +1,63 @@
+// Linux-only fault injection for the throwaway nodes from check_linux_hosts.sh.
+import 'dart:async';
+import 'dart:io';
+
+import 'hosts_smoke.dart' show Node;
+import 'smoke_support.dart';
+
+// Abort just the trust-version update, after SQLite has begun the transaction.
+// Regular mailbox writes must work so that a real worker can start first.
+Future<void> failMembershipWrite(Node n, bool fail) async {
+  final database = '${n.home}/.local/share/onagents/hosts.sqlite3';
+  final result = await Process.run('python3', [
+    '-c',
+    r"""
+from pathlib import Path
+import sqlite3, sys
+db = Path(sys.argv[1]).resolve(strict=True)
+assert db.is_relative_to('/tmp') and db.parents[4].name.startswith('oa-hosts-')
+with sqlite3.connect(db.as_uri() + '?mode=rw', uri=True) as conn:
+    if sys.argv[2] == 'true':
+        conn.execute('''CREATE TRIGGER fail_trust_update AFTER UPDATE OF book ON host_registration
+            WHEN json_extract(CAST(new.book AS TEXT), '$.trust_version') >
+                 json_extract(CAST(old.book AS TEXT), '$.trust_version')
+            BEGIN SELECT RAISE(ABORT, 'test trust update'); END''')
+    else:
+        conn.execute('DROP TRIGGER fail_trust_update')
+""",
+    database,
+    fail.toString(),
+  ]);
+  check(
+    result.exitCode == 0,
+    'cannot configure storage failure: ${result.stderr}',
+  );
+}
+
+Future<Directory> inferenceProcess(Node node) async {
+  final watch = Stopwatch()..start();
+  while (watch.elapsed < const Duration(seconds: 5)) {
+    final children = await Process.run('pgrep', ['-P', '${node.child!.pid}']);
+    check(children.exitCode <= 1, 'cannot inspect the receiver process');
+    for (final pid in (children.stdout as String).trim().split('\n')) {
+      if (pid.isEmpty) continue;
+      final process = Directory('/proc/$pid');
+      try {
+        final cmd = File('${process.path}/cmdline').readAsStringSync();
+        if (cmd.split('\x00').contains('--inference-worker')) return process;
+      } on FileSystemException {
+        // A short-lived worker can exit between enumeration and read.
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  throw TimeoutException('no isolated model process for ${node.name}');
+}
+
+Future<void> expectWorkerExit(Directory worker) async {
+  final watch = Stopwatch()..start();
+  while (worker.existsSync() && watch.elapsed < const Duration(seconds: 5)) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  check(!worker.existsSync(), 'revocation left a model process behind');
+}

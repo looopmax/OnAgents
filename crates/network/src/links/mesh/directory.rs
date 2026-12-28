@@ -120,9 +120,6 @@ impl Links {
         if routes == self.mesh.routes {
             return Ok(());
         }
-        let mut state = self.mailbox.clone();
-        state.reconcile(&self.book, self.catalog.as_ref(), &routes, now(), false);
-        self.save(state)?;
         // Tear down in-flight streams for all changed or retired routes.
         self.mesh.flights.retain(|id, _| {
             routes.route(id).is_some() && routes.route(id) == self.mesh.routes.route(id)
@@ -139,9 +136,12 @@ impl Links {
             return;
         }
         let roster = self.roster(true);
-        if let Err(error) =
-            Routes::verified(&self.book, &roster).and_then(|r| self.install_routes(r))
-        {
+        if let Err(error) = Routes::verified(&self.book, &roster).and_then(|routes| {
+            if routes != self.mesh.routes {
+                self.commit_directory(self.book.clone(), Some(&routes))?;
+            }
+            self.install_routes(routes)
+        }) {
             self.reset_routes();
             self.mesh.notice = error;
             return;

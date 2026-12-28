@@ -1,4 +1,5 @@
 mod embedded;
+mod retirement;
 
 use super::*;
 use onagents_core::agents::workspace_agents;
