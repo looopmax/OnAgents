@@ -875,7 +875,9 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      if (!session.ready && showCancel)
+                      if (!session.ready &&
+                          session.supportsModels &&
+                          showCancel)
                         Align(
                           alignment: Alignment.centerLeft,
                           child: TextButton(

@@ -6,8 +6,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'local/page.dart';
 
-void main() =>
-    runApp(OnAgents(transport: localAvailable ? localTransport() : null));
+void main() => runApp(OnAgents(transport: applicationTransport()));
 
 class OnAgents extends StatelessWidget {
   const OnAgents({super.key, required this.transport});
@@ -48,7 +47,7 @@ class _Unavailable extends StatelessWidget {
                 Text('本机服务不可用', style: type(22, weight: FontWeight.w600)),
                 const SizedBox(height: 10),
                 Text(
-                  '当前版本需要本机服务才能运行智能体。请在 Linux 设备上打开 OnAgents 完整安装包中的客户端。',
+                  '请在 Linux 设备上使用完整安装包，或在 Android 上使用本机工作台。当前平台尚未接入本机服务。',
                   textAlign: TextAlign.center,
                   style: type(14, color: subtle, height: 1.6),
                 ),

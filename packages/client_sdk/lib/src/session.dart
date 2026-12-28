@@ -24,6 +24,34 @@ class LocalSession {
   Timer? _timer;
   int _generation = 0;
   bool _disposed = false;
+  bool _paused = false;
+  bool _stopped = false;
+  bool _uncertain = false;
+
+  bool get embedded => transport is ForegroundTransport;
+  bool get stopped => _stopped;
+
+  bool _current(int generation) =>
+      !_disposed && !_paused && _generation == generation;
+
+  /// Retire all pending replies without replaying a command. The native
+  /// lifecycle owns the writer even when Dart is already suspended.
+  void pause() {
+    if (_disposed || !embedded || _paused) return;
+    _paused = true;
+    _generation++;
+    _timer?.cancel();
+    _uncertain |= sending;
+    online = connecting = sending = false;
+    _notify();
+  }
+
+  Future<void> resume() async {
+    if (_disposed || !embedded || !_paused) return;
+    _paused = false;
+    if (!_stopped) await connect();
+  }
+
   bool connecting = false, online = false, sending = false;
   int? _legacyVersion;
   bool get legacy => _legacyVersion != null;
@@ -34,7 +62,15 @@ class LocalSession {
 
   Task? get task => view?.hasSelected() == true ? view!.selected : null;
   bool get installing => _workingStages.contains(view?.model.stage);
-  bool get ready => online && view?.model.stage == InstallStage.READY;
+  // Older v3 Linux hosts predate capability advertisement. Embedded hosts
+  // require explicit opt-in. A capability is never an authorization.
+  HostCapabilities? get _features =>
+      view?.hasCapabilities() == true ? view!.capabilities : null;
+  bool get supportsInference => _features?.inference ?? !embedded;
+  bool get supportsModels => _features?.modelManagement ?? !embedded;
+  bool get supportsDiscovery => _features?.nearbyDiscovery ?? !embedded;
+  bool get ready =>
+      online && supportsInference && view?.model.stage == InstallStage.READY;
   bool get working => installing || (view?.busyTask ?? 0) != 0;
 
   void _notify() {
@@ -102,7 +138,9 @@ class LocalSession {
 
   void _poll() {
     _timer?.cancel();
-    if (!online || _disposed) return;
+    if (!online || _disposed || _paused) return;
+    // A foreground-only host has no other writers or idle work.
+    if (embedded && !working && view?.hasDiscovery() != true) return;
     final delay = working
         ? const Duration(milliseconds: 320)
         : view?.hasDiscovery() == true
@@ -118,15 +156,23 @@ class LocalSession {
       view = reply.snapshot;
       _selected = task?.row.id ?? 0;
       online = true;
+      _stopped = false;
+      if (_uncertain) {
+        error = '已刷新本机数据。请核对离开前的操作，未自动重发。';
+        _uncertain = false;
+      }
     } else if (reply.stopping) {
       online = false;
+      _stopped = embedded;
     }
   }
 
   /// The primary client probes first. Only a missing listener permits one
   /// launch. Repeated probes are read-only, even if a previous command failed.
-  Future<void> connect({bool upgrade = false}) async {
-    if (_disposed || connecting || sending || online) return;
+  Future<void> connect({bool upgrade = false, bool restart = false}) async {
+    if (_disposed || _paused || connecting || sending || online) return;
+    if (_stopped && !restart) return;
+    if (restart && (!embedded || !_stopped)) return;
     if (upgrade && !legacy) return;
     final generation = ++_generation;
     _timer?.cancel();
@@ -134,21 +180,28 @@ class LocalSession {
     error = '';
     _notify();
     try {
+      if (restart) {
+        // The platform may finish the restart while Dart is suspended.
+        // A later foreground must probe, even if this reply was discarded.
+        _stopped = false;
+        await transport.start();
+      }
       if (upgrade && !await _stopIdleLegacy()) return;
+      if (!_current(generation)) return;
       _legacyVersion = null;
       var launched = false;
       for (var attempt = 0; ; attempt++) {
-        if (_disposed || _generation != generation) return;
+        if (!_current(generation)) return;
         try {
           final result = await transport.request(_sync(_selected, offset));
-          if (_disposed || _generation != generation) return;
+          if (!_current(generation)) return;
           _update(result);
           break;
         } on LegacyHarness {
           if (!upgrade || attempt >= 20 || launched) rethrow;
           await Future<void>.delayed(const Duration(milliseconds: 150));
         } on HarnessUnavailable {
-          if (_disposed || _generation != generation || attempt >= 200) rethrow;
+          if (!_current(generation) || embedded || attempt >= 200) rethrow;
           if (!launched) {
             launched = true;
             await transport.start();
@@ -156,20 +209,40 @@ class LocalSession {
           await Future<void>.delayed(const Duration(milliseconds: 150));
         }
       }
+    } on HarnessStopped {
+      if (!_current(generation)) return;
+      _stopped = true;
+      _uncertain = false;
+    } on WorkspaceUnavailable {
+      if (!_current(generation)) return;
+      _stopped = restart;
+      error = '本机工作区可能正在使用或暂时无法打开。请稍后重试，或检查设备可用空间。';
+    } on HarnessInactive {
+      if (!_current(generation)) return;
+      pause();
     } on LegacyHarness catch (old) {
-      _legacyVersion = old.version;
-      error = '检测到旧版本机服务。升级后可继续使用已有成员和任务记录。';
+      if (!_current(generation)) return;
+      if (embedded) {
+        error = '应用与本机服务版本不匹配，请检查安装包。';
+      } else {
+        _legacyVersion = old.version;
+        error = '检测到旧版本机服务。升级后可继续使用已有成员和任务记录。';
+      }
     } on FormatException {
+      if (!_current(generation)) return;
       _legacyVersion = null;
       error = '无法识别本机服务的回执。请检查版本。';
     } catch (_) {
+      if (!_current(generation)) return;
       online = false;
       _legacyVersion = null;
       error = '无法连接本机服务。请检查安装包、本机数据目录权限或磁盘空间。';
     } finally {
-      connecting = false;
-      _notify();
-      _poll();
+      if (_current(generation)) {
+        connecting = false;
+        _notify();
+        _poll();
+      }
     }
   }
 
@@ -181,15 +254,15 @@ class LocalSession {
       final reply = await transport.request(
         _sync(select ?? _selected, page ?? offset),
       );
-      if (generation != _generation || _disposed) return;
+      if (!_current(generation)) return;
       _update(reply);
       if (page != null && reply.error.isEmpty) offset = page;
     } catch (_) {
-      if (generation != _generation || _disposed) return;
+      if (!_current(generation)) return;
       online = false;
       error = '与本机服务断开。重新连接后可核对任务状态。';
     } finally {
-      if (generation == _generation) {
+      if (_current(generation)) {
         _notify();
         _poll();
       }
@@ -211,7 +284,7 @@ class LocalSession {
     DeviceProfile? device,
   }) async {
     if (!online || sending || _disposed) return false;
-    ++_generation;
+    final generation = ++_generation;
     _timer?.cancel();
     error = '';
     sending = true;
@@ -238,18 +311,22 @@ class LocalSession {
     );
     try {
       final reply = await transport.request(command);
-      if (_disposed) return false;
+      if (!_current(generation)) return false;
       _update(reply);
       if (reply.error.isEmpty && op == Operation.START) offset = 0;
       return reply.error.isEmpty;
     } catch (_) {
+      if (!_current(generation)) return false;
       online = false;
+      _uncertain = embedded;
       error = '没有收到操作回执。请重新连接并核对结果，操作不会自动重发。';
       return false;
     } finally {
-      sending = false;
-      _notify();
-      _poll();
+      if (_current(generation)) {
+        sending = false;
+        _notify();
+        _poll();
+      }
     }
   }
 

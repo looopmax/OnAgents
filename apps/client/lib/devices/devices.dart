@@ -178,7 +178,7 @@ class _DevicesState extends State<_Devices> {
                   ),
                 ],
               ),
-              if (live)
+              if (live && session.supportsInference)
                 Text(
                   busy ? '任务 #${view.busyTask} · $model' : model,
                   style: type(13, color: body),
@@ -187,7 +187,9 @@ class _DevicesState extends State<_Devices> {
           ),
           const SizedBox(height: 7),
           Text(
-            '本机运行任务，保存会话和成果。原始资料留在这台设备上。',
+            session.embedded
+                ? '工作台数据仅保存在此设备的应用目录。'
+                : '本机运行任务，保存会话和成果。原始资料留在这台设备上。',
             style: type(13, color: subtle, height: 1.55),
           ),
         ],
@@ -300,8 +302,10 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
-          const SizedBox(height: 23),
-          _nearby(view),
+          if (session.supportsDiscovery) ...[
+            const SizedBox(height: 23),
+            _nearby(view),
+          ],
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),

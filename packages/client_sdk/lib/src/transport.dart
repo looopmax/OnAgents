@@ -68,3 +68,23 @@ abstract class BinaryTransport implements LocalTransport {
     return reply;
   }
 }
+
+/// In-process transport. The platform opens its workspace on foreground.
+/// start() is reserved for an explicit restart after STOP_HOST.
+abstract class ForegroundTransport extends BinaryTransport {}
+
+/// STOP_HOST was accepted earlier in this application process.
+class HarnessStopped implements Exception {
+  const HarnessStopped();
+}
+
+/// Failure opening or recovering the application-private workspace.
+/// A retry must use the same directory and must never bypass the writer.
+class WorkspaceUnavailable implements Exception {
+  const WorkspaceUnavailable();
+}
+
+/// A background or superseded client no longer owns the workspace.
+class HarnessInactive implements Exception {
+  const HarnessInactive();
+}

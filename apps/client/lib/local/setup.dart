@@ -326,10 +326,62 @@ class LocalSetup extends StatelessWidget {
     if (context.mounted && yes) await session.connect(upgrade: true);
   }
 
+  String _title(bool member) {
+    if (session.connecting) return '正在准备工作台…';
+    if (session.stopped) return '本机服务已停止';
+    if (session.online) {
+      if (member && !session.supportsModels) return '成员与小组';
+      return '准备你的第一位成员';
+    }
+    if (session.embedded) return '连接本机工作台';
+    return session.view != null ? '继续在本机工作' : '在这台电脑上开始协作';
+  }
+
+  String _description() {
+    if (session.stopped) return '数据保留在此设备上。重新启动服务后即可继续。';
+    if (session.embedded) {
+      return '成员和小组保存在此设备上。切到后台时服务会暂停，回来后自动恢复。';
+    }
+    if (!session.online && session.view != null) {
+      return '成员与历史成果保存在这台电脑。重新连接后即可查看最新状态。';
+    }
+    return '使用本地模型处理你选定的资料。关闭窗口后，正在进行的任务仍会继续。';
+  }
+
+  Widget _connection(BuildContext context) {
+    final connecting = session.connecting;
+    final upgrade = session.legacy;
+    final restart =
+        session.stopped || !session.embedded && session.view != null;
+    return _Step(
+      icon: session.embedded ? LucideIcons.smartphone : LucideIcons.monitor,
+      title: '本机服务',
+      detail: connecting
+          ? '正在连接'
+          : session.stopped
+          ? '已停止'
+          : upgrade
+          ? '发现旧版本'
+          : '尚未连接',
+      done: false,
+      action: connecting
+          ? '连接中…'
+          : upgrade
+          ? '升级服务'
+          : restart
+          ? '重新启动'
+          : '重试',
+      tap: connecting
+          ? null
+          : upgrade
+          ? () => _upgrade(context)
+          : () => session.connect(restart: session.stopped),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final on = session.online;
-    final previous = !on && session.view != null;
     final member = session.view?.hasMember() == true;
     final model = session.view?.model;
     return Center(
@@ -342,70 +394,53 @@ class LocalSetup extends StatelessWidget {
             children: [
               const Landscape(height: 194, radius: 18),
               const SizedBox(height: 26),
-              Text(
-                session.connecting
-                    ? '正在准备工作台…'
-                    : on
-                    ? '准备你的第一位成员'
-                    : previous
-                    ? '继续在本机工作'
-                    : '在这台电脑上开始协作',
-                style: type(27, weight: FontWeight.w700),
-              ),
+              Text(_title(member), style: type(27, weight: FontWeight.w700)),
               const SizedBox(height: 6),
-              Text(
-                previous
-                    ? '成员与历史成果保存在这台电脑。重新连接后即可查看最新状态。'
-                    : '使用本地模型处理你选定的资料。关闭窗口后，正在进行的任务仍会继续。',
-                style: type(15, color: subtle),
-              ),
+              Text(_description(), style: type(15, color: subtle)),
               const SizedBox(height: 24),
-              if (!on) ...[
+              if (!on) _connection(context),
+              if (!on && !session.embedded) const Divider(),
+              // A newly attached engine cannot inspect a stopped workspace.
+              if (on || !session.embedded) ...[
                 _Step(
-                  icon: LucideIcons.monitor,
-                  title: '本机服务',
-                  detail: session.connecting
-                      ? '正在连接'
-                      : session.legacy
-                      ? '发现旧版本'
-                      : '尚未连接',
-                  done: false,
-                  action: session.connecting
-                      ? '连接中…'
-                      : session.legacy
-                      ? '升级服务'
-                      : previous
-                      ? '重新启动'
-                      : '重试',
-                  tap: session.connecting
-                      ? null
-                      : session.legacy
-                      ? () => _upgrade(context)
-                      : session.connect,
+                  icon: LucideIcons.bot,
+                  title: member ? session.view!.member.name : '创建成员',
+                  detail: member
+                      ? '成员已保存'
+                      : session.embedded
+                      ? '取个名字，写下职责'
+                      : '取个名字，写下它的职责与习惯',
+                  done: member && session.supportsModels,
+                  action: member ? '编辑成员' : '设置成员',
+                  tap: on && (!member || !session.supportsModels)
+                      ? () => editMember(context, session)
+                      : null,
                 ),
                 const Divider(),
               ],
-              _Step(
-                icon: LucideIcons.bot,
-                title: member ? session.view!.member.name : '创建成员',
-                detail: member ? '成员已保存' : '取个名字，写下它的职责与习惯',
-                done: member,
-                action: '设置成员',
-                tap: on && !member ? () => editMember(context, session) : null,
-              ),
-              const Divider(),
-              _Step(
-                icon: LucideIcons.cpu,
-                title: '本地模型',
-                detail: model != null
-                    ? '${model.name}  ·  ${modelStatus(model)}'
-                    : '下载或导入 Qwen3 中文模型',
-                done: model?.stage == InstallStage.READY,
-                action: session.installing ? '查看进度' : '选择模型',
-                tap: on && member && !session.ready
-                    ? () => modelSettings(context, session)
-                    : null,
-              ),
+              if (!session.supportsInference && on)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    session.supportsDiscovery
+                        ? '当前版本可管理成员、设备和小组，暂不支持模型推理。'
+                        : '当前版本可管理本机成员、设备和小组，暂不支持模型推理和附近发现。',
+                    style: type(13, color: subtle, height: 1.6),
+                  ),
+                ),
+              if (session.supportsModels && (on || !session.embedded))
+                _Step(
+                  icon: LucideIcons.cpu,
+                  title: '本地模型',
+                  detail: model != null
+                      ? '${model.name}  ·  ${modelStatus(model)}'
+                      : '下载或导入 Qwen3 中文模型',
+                  done: model?.stage == InstallStage.READY,
+                  action: session.installing ? '查看进度' : '选择模型',
+                  tap: on && member && !session.ready
+                      ? () => modelSettings(context, session)
+                      : null,
+                ),
             ],
           ),
         ),

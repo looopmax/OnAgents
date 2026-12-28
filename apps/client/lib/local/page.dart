@@ -17,7 +17,7 @@ class LocalPage extends StatefulWidget {
   State<LocalPage> createState() => _LocalPageState();
 }
 
-class _LocalPageState extends State<LocalPage> {
+class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   late final LocalSession session;
   bool drafting = false;
   int? composingFor;
@@ -27,11 +27,37 @@ class _LocalPageState extends State<LocalPage> {
   @override
   void initState() {
     super.initState();
-    session = widget.session ?? (LocalSession(widget.transport!)..connect());
+    session = widget.session ?? LocalSession(widget.transport!);
+    if (session.embedded) {
+      WidgetsBinding.instance.addObserver(this);
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden) {
+        session.pause();
+        return;
+      }
+    }
+    if (widget.session == null) session.connect();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        session.pause();
+      case AppLifecycleState.resumed:
+        session.resume();
+      case AppLifecycleState.inactive:
+        // A permission prompt or split screen can briefly take focus.
+        break;
+    }
   }
 
   @override
   void dispose() {
+    if (session.embedded) WidgetsBinding.instance.removeObserver(this);
     if (widget.session == null) session.dispose();
     super.dispose();
   }
@@ -55,7 +81,9 @@ class _LocalPageState extends State<LocalPage> {
     final yes = await confirm(
       context,
       '停止本机服务？',
-      '$action\n\n如果只是关闭窗口，服务会继续运行。',
+      session.embedded
+          ? '本机数据会保留。切回前台时服务仍会保持停止，你可以在工作台重新启动。'
+          : '$action\n\n如果只是关闭窗口，服务会继续运行。',
       '停止服务',
     );
     if (yes && mounted) {
@@ -104,7 +132,7 @@ class _LocalPageState extends State<LocalPage> {
     final saved = session.view!.teams
         .where((t) => t.name == edit.name)
         .firstOrNull;
-    if (saved != null) compose(saved);
+    if (saved != null && session.supportsInference) compose(saved);
   }
 
   Widget _sidebar() {
@@ -183,17 +211,18 @@ class _LocalPageState extends State<LocalPage> {
                           showDevices(context, session);
                         },
                       ),
-                    _Nav(
-                      leading: const Icon(LucideIcons.cpu, color: navText),
-                      title: '本地模型',
-                      trailing: session.ready
-                          ? LucideIcons.check
-                          : LucideIcons.chevronRight,
-                      onTap: () {
-                        closeMenu();
-                        modelSettings(context, session);
-                      },
-                    ),
+                    if (session.supportsModels)
+                      _Nav(
+                        leading: const Icon(LucideIcons.cpu, color: navText),
+                        title: '本地模型',
+                        trailing: session.ready
+                            ? LucideIcons.check
+                            : LucideIcons.chevronRight,
+                        onTap: () {
+                          closeMenu();
+                          modelSettings(context, session);
+                        },
+                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 16,
@@ -248,7 +277,14 @@ class _LocalPageState extends State<LocalPage> {
                           caption: view.pendingByTeam.containsKey(team.id)
                               ? '继续任务'
                               : '3 位成员',
-                          onTap: () => compose(team),
+                          onTap: () {
+                            if (session.supportsInference ||
+                                view.pendingByTeam.containsKey(team.id)) {
+                              compose(team);
+                            } else {
+                              configure(team);
+                            }
+                          },
                           action: IconButton(
                             tooltip: view.pendingByTeam.containsKey(team.id)
                                 ? '请先验收或取消当前任务'
@@ -265,11 +301,15 @@ class _LocalPageState extends State<LocalPage> {
                         ),
                       const SizedBox(height: 20),
                     ],
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-                      child: Text('任务记录', style: type(12, color: navSecondary)),
-                    ),
-                    if (view.total == 0)
+                    if (session.supportsInference || view.total > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+                        child: Text(
+                          '任务记录',
+                          style: type(12, color: navSecondary),
+                        ),
+                      ),
+                    if (session.supportsInference && view.total == 0)
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -396,6 +436,8 @@ class _LocalPageState extends State<LocalPage> {
                                   : '本机服务运行中'
                             : session.connecting
                             ? '正在连接'
+                            : session.stopped
+                            ? '服务已停止'
                             : '服务未连接',
                         style: type(12, color: subtle),
                         maxLines: 1,
@@ -420,7 +462,7 @@ class _LocalPageState extends State<LocalPage> {
                 icon: const Icon(LucideIcons.plus),
                 tooltip: '新任务',
               ),
-            if (!compact)
+            if (!compact && session.supportsModels)
               TextButton.icon(
                 onPressed: () => modelSettings(context, session),
                 icon: const Icon(LucideIcons.cpu, size: 17),

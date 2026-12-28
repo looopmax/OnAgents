@@ -1,7 +1,7 @@
 name: onagents_demo_app
 description: Synthetic collaboration prototype for UI and transport tests.
 publish_to: none
-version: 0.4.1+6
+version: 0.4.2+7
 environment:
   sdk: ^3.9.0
 dependencies:

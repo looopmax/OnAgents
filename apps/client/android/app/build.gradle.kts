@@ -40,3 +40,37 @@ android {
 flutter {
     source = "../.."
 }
+
+// Keep generated native libraries out of src/ and separate each Flutter ABI
+// selection, so a previous emulator build cannot leak into a release APK.
+val harnessPlatforms = providers.gradleProperty("target-platform")
+    .orElse("android-arm,android-arm64,android-x64").get().split(",").distinct().sorted()
+require(harnessPlatforms.all { it in setOf("android-arm", "android-arm64", "android-x64") })
+val harnessOutput = layout.buildDirectory.dir("generated/harness/${harnessPlatforms.joinToString("_")}")
+val harnessRoot = project.file("../../../..")
+val ndkPath = androidComponents.sdkComponents.ndkDirectory
+
+val buildHarness by tasks.registering(Exec::class) {
+    workingDir(harnessRoot)
+    inputs.files(fileTree(harnessRoot) {
+        include("Cargo.toml", "Cargo.lock", "crates/**/Cargo.toml", "crates/**/*.rs",
+            "crates/mobile/include/*.h", "protocols/*.proto", "tool/build_android.py",
+            "apps/client/android/app/src/main/c/*.c")
+        exclude("**/target/**")
+    })
+    inputs.property("platforms", harnessPlatforms)
+    inputs.property("ndk", flutter.ndkVersion)
+    inputs.property("api", flutter.minSdkVersion)
+    outputs.dir(harnessOutput)
+    commandLine(
+        if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3",
+        "tool/build_android.py",
+        "--ndk", ndkPath.get().asFile.absolutePath,
+        "--api", flutter.minSdkVersion.toString(),
+        "--platforms", harnessPlatforms.joinToString(","),
+        "--out", harnessOutput.get().asFile.absolutePath,
+    )
+}
+
+android.sourceSets.getByName("main").jniLibs.srcDir(harnessOutput)
+tasks.named("preBuild") { dependsOn(buildHarness) }
