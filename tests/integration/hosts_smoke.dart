@@ -12,7 +12,8 @@ late String binary;
 late String root;
 
 class Node {
-  Node(this.name, this.namespace);
+  Node(this.name, this.namespace, {this.allowProfile = false});
+  final bool allowProfile;
   final String name, namespace;
   String get home => '$root/$name';
   String get socket => '$home/.local/share/onagents/host.sock';
@@ -22,11 +23,11 @@ class Node {
   HostDirectory get directory => session.view!.hosts;
   String get identity => directory.hostId;
 
-  Future<void> start() async {
+  Future<void> start({String? executable}) async {
     await Directory(home).create(recursive: true);
     final proc = await Process.start(
       'nsenter',
-      ['--target', namespace, '--net', '--', binary],
+      ['--target', namespace, '--net', '--', executable ?? binary],
       environment: {'HOME': home, 'XDG_DATA_HOME': '$home/.local/share'},
     );
     child = proc;
@@ -76,7 +77,7 @@ class Node {
     await session.refresh();
     check(session.online, '$name lost local IPC');
     check(
-      session.view!.total == 0 && !session.view!.hasMember(),
+      session.view!.total == 0 && (allowProfile || !session.view!.hasMember()),
       'remote operation modified workspace',
     );
   }
@@ -97,8 +98,7 @@ class Node {
     check(ok, '$name rejected ${action.name} ${session.error}');
   }
 
-  // Observe the kernel, independently of anything the Host reports. Only
-  // the manager may hold the well-known UDP socket on a private interface.
+  // Observe the actual private listener independently of the Host snapshot.
   Future<void> listener({String? address}) async {
     final watch = Stopwatch()..start();
     while (watch.elapsed < const Duration(seconds: 7)) {
