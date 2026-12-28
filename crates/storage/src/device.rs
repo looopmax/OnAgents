@@ -3,14 +3,28 @@
 use super::*;
 
 pub(super) fn ensure(conn: &Connection) -> Result<(), String> {
+    let prefix = if cfg!(any(
+        target_os = "android",
+        target_os = "ios",
+        target_env = "ohos"
+    )) {
+        "移动设备 "
+    } else {
+        "工作站 "
+    };
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS local_device(
              slot INTEGER PRIMARY KEY CHECK(slot=1),
              id TEXT NOT NULL, name TEXT NOT NULL, revision INTEGER NOT NULL
-         );
-         INSERT OR IGNORE INTO local_device(slot,id,name,revision)
-         VALUES(1,lower(hex(randomblob(16))),'工作站 ' || hex(randomblob(2)),1);",
+         );",
     )
+    .map_err(db)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO local_device(slot,id,name,revision)
+         VALUES(1,lower(hex(randomblob(16))),? || hex(randomblob(2)),1);",
+        [prefix],
+    )
+    .map(|_| ())
     .map_err(db)
 }
 

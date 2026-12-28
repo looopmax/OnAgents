@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tarfile
@@ -27,7 +28,7 @@ def prepare(stage: Path) -> str:
     manifest = (ROOT / "Cargo.toml").read_text()
     workspace = tomllib.loads(manifest)["workspace"]
     version = workspace["package"]["version"]
-    members = {f"crates/{name}" for name in PORTABLE | {"storage"}}
+    members = {f"crates/{name}" for name in PORTABLE | {"storage", "mobile"}}
     members.add("tests/embedded")
     for folder in sorted(members):
         source = ROOT / folder
@@ -36,7 +37,11 @@ def prepare(stage: Path) -> str:
                 dest = stage / path.relative_to(ROOT)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, dest)
-    for path in ["protocols/agent_ui.proto", "protocols/local.proto", "tool/check_embedded_android.sh"]:
+    for path in [
+        "protocols/agent_ui.proto", "protocols/local.proto", "tool/check_embedded_android.sh",
+        "crates/mobile/include/onagents_mobile.h", "crates/mobile/tests/abi.c",
+        "tool/check_mobile_abi.sh", "tool/check_mobile_targets.sh",
+    ]:
         (stage / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, stage / path)
     shutil.copyfile(ROOT / "crates/README.md", stage / "README.md")
@@ -73,8 +78,12 @@ def main() -> None:
         version = prepare(stage)
         # Keep the compiler output outside the source tree and the archive.
         env = {**os.environ, "CARGO_TARGET_DIR": str(Path(tmp) / "target")}
-        subprocess.run(["cargo", "test", "--locked", "-p", "onagents-embedded"],
-                       cwd=stage, env=env, check=True)
+        subprocess.run(
+            ["cargo", "test", "--locked", "-p", "onagents-embedded", "-p", "onagents-mobile"],
+            cwd=stage, env=env, check=True,
+        )
+        if platform.system() in {"Linux", "Darwin"}:
+            subprocess.run(["bash", "tool/check_mobile_abi.sh"], cwd=stage, env=env, check=True)
         name = f"OnAgents-{version}-harness"
         archive = Path(tmp) / f"{name}.tar.gz"
         with archive.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb",

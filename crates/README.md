@@ -8,7 +8,8 @@
 
 ```sh
 cargo build --locked -p onagents-runtime -p onagents-bridge
-cargo test --locked -p onagents-embedded
+cargo test --locked -p onagents-embedded -p onagents-mobile
+./tool/check_mobile_abi.sh
 ```
 
 跨端构建时指定实际的 Rust 目标。例如安装 iOS 目标后可编译共享运行时和协议桥，生成供 Rust 宿主链接的库。SQLite 单独需要相应目标的 C 工具链。
@@ -18,7 +19,15 @@ rustup target add aarch64-apple-ios
 cargo build --locked --target aarch64-apple-ios -p onagents-runtime -p onagents-bridge
 ```
 
-Android 集成测试另需 adb、NDK 和指定的测试设备。在 Linux 或 macOS 上安装匹配的 `x86_64-linux-android` 或 `aarch64-linux-android` 目标，设置 `ANDROID_NDK_HOME`、`ANDROID_SERIAL` 后运行 `./tool/check_embedded_android.sh`。它将测试程序临时推到设备上并清理。
+Android 集成测试另需 adb、NDK 和指定的测试设备。在 Linux 或 macOS 上安装匹配的 `x86_64-linux-android` 、`armv7-linux-androideabi` 或 `aarch64-linux-android` 目标，设置 `ANDROID_NDK_HOME`、`ANDROID_SERIAL` 后运行 `./tool/check_embedded_android.sh`。它将测试程序临时推到设备上并清理。
+
+## 移动设备上的 C 接口
+
+在宿主 SDK 环境执行 `cargo build --locked -p onagents-mobile --release --target <目标>`。归档 `libonagents_mobile.a` 和头文件 `crates/mobile/include/onagents_mobile.h` 组成进程内接口。默认构建包含 SQLite，需要该目标的 C 工具链。Linux 和 macOS 的 `tool/check_mobile_abi.sh` 运行一个真实 C 调用者，源码在 `crates/mobile/tests/abi.c`。
+
+用后台串行队列调用四个入口。首次可见时调用 `enter`，保存返回的正整数。只允许当前可见的宿主持有该凭据。命令以原始 v3 正文交给 `exchange`，提供独立的 1 MiB 输出缓冲区。最后一个窗口不可见时调用 `leave`。用户主动停服后，只有明确要求重启才调用 `restart`。移动宿主默认关闭推理、模型管理、发现和文件访问。
+
+缺少平台 SDK 时，可安装三个 ARM64 Rust 标准库和 llvm-nm，通过 `tool/check_mobile_targets.sh` 检查 iOS、iOS 模拟器与鸿蒙的接口编译。该脚本留给最终链接器解析 SQLite 符号，生成的检查归档不能用来发布应用。详见[移动接入方案](https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md)。
 
 ## 连接自己的宿主
 
@@ -28,4 +37,4 @@ Android 集成测试另需 adb、NDK 和指定的测试设备。在 Linux 或 ma
 4. 用 `snapshot` 查询结果，`encode_reply` 编码有界回执。用户停止请求走 v3 的活动校验。挂起或终止前停止原生工作，调用 `shutdown` 并释放实例。遇到终态写入失败时关闭写入器，重新打开仓库恢复中断记录。
 5. 参照 `tests/embedded/grants.rs` 注入 `FileAccess`。检查元数据和读取正文分开执行，授权必须绑定用户看到的资源和不可变版本。用 `Repository` 和 `Journal` 可替换 SQLite 并保留事务语义。
 
-`tests/embedded` 为模型提供可重复的测试回复。源码包不包含推理引擎、系统通信、C ABI 或移动平台插件。正式工作区的边界和 Linux 驱动见[工程说明](https://github.com/looopmax/OnAgents/blob/main/docs/engineering.md)。
+`tests/embedded` 为模型提供可重复的测试回复。源码包不包含推理引擎、系统通信或移动平台插件。正式工作区的边界和 Linux 驱动见[工程说明](https://github.com/looopmax/OnAgents/blob/main/docs/engineering.md)。

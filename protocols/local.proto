@@ -2,7 +2,7 @@ syntax = "proto3";
 package onagents.local.v3;
 import "agent_ui.proto";
 
-// One request and one reply per private Unix socket. Four-byte big-endian size.
+// Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 enum Operation {
   SYNC = 0;
   SAVE_MEMBER = 1;
@@ -210,6 +210,13 @@ message Model {
   bool engine = 10;
   string file_name = 11;
 }
+// Supported host integrations, independent of installation or current activity.
+// This guides the UI only. The Harness still checks every command.
+message HostCapabilities {
+  bool inference = 1;
+  bool model_management = 2;
+  bool nearby_discovery = 3;
+}
 message Snapshot {
   Member member = 1;
   Model model = 2;
@@ -223,6 +230,7 @@ message Snapshot {
   SessionView session = 10; // For the selected task.
   DiscoveryView discovery = 12; // Only present during explicit temporary discovery.
   DeviceProfile device = 11; // Describes this local Harness, never a nearby unverified peer.
+  HostCapabilities capabilities = 13; // Absent on earlier v3 desktop hosts.
 }
 message Reply {
   uint32 version = 1;

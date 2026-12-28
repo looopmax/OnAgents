@@ -18,6 +18,7 @@ RUST = {
     "runtime": {"core", "models", "scheduler", "tools"},
     "bridge": {"core", "runtime"},
     "network": {"core"},
+    "mobile": {"bridge", "core", "runtime", "storage", "tools"},
     "storage": {"core", "memory", "scheduler"},
     "host": {"bridge", "core", "models", "network", "runtime", "storage", "tools"},
 }
@@ -96,6 +97,14 @@ def rust(target: str | None) -> None:
         and name.removeprefix("onagents-") not in PORTABLE
     }
     check(not blocked, f"Harness links {sorted(blocked)}")
+    # The mobile adapter may own SQLite, never the desktop executor, LAN
+    # stack, or the desktop-only file capability.
+    mobile = cargo("tree", "--edges", "normal", "--prefix", "none", "-p", "onagents-mobile", *args)
+    linked = {line.split()[0] for line in mobile.splitlines() if line.strip()}
+    forbidden_mobile = (forbidden - {"rusqlite", "libsqlite3-sys", "fs2"}) | {
+        "onagents-host", "onagents-network"
+    }
+    check(not linked & forbidden_mobile, f"Mobile adapter links {sorted(linked & forbidden_mobile)}")
     print("PASS  Rust dependency boundaries", target or "(native)")
 
 

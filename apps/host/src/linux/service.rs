@@ -110,6 +110,11 @@ impl Host {
             model.received = bytes;
         }
         view.discovery = self.discovery.as_ref().map(Discovery::view);
+        view.capabilities = Some(HostCapabilities {
+            inference: true,
+            model_management: true,
+            nearby_discovery: true,
+        });
         view.model = Some(model);
         Ok(view)
     }

@@ -1,0 +1,88 @@
+//! The only unsafe boundary. All byte buffers are borrowed for one synchronous
+//! call. The caller never owns a Rust allocation or receives a Rust pointer.
+#![deny(unsafe_op_in_unsafe_fn)]
+
+use super::{Error, Mobile};
+use onagents_bridge::{MAX_COMMAND, MAX_REPLY};
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    path::Path,
+    ptr, slice,
+    sync::{LazyLock, Mutex},
+};
+
+static PROCESS: LazyLock<Mutex<Mobile>> = LazyLock::new(Mutex::default);
+const MAX_PATH: usize = 4096;
+
+fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> Result<T, Error> {
+    let mut host = PROCESS.lock().map_err(|_| Error::Internal)?;
+    catch_unwind(AssertUnwindSafe(|| call(&mut host))).unwrap_or_else(|_| {
+        // Never let an unwind cross the ABI, or reuse partially mutated state.
+        host.visible = false;
+        host.harness = None;
+        Err(Error::Internal)
+    })
+}
+
+/// # Safety
+/// directory must point to directory_len readable bytes during this call.
+#[no_mangle]
+pub unsafe extern "C" fn oa_mobile_v1_enter(directory: *const u8, directory_len: usize) -> i64 {
+    if directory.is_null() || !(1..=MAX_PATH).contains(&directory_len) {
+        return Error::Invalid as i64;
+    }
+    // SAFETY: caller guarantees the input lifetime, with a bounded length above.
+    let bytes = unsafe { slice::from_raw_parts(directory, directory_len) };
+    guarded(|host| {
+        let path = std::str::from_utf8(bytes).map_err(|_| Error::Invalid)?;
+        if path.contains('\0') {
+            return Err(Error::Invalid);
+        }
+        host.enter(Path::new(path))
+    })
+    .unwrap_or_else(|error| error as i64)
+}
+
+#[no_mangle]
+pub extern "C" fn oa_mobile_v1_leave(owner: i64) -> i32 {
+    guarded(|host| host.leave(owner)).map_or_else(|error| error as i32, |_| 0)
+}
+
+#[no_mangle]
+pub extern "C" fn oa_mobile_v1_restart(owner: i64) -> i32 {
+    guarded(|host| host.restart(owner)).map_or_else(|error| error as i32, |_| 0)
+}
+
+/// # Safety
+/// body and output must designate separate, valid buffers for the duration
+/// of this call. The caller has exclusive write access to output.
+#[no_mangle]
+pub unsafe extern "C" fn oa_mobile_v1_exchange(
+    owner: i64,
+    body: *const u8,
+    body_len: usize,
+    output: *mut u8,
+    capacity: usize,
+) -> i32 {
+    // Refuse a short buffer *before* submission. No sizing round trip may
+    // execute a write, including STOP_HOST.
+    if body.is_null()
+        || !(1..=MAX_COMMAND).contains(&body_len)
+        || output.is_null()
+        || capacity < MAX_REPLY
+    {
+        return Error::Invalid as i32;
+    }
+    // SAFETY: caller provides a stable, bounded input.
+    let bytes = unsafe { slice::from_raw_parts(body, body_len) };
+    guarded(|host| {
+        let reply = host.exchange(owner, bytes)?;
+        if !(1..=MAX_REPLY).contains(&reply.len()) {
+            return Err(Error::Internal);
+        }
+        // SAFETY: output has room for MAX_REPLY and the Vec is Rust-owned.
+        unsafe { ptr::copy_nonoverlapping(reply.as_ptr(), output, reply.len()) };
+        Ok(reply.len() as i32)
+    })
+    .unwrap_or_else(|error| error as i32)
+}

@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-bridge"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "onagents-core",
  "onagents-runtime",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "prost",
  "prost-build",
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-embedded"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "onagents-bridge",
  "onagents-core",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-host"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "fs2",
  "libc",
@@ -881,15 +881,28 @@ dependencies = [
 
 [[package]]
 name = "onagents-memory"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "serde",
  "serde_json",
 ]
 
 [[package]]
+name = "onagents-mobile"
+version = "0.4.2"
+dependencies = [
+ "onagents-bridge",
+ "onagents-core",
+ "onagents-runtime",
+ "onagents-storage",
+ "onagents-tools",
+ "prost",
+ "tempfile",
+]
+
+[[package]]
 name = "onagents-models"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "onagents-core",
  "onagents-memory",
@@ -898,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-network"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "getrandom 0.2.17",
  "onagents-core",
@@ -909,7 +922,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-runtime"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "onagents-core",
  "onagents-models",
@@ -919,7 +932,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-scheduler"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "onagents-core",
  "onagents-memory",
@@ -931,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-storage"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "fs2",
  "libc",
@@ -949,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "onagents-tools"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "rustix",
  "serde",

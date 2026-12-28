@@ -11,6 +11,9 @@ fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+case "$(uname -s)" in
+  Linux|Darwin) ./tool/check_mobile_abi.sh ;;
+esac
 if [[ $# == 1 ]]; then
   exec python3 tool/check_architecture.py --rust-only
 fi

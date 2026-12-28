@@ -1980,6 +1980,87 @@ class Model extends $pb.GeneratedMessage {
   void clearFileName() => $_clearField(11);
 }
 
+/// Supported host integrations, independent of installation or current activity.
+/// This guides the UI only. The Harness still checks every command.
+class HostCapabilities extends $pb.GeneratedMessage {
+  factory HostCapabilities({
+    $core.bool? inference,
+    $core.bool? modelManagement,
+    $core.bool? nearbyDiscovery,
+  }) {
+    final result = create();
+    if (inference != null) result.inference = inference;
+    if (modelManagement != null) result.modelManagement = modelManagement;
+    if (nearbyDiscovery != null) result.nearbyDiscovery = nearbyDiscovery;
+    return result;
+  }
+
+  HostCapabilities._();
+
+  factory HostCapabilities.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HostCapabilities.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HostCapabilities',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'inference')
+    ..aOB(2, _omitFieldNames ? '' : 'modelManagement')
+    ..aOB(3, _omitFieldNames ? '' : 'nearbyDiscovery')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostCapabilities clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostCapabilities copyWith(void Function(HostCapabilities) updates) =>
+      super.copyWith((message) => updates(message as HostCapabilities))
+          as HostCapabilities;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HostCapabilities create() => HostCapabilities._();
+  @$core.override
+  HostCapabilities createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HostCapabilities getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HostCapabilities>(create);
+  static HostCapabilities? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get inference => $_getBF(0);
+  @$pb.TagNumber(1)
+  set inference($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasInference() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearInference() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get modelManagement => $_getBF(1);
+  @$pb.TagNumber(2)
+  set modelManagement($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasModelManagement() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearModelManagement() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get nearbyDiscovery => $_getBF(2);
+  @$pb.TagNumber(3)
+  set nearbyDiscovery($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasNearbyDiscovery() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearNearbyDiscovery() => $_clearField(3);
+}
+
 class Snapshot extends $pb.GeneratedMessage {
   factory Snapshot({
     Member? member,
@@ -1994,6 +2075,7 @@ class Snapshot extends $pb.GeneratedMessage {
     SessionView? session,
     DeviceProfile? device,
     DiscoveryView? discovery,
+    HostCapabilities? capabilities,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -2008,6 +2090,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (session != null) result.session = session;
     if (device != null) result.device = device;
     if (discovery != null) result.discovery = discovery;
+    if (capabilities != null) result.capabilities = capabilities;
     return result;
   }
 
@@ -2045,6 +2128,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: DeviceProfile.create)
     ..aOM<DiscoveryView>(12, _omitFieldNames ? '' : 'discovery',
         subBuilder: DiscoveryView.create)
+    ..aOM<HostCapabilities>(13, _omitFieldNames ? '' : 'capabilities',
+        subBuilder: HostCapabilities.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2166,6 +2251,17 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearDiscovery() => $_clearField(12);
   @$pb.TagNumber(12)
   DiscoveryView ensureDiscovery() => $_ensure(11);
+
+  @$pb.TagNumber(13)
+  HostCapabilities get capabilities => $_getN(12);
+  @$pb.TagNumber(13)
+  set capabilities(HostCapabilities value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasCapabilities() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearCapabilities() => $_clearField(13);
+  @$pb.TagNumber(13)
+  HostCapabilities ensureCapabilities() => $_ensure(12);
 }
 
 class Reply extends $pb.GeneratedMessage {

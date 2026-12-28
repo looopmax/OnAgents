@@ -14,7 +14,7 @@ import 'dart:core' as $core;
 
 import 'package:protobuf/protobuf.dart' as $pb;
 
-/// One request and one reply per private Unix socket. Four-byte big-endian size.
+/// Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 class Operation extends $pb.ProtobufEnum {
   static const Operation SYNC = Operation._(0, _omitEnumNames ? '' : 'SYNC');
   static const Operation SAVE_MEMBER =

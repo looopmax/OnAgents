@@ -680,6 +680,22 @@ final $typed_data.Uint8List modelDescriptor = $convert.base64Decode(
     'J5TWliEhYKBmVuZ2luZRgKIAEoCFIGZW5naW5lEhsKCWZpbGVfbmFtZRgLIAEoCVIIZmlsZU5h'
     'bWU=');
 
+@$core.Deprecated('Use hostCapabilitiesDescriptor instead')
+const HostCapabilities$json = {
+  '1': 'HostCapabilities',
+  '2': [
+    {'1': 'inference', '3': 1, '4': 1, '5': 8, '10': 'inference'},
+    {'1': 'model_management', '3': 2, '4': 1, '5': 8, '10': 'modelManagement'},
+    {'1': 'nearby_discovery', '3': 3, '4': 1, '5': 8, '10': 'nearbyDiscovery'},
+  ],
+};
+
+/// Descriptor for `HostCapabilities`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
+    'ChBIb3N0Q2FwYWJpbGl0aWVzEhwKCWluZmVyZW5jZRgBIAEoCFIJaW5mZXJlbmNlEikKEG1vZG'
+    'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
+    'GAMgASgIUg9uZWFyYnlEaXNjb3Zlcnk=');
+
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
   '1': 'Snapshot',
@@ -759,6 +775,14 @@ const Snapshot$json = {
       '6': '.onagents.local.v3.DeviceProfile',
       '10': 'device'
     },
+    {
+      '1': 'capabilities',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HostCapabilities',
+      '10': 'capabilities'
+    },
   ],
   '3': [Snapshot_PendingByTeamEntry$json],
 };
@@ -786,8 +810,9 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'b24YCiABKAsyHi5vbmFnZW50cy5sb2NhbC52My5TZXNzaW9uVmlld1IHc2Vzc2lvbhI+CglkaX'
     'Njb3ZlcnkYDCABKAsyIC5vbmFnZW50cy5sb2NhbC52My5EaXNjb3ZlcnlWaWV3UglkaXNjb3Zl'
     'cnkSOAoGZGV2aWNlGAsgASgLMiAub25hZ2VudHMubG9jYWwudjMuRGV2aWNlUHJvZmlsZVIGZG'
-    'V2aWNlGkAKElBlbmRpbmdCeVRlYW1FbnRyeRIQCgNrZXkYASABKA1SA2tleRIUCgV2YWx1ZRgC'
-    'IAEoDVIFdmFsdWU6AjgB');
+    'V2aWNlEkcKDGNhcGFiaWxpdGllcxgNIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkhvc3RDYXBh'
+    'YmlsaXRpZXNSDGNhcGFiaWxpdGllcxpAChJQZW5kaW5nQnlUZWFtRW50cnkSEAoDa2V5GAEgAS'
+    'gNUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {
