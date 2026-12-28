@@ -25,7 +25,8 @@ class MemoryLink implements LocalTransport {
   @override
   Future<Reply> request(Command c) async {
     requests.add(c);
-    if (!running || dropNext) {
+    if (!running) throw const HarnessUnavailable();
+    if (dropNext) {
       dropNext = false;
       throw StateError('disconnected');
     }
@@ -189,18 +190,36 @@ void main() {
     expect(link.requests.last.revision, 4);
   });
 
+  test('only a missing listener permits one launch', () async {
+    final link = MemoryLink(fixture(null))..dropNext = true;
+    final session = LocalSession(link);
+    addTearDown(session.dispose);
+    await session.connect();
+    expect(link.starts, 0);
+    expect(session.error, isNotEmpty);
+    link.running = false;
+    await Future.wait([
+      session.connect(),
+      session.connect(),
+      session.connect(),
+    ]);
+    expect(link.starts, 1);
+    expect(session.online, isTrue);
+    expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
+  });
+
   testWidgets(
-    'a fresh launch requires opt-in and saves a member without a model',
+    'cold launch starts the harness and leaves model installation to the user',
     (t) async {
       final link = MemoryLink(
         Snapshot(model: Model(name: 'Qwen3', engine: true)),
         running: false,
       );
       await show(t, link);
-      expect(link.starts, 0);
-      expect(find.text('发起任务'), findsNothing);
-      await tap(t, find.text('启用服务'));
       expect(link.starts, 1);
+      expect(find.text('发起任务'), findsNothing);
+      expect(find.text('启用服务'), findsNothing);
+      expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
       await tap(t, find.text('设置成员'));
       await t.enterText(find.byType(TextFormField).first, '星禾');
       await tap(t, find.widgetWithText(FilledButton, '创建成员'));
@@ -259,6 +278,34 @@ void main() {
     },
   );
 
+  testWidgets('a route change preserves the explicit stop for this client', (
+    t,
+  ) async {
+    final link = MemoryLink(fixture(null));
+    final session = LocalSession(link);
+    addTearDown(session.dispose);
+    await session.connect();
+    Future<void> open() => t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: LocalPage(session: session),
+      ),
+    );
+    await open();
+    expect(
+      await session.submit(Operation.STOP_HOST, expectedActivity: ''),
+      isTrue,
+    );
+    await t.pumpWidget(const SizedBox());
+    final requests = link.requests.length;
+    await open();
+    await t.pump(const Duration(seconds: 12));
+    expect(link.starts, 0);
+    expect(link.requests, hasLength(requests));
+    expect(find.text('重新启动'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('stopping a running service requires a distinct confirmation', (
     t,
   ) async {
@@ -277,6 +324,14 @@ void main() {
     expect(link.running, isFalse);
     expect(link.requests.last.operation, Operation.STOP_HOST);
     expect(link.requests.last.expectedActivity, 'generation-A');
+    await t.pump(const Duration(seconds: 10));
+    expect(link.running, isFalse);
+    expect(link.starts, 0);
+    await t.tap(find.text('重新启动'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 350));
+    expect(link.starts, 1);
+    expect(link.running, isTrue);
     await t.pumpWidget(const SizedBox());
   });
 

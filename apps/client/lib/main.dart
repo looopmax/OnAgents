@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'design.dart';
 import 'workspace.dart';
 import 'local/page.dart';
+import 'local/session.dart';
 import 'local/transport.dart';
 import 'session.dart' show remoteUrl;
 
@@ -17,15 +18,27 @@ class OnAgents extends StatefulWidget {
 }
 
 class _OnAgentsState extends State<OnAgents> {
+  LocalSession? _harness;
+
+  @override
+  void initState() {
+    super.initState();
+    if (localAvailable && remoteUrl.isEmpty) {
+      _harness = LocalSession(localTransport())..connect();
+    }
+  }
+
   late final _router = GoRouter(
     routes: [
       GoRoute(
         path: '/',
-        redirect: (_, _) =>
-            localAvailable && remoteUrl.isEmpty ? '/local' : '/room/weekly',
+        redirect: (_, _) => _harness != null ? '/local' : '/room/weekly',
       ),
-      if (localAvailable)
-        GoRoute(path: '/local', builder: (_, _) => const LocalPage()),
+      if (_harness != null)
+        GoRoute(
+          path: '/local',
+          builder: (_, _) => LocalPage(session: _harness),
+        ),
       GoRoute(
         path: '/room/:room',
         pageBuilder: (ctx, state) => NoTransitionPage(
@@ -38,6 +51,7 @@ class _OnAgentsState extends State<OnAgents> {
   @override
   void dispose() {
     _router.dispose();
+    _harness?.dispose();
     super.dispose();
   }
 

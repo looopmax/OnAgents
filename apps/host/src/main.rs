@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use std::{
     env, fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -30,17 +30,7 @@ const MAX_COMMAND: usize = 64 * 1024;
 const MAX_REPLY: usize = 1024 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn private_dir() -> io::Result<PathBuf> {
-    let base = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            env::var_os("HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .map(|p| p.join(".local/share"))
-        })
-        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?;
+fn private_dir(base: &Path) -> io::Result<PathBuf> {
     let dir = base.join("onagents");
     fs::DirBuilder::new()
         .recursive(true)
@@ -98,8 +88,7 @@ async fn respond(mut stream: UnixStream, host: Arc<Mutex<Host>>, stopped: Arc<No
     }
 }
 
-async fn serve() -> io::Result<()> {
-    let dir = private_dir()?;
+fn claim(dir: &Path) -> io::Result<Option<fs::File>> {
     let lock = fs::File::options()
         .read(true)
         .write(true)
@@ -109,11 +98,40 @@ async fn serve() -> io::Result<()> {
         .custom_flags(libc::O_NOFOLLOW)
         .open(dir.join("host.lock"))?;
     match lock.try_lock_exclusive() {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-        Err(e) => return Err(e),
+        Ok(()) => Ok(Some(lock)),
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
+        Err(e) => Err(e),
     }
-    let socket = dir.join("host.sock");
+}
+
+async fn serve() -> io::Result<()> {
+    // All launches from this account rendezvous at one stable address,
+    // even if two launchers specify different XDG data roots. Hold the
+    // lock for the whole lifetime, including model verification and stop.
+    let root = env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?
+        .join(".local/share");
+    let runtime = private_dir(&root)?;
+    let Some(_instance) = claim(&runtime)? else {
+        return Ok(());
+    };
+    let data = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or(root);
+    let dir = private_dir(&data)?;
+    // Keep honoring the original data lock for previous versions.
+    let _storage = if fs::canonicalize(&runtime)? != fs::canonicalize(&dir)? {
+        let Some(lock) = claim(&dir)? else {
+            return Ok(());
+        };
+        Some(lock)
+    } else {
+        None
+    };
+    let socket = runtime.join("host.sock");
     let _ = fs::remove_file(&socket);
     let host = Arc::new(Mutex::new(Host::open(dir).map_err(io::Error::other)?));
     let listener = UnixListener::bind(&socket)?;

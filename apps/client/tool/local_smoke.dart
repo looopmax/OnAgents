@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:onagents/local/generated/local.pb.dart';
 import 'package:onagents/local/native_io.dart';
+import 'package:onagents/local/transport.dart' show HarnessUnavailable;
 import 'package:onagents/local/prompts.dart';
 
 final random = Random.secure();
@@ -70,7 +71,7 @@ Future<Reply> waitFor(
         log(label);
         return reply;
       }
-    } on SocketException {
+    } on HarnessUnavailable {
       // Startup and restart may take a moment to bind the private socket.
     }
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -174,14 +175,18 @@ Future<void> main(List<String> args) async {
   final root = await Directory.systemTemp.createTemp('oa-test-');
   final data = Directory('${root.path}/xdg');
   await data.create();
-  final socketPath = '${data.path}/onagents/host.sock';
+  final socketPath = '${root.path}/.local/share/onagents/host.sock';
   Process? process;
   try {
     Future<void> startHost() async {
       process = await Process.start(
         host.path,
         const [],
-        environment: {...Platform.environment, 'XDG_DATA_HOME': data.path},
+        environment: {
+          ...Platform.environment,
+          'HOME': root.path,
+          'XDG_DATA_HOME': data.path,
+        },
       );
       process!.stdout.transform(const SystemEncoding().decoder).listen((_) {});
       process!.stderr.transform(const SystemEncoding().decoder).listen((_) {});

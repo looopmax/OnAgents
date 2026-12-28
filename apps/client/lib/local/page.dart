@@ -11,8 +11,10 @@ import 'task.dart';
 import 'transport.dart';
 
 class LocalPage extends StatefulWidget {
-  const LocalPage({super.key, this.transport});
+  const LocalPage({super.key, this.transport, this.session})
+    : assert(transport == null || session == null);
   final LocalTransport? transport;
+  final LocalSession? session;
   @override
   State<LocalPage> createState() => _LocalPageState();
 }
@@ -25,12 +27,14 @@ class _LocalPageState extends State<LocalPage> {
   @override
   void initState() {
     super.initState();
-    session = LocalSession(widget.transport ?? localTransport())..connect();
+    session =
+        widget.session ??
+        (LocalSession(widget.transport ?? localTransport())..connect());
   }
 
   @override
   void dispose() {
-    session.dispose();
+    if (widget.session == null) session.dispose();
     super.dispose();
   }
 

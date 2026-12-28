@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gunixsocketaddress.h>
+#include <unistd.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -10,6 +12,7 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GSocketService* activations;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -22,6 +25,14 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // GtkApplication also routes later launch requests here over D-Bus.
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    GtkWindow* existing = GTK_WINDOW(windows->data);
+    gtk_window_deiconify(existing);
+    gtk_window_present(existing);
+    return;
+  }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
@@ -86,6 +97,57 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
+static gboolean on_activation(GSocketService*, GSocketConnection* connection,
+                              GObject*, gpointer data) {
+  // A connection can only request that we present the existing window.
+  // Never forward command-line arguments or paths between processes.
+  GSocket* socket = g_socket_connection_get_socket(connection);
+  g_autoptr(GCredentials) peer = g_socket_get_credentials(socket, nullptr);
+  if (peer != nullptr && g_credentials_get_unix_user(peer, nullptr) == geteuid()) {
+    g_application_activate(G_APPLICATION(data));
+  }
+  return TRUE;
+}
+
+// A desktop launched without a session bus (or from a different session
+// bus) still needs a single atomic owner. Linux drops the abstract address
+// when the process exits, including after a crash.
+static gboolean become_primary(MyApplication* self, GError** error) {
+  g_autofree gchar* name = g_strdup_printf("%s.client.%u", APPLICATION_ID,
+                                           static_cast<guint>(geteuid()));
+  g_autoptr(GSocketAddress) address = g_unix_socket_address_new_with_type(
+      name, -1, G_UNIX_SOCKET_ADDRESS_ABSTRACT);
+  self->activations = g_socket_service_new();
+  g_signal_connect(self->activations, "incoming", G_CALLBACK(on_activation),
+                   self);
+  for (int attempt = 0; attempt < 10; ++attempt) {
+    g_autoptr(GError) bind_error = nullptr;
+    if (g_socket_listener_add_address(
+            G_SOCKET_LISTENER(self->activations), address,
+            G_SOCKET_TYPE_STREAM, G_SOCKET_PROTOCOL_DEFAULT, nullptr,
+            nullptr, &bind_error)) {
+      return TRUE;
+    }
+    if (!g_error_matches(bind_error, G_IO_ERROR, G_IO_ERROR_ADDRESS_IN_USE)) {
+      g_propagate_error(error, g_steal_pointer(&bind_error));
+      return FALSE;
+    }
+    g_autoptr(GSocketClient) client = g_socket_client_new();
+    g_socket_client_set_enable_proxy(client, FALSE);
+    g_socket_client_set_timeout(client, 1);
+    g_autoptr(GSocketConnection) connection = g_socket_client_connect(
+        client, G_SOCKET_CONNECTABLE(address), nullptr, nullptr);
+    if (connection != nullptr) {
+      return FALSE;
+    }
+    // Another launcher may be between bind() and listen(), or shutting down.
+    g_usleep(20000);
+  }
+  g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                      "Unable to contact the existing OnAgents window");
+  return FALSE;
+}
+
 // Implements GApplication::local_command_line.
 static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
@@ -98,6 +160,15 @@ static gboolean my_application_local_command_line(GApplication* application,
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);
     *exit_status = 1;
+    return TRUE;
+  }
+
+  if (!g_application_get_is_remote(application) &&
+      !become_primary(self, &error)) {
+    if (error != nullptr) {
+      g_warning("Failed to activate OnAgents: %s", error->message);
+    }
+    *exit_status = error == nullptr ? 0 : 1;
     return TRUE;
   }
 
@@ -124,6 +195,11 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  if (self->activations != nullptr) {
+    g_socket_service_stop(self->activations);
+    g_socket_listener_close(G_SOCKET_LISTENER(self->activations));
+    g_clear_object(&self->activations);
+  }
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
@@ -148,5 +224,5 @@ MyApplication* my_application_new() {
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     static_cast<GApplicationFlags>(0), nullptr));
 }

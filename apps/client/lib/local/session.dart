@@ -63,17 +63,16 @@ class LocalSession extends ChangeNotifier {
     }
   }
 
-  /// On opening a window, reconnect to a running service without launching
-  /// one. A user action is required to start a new background process.
-  Future<void> connect({bool start = false}) async {
-    if (connecting || sending) return;
+  /// The primary client probes first. Only a missing listener permits one
+  /// launch. Repeated probes are read-only, even if a previous command failed.
+  Future<void> connect() async {
+    if (_disposed || connecting || sending || online) return;
     final generation = ++_generation;
     _timer?.cancel();
     connecting = true;
     error = '';
     _notify();
     try {
-      if (start) await transport.start();
       for (var attempt = 0; ; attempt++) {
         if (_disposed || _generation != generation) return;
         try {
@@ -81,10 +80,9 @@ class LocalSession extends ChangeNotifier {
           if (_disposed || _generation != generation) return;
           _update(result);
           break;
-        } on FormatException {
-          rethrow;
-        } catch (_) {
-          if (!start || attempt >= 200) rethrow;
+        } on HarnessUnavailable {
+          if (_disposed || _generation != generation || attempt >= 200) rethrow;
+          if (attempt == 0) await transport.start();
           await Future<void>.delayed(const Duration(milliseconds: 150));
         }
       }
@@ -92,7 +90,7 @@ class LocalSession extends ChangeNotifier {
       error = '无法识别本机服务的回执。请检查版本。';
     } catch (_) {
       online = false;
-      if (start) error = '本机服务未能启动。请检查安装包、本机数据目录权限或磁盘空间。';
+      error = '无法连接本机服务。请检查安装包、本机数据目录权限或磁盘空间。';
     } finally {
       connecting = false;
       _notify();

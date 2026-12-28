@@ -21,9 +21,13 @@ struct Host(Child);
 
 impl Host {
     fn start(data: &Path) -> Self {
+        Self::with_storage(data, data)
+    }
+    fn with_storage(data: &Path, storage: &Path) -> Self {
         Self(
             Process::new(env!("CARGO_BIN_EXE_onagents-host"))
-                .env("XDG_DATA_HOME", data)
+                .env("HOME", data)
+                .env("XDG_DATA_HOME", storage)
                 .stderr(Stdio::null())
                 .spawn()
                 .unwrap(),
@@ -53,7 +57,7 @@ impl Drop for Host {
 fn connect(data: &Path) -> UnixStream {
     let start = Instant::now();
     loop {
-        if let Ok(stream) = UnixStream::connect(data.join("onagents/host.sock")) {
+        if let Ok(stream) = UnixStream::connect(data.join(".local/share/onagents/host.sock")) {
             stream.set_read_timeout(Some(TIMEOUT)).unwrap();
             stream.set_write_timeout(Some(TIMEOUT)).unwrap();
             return stream;
@@ -100,14 +104,28 @@ fn malformed_messages_and_duplicate_launch_leave_the_service_usable() {
     let mut host = Host::start(data);
     let sync = cmd(Operation::Sync, "");
     assert!(send(data, &sync).snapshot.unwrap().member.is_none());
-    let room = data.join("onagents");
-    for name in ["", "workspace.sqlite3", "host.sock", "host.lock"] {
+    let room = data.join(".local/share/onagents");
+    for name in ["", "host.sock", "host.lock"] {
         assert_eq!(
             fs::metadata(room.join(name)).unwrap().permissions().mode() & 0o077,
             0
         );
     }
+    assert_eq!(
+        fs::metadata(data.join("onagents/workspace.sqlite3"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o077,
+        0
+    );
     Host::start(data).wait(true);
+    let alternate = dir.path().join("different-app-location");
+    Host::with_storage(data, &alternate).wait(true);
+    assert!(
+        !alternate.exists(),
+        "A later launch must not create a second workspace"
+    );
     for (n, body) in [(0, &[][..]), (65537, &[]), (3, &[8]), (1, &[0xff])] {
         let reply = exchange(data, n, body);
         assert!(!reply.error.is_empty() && reply.snapshot.is_none());
@@ -126,6 +144,46 @@ fn malformed_messages_and_duplicate_launch_leave_the_service_usable() {
     assert!(send(data, &cmd(Operation::StopHost, "stop")).stopping);
     host.wait(true);
     assert!(!room.join("host.sock").exists());
+}
+
+#[test]
+fn concurrent_launchers_share_one_owner_and_recover_after_a_crash() {
+    let home = tempfile::tempdir().unwrap();
+    let data = home.path();
+    let roots: Vec<_> = (0..8).map(|n| data.join(format!("base-{n}"))).collect();
+    let mut children: Vec<_> = roots.iter().map(|p| Host::with_storage(data, p)).collect();
+    let sync = cmd(Operation::Sync, "");
+    assert!(send(data, &sync).snapshot.is_some());
+    let start = Instant::now();
+    let winner = loop {
+        let mut living = vec![];
+        for (i, host) in children.iter_mut().enumerate() {
+            match host.0.try_wait().unwrap() {
+                Some(status) => assert!(status.success()),
+                None => living.push(i),
+            }
+        }
+        if let [index] = living[..] {
+            break index;
+        }
+        assert!(start.elapsed() < TIMEOUT, "expected exactly one owner");
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(roots.iter().filter(|root| root.exists()).count(), 1);
+    let mut save = cmd(Operation::SaveMember, "before-crash");
+    save.member = Some(Member {
+        name: "木兰".into(),
+        instructions: "中文编辑".into(),
+        avatar: 1,
+    });
+    assert_eq!(send(data, &save).snapshot.unwrap().member, save.member);
+    children[winner].0.kill().unwrap();
+    children[winner].wait(false);
+    assert!(data.join(".local/share/onagents/host.sock").exists());
+    let mut next = Host::with_storage(data, &roots[winner]);
+    assert_eq!(send(data, &sync).snapshot.unwrap().member, save.member);
+    assert!(send(data, &cmd(Operation::StopHost, "stop-recovered")).stopping);
+    next.wait(true);
 }
 
 #[test]

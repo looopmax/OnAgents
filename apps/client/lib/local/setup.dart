@@ -337,7 +337,9 @@ class LocalSetup extends StatelessWidget {
               const Landscape(height: 194, radius: 18),
               const SizedBox(height: 26),
               Text(
-                on
+                session.connecting
+                    ? '正在准备工作台…'
+                    : on
                     ? '准备你的第一位成员'
                     : previous
                     ? '继续在本机工作'
@@ -352,21 +354,21 @@ class LocalSetup extends StatelessWidget {
                 style: type(15, color: subtle),
               ),
               const SizedBox(height: 24),
-              _Step(
-                icon: LucideIcons.monitor,
-                title: '本机服务',
-                detail: on ? '正在运行' : '负责执行任务和保存成果',
-                done: on,
-                action: session.connecting
-                    ? '连接中…'
-                    : previous
-                    ? '重新连接'
-                    : '启用服务',
-                tap: on || session.connecting
-                    ? null
-                    : () => session.connect(start: true),
-              ),
-              const Divider(),
+              if (!on) ...[
+                _Step(
+                  icon: LucideIcons.monitor,
+                  title: '本机服务',
+                  detail: session.connecting ? '正在连接' : '尚未连接',
+                  done: false,
+                  action: session.connecting
+                      ? '连接中…'
+                      : previous
+                      ? '重新启动'
+                      : '重试',
+                  tap: session.connecting ? null : session.connect,
+                ),
+                const Divider(),
+              ],
               _Step(
                 icon: LucideIcons.bot,
                 title: member ? session.view!.member.name : '创建成员',

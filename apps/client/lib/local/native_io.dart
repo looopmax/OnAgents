@@ -11,12 +11,11 @@ String get _host =>
 bool get localAvailable => Platform.isLinux && File(_host).existsSync();
 
 LocalTransport localTransport() {
-  final env = Platform.environment;
-  final xdg = env['XDG_DATA_HOME'];
-  final root = xdg != null && xdg.startsWith('/')
-      ? xdg
-      : "${env['HOME']}/.local/share";
-  return NativeTransport(_host, '$root/onagents/host.sock');
+  final home = Platform.environment['HOME'];
+  final socket = home != null && home.startsWith('/')
+      ? '$home/.local/share/onagents/host.sock'
+      : '';
+  return NativeTransport(_host, socket);
 }
 
 class NativeTransport implements LocalTransport {
@@ -31,6 +30,8 @@ class NativeTransport implements LocalTransport {
 
   @override
   Future<Reply> request(Command command) async {
+    // Report a bad environment through the connection UI, before spawning.
+    if (socketPath.isEmpty) throw StateError('无法确定本机用户目录。');
     const timeout = Duration(seconds: 6);
     final bytes = command.writeToBuffer();
     if (bytes.length > 64 * 1024) throw const FormatException('命令过长。');
@@ -38,7 +39,16 @@ class NativeTransport implements LocalTransport {
       socketPath,
       type: InternetAddressType.unix,
     );
-    final socket = await Socket.connect(endpoint, 0, timeout: timeout);
+    final Socket socket;
+    try {
+      socket = await Socket.connect(endpoint, 0, timeout: timeout);
+    } on SocketException catch (e) {
+      // Linux ENOENT and ECONNREFUSED (including a stale socket after a crash).
+      if (Platform.isLinux && const {2, 111}.contains(e.osError?.errorCode)) {
+        throw const HarnessUnavailable();
+      }
+      rethrow;
+    }
     try {
       socket.add(
         (ByteData(4)..setUint32(0, bytes.length)).buffer.asUint8List(),
