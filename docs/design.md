@@ -1,0 +1,41 @@
+# OnAgents 视觉与交互设计
+
+**让用户先看见团队在做什么，再决定要不要介入。** 工作台默认打开群聊，成员直接在同一条时间线上分工。需要授权时，选择和影响放在请求下方。交稿时，正文入口留在对话里，任务栏只保留最新版本和进度。
+
+![项目周报组，等待用户选择本次读取的资料](screenshots/workspace.png)
+
+## 参考案例与取舍
+
+| 已查看的产品画面 | 值得保留的体验 | OnAgents 的选择 |
+| --- | --- | --- |
+| [Zulip 群聊](https://raw.githubusercontent.com/zulip/zulip/main/static/images/landing-page/hello/original/screen-1.png)与[手机布局](https://raw.githubusercontent.com/zulip/zulip/main/static/images/landing-page/hello/original/screen-1-mobile-dark.png) | 多个发言者共用一条清晰的阅读路径 | 群聊作为主视图。保留角色、时间和上下文，把成员间的追问折叠成可展开的讨论 |
+| [Cherry Studio 智能体与交付物](https://raw.githubusercontent.com/CherryHQ/cherry-studio/main/.github/images/readme/agent-light-en.webp) | 智能体和交付物都有稳定的入口 | 左侧同时提供群聊与私聊，文档卡显示版本、出处数量和核实状态。用户在群内就能打开草稿 |
+| [Memos 个人时间线](https://raw.githubusercontent.com/usememos/.github/refs/heads/main/assets/previews/timeline-light.png) | 信息间距和纸面层次让长内容容易回看 | 普通对话用开放排版，资料授权和成果才单独成块。任务封面与报告共用一幅插画 |
+
+三个案例只用于评审。产品图标、头像、文件夹与田野插画在本项目内绘制。常规操作图标采用 Lucide，少量系统控件沿用 Material。
+
+## 同一个任务在手机上的三个时刻
+
+| 核对范围 | 检查交付物 | 验收或要求修改 |
+| --- | --- | --- |
+| ![展开本次授权范围](screenshots/scope.png) | ![讨论与成果卡片](screenshots/mobile-received.png) | ![周报正文与出处](screenshots/mobile-report.png) |
+
+以上为 Flutter Linux 客户端的 390 × 844 逻辑像素窗口。手机真实可用面积还受系统栏、键盘与文字缩放影响，见 [Android 运行记录](m0-results.md)。
+
+- **定位。** 宽屏左侧常驻群与私聊，右侧可收起任务。窄屏顶部显示任务摘要，左上角打开带待办入口的抽屉。审批时保留刚才的发言，避免跳到另一张表单。
+- **识人。** 同一个智能体在侧栏、会话和任务里始终使用同一头像。主编是系围巾的黑猫，资料员是拿书的小芽，审校是戴眼镜的猫头鹰。文字始终保留姓名与职责，不靠颜色猜身份。头像可在成员编辑器更换。
+- **授权。** 展开清单能看到具体文件与共享上限。未勾选的记录不进入报告或流式发言。切换会话保留勾选，拒绝后可改范围或要求带缺口提交。新任务单独确认。
+- **交稿。** 点击群内文档或右侧「查看周报」进入同一份报告。版本按钮切换历史稿，旧版不显示验收操作。对比模式按顺序展示两版正文，未实现逐字标红。
+- **中断。** 离线保留当前进程的草稿和最后快照，敏感动作停用。移动系统暂停应用后，远程模式恢复到前台时先同步，用户主动断开的连接保持断开。
+
+## 视觉规则
+
+| 用途 | 色彩或尺寸 | 约束 |
+| --- | --- | --- |
+| 空间导航 | 深松绿 `#163A33`，杏黄 `#FFBC67` | 黄点提示待办，选中项另有背景和字重变化 |
+| 会话与任务 | 白色对话区，暖白 `#FCFCF9` 任务栏，正文 `#1B2926` | 成员发言无外框，用户消息右对齐，时间和职责退到第二层 |
+| 行动与状态 | 主色 `#17614C`，等待提示 `#A04C0E` | 实心按钮突出下一步。始终有文字说明状态，取消任务需二次确认 |
+| 阅读 | 桌面正文 16、紧凑正文 15、标题 17–20 逻辑像素 | 跟随系统缩放，标题过长省略，正文自然换行。任务栏收起后仍有任务入口 |
+| 分栏 | 宽度 760 起显示常驻侧栏，1130 起可同时展示任务栏 | 文字显著放大时优先会话可读性。正文区域最大宽度 920，超宽窗口不拉长单行 |
+
+具体组件见[主题](../apps/client/lib/design.dart)、[头像与品牌](../apps/client/lib/art.dart)、[任务封面](../apps/client/lib/landscape.dart)、[消息与输入](../apps/client/lib/timeline.dart)和[审批与成果](../apps/client/lib/tasks.dart)。
