@@ -621,3 +621,77 @@ fn discovery_requires_current_device_and_fences_renames_and_stale_ends() {
         Ok((0, Effect::EndDiscovery))
     ));
 }
+
+#[test]
+fn v2_imports_remain_independent_and_only_explicit_continuation_seeds_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let mut store = configured(&path);
+    let first = accept_turn(&mut store, 1, None);
+    let second = accept_turn(&mut store, 2, None);
+    // Present the pre-session schema and serialized v2 rows to the upgrader.
+    let mut originals = vec![];
+    for (id, _) in [first, second] {
+        let rec = record(&store.0, id).unwrap();
+        let mut row = rec.row().clone();
+        row.session_id = 0;
+        let mut old = serde_json::to_value(rec).unwrap();
+        let t = old["task"].as_object_mut().unwrap();
+        t.remove("interaction");
+        t.remove("execution_device");
+        t["row"].as_object_mut().unwrap().remove("session_id");
+        let bytes = serde_json::to_vec(&old).unwrap();
+        store
+            .0
+            .execute(
+                "UPDATE tasks SET data=?,summary=? WHERE id=?",
+                params![bytes, row.encode_to_vec(), id],
+            )
+            .unwrap();
+        originals.push(bytes);
+    }
+    store.0.execute_batch(
+        "DROP TABLE session_events;DROP TABLE sessions;DROP TABLE local_device;PRAGMA user_version=2;"
+    ).unwrap();
+    drop(store);
+    let mut store = Store::open(&path).unwrap();
+    for (id, _) in [first, second] {
+        let view = store.snapshot(id, 0).unwrap();
+        let imported = view.session.unwrap();
+        assert_eq!(imported.id, id);
+        assert_eq!(imported.recent_events.len(), 1);
+        assert_eq!(imported.recent_events[0].kind(), SessionEventKind::Imported);
+        assert!(imported.can_continue && view.selected.unwrap().execution_device.is_none());
+        let (data, cache): (Vec<u8>, Option<Vec<u8>>) = store
+            .0
+            .query_row(
+                "SELECT data,memory FROM tasks JOIN sessions USING(id) WHERE id=?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(data, originals[id as usize - 1]);
+        assert!(cache.is_none());
+    }
+    let mut next = command(Operation::Start, "continue-import", 0, second.1);
+    next.text = "只接上第二轮".into();
+    next.continue_from = second.0;
+    let (_, Effect::Run(work)) = apply(&mut store, &next).unwrap() else {
+        panic!()
+    };
+    assert_eq!(work.context.count(), 1);
+    assert_eq!(work.context.recent[0].task, second.0);
+    assert_eq!(work.context.recent[0].assistant, "答复-2");
+    assert!(work.task.execution_device.is_some());
+    assert_eq!(
+        fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("workspace.v2-"))
+            .count(),
+        1
+    );
+}
