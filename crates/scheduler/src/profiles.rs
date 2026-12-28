@@ -4,11 +4,7 @@ use onagents_core::wire::Team;
 
 pub(super) fn device_name(text: &str) -> Result<String, String> {
     let name = checked(text, 32, "设备名称")?;
-    if name.chars().any(|c| {
-        c.is_control()
-            || matches!(c,
-        '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
-    }) {
+    if !onagents_core::device::valid_name(&name) {
         return Err("设备名称包含无法显示的字符。".into());
     }
     Ok(name)

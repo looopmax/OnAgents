@@ -33,13 +33,14 @@ impl Beacon {
             return None;
         }
         let b: Self = serde_json::from_slice(bytes).ok()?;
-        if b.protocol != MAGIC || b.token == own || b.token.len()!=32
+        if b.protocol != MAGIC
+            || b.token == own
+            || b.token.len() != 32
             || !b.token.bytes().all(|c| c.is_ascii_hexdigit())
-            || !matches!(b.platform.as_str(),"Linux"|"Windows"|"macOS"|"Android"|"iOS"|"HarmonyOS")
-            || b.name.is_empty() || b.name.trim() != b.name || b.name.chars().count()>32
-            || b.name.chars().any(|c| c.is_control() || matches!(c,
-                '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
-        { return None; }
+            || !onagents_core::device::valid_profile(&b.name, &b.platform)
+        {
+            return None;
+        }
         Some(NearbyDevice {
             name: b.name,
             platform: b.platform,

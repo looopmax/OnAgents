@@ -34,10 +34,7 @@ pub fn valid_space(id: &str) -> bool {
 }
 
 pub fn valid_profile(p: &Profile) -> bool {
-    matches!(p.platform.as_str(),"Linux"|"macOS"|"Windows"|"Android"|"iOS"|"HarmonyOS")
-        && !p.name.is_empty() && p.name.trim() == p.name && p.name.chars().count() <= 32
-        && !p.name.chars().any(|c| c.is_control() || matches!(c,
-            '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+    onagents_core::device::valid_profile(&p.name, &p.platform)
 }
 
 pub fn peer(id: &str, profile: &Profile, online: bool) -> LinkedHost {
