@@ -4,7 +4,7 @@
 
 ## 完整桌面体验
 
-在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py`。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。首个客户端发现相邻的 `onagents-host` 后进入本机工作台，自动连接或启动 [Harness](../../docs/harness.md)。数据与模拟群聊分开保存。查看 [Host 构建依赖与离线测试](../host/README.md)和[验证结果](../../docs/m1-results.md)。
+在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py`。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。首个客户端发现相邻的 `onagents-host` 后进入本机工作台，自动连接或启动 [Harness](../../docs/harness.md)。数据与模拟群聊分开保存。查看 [Host 构建依赖与离线测试](../host/README.md)和[本机小组验证结果](../../docs/m2-results.md)。
 
 ## 单独运行模拟客户端
 
@@ -55,6 +55,6 @@ flutter run -d linux --dart-define=DEMO_WSS=wss://127.0.0.1:9443/demo \
 
 ## 用浏览器评审界面
 
-可选的浏览器演示共用客户端源码和锁定依赖，只运行内置样例。Debian 上需安装 Python 3、fontTools、`fonts-noto-cjk` 以及 Flutter Web 构建工具。仓库根目录执行 `python3 tool/build_web_demo.py`，将生成的 `dist/OnAgents-0.2.1-web-demo.zip` 解压到静态 HTTP 服务的根目录。请勿直接用 `file://` 打开。仅在本机评审时可在解压目录执行 `python3 -m http.server 8080 --bind 127.0.0.1`。
+可选的浏览器演示共用客户端源码和锁定依赖，只运行内置样例。Debian 上需安装 Python 3、fontTools、`fonts-noto-cjk` 以及 Flutter Web 构建工具。仓库根目录执行 `python3 tool/build_web_demo.py`，将生成的 `dist/OnAgents-0.3.0-web-demo.zip` 解压到静态 HTTP 服务的根目录。请勿直接用 `file://` 打开。仅在本机评审时可在解压目录执行 `python3 -m http.server 8080 --bind 127.0.0.1`。
 
 CanvasKit、界面图标和简体中文字体随包提供。构建脚本使用临时目录，字体不会装进原生应用。此演示不提供模拟 WSS、原生文件访问、移动平台权限或后台处理能力。

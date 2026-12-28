@@ -11,13 +11,20 @@
 
 ## Linux 本地协议
 
-[local.proto](local.proto) 定义 `onagents.local.v1`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
+[local.proto](local.proto) 定义 `onagents.local.v2`，供 Linux Flutter 客户端与同机 Host 私下通信。它和 `onagents.demo.v1` 是不同协议，消息类型、操作枚举及版本不能互换，也不承载 WSS 演练或生产网络协议。
 
 从 0.2.1 起，[主客户端](../docs/harness.md)固定连接 `$HOME/.local/share/onagents/host.sock`。`XDG_DATA_HOME` 只影响首次启动时选用的存储目录。每条 Unix 域套接字连接只传一条命令和一条回执，双方都以四字节大端长度前缀包住 Protobuf。命令上限为 64 KiB，回执上限为 1 MiB，读写超时为 5 秒。Host 仅接收当前用户 UID 的连接，并要求数据目录仅当前用户可访问。
 
-`Command.version` 和 `Reply.version` 当前必须为 1。Host 拒绝其他命令版本，客户端拒绝其他回执版本。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。除 START 外，任务变更带当前任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
+`Command.version` 和 `Reply.version` 当前为 2。Host 拒绝其他命令版本，客户端校验回执与请求版本一致。仅当只读探测识别 v1 服务并经用户确认升级时，客户端才会发送 v1 SYNC 检查空闲状态。确认空闲后，发送一次携带空 `expected_activity` 的 v1 STOP_HOST。升级过程不会向旧服务发送任务命令。Protobuf 解码保留兼容未知字段的能力，但新增字段不会让旧端理解新行为。除 SYNC 外的操作需提供随机命令 ID。除 START 外，任务变更带当前任务修订号，修改或验收还要带当前草稿版本。SYNC 使用 `task_id` 选择任务，0 选择最近创建的任务，`offset` 是倒序历史的起始行。断线后客户端重新同步并核对状态，不会自动重发未确认操作。
 
 历史每页最多 40 项，`task_id = 0` 默认选择本页首项。正在执行的生成或安装会在快照中带上 `activity_id`，空闲时为空。停止服务或取消安装必须把用户操作时看到的标识放回 `expected_activity`，后台工作发生变化后会拒绝旧操作。重复命令先检查已持久化的回执，完全匹配时返回最新状态，不再执行副作用。
+
+小组能力使用以下字段。
+
+- `SAVE_TEAM` 带完整三人配置。创建时 ID 和修订号均为零，编辑须匹配当前修订号。`START` 只携带小组 ID 和修订号。Host 从数据库解析并冻结小组配置，历史列表保留原组名。
+- `Snapshot.pending_by_team` 跨页列出未完任务。每组只能有一项未完任务，验收或取消后解锁。重新进入小组直接打开这项任务。
+- `Task.step` 表示当前调用。按 COLLECT、QUESTION、ANSWER、WRITE 顺序执行。前三步只公开已验证格式的记录，编辑阶段可显示临时正文。完成后 `Draft.turns` 按版本保留摘录与问答，`Citation.file`、`line` 从 1 开始计数。单人成果没有这些记录。
+- `budget_exhausted` 由 Host 根据实际用量计算，用于禁用重试或改稿。授权、修改与验收仍由 Host 按修订和状态检查。
 
 ## 生成与核对
 
