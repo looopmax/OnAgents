@@ -34,7 +34,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
   }
 }
 
-enum WriteFault { membership, approvalOrder }
+enum WriteFault { membership, approvalOrder, mailbox }
 
 // Abort one specific write after SQLite has begun the transaction. All
 // unrelated writes must still work, including a real worker's reservation.
@@ -58,6 +58,9 @@ with sqlite3.connect(db.as_uri() + '?mode=rw', uri=True) as conn:
     elif sys.argv[2] == 'approvalOrder':
         conn.execute('''CREATE TRIGGER test_write_failure AFTER INSERT ON host_approval_order
             BEGIN SELECT RAISE(ABORT, 'test approval ordering'); END''')
+    elif sys.argv[2] == 'mailbox':
+        conn.execute('''CREATE TRIGGER test_write_failure AFTER UPDATE OF state ON host_mailbox
+            BEGIN SELECT RAISE(ABORT, 'test mailbox write'); END''')
     else:
         raise ValueError('unknown failure')
 """,

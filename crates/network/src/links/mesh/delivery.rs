@@ -68,7 +68,7 @@ impl Links {
             packet,
             now(),
         )?;
-        self.save(state)?;
+        self.save_observed(None, state)?;
         Ok(Response {
             status: Status::Receipt.into(),
             receipt: Some(receipt),

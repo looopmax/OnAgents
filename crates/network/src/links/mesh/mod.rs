@@ -92,8 +92,7 @@ impl Links {
         Ok(())
     }
 
-    pub(super) fn maintain_mailbox(&mut self) {
-        let time = now();
+    pub(super) fn maintain_mailbox(&mut self, time: u32) {
         if self.mesh.maintained == time {
             return;
         }
@@ -109,7 +108,7 @@ impl Links {
             time,
             false,
         );
-        if let Err(error) = self.save(next) {
+        if let Err(error) = self.save_observed(None, next) {
             self.mesh.notice = error;
         }
     }

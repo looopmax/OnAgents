@@ -21,6 +21,44 @@ async fn start_job(a: &mut Links, b: &mut Links, c: &mut Links) -> String {
 }
 
 #[tokio::test]
+async fn expiry_stops_the_job_while_the_store_cannot_commit() {
+    let (mut a, mut b, mut c) = (node("A"), node("B"), node("C"));
+    let id = start_job(&mut a, &mut b, &mut c).await;
+    c.store = Box::new(Memory { fail: true });
+    c.maintain_mailbox(mesh::now() + onagents_cluster::mailbox::TTL);
+    assert!(!c.is_running(&id));
+    assert!(stage(&c, &id, Phase::Expired));
+    assert!(c.finish(&id, Some("too late")).is_err());
+    c.store = Box::<Memory>::default();
+    until(&mut [&mut c], |n| n[0].retirement.is_none()).await;
+    assert!(stage(&c, &id, Phase::Expired));
+    assert!(!c.is_running(&id));
+}
+
+#[tokio::test]
+async fn withdrawal_stops_the_job_before_it_can_be_acknowledged() {
+    let (mut a, mut b, mut c) = (node("A"), node("B"), node("C"));
+    let id = start_job(&mut a, &mut b, &mut c).await;
+    c.store = Box::new(Memory { fail: true });
+    decision(&mut b, &id, Act::Withdraw).unwrap();
+    until(&mut [&mut a, &mut b, &mut c], |n| {
+        n[2].retirement.is_some() || n[1].mesh.retrying(&id)
+    })
+    .await;
+    assert!(!c.is_running(&id));
+    assert!(stage(&c, &id, Phase::Withdrawn));
+    assert!(stage(&b, &id, Phase::Withdrawing));
+    assert!(c.finish(&id, Some("late result")).is_err());
+    c.store = Box::<Memory>::default();
+    until(&mut [&mut a, &mut b, &mut c], |n| {
+        stage(n[1], &id, Phase::Withdrawn)
+    })
+    .await;
+    assert!(stage(&c, &id, Phase::Withdrawn));
+    assert!(!c.is_running(&id));
+}
+
+#[tokio::test]
 async fn verified_revocation_stops_work_before_storage_recovers() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut a, mut b, mut c) = (node("A"), node("B"), persisted_node(&tmp, "C"));

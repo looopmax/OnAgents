@@ -21,7 +21,7 @@ impl Links {
     // membership or agent change. A failed local edit is never replayed.
     pub(super) fn commit_directory(
         &mut self,
-        mut next: Book,
+        next: Book,
         verified: Option<&Routes>,
     ) -> Result<(), String> {
         let changed = next != self.book;
@@ -37,31 +37,48 @@ impl Links {
             false,
         );
         if state != self.mailbox {
-            if let Err(reason) = self.store.save_mailbox(changed.then_some(&next), &state) {
-                if verified.is_some()
-                    && self.mailbox.running().is_some()
-                    && state.running().is_none()
-                {
-                    // Suspend the network, not the local workspace. Expose
-                    // only the denial until the atomic write succeeds. Never
-                    // install a failed address probe or reuse its live routes.
-                    next.endpoint.clone_from(&self.book.endpoint);
-                    self.stop_transient();
-                    self.retirement = Some(Retirement {
-                        book: next,
-                        state,
-                        retry: Instant::now() + Duration::from_secs(1),
-                    });
-                    self.change += 1;
-                    self.notice = reason.clone();
-                }
-                return Err(reason);
+            let book = changed.then_some(&next);
+            if verified.is_some() {
+                self.save_observed(book, state)?;
+            } else {
+                self.store.save_mailbox(book, &state)?;
+                self.mailbox = state;
             }
-            self.mailbox = state;
         } else if changed {
             self.store.commit(&next)?;
         }
         self.install_book(next);
+        Ok(())
+    }
+
+    // Authenticated updates and expiry already invalidate a running call.
+    // A failed owner edit, reservation or completion must never be replayed.
+    pub(super) fn save_observed(
+        &mut self,
+        book: Option<&Book>,
+        state: Mailbox,
+    ) -> Result<(), String> {
+        if state == self.mailbox {
+            return Ok(());
+        }
+        if let Err(reason) = self.store.save_mailbox(book, &state) {
+            if self.mailbox.running().is_some() && state.running().is_none() {
+                // Suspend the network and expose only the denial. Never
+                // install a failed address probe or reuse its live routes.
+                let mut next = book.unwrap_or(&self.book).clone();
+                next.endpoint.clone_from(&self.book.endpoint);
+                self.stop_transient();
+                self.retirement = Some(Retirement {
+                    book: next,
+                    state,
+                    retry: Instant::now() + Duration::from_secs(1),
+                });
+                self.change += 1;
+                self.notice = reason.clone();
+            }
+            return Err(reason);
+        }
+        self.mailbox = state;
         Ok(())
     }
 

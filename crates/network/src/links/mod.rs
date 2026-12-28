@@ -467,8 +467,8 @@ impl Links {
         }
         self.expire();
         self.mesh.verified = None;
-        self.maintain_mailbox();
-        if self.book.paused {
+        self.maintain_mailbox(mesh::now());
+        if self.book.paused || self.retirement.is_some() {
             return;
         }
         if self.book.role() == HostRole::Participant
@@ -505,10 +505,10 @@ impl Links {
                 }
             }
         }
+        self.drive_mesh().await;
         if self.retirement.is_some() {
             return;
         }
-        self.drive_mesh().await;
         if (self.joining.is_some() || self.book.role() == HostRole::Participant)
             && !self.client.busy()
             && Instant::now() >= self.next

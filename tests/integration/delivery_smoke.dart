@@ -338,6 +338,33 @@ Future<void> queuedDowngrade(Node a, Node b, Node c, String old) async {
   await b.reaches(id, Phase.REFUSED);
 }
 
+Future<void> withdrawDuringRun(Node b, Node c, Timeline trace) async {
+  final id = await b.sendTo(c.identity, '请用九百字描述一年四季的风景。');
+  await c.reaches(id, Phase.AWAITING_APPROVAL);
+  await c.decide(id, Act.ALLOW_RUN);
+  await c.reaches(id, Phase.EXECUTING);
+  final worker = await inferenceProcess(c);
+  await b.reaches(id, Phase.EXECUTING);
+  await failWrite(c, WriteFault.mailbox, true);
+  try {
+    await b.decide(id, Act.WITHDRAW);
+    await c.reaches(id, Phase.WITHDRAWN);
+    await expectWorkerExit(worker);
+    await b.refresh();
+    check(
+      !c.session.working && b.row(id).phase == Phase.WITHDRAWING,
+      'withdrawal was ignored or acknowledged before commit',
+    );
+    await trace.record('withdrawal_stopped_worker_before_commit');
+  } finally {
+    await failWrite(c, WriteFault.mailbox, false);
+  }
+  await b.reaches(id, Phase.WITHDRAWN);
+  await c.linked();
+  check(c.row(id).phase == Phase.WITHDRAWN, 'lost committed withdrawal');
+  await trace.record('withdrawal_acknowledged');
+}
+
 Future<void> revokeDuringRun(Node a, Node b, Node c, Timeline trace) async {
   final id = await b.sendTo(c.identity, '请用九百字详细描述江南小镇从早到晚的风景。');
   await c.reaches(id, Phase.AWAITING_APPROVAL);
@@ -524,7 +551,10 @@ Future<void> main(List<String> args) async {
       await queuedDowngrade(a, b, c, baseline);
       await trace.record('queued_downgrade');
     }
-    if (fixture != null) await modelRun(b, c, trace);
+    if (fixture != null) {
+      await modelRun(b, c, trace);
+      await withdrawDuringRun(b, c, trace);
+    }
     final retired = await b.sendTo(c.identity, '更换职责后必须作废。');
     await c.reaches(retired, Phase.AWAITING_APPROVAL);
     final stale = b.hub.peers.single;
