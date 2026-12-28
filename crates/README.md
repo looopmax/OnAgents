@@ -27,7 +27,9 @@ Android 集成测试另需 adb、NDK 和指定的测试设备。在 Linux 或 ma
 
 用后台串行队列调用四个入口。首次可见时调用 `enter`，保存返回的正整数。只允许当前可见的宿主持有该凭据。命令以原始 v3 正文交给 `exchange`，提供独立的 1 MiB 输出缓冲区。最后一个窗口不可见时调用 `leave`。用户主动停服后，只有明确要求重启才调用 `restart`。移动宿主默认关闭推理、模型管理、发现和文件访问。
 
-缺少平台 SDK 时，可安装三个 ARM64 Rust 标准库和 llvm-nm，通过 `tool/check_mobile_targets.sh` 检查 iOS、iOS 模拟器与鸿蒙的接口编译。该脚本留给最终链接器解析 SQLite 符号，生成的检查归档不能用来发布应用。详见[移动接入方案](https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md)。
+Swift 6 可在模块搜索路径加入 `crates/mobile/include`，通过 `import OnAgentsMobile` 调用同一接口。在 Linux 或 macOS 上运行 `./tool/check_mobile_swift.sh` 可复验 Swift 调用、凭据交接与 SQLite 恢复。
+
+缺少平台 SDK 时，可安装三个 ARM64 Rust 标准库、Clang 和 llvm-nm，通过 `tool/check_mobile_targets.sh` 比对 iOS 设备和模拟器的 Objective-C 模块、鸿蒙 C++ 调用方与 Rust 库导出。该脚本留给最终链接器解析 SQLite 符号，生成的检查归档不能用来发布应用。详见[移动接入方案](https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md)。
 
 ## 连接自己的宿主
 

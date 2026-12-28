@@ -39,8 +39,9 @@ def prepare(stage: Path) -> str:
                 shutil.copyfile(path, dest)
     for path in [
         "protocols/agent_ui.proto", "protocols/local.proto", "tool/check_embedded_android.sh",
-        "crates/mobile/include/onagents_mobile.h", "crates/mobile/tests/abi.c",
-        "tool/check_mobile_abi.sh", "tool/check_mobile_targets.sh",
+        "crates/mobile/include/onagents_mobile.h", "crates/mobile/include/module.modulemap",
+        "crates/mobile/tests/abi.c", "crates/mobile/tests/abi.swift", "crates/mobile/tests/import.cc",
+        "tool/check_mobile_abi.sh", "tool/check_mobile_swift.sh", "tool/check_mobile_targets.sh",
     ]:
         (stage / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, stage / path)
