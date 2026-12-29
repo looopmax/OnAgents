@@ -28,6 +28,11 @@ internal class GithubChannel(
     private var callback: String? = null
     private var attached = true
 
+    private companion object {
+        const val APP_RETURN = "dev.looopmax.onagents://auth/callback"
+        const val LOCAL_RETURN = "http://127.0.0.1:53682/auth/callback"
+    }
+
     init {
         channel.setMethodCallHandler(::handle)
     }
@@ -36,10 +41,17 @@ internal class GithubChannel(
         if (intent?.action != Intent.ACTION_VIEW) return
         val uri = intent.data ?: return
         if (uri.scheme != "dev.looopmax.onagents" || uri.encodedAuthority != "auth" ||
-            uri.encodedPath != "/callback" || uri.fragment != null || uri.toString().length > 8192
+            uri.encodedPath != "/callback" || uri.toString().length > 8192
         ) return
-        callback = uri.toString()
         intent.data = null
+        // Supabase repeats denials in the query and fragment. Accept only a
+        // normalized error. A bare link just brings the existing window back.
+        callback = when {
+            uri.getQueryParameter("error") != null || uri.getQueryParameter("error_code") != null ->
+                "$APP_RETURN?error=access_denied"
+            uri.fragment == null && uri.getQueryParameter("code") != null -> uri.toString()
+            else -> return
+        }
         channel.invokeMethod("callbackReady", null)
     }
 
@@ -49,7 +61,7 @@ internal class GithubChannel(
                 val uri = Uri.parse(call.arguments as? String ?: "")
                 if (uri.scheme != "https" || uri.host.isNullOrEmpty() ||
                     uri.path != "/auth/v1/authorize" || uri.getQueryParameter("provider") != "github" ||
-                    uri.getQueryParameter("redirect_to") != "dev.looopmax.onagents://auth/callback"
+                    uri.getQueryParameter("redirect_to") !in setOf(APP_RETURN, LOCAL_RETURN)
                 ) {
                     result.error("invalid", null, null)
                     return

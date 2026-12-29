@@ -23,13 +23,16 @@ abstract class NativeAuth {
 }
 
 class DesktopAuth extends NativeAuth {
-  DesktopAuth({this.directory, this.launch, int port = 53682})
-    : redirect = Uri.parse('http://127.0.0.1:$port/auth/callback');
+  DesktopAuth({
+    this.directory,
+    Future<void> Function(Uri)? launch,
+    int port = 53682,
+  }) : _browser = _LoopbackBrowser(launch ?? _launch, port: port);
 
   final Directory? directory;
-  final Future<void> Function(Uri)? launch;
+  final _LoopbackBrowser _browser;
   @override
-  final Uri redirect;
+  Uri get redirect => _browser.redirect;
   @override
   bool get hostRefreshes => true;
 
@@ -93,10 +96,36 @@ class DesktopAuth extends NativeAuth {
     }
   }
 
+  static Future<void> _launch(Uri url) async {
+    final process = await Process.start(
+      Platform.isMacOS ? '/usr/bin/open' : '/usr/bin/xdg-open',
+      [url.toString()],
+    );
+    // xdg-open may remain running until the browser closes.
+    unawaited(process.stdout.drain<void>());
+    unawaited(process.stderr.drain<void>());
+    if (await process.exitCode != 0) throw AuthProblem.browser;
+  }
+
+  @override
+  Future<Uri> authorize(Uri url) => _browser.authorize(url);
+
+  @override
+  Future<void> cancel() => _browser.cancel();
+}
+
+/// Listen only for this PKCE attempt, on this device. A browser page may
+/// wake the Android window but never passes it the code or any credential.
+class _LoopbackBrowser {
+  _LoopbackBrowser(this.launch, {int port = 53682, this.android = false})
+    : redirect = Uri.parse('http://127.0.0.1:$port/auth/callback');
+
+  final Uri redirect;
+  final bool android;
+  final Future<void> Function(Uri) launch;
   HttpServer? _server;
   Completer<Uri>? _callback;
 
-  @override
   Future<Uri> authorize(Uri url) async {
     if (_callback != null) throw AuthProblem.browser;
     final pending = _callback = Completer<Uri>();
@@ -127,15 +156,7 @@ class DesktopAuth extends NativeAuth {
 
   Future<void> _open(Uri url, Completer<Uri> pending) async {
     try {
-      if (launch != null) return await launch!(url);
-      final process = await Process.start(
-        Platform.isMacOS ? '/usr/bin/open' : '/usr/bin/xdg-open',
-        [url.toString()],
-      );
-      // xdg-open may remain running until the browser closes.
-      unawaited(process.stdout.drain<void>());
-      unawaited(process.stderr.drain<void>());
-      if (await process.exitCode != 0) throw AuthProblem.browser;
+      await launch(url);
     } catch (_) {
       if (!pending.isCompleted) pending.completeError(AuthProblem.browser);
     }
@@ -194,10 +215,13 @@ b{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:10p
 background:#183a33;border-radius:9px;color:#ffb35c}
 h1{margin:2rem 0 .5rem;font-size:clamp(23px,5vw,30px)}
 p{margin:0;color:#536b61}
+a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.3rem;
+border-radius:10px;background:#183a33;color:white;text-decoration:none}
 </style>
 <main><header><b aria-hidden="true">✳</b>OnAgents</header>
 <h1>${denied ? 'GitHub 授权未完成' : '已收到 GitHub 授权结果'}</h1>
 <p>${denied ? '请返回 OnAgents 重新登录。' : '请返回 OnAgents 查看登录状态。'}可以关闭此页面。</p>
+${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">返回 OnAgents</a>' : ''}
 </main></html>''';
 
   Future<void> _close() async {
@@ -207,7 +231,6 @@ p{margin:0;color:#536b61}
     await server?.close(force: true);
   }
 
-  @override
   Future<void> cancel() async {
     final pending = _callback;
     if (_server != null && pending != null && !pending.isCompleted) {
@@ -218,16 +241,23 @@ p{margin:0;color:#536b61}
 }
 
 class AndroidAuth extends NativeAuth {
-  AndroidAuth() {
+  AndroidAuth({
+    bool loopback = const bool.fromEnvironment('onagents_android_loopback'),
+    int port = 53682,
+  }) : _browser = loopback
+           ? _LoopbackBrowser(_launch, android: true, port: port)
+           : null {
     channel.setMethodCallHandler((call) async {
       if (call.method == 'callbackReady') await _deliver();
     });
   }
   static const channel = MethodChannel('dev.looopmax.onagents/github.v1');
+  static final _appUri = Uri.parse('dev.looopmax.onagents://auth/callback');
+  final _LoopbackBrowser? _browser;
   Completer<Uri>? _callback;
 
   @override
-  final redirect = Uri.parse('dev.looopmax.onagents://auth/callback');
+  Uri get redirect => _browser?.redirect ?? _appUri;
   @override
   bool get hostRefreshes => false;
 
@@ -247,7 +277,11 @@ class AndroidAuth extends NativeAuth {
   @override
   Future<void> save(Json? value) => _save('session', value);
   @override
-  Future<void> remember(Json? value) => _save('pending', value);
+  Future<void> remember(Json? value) async {
+    // A loopback socket cannot survive process death. Keep its verifier in
+    // memory only, and discard pending app links left from an earlier build.
+    if (_browser == null || value == null) await _save('pending', value);
+  }
 
   Future<Uri?> _take() async {
     final value = await channel.invokeMethod<String>('takeCallback');
@@ -260,14 +294,21 @@ class AndroidAuth extends NativeAuth {
     final pending = await _read('pending');
     if (pending == null) return null;
     await remember(null);
-    return callback == null ? null : (pending: pending, callback: callback);
+    return _browser != null || callback == null
+        ? null
+        : (pending: pending, callback: callback);
   }
+
+  static Future<void> _launch(Uri url) =>
+      channel.invokeMethod<void>('open', url.toString());
 
   @override
   Future<Uri> authorize(Uri url) async {
+    final browser = _browser;
+    if (browser != null) return browser.authorize(url);
     final pending = _callback = Completer<Uri>();
     try {
-      await channel.invokeMethod<void>('open', url.toString());
+      await _launch(url);
       return await pending.future;
     } on PlatformException {
       throw AuthProblem.browser;
@@ -285,6 +326,7 @@ class AndroidAuth extends NativeAuth {
 
   @override
   Future<void> cancel() async {
+    await _browser?.cancel();
     final pending = _callback;
     if (pending != null && !pending.isCompleted) {
       pending.completeError(AuthProblem.cancelled);

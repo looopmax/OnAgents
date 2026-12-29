@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -62,7 +63,15 @@ class MemoryAuth extends NativeAuth {
   Future<({Json pending, Uri callback})?> recover() async => recovered;
 }
 
+// The method-channel double needs a Flutter binding. Exercise real loopback
+// sockets while all Supabase traffic remains on the injected MockClient.
+class _LocalAuthBinding extends AutomatedTestWidgetsFlutterBinding {
+  @override
+  bool get overrideHttpClient => false;
+}
+
 void main() {
+  _LocalAuthBinding();
   late MemoryAuth platform;
   late List<http.Request> calls;
   late Future<http.Response> Function(http.Request request) handler;
@@ -339,6 +348,132 @@ void main() {
       expect(platform.stored, isNull);
     },
   );
+
+  group('Android browser return', () {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late Map<String, String> store;
+    late Completer<Uri> opened;
+    late String? callback;
+
+    setUp(() {
+      store = {};
+      opened = Completer<Uri>();
+      callback = null;
+      messenger.setMockMethodCallHandler(AndroidAuth.channel, (call) async {
+        switch (call.method) {
+          case 'open':
+            opened.complete(Uri.parse(call.arguments as String));
+          case 'save':
+            final args = call.arguments as Map<Object?, Object?>;
+            final name = args['name'] as String;
+            final value = args['value'] as String?;
+            if (value == null) {
+              store.remove(name);
+            } else {
+              store[name] = value;
+            }
+          case 'read':
+            return store[call.arguments];
+          case 'takeCallback':
+            final uri = callback;
+            callback = null;
+            return uri;
+          default:
+            throw MissingPluginException();
+        }
+        return null;
+      });
+    });
+    tearDown(() {
+      messenger.setMockMethodCallHandler(AndroidAuth.channel, null);
+    });
+
+    test(
+      'app links recover only with the matching encrypted pending login',
+      () async {
+        final native = AndroidAuth(loopback: false);
+        final auth = login(native: native);
+        callback = '${native.redirect}?code=unsolicited';
+        expect(await auth.restore(), isFalse);
+        expect(calls, isEmpty);
+        store['pending'] = jsonEncode({
+          'verifier': newVerifier(),
+          'origin': project.origin.origin,
+          'created': unixTime,
+        });
+        callback = '${native.redirect}?code=approved';
+        expect(await auth.restore(), isTrue);
+        expect(store.keys, ['session']);
+        expect(calls.single.url.queryParameters['grant_type'], 'pkce');
+      },
+    );
+
+    for (final denied in [false, true]) {
+      test(
+        'loopback, denied=$denied, isolates verifier and releases listener',
+        () async {
+          final socket = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          final port = socket.port;
+          await socket.close();
+          final native = AndroidAuth(loopback: true, port: port);
+          final auth = login(native: native);
+          // A pending deep link from another build cannot finish this flow.
+          store['pending'] = jsonEncode({
+            'verifier': newVerifier(),
+            'origin': project.origin.origin,
+            'created': unixTime,
+          });
+          callback = 'dev.looopmax.onagents://auth/callback?code=stale';
+          expect(await auth.restore(), isFalse);
+          final attempt = auth.signIn();
+          final done = denied
+              ? expectLater(attempt, throwsA(AuthProblem.denied))
+              : attempt;
+          final authorize = await opened.future;
+          expect(authorize.queryParameters['provider'], 'github');
+          expect(
+            authorize.queryParameters['redirect_to'],
+            'http://127.0.0.1:$port/auth/callback',
+          );
+          expect(store, isEmpty);
+          final response = await http.get(
+            native.redirect.replace(
+              query: denied
+                  ? 'error=access_denied&error_description=private'
+                  : 'code=private',
+              fragment: denied ? 'error=access_denied' : null,
+            ),
+          );
+          expect(response.statusCode, 200);
+          expect(
+            response.body,
+            contains('href="dev.looopmax.onagents://auth/callback"'),
+          );
+          expect(response.body, isNot(contains('private')));
+          expect(response.headers['referrer-policy'], 'no-referrer');
+          await done;
+          if (denied) {
+            expect(store, isEmpty);
+            expect(calls, isEmpty);
+            expect(auth.account, isNull);
+          } else {
+            expect(store.keys, ['session']);
+            expect(auth.account?.id, 'one');
+            expect(calls.single.url.queryParameters['grant_type'], 'pkce');
+          }
+          final available = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            port,
+          );
+          await available.close();
+        },
+      );
+    }
+  });
 
   test(
     'desktop binds IPv4 loopback and ignores unrelated requests, saves privately',
