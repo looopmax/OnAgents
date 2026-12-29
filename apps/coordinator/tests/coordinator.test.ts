@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { userToken, githubUser } from './auth_fixture.ts';
 import assert from 'node:assert/strict';
 import { CoordinatorService } from '../src/service.ts';
 import { createHttpHandler } from '../src/http.ts';
@@ -300,8 +301,8 @@ test('HTTP handler enforces JWT via Supabase Auth and serves health/CORS', async
     if (url.endsWith('/auth/v1/user')) {
       const headers = new Headers(init?.headers);
       seenTokens.push(headers.get('Authorization') ?? '');
-      if (headers.get('Authorization') === 'Bearer good-user-token') {
-        return new Response(JSON.stringify({ id: USER_A }), { status: 200 });
+      if (headers.get('Authorization') === `Bearer ${userToken(USER_A)}`) {
+        return new Response(JSON.stringify(githubUser(USER_A)), { status: 200 });
       }
       return new Response('{"msg":"invalid"}', { status: 401 });
     }
@@ -329,10 +330,10 @@ test('HTTP handler enforces JWT via Supabase Auth and serves health/CORS', async
   assert.equal(badAuth.status, 401);
 
   const good = await handler(new Request('http://local/functions/v1/coordinator', {
-    method: 'POST', headers: { Authorization: 'Bearer good-user-token' }, body: '{"action":"group.create","group_id":"hg1","name":"HTTP群"}',
+    method: 'POST', headers: { Authorization: `Bearer ${userToken(USER_A)}` }, body: '{"action":"group.create","group_id":"hg1","name":"HTTP群"}',
   }));
   assert.equal(good.status, 201, await good.text());
-  assert.deepEqual(seenTokens, ['Bearer bad', 'Bearer good-user-token']);
+  assert.deepEqual(seenTokens, ['Bearer bad', `Bearer ${userToken(USER_A)}`]);
 });
 
 test('net.whoami reports caller public IP from x-forwarded-for and requires auth', async () => {
@@ -341,8 +342,8 @@ test('net.whoami reports caller public IP from x-forwarded-for and requires auth
     const url = String(input);
     if (url.endsWith('/auth/v1/user')) {
       const headers = new Headers(init?.headers);
-      if (headers.get('Authorization') === 'Bearer whoami-token') {
-        return new Response(JSON.stringify({ id: USER_A }), { status: 200 });
+      if (headers.get('Authorization') === `Bearer ${userToken(USER_A)}`) {
+        return new Response(JSON.stringify(githubUser(USER_A)), { status: 200 });
       }
       return new Response('{"msg":"invalid"}', { status: 401 });
     }
@@ -358,7 +359,7 @@ test('net.whoami reports caller public IP from x-forwarded-for and requires auth
   const ok = await handler(new Request('http://local/functions/v1/coordinator', {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer whoami-token',
+      Authorization: `Bearer ${userToken(USER_A)}`,
       'x-forwarded-for': '117.143.105.63, 10.0.0.1',
     },
     body: '{"action":"net.whoami"}',
@@ -371,14 +372,14 @@ test('net.whoami reports caller public IP from x-forwarded-for and requires auth
 
   const ipv6 = await handler(new Request('http://local/functions/v1/coordinator', {
     method: 'POST',
-    headers: { Authorization: 'Bearer whoami-token', 'x-forwarded-for': '2001:db8::1, 10.0.0.2' },
+    headers: { Authorization: `Bearer ${userToken(USER_A)}`, 'x-forwarded-for': '2001:db8::1, 10.0.0.2' },
     body: '{"action":"net.whoami"}',
   }));
   assert.equal((await ipv6.json() as { public_ip: string }).public_ip, '2001:db8::1');
 
   const garbage = await handler(new Request('http://local/functions/v1/coordinator', {
     method: 'POST',
-    headers: { Authorization: 'Bearer whoami-token', 'x-forwarded-for': '999.1.1.1' },
+    headers: { Authorization: `Bearer ${userToken(USER_A)}`, 'x-forwarded-for': '999.1.1.1' },
     body: '{"action":"net.whoami"}',
   }));
   assert.equal((await garbage.json() as { public_ip: string }).public_ip, '');

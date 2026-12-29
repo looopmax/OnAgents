@@ -52,9 +52,12 @@ Supabase Free 套餐面向个人/原型场景免费。关键配额与对应设�
    - `supabase/migrations/20261229000200_agent_groups.sql`
    - `supabase/migrations/20261229000300_harden_table_grants.sql`（收紧表级授权：Supabase 默认给 `authenticated` 授予 ALL 表权限，仅靠 RLS 拦截无权限写会返回空结果 204；此迁移显式 REVOKE 后再最小化 GRANT，使越权 UPDATE/DELETE 直接返回 403 `42501 permission denied`，`group_events` 只读+追加，`punch_signals` 不可改）
    - `supabase/migrations/20261229000400_global_coordinator.sql`（全局协调器支持：`coordinator_device_id` 改为可空、`groups.last_seq`、任务/步骤执行租约字段与 `task_steps.result`、仅 `service_role` 可执行的 `coordinator_commit` / `coordinator_sweep_expired` RPC、群相关表加入 Realtime publication，并收回客户端对群表的直接写权限，实行协调器单写入）
-   - 方式任选：Dashboard → **SQL Editor** → 粘贴内容 → **Run**；安装 Supabase CLI 后执行 `supabase link --project-ref <项目ref>` 与 `supabase db push`；或通过 MCP `apply_migration`。
-   - 当前本地与云端迁移状态：**本地 Supabase** 已应用 `0001`–`0004` 全部迁移；**云端项目 `ayfuibribjgawvkhyxpj`** 已应用 `0001`、`0002`（含 group_events check 修复），`0003` 与 `0004` 的内容也已应用到云端（通过 MCP 分步执行，SQL 等价且幂等，迁移历史版本号记录为自动时间戳；若本地 `supabase db push` 提示待应用可执行 `supabase migration repair --status applied 20261229000300 20261229000400` 对齐）。
-3. 迁移共创建 11 张表并全部开启 RLS，`anon` 角色无任何表权限，`authenticated` 仅能访问本用户（`auth.uid() = user_id`）的行：
+   - `supabase/migrations/20261229000500_relay_and_session_sync.sql` 增加中继、会话和事件三张表。
+   - `supabase/migrations/20261229000600_step_leases_and_device_revocation.sql` 收紧设备撤销和步骤租约。
+   - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
+   - 检查项目标识后，通过 Dashboard 的 SQL Editor 依次应用，或使用 `supabase link --project-ref <项目标识>` 及 `supabase db push`。部署协调器及核对登录开关的要求见[服务端认证](../apps/coordinator/README.md#github-会话验证)。
+   - `0001` 至 `0007` 在独立 PostgreSQL 17 临时实例通过。线上项目此前记录到 `0005`，`0006`、`0007` 和新协调器均待凭据就绪后部署并复核。
+3. 共 14 张表开启 RLS。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
    - `profiles`：公开用户资料（`id` 引用 `auth.users` 并级联删除），通过触发器随新用户注册自动建行，解决 `auth.users` 不能通过 PostgREST 查询的问题。
    - `devices`：设备目录（`id` uuid 主键、`cert_sha256`、`endpoints`、`space_id`、`last_seen_at`、`revoked_at`），`unique(user_id, cert_sha256)` 支撑心跳幂等 upsert。
    - `agents`：Agent 归属表，通过 `device_id uuid` 外键直接关联 `public.devices(id)`，`on delete cascade`（删除设备自动清理名下 Agent），`unique(device_id, agent_key)` 支撑 upsert；RLS 同时校验该 `device_id` 属于当前账号。

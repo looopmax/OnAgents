@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Supabase RLS migration on a temporary local PostgreSQL 16 cluster."""
+"""Verify the Supabase RLS migration chain in an isolated PostgreSQL cluster."""
 
 import json
 import os
@@ -38,6 +38,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000400_global_coordinator.sql"),
     os.path.join(MIGRATION_DIR, "20261229000500_relay_and_session_sync.sql"),
     os.path.join(MIGRATION_DIR, "20261229000600_step_leases_and_device_revocation.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000700_github_sessions.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -124,8 +125,15 @@ class Cluster(object):
             )
         return proc
 
-    def as_role(self, role, sub, body, expect_ok=True):
+    def as_role(self, role, sub, body, expect_ok=True, claims=None):
         claim = "SET LOCAL request.jwt.claim.sub = '{}';\n".format(sub) if sub else ""
+        if sub:
+            token = {
+                "sub": sub, "role": role, "app_metadata": {"provider": "github"},
+                "amr": [{"method": "oauth"}], **(claims or {}),
+            }
+            value = json.dumps(token).replace("'", "''")
+            claim += "SET LOCAL request.jwt.claims = '{}';\n".format(value)
         sql = (
             "BEGIN;\n"
             "SET LOCAL ROLE {};\n"
@@ -171,6 +179,8 @@ def main():
             "CREATE TABLE auth.users (id uuid primary key);\n"
             "GRANT USAGE ON SCHEMA auth TO authenticated, anon;\n"
             "GRANT SELECT ON auth.users TO authenticated;\n"
+            "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS "
+            "$$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;\n"
             "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS "
             "$$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;\n"
         )
@@ -190,12 +200,22 @@ def main():
         check(lines(sub_check) == [USER_A], "auth.uid() honors SET LOCAL JWT claim")
 
         for path in MIGRATIONS:
-            c.psql(open(path).read())
+            with open(path, encoding="utf-8") as migration:
+                c.psql(migration.read())
+        # Use the deployment entry point to exercise the same files a second
+        # time. The cluster listens only on the temporary loopback port.
+        url = f"postgresql://postgres:local%40test@127.0.0.1:{c.port}/postgres?sslmode=disable"
+        program = os.path.join(ROOT, "apps/coordinator/scripts/apply-migrations.py")
+        rerun = subprocess.run([sys.executable, program], env=dict(c.env(), SUPABASE_DB_URL=url),
+                               capture_output=True, text=True, timeout=60)
+        if rerun.returncode:
+            raise AssertionError(rerun.stderr)
+        check(True, "the coordinator deployment script reapplies 0003-0007 in one transaction")
         c.psql(
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;\n"
             "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;"
         )
-        check(True, "full migration chain (0001-0006) applied unchanged via psql ON_ERROR_STOP=1")
+        check(True, "full migration chain (0001-0007) applied unchanged via psql ON_ERROR_STOP=1")
 
         expected_tables = [
             "agent_session_events", "agent_sessions", "agents", "artifacts", "devices",
@@ -225,6 +245,34 @@ def main():
             "SELECT user_id FROM public.devices WHERE cert_sha256 = '{}';"
         ).format(CERT_A1, CERT_A1))
         check(lines(p) == [USER_A], "1a: A inserts device without user_id, default auth.uid() stored")
+
+        # All direct Data API reads and writes require a GitHub OAuth session.
+        guarded = lines(c.psql(
+            "SELECT tablename FROM pg_policies WHERE schemaname='public' "
+            "AND policyname='onagents_require_github' AND permissive='RESTRICTIVE' "
+            "AND cmd='ALL' ORDER BY tablename"
+        ))
+        check(guarded == expected_tables, "1b: restrictive GitHub gate covers all fourteen tables")
+        for label, claims in [
+            ("no authentication method", {"amr": []}),
+            ("password on a GitHub-linked account", {"amr": [{"method": "password"}]}),
+            ("anonymous", {"is_anonymous": True}),
+            ("other account", {"sub": USER_B}),
+            ("third party OAuth client", {"client_id": "external"}),
+            ("provider in editable metadata", {"app_metadata": {}, "user_metadata": {"provider": "github"}}),
+            ("another provider", {"app_metadata": {"provider": "gitlab"}}),
+            ("ambiguous providers", {"app_metadata": {"providers": ["github", "gitlab"]}}),
+        ]:
+            hidden = c.as_role("authenticated", USER_A, "SELECT count(*) FROM public.devices;", claims=claims)
+            check(lines(hidden) == ["0"], "1c: directory hidden for " + label)
+            failed = c.as_role("authenticated", USER_A,
+                "INSERT INTO public.devices (name,platform,cert_sha256) "
+                "VALUES ('denied','linux','{}');".format("8" * 64), expect_ok=False, claims=claims)
+            expect_rls_fail(failed, "1d: device insert denied for " + label)
+        linked = c.as_role("authenticated", USER_A, "SELECT count(*) FROM public.devices;",
+            claims={"amr": [{"method": "oauth"}, {"method": "totp"}],
+                    "app_metadata": {"provider": "email", "providers": ["email", "github"]}})
+        check(lines(linked) == ["1"], "1e: GitHub OAuth with linked email and MFA still works")
 
         # 2. explicit other user_id rejected
         p = c.as_role("authenticated", USER_A, (
@@ -553,7 +601,17 @@ def main():
 
         # 10. idempotency of full migration chain
         for path in MIGRATIONS:
-            c.psql(open(path).read())
+            with open(path, encoding="utf-8") as migration:
+                c.psql(migration.read())
+        # Use the deployment entry point to exercise the same files a second
+        # time. The cluster listens only on the temporary loopback port.
+        url = f"postgresql://postgres:local%40test@127.0.0.1:{c.port}/postgres?sslmode=disable"
+        program = os.path.join(ROOT, "apps/coordinator/scripts/apply-migrations.py")
+        rerun = subprocess.run([sys.executable, program], env=dict(c.env(), SUPABASE_DB_URL=url),
+                               capture_output=True, text=True, timeout=60)
+        if rerun.returncode:
+            raise AssertionError(rerun.stderr)
+        check(True, "the coordinator deployment script reapplies 0003-0007 in one transaction")
         check(True, "10: re-applying full migration chain a second time succeeds cleanly")
 
         # Verify hardened devices_update_own policy survived full chain re-apply

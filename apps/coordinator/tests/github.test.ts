@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHttpHandler } from '../src/http.ts';
+import { githubUser, userToken } from './auth_fixture.ts';
+import { MemoryGroupStore } from './memory_store.ts';
+
+const alice = 'aaaaaaaa-0000-0000-0000-000000000001';
+
+async function request(token: string, user: unknown, action = 'net.whoami', status = 200) {
+  let calls = 0;
+  const fakeAuth: typeof fetch = async (input, init) => {
+    calls += 1;
+    assert.equal(String(input), 'https://auth.test/auth/v1/user');
+    assert.equal(init?.redirect, 'error');
+    assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${token}`);
+    return Response.json(user, { status });
+  };
+  const handle = createHttpHandler({
+    store: new MemoryGroupStore(), supabaseUrl: 'https://auth.test',
+    serviceKey: 'server-only', fetchImpl: fakeAuth,
+  });
+  const result = await handle(new Request('https://auth.test/coordinator', {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action, user_id: alice, provider: 'github' }),
+  }));
+  assert.equal(calls, 1);
+  return result;
+}
+
+test('only the Supabase-verified token may identify the caller', async () => {
+  assert.equal((await request(userToken(alice), githubUser(alice), 'net.whoami', 401)).status, 401);
+  assert.equal((await request(userToken('other'), githubUser(alice))).status, 403);
+  assert.equal((await request('broken', githubUser(alice))).status, 403);
+  assert.equal((await request('test.e30.test', githubUser(alice))).status, 403);
+  assert.equal((await request(userToken(alice), { id: alice, user_metadata: { provider: 'github' } })).status, 403);
+});
+
+test('GitHub-linked email sign-in does not authorize any coordinator data route', async () => {
+  const user = { id: alice, app_metadata: { provider: 'email', providers: ['email', 'github'] } };
+  const token = userToken(alice, { app_metadata: user.app_metadata, amr: [{ method: 'password' }] });
+  for (const action of ['net.whoami', 'group.list', 'relay.pull', 'relay.push', 'session.pull', 'session.push']) {
+    const response = await request(token, user, action);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, 'GITHUB_REQUIRED');
+  }
+  const oauth = userToken(alice, { app_metadata: user.app_metadata, amr: [{ method: 'oauth' }, { method: 'totp' }] });
+  assert.equal((await request(oauth, user)).status, 200);
+});
+
+test('reject ambiguous, anonymous, third-party and non-OAuth sessions', async () => {
+  for (const patch of [
+    { is_anonymous: true }, { role: 'anon' }, { client_id: 'third-party' }, { amr: [] },
+    { amr: [{ method: 'otp' }] }, { app_metadata: { providers: ['github', 'google'] } },
+    { app_metadata: { provider: 'email' }, user_metadata: { provider: 'github' } },
+  ]) {
+    assert.equal((await request(userToken(alice, patch), githubUser(alice))).status, 403);
+  }
+  const removed = { id: alice, app_metadata: { provider: 'email' } };
+  assert.equal((await request(userToken(alice), removed)).status, 403);
+});

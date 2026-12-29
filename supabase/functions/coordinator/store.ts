@@ -73,6 +73,8 @@ export class HttpGroupStore implements GroupStore {
     const res = await this.fetchImpl(`${this.baseUrl}/rest/v1${path}`, {
       method,
       headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();

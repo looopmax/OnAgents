@@ -1,3 +1,4 @@
+import { verifiedGithubUser } from './github.ts';
 import type { GroupStore } from './store.ts';
 import { CoordinatorService } from './service.ts';
 import { RelayChannel } from './relay.ts';
@@ -60,7 +61,7 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
 
     const authHeader = req.headers.get('Authorization') ?? '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!token) {
+    if (!token || token.length > 32768 || /\s/.test(token)) {
       return jsonResponse(401, { ok: false, code: 'UNAUTHORIZED', message: 'missing Bearer token' });
     }
 
@@ -84,16 +85,18 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
     } else {
       try {
         const res = await fetchImpl(`${baseUrl}/auth/v1/user`, {
-          method: 'GET',
+          method: 'GET', redirect: 'error',
           headers: { apikey: options.serviceKey, Authorization: `Bearer ${token}` },
           signal: AbortSignal.timeout(10_000),
         });
         if (!res.ok) {
           return jsonResponse(401, { ok: false, code: 'INVALID_TOKEN', message: 'Supabase user JWT verification failed' });
         }
-        const user = (await res.json()) as { id?: string };
-        if (!user.id) return jsonResponse(401, { ok: false, code: 'INVALID_TOKEN', message: 'no user id in token' });
-        userId = user.id;
+        const verified = verifiedGithubUser(token, await res.json());
+        if (!verified) {
+          return jsonResponse(403, { ok: false, code: 'GITHUB_REQUIRED', message: 'GitHub OAuth session required' });
+        }
+        userId = verified;
       } catch {
         return jsonResponse(503, { ok: false, code: 'AUTH_UNAVAILABLE', message: 'could not reach Supabase Auth to verify token' });
       }

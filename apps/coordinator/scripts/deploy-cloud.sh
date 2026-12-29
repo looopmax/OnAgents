@@ -12,10 +12,9 @@ fi
 
 if [ "${SKIP_DB_PUSH:-0}" != "1" ]; then
   if [ -n "${SUPABASE_DB_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-    psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000300_harden_table_grants.sql
-    psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000400_global_coordinator.sql
-    psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000500_relay_and_session_sync.sql
-    psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229000600_step_leases_and_device_revocation.sql
+    # Keep the connection URI out of process arguments. Stop at the first
+    # failure and roll back all migrations in this invocation together.
+    python3 apps/coordinator/scripts/apply-migrations.py
   else
     echo "Applying migrations with supabase db push (requires supabase login && supabase link --project-ref $PROJECT_REF)..."
     supabase link --project-ref "$PROJECT_REF"

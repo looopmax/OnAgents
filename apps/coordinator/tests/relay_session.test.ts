@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { userToken, githubUser } from './auth_fixture.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -105,8 +106,8 @@ class FakeSupabase {
 
     if (url.pathname === '/auth/v1/user') {
       const auth = headers.get('authorization') ?? '';
-      if (auth === 'Bearer token-a') return Response.json({ id: USER_A });
-      if (auth === 'Bearer token-b') return Response.json({ id: USER_B });
+      if (auth === `Bearer ${userToken(USER_A)}`) return Response.json(githubUser(USER_A));
+      if (auth === `Bearer ${userToken(USER_B)}`) return Response.json(githubUser(USER_B));
       return Response.json({ message: 'invalid JWT' }, { status: 401 });
     }
 
@@ -210,8 +211,8 @@ function setup() {
     return { status: res.status, body: json };
   };
 
-  const callA = (body: Record<string, unknown>) => call('token-a', body);
-  const callB = (body: Record<string, unknown>) => call('token-b', body);
+  const callA = (body: Record<string, unknown>) => call(userToken(USER_A), body);
+  const callB = (body: Record<string, unknown>) => call(userToken(USER_B), body);
 
   return { fake, handler, call, callA, callB };
 }
@@ -271,7 +272,7 @@ test('unauthenticated and bad-token requests are rejected on all relay/session a
   }
   assert.equal(fake.calls.length, 0);
 
-  const whoami = await call('token-a', { action: 'net.whoami' });
+  const whoami = await call(userToken(USER_A), { action: 'net.whoami' });
   assert.equal(whoami.status, 200);
   assert.equal(whoami.body.ok, true);
 });
@@ -676,7 +677,7 @@ test('STORE_ERROR is returned when PostgREST fails unexpectedly', async () => {
   const res = await handler(
     new Request('http://localhost/', {
       method: 'POST',
-      headers: { Authorization: 'Bearer token-a', 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${userToken(USER_A)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(pushRelayBody()),
     }),
   );

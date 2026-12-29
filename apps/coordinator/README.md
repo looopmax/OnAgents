@@ -53,7 +53,7 @@ supabase functions serve coordinator --no-verify-jwt --yes
 
 ```bash
 supabase login
-# 一键：应用 0003–0006 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
+# 一键：已有 0001 和 0002 时应用 0003–0007 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
 npm run deploy:cloud --workspace apps/coordinator 2>/dev/null || (cd apps/coordinator && npm run deploy:cloud)
 # 等价手动命令：
 supabase link --project-ref ayfuibribjgawvkhyxpj
@@ -167,3 +167,22 @@ select cron.schedule(
 - `devices_update_own` 收紧：`authenticated` 只能更新 `revoked_at is null` 且更新后仍为 NULL 的本机行；被撤销设备无法再自助清 `revoked_at`（`service_role` 撤销不受限）。
 - `coordinator_sweep_expired`（原有 `pg_cron` 每 15 秒调用的同一个 SQL 函数，零新增 Edge Function 调用）：新增步骤级过期租约回收——任务租约仍有效时，把 `assigned`/`running` 且 `lease_expires_at` 已过期的步骤原地重置为 `pending`、`attempt+1`、清空持有者（写 `task.step_lease_expired` 审计事件），旧持有者的迟到提交按旧 `attempt` 被隔离。
 - `step.submit` 拒绝已过期的步骤/任务租约（`409 LEASE_EXPIRED`）；`task.heartbeat` 校验当前活跃成员身份且只续 `running` 未过期租约；`task.pause` 与成员移除重置受影响的运行步骤租约；`listTasks`/`listSteps`/`listArtifacts` 按 1000 条分页取全；`STEP_CONFLICT` 纳入可重试冲突；`task.review` 幂等区分 `decision`。
+
+## GitHub 会话验证
+
+`0007` 在 14 张表上增加 `AS RESTRICTIVE` 策略，与原有的归属、权限和设备撤销检查同时生效。只放行当前用户的 GitHub OAuth 会话。检查使用 Supabase 签发的 `app_metadata` 和 `amr`，不接受用户可编辑的 `user_metadata`、请求体中的 `user_id` 或仅有账号绑定的密码会话。允许同时绑定邮箱和 GitHub 的账号通过 GitHub 授权，并保留双重验证。其他 OAuth 提供方混用、匿名会话、第三方 OAuth 客户端和缺失认证方法都被拒绝。
+
+所有普通协调请求先把同一 Bearer 令牌交给 Supabase Auth 验证。验证成功后才读取令牌中的登录方式，同时检查当前用户的绑定和令牌主体。认证和数据库请求禁止重定向，设有超时。会话不符合策略返回 `403 GITHUB_REQUIRED`，此时不能通过重试写入数据。
+
+发布前确认 GitHub 为唯一外部提供方，关闭邮箱登录并核对两条回调地址。先在测试项目使用真实账号检查 GitHub 登录、刷新后再次读取目录、群聊、撤销和退出，再上线数据库迁移与协调器。仅更新客户端不能替代服务端检查。`0007` 会拒绝不带 `oauth` 认证记录的旧会话，这些设备需要重新登录。
+
+```sh
+python3 tool/test_supabase_rls.py
+node --test apps/coordinator/tests/*.test.ts
+node apps/coordinator/scripts/sync-function.mjs
+diff -qr apps/coordinator/src supabase/functions/coordinator
+python3 tool/supabase_login.py --check
+python3 tool/configure_github_auth.py --verify-returns
+```
+
+数据库测试需要本机 `initdb`、`pg_ctl` 和 `psql`，可设置 `PG_BIN`。最后两项只检查线上公开配置与拒绝授权后的返回路径，不能代替双设备实测。
