@@ -231,6 +231,28 @@ impl BridgeSyncRunner {
         self.agents_synced_once = false;
         self.desired_agents.clear();
         self.active_push = None;
+        self.inbox.clear();
+        self.replay_guard = EnvelopeReplayGuard::default();
+        self.relay_cursor = 0;
+        self.last_relay_activity = None;
+        self.last_error.clear();
+        self.session_pushes = 0;
+        self.session_events_pulled = 0;
+        self.relay_sent = 0;
+        self.relay_received = 0;
+        self.next_agents_pull = Instant::now();
+        self.request_immediate_sync();
+    }
+
+    pub fn bind_scope(&mut self, scope: &str) {
+        self.cursor_path
+            .set_file_name(format!("relay-cursor-{scope}.json"));
+        self.relay_cursor = fs::read(&self.cursor_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|row| row["cursor"].as_i64())
+            .unwrap_or(0)
+            .max(0);
     }
 
     pub fn peer_pubkey_snapshot(&self) -> BTreeMap<String, String> {
@@ -354,7 +376,7 @@ impl BridgeSyncRunner {
                 BTag::FindDevice,
                 OutReq {
                     method: "GET",
-                    path: format!("/rest/v1/devices?cert_sha256=eq.{local_cert}&select=id&limit=1"),
+                    path: format!("/rest/v1/devices?cert_sha256=eq.{local_cert}&revoked_at=is.null&select=id&limit=1"),
                     body: None,
                     tag: BTag::FindDevice,
                 },
@@ -631,6 +653,7 @@ impl BridgeSyncRunner {
             BTag::ListPeerDevices => {
                 if status == 200 {
                     if let Some(arr) = data.as_array() {
+                        self.peer_pubkeys.clear();
                         for row in arr {
                             if let (Some(id), Some(key)) = (
                                 row.get("id").and_then(|x| x.as_str()),

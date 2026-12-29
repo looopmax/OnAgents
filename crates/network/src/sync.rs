@@ -4,6 +4,7 @@
 use crate::account::{
     plan_auto_pair, DeviceRow, InviteRow, PairAction, PairContext, SessionFile, SupabaseClient,
 };
+use crate::directory::{active_device, changed_profiles, PublishedProfile, Roster};
 use crate::links::Links;
 use crate::punch::{discover_stun, local_ipv4_candidates, punch_udp, PunchedSocket};
 use onagents_core::wire::{DeviceProfile, HostAction, HostControl, HostRole};
@@ -152,6 +153,10 @@ struct BgSnapshot {
 }
 
 enum MainCmd {
+    Profiles {
+        name: String,
+        profiles: Vec<PublishedProfile>,
+    },
     Bridge {
         method: String,
         path: String,
@@ -170,6 +175,9 @@ enum MainCmd {
 
 enum BgEvent {
     Directory {
+        owner: String,
+        local_cert: String,
+        profiles: Option<Vec<crate::account::AgentRow>>,
         owned_certs: BTreeSet<String>,
         devices: Vec<DeviceRow>,
         invites: Vec<InviteRow>,
@@ -199,6 +207,8 @@ struct JoinPunch {
 }
 
 pub struct AccountSync {
+    roster: Roster,
+    advertised: Option<(String, Vec<PublishedProfile>)>,
     instance_id: u64,
     main_tx: mpsc::UnboundedSender<MainCmd>,
     event_rx: mpsc::UnboundedReceiver<BgEvent>,
@@ -234,6 +244,7 @@ impl AccountSync {
         let (main_tx, main_rx) = mpsc::unbounded_channel();
         let (event_tx, event_rx) = mpsc::unbounded_channel();
         let state = BgState {
+            profiles: None,
             client,
             session,
             path: session_path.to_path_buf(),
@@ -259,6 +270,8 @@ impl AccountSync {
         static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 =
             std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
+            roster: Roster::default(),
+            advertised: None,
             instance_id: NEXT_SYNC_INSTANCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             main_tx,
             event_rx,
@@ -284,6 +297,25 @@ impl AccountSync {
 
     pub fn owned_cert_set(&self) -> &BTreeSet<String> {
         &self.owned_certs
+    }
+
+    pub fn directory(&self) -> onagents_core::wire::AccountDirectory {
+        self.roster.view(now_unix())
+    }
+
+    pub fn local_profile_key(&self, agent_id: &str) -> Option<&str> {
+        self.roster.local_key(agent_id)
+    }
+
+    pub fn update_profiles(&mut self, name: &str, profiles: Vec<PublishedProfile>) {
+        let next = (name.to_owned(), profiles);
+        if self.advertised.as_ref() != Some(&next) {
+            let _ = self.main_tx.send(MainCmd::Profiles {
+                name: next.0.clone(),
+                profiles: next.1.clone(),
+            });
+            self.advertised = Some(next);
+        }
     }
 
     pub fn request_punch(&mut self, peer_cert: &str) {
@@ -318,10 +350,15 @@ impl AccountSync {
         while let Ok(event) = self.event_rx.try_recv() {
             match event {
                 BgEvent::Directory {
+                    owner,
+                    local_cert,
+                    profiles,
                     owned_certs,
                     devices,
                     invites,
                 } => {
+                    self.roster
+                        .observe(&owner, &local_cert, &devices, profiles.as_deref());
                     self.owned_certs = owned_certs;
                     self.devices = devices;
                     self.invites = invites;
@@ -591,6 +628,7 @@ impl Drop for AccountSync {
 }
 
 struct BgState {
+    profiles: Option<Vec<PublishedProfile>>,
     client: SupabaseClient,
     session: SessionFile,
     path: PathBuf,
@@ -731,6 +769,43 @@ fn spawn_punch(
 }
 
 impl BgState {
+    async fn refresh_roster(
+        &mut self,
+        devices: &[DeviceRow],
+    ) -> Option<Vec<crate::account::AgentRow>> {
+        let owner = self.session.user_id.clone();
+        let local = devices
+            .iter()
+            .find(|row| active_device(row, &owner) && row.cert_sha256 == self.local_cert);
+        let mut agents = if local.is_some() {
+            self.client
+                .list_agents(&mut self.session, &self.path)
+                .await
+                .ok()
+        } else {
+            None
+        };
+        if let (Some(local), Some(profiles), Some(current)) =
+            (local, self.profiles.as_deref(), agents.as_mut())
+        {
+            let changes = changed_profiles(profiles, current, &owner, &local.id);
+            if !changes.is_empty() {
+                if let Ok(saved) = self
+                    .client
+                    .register_profiles(&mut self.session, &self.path, &changes)
+                    .await
+                {
+                    for row in saved {
+                        current.retain(|r| {
+                            r.device_id != row.device_id || r.agent_key != row.agent_key
+                        });
+                        current.push(row);
+                    }
+                }
+            }
+        }
+        agents
+    }
     fn set_account_devices(&mut self, devices: &[DeviceRow]) {
         self.account_certs = devices
             .iter()
@@ -993,8 +1068,12 @@ async fn periodic(
                 .collect();
             st.owned_certs.insert(st.local_cert.clone());
             st.set_account_devices(&devices);
+            let profiles = st.refresh_roster(&devices).await;
             let invites = invites.unwrap_or_default();
             let _ = bg_tx.send(BgEvent::Directory {
+                profiles,
+                owner: st.session.user_id.clone(),
+                local_cert: st.local_cert.clone(),
                 owned_certs: st.owned_certs.clone(),
                 devices: devices.clone(),
                 invites: invites.clone(),
@@ -1064,6 +1143,11 @@ async fn run_bg(
                         let _ = reply.send(res);
                     }
                     MainCmd::Snapshot(snap) => st.snapshot = snap,
+                    MainCmd::Profiles { name, profiles } => {
+                        st.name=name;
+                        st.profiles=Some(profiles);
+                        st.last_heartbeat=None;
+                    }
                     MainCmd::RequestPunch(peer) => {
                         st.start_outgoing(&peer, true).await;
                     }
@@ -1659,6 +1743,7 @@ mod tests {
         let client = SupabaseClient::new(&mock.url, "anon-test-key").unwrap();
         let (session, path, _dir) = test_session(&mock, "auto-cross", false);
         let mut st = BgState {
+            profiles: None,
             client,
             session,
             path,

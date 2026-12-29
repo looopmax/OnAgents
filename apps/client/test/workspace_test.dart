@@ -52,6 +52,7 @@ class _ChatLink extends MemoryLink {
   final drafts = <String, String>{};
   final messages = <String, List<ChatMessage>>{};
   ChatPreferences prefs = ChatPreferences();
+  AccountDirectory directory = AccountDirectory(ready: true);
   final sent = <Command>[];
   String last = '';
   bool failSend = false;
@@ -116,6 +117,7 @@ class _ChatLink extends MemoryLink {
       draft: drafts[thread],
       preferences: prefs,
       lastThread: last,
+      accountDirectory: directory,
     ).deepCopy(),
   );
 }
@@ -268,6 +270,140 @@ void main() {
       await _close(t);
     },
   );
+
+  testWidgets('account agents share paired host rows and open safe details', (
+    t,
+  ) async {
+    final link = _ChatLink();
+    const pairedHost = 'paired-host';
+    const accountOnlyHost = 'account-only-host';
+    link.snapshot.hosts = HostDirectory(
+      peers: [LinkedHost(hostId: pairedHost, name: '客厅', online: false)],
+      collaboration: Collaboration(
+        peers: [
+          AgentCard(
+            hostId: pairedHost,
+            address: 'p2p-address',
+            name: '同名成员',
+            avatar: 8,
+          ),
+        ],
+      ),
+    );
+    link.directory = AccountDirectory(
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'private-device-uuid',
+          hostId: pairedHost,
+          name: '客厅云端名',
+          platform: 'Linux',
+          online: true,
+          agents: [
+            AccountAgent(
+              id: 'cloud-agent-paired',
+              deviceId: 'private-device-uuid',
+              name: '同名成员',
+              avatar: 3,
+            ),
+          ],
+        ),
+        AccountDevice(
+          id: 'another-private-device-uuid',
+          hostId: accountOnlyHost,
+          name: '客厅',
+          platform: 'Android',
+          online: false,
+          agents: [
+            AccountAgent(
+              id: 'cloud-agent-offline',
+              deviceId: 'another-private-device-uuid',
+              name: '离线成员',
+              avatar: 4,
+            ),
+          ],
+        ),
+      ],
+    );
+    await _start(t, link);
+
+    // The paired and account entries with the same host identity render one
+    // device row. A same-name device with another identity stays separate.
+    expect(find.byKey(const ValueKey('host-$pairedHost')), findsOneWidget);
+    expect(find.byKey(const ValueKey('host-$accountOnlyHost')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('account-agent-cloud-agent-offline')),
+      findsOneWidget,
+    );
+    expect(find.text('客厅'), findsNWidgets(2));
+    expect(find.text('客厅云端名'), findsNothing);
+    expect(find.text('private-device-uuid'), findsNothing);
+    expect(find.text('another-private-device-uuid'), findsNothing);
+
+    final offlineAgent = find.byKey(
+      const ValueKey('account-agent-cloud-agent-offline'),
+    );
+    expect(
+      t
+          .widget<Opacity>(
+            find.descendant(of: offlineAgent, matching: find.byType(Opacity)),
+          )
+          .opacity,
+      .55,
+    );
+
+    await _tap(
+      t,
+      find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
+    );
+    expect(find.text('来源设备：客厅云端名'), findsOneWidget);
+    expect(find.text('状态：在线'), findsOneWidget);
+    expect(find.text('cloud-agent-paired'), findsNothing);
+    expect(find.text('private-device-uuid'), findsNothing);
+    await _tap(t, find.text('关闭'));
+
+    // The P2P entry remains separately addressable and keeps its old action.
+    await _tap(t, find.text('同名成员').last);
+    expect(find.text('与同名成员的跨设备消息'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('account device rows fit the narrow navigation drawer', (
+    t,
+  ) async {
+    final link = _ChatLink();
+    link.directory = AccountDirectory(
+      ready: true,
+      devices: [
+        for (var i = 0; i < 5; i++)
+          AccountDevice(
+            id: 'device-$i',
+            hostId: 'host-$i',
+            name: '设备名称很长以测试窄屏显示 $i',
+            platform: 'Android',
+            online: i.isEven,
+            agents: [
+              AccountAgent(
+                id: 'agent-$i',
+                deviceId: 'device-$i',
+                name: '智能体名称很长 $i',
+                avatar: i,
+              ),
+            ],
+          ),
+      ],
+    );
+    await _start(t, link, size: const Size(320, 640));
+    await _tap(t, find.byTooltip('打开导航'));
+    expect(find.byKey(const ValueKey('host-host-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-agent-agent-0')), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
 
   for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
     testWidgets('settings, model editor, and sign out at $size', (t) async {

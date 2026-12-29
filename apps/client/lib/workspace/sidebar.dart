@@ -129,14 +129,87 @@ class _SidebarState extends State<WorkspaceSidebar> {
     );
   }
 
-  Widget _device(LinkedHost? peer, List<AgentCard> cards) {
-    final local = peer == null;
-    final id = peer?.hostId ?? 'local';
-    final name = peer?.name ?? state.device;
-    final online = state.session.online && (peer?.online ?? true);
+  Widget _accountAgent(AccountDevice device, AccountAgent agent) => _item(
+    key: ValueKey('account-agent-${agent.id}'),
+    label: agent.name,
+    icon: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Avatar(agent.avatar, size: 28),
+        Positioned(
+          right: -4,
+          bottom: -3,
+          child: Tooltip(
+            message: '同账号目录',
+            child: Container(
+              decoration: const BoxDecoration(
+                color: sidebar,
+                shape: BoxShape.circle,
+              ),
+              padding: const EdgeInsets.all(2),
+              child: Icon(LucideIcons.cloud, size: 11, color: navSecondary),
+            ),
+          ),
+        ),
+      ],
+    ),
+    selected: false,
+    dim: !device.online,
+    onTap: () => _showAccountAgent(device, agent),
+  );
+
+  Future<void> _showAccountAgent(AccountDevice device, AccountAgent agent) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Row(
+            children: [
+              Avatar(agent.avatar, size: 30),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  agent.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('来源设备：${device.name.isEmpty ? '其他设备' : device.name}'),
+              const SizedBox(height: 8),
+              Text('状态：${device.online ? '在线' : '离线'}'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+
+  Widget _device(
+    LinkedHost? peer,
+    List<AgentCard> cards, {
+    AccountDevice? account,
+    List<AccountAgent> accountAgents = const [],
+  }) {
+    final local = peer == null && account == null;
+    final id = peer?.hostId ?? account?.hostId ?? 'local';
+    final name = peer?.name ?? account?.name ?? state.device;
+    final online = local
+        ? state.session.online
+        : peer != null
+        ? state.session.online && peer.online
+        : account?.online ?? false;
     final connection = online
         ? '在线'
-        : state.session.connecting
+        : local && state.session.connecting
         ? '连接中'
         : local && state.session.stopped
         ? '已停止'
@@ -173,6 +246,8 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   key: local ? const ValueKey('devices') : ValueKey('host-$id'),
                   onTap: local
                       ? widget.devices
+                      : peer == null
+                      ? null
                       : () => widget.onRemoteDevice(peer),
                   borderRadius: BorderRadius.circular(8),
                   child: Padding(
@@ -181,6 +256,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       children: [
                         Icon(
                           switch (peer?.platform ??
+                              account?.platform ??
                               state.session.view?.device.platform) {
                             'Android' ||
                             'iOS' ||
@@ -207,6 +283,17 @@ class _SidebarState extends State<WorkspaceSidebar> {
                             ),
                           ),
                         ),
+                        if (account != null) ...[
+                          const SizedBox(width: 5),
+                          Tooltip(
+                            message: '同账号设备',
+                            child: Icon(
+                              LucideIcons.cloud,
+                              size: 13,
+                              color: navSecondary,
+                            ),
+                          ),
+                        ],
                         if (local) ...[
                           const SizedBox(width: 6),
                           Container(
@@ -260,6 +347,8 @@ class _SidebarState extends State<WorkspaceSidebar> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  for (final agent in accountAgents)
+                    _accountAgent(account!, agent),
                   if (local)
                     for (final agent in state.book.agents)
                       _item(
@@ -281,7 +370,9 @@ class _SidebarState extends State<WorkspaceSidebar> {
                         dim: !online,
                         onTap: () => widget.openRemote(card),
                       ),
-                  if (local ? state.book.agents.isEmpty : cards.isEmpty)
+                  if (local
+                      ? state.book.agents.isEmpty
+                      : accountAgents.isEmpty && cards.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(11, 6, 0, 7),
                       child: Text(
@@ -305,6 +396,19 @@ class _SidebarState extends State<WorkspaceSidebar> {
   Widget build(BuildContext context) {
     final hosts = state.session.view?.hosts;
     final hub = hosts?.collaboration;
+    final accountsByHost = <String, AccountDevice>{};
+    final agentsByHost = <String, List<AccountAgent>>{};
+    final agentIdsByHost = <String, Set<String>>{};
+    for (final device in state.accountDevices) {
+      if (device.hostId.isEmpty) continue;
+      accountsByHost.putIfAbsent(device.hostId, () => device);
+      final agents = agentsByHost.putIfAbsent(device.hostId, () => []);
+      final ids = agentIdsByHost.putIfAbsent(device.hostId, () => <String>{});
+      for (final agent in device.agents) {
+        if (agent.id.isNotEmpty && ids.add(agent.id)) agents.add(agent);
+      }
+    }
+    final pairedHosts = <String>{};
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -340,10 +444,26 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   ),
                   _device(null, []),
                   for (final peer in hosts?.peers ?? <LinkedHost>[])
-                    _device(
-                      peer,
-                      hub!.peers.where((a) => a.hostId == peer.hostId).toList(),
-                    ),
+                    if (pairedHosts.add(peer.hostId))
+                      _device(
+                        peer,
+                        hub?.peers
+                                .where((a) => a.hostId == peer.hostId)
+                                .toList() ??
+                            const <AgentCard>[],
+                        account: accountsByHost[peer.hostId],
+                        accountAgents:
+                            agentsByHost[peer.hostId] ?? const <AccountAgent>[],
+                      ),
+                  for (final entry in accountsByHost.entries)
+                    if (pairedHosts.add(entry.key))
+                      _device(
+                        null,
+                        const <AgentCard>[],
+                        account: entry.value,
+                        accountAgents:
+                            agentsByHost[entry.key] ?? const <AccountAgent>[],
+                      ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(12, 8, 8, 9),
                     child: Divider(color: Color(0x2bffffff)),

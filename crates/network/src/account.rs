@@ -315,7 +315,9 @@ impl SupabaseClient {
                 // newer on-disk refresh token once for the same user if different.
                 if let Ok(disk) = SessionFile::load(path) {
                     if disk.refresh_token != session.refresh_token
-                        && (session.user_id.is_empty() || disk.user_id == session.user_id)
+                        && disk.user_id == session.user_id
+                        && disk.supabase_url == session.supabase_url
+                        && disk.anon_key == session.anon_key
                     {
                         *session = disk;
                         return self.refresh(session, path).await;
@@ -586,24 +588,65 @@ impl SupabaseClient {
         Ok(())
     }
 
-    pub async fn list_agents(
+    pub(crate) async fn register_profiles(
         &self,
         session: &mut SessionFile,
         path: &Path,
+        rows: &[AgentRow],
     ) -> Result<Vec<AgentRow>, String> {
+        let body = serde_json::to_value(rows).map_err(|_| "无法整理智能体目录。")?;
         let resp = self
             .rest(
-                reqwest::Method::GET,
-                &format!("{}/rest/v1/agents?select=*", self.base_url),
-                None,
-                None,
+                reqwest::Method::POST,
+                &format!(
+                    "{}/rest/v1/agents?on_conflict=device_id,agent_key",
+                    self.base_url
+                ),
+                Some("resolution=merge-duplicates,return=representation"),
+                Some(&body),
                 session,
                 path,
             )
             .await?;
         resp.json()
             .await
-            .map_err(|_| "解析 Agent 列表失败。".to_string())
+            .map_err(|_| "无法确认智能体登记结果。".into())
+    }
+
+    pub async fn list_agents(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<Vec<AgentRow>, String> {
+        let mut agents = Vec::new();
+        loop {
+            let resp = self
+                .rest(
+                    reqwest::Method::GET,
+                    &format!(
+                        "{}/rest/v1/agents?select=*&order=id.asc&limit=500&offset={}",
+                        self.base_url,
+                        agents.len()
+                    ),
+                    None,
+                    None,
+                    session,
+                    path,
+                )
+                .await?;
+            let page: Vec<AgentRow> = resp
+                .json()
+                .await
+                .map_err(|_| "解析 Agent 列表失败。".to_string())?;
+            let complete = page.len() < 500;
+            agents.extend(page);
+            if complete {
+                return Ok(agents);
+            }
+            if agents.len() >= 10000 {
+                return Err("账号目录过大，请检查设备登记。".into());
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

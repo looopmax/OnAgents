@@ -197,6 +197,12 @@ cargo test --locked -p onagents-network
 - 写入上传安全：`pending_session_push` 记录读取时的 `(session_id, generation)`；`ack_session_push` 只在 `generation` 未变时清除 dirty。上传 HTTP 期间本地又有新写入时，新写入保持 dirty，下一轮必会被再次同步。
 - 执行归属：一个会话的正式记录由**主写 Host（执行它的那台设备）**写入，其他设备通过镜像表读取并可发起新的任务/步骤给主写方，避免多写者并发改同一 SQLite。
 
+#### v5 同步范围与同账号目录
+
+桌面 Host 根据 Supabase 项目与用户 ID 在本机选择同步范围。退出时销毁旧同步器，清除内存中的目录、收件箱和待执行指令。每个账号有自己的会话镜像、回执检查和增量位置。没有可核验归属的旧数据保留在本机，登录后按账号重新拉取。
+
+工作台智能体使用现有 `agents` 表登记。每个设备仅管理自己生成的 `chat_` 标识，按设备与标识更新名称。目录对设备撤销状态、用户归属和心跳做检查。模型配置、行为指令、私聊和草稿不会随目录发布。原有配对和用户主动开放的 P2P 投递权限保持独立。
+
 ### 8.4 Host 自动调度与 E2E 加密（`apps/host/src/desktop/bridge_sync.rs`）
 
 - Host 启动时通过 `BridgeSyncRunner::open(dir)` 在数据目录加载或生成 `relay-key.json`（原子写入、`0600` 权限校验），X25519 密钥对由 `aws-lc-rs` 生成。

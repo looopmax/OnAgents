@@ -106,25 +106,12 @@ fn session_key(session: &SessionFile) -> AccountKey {
     (session.supabase_url.clone(), session.user_id.clone())
 }
 
-fn open_account_sync(
-    path: &std::path::Path,
-    device: &DeviceProfile,
-    links: &mut Result<Links, String>,
-) -> (Option<AccountSync>, Option<AccountKey>) {
-    if !path.exists() {
-        return (None, None);
-    }
-    let Ok(session) = SessionFile::load(path) else {
-        return (None, None);
-    };
-    let key = session_key(&session);
-    let Ok(links) = links.as_mut() else {
-        return (None, None);
-    };
-    match AccountSync::open(links, device, session, path, SyncConfig::default()) {
-        Ok(sync) => (Some(sync), Some(key)),
-        Err(_) => (None, None),
-    }
+fn sync_scope(key: &AccountKey) -> String {
+    let mut hash = Sha256::new();
+    hash.update(key.0.as_bytes());
+    hash.update([0]);
+    hash.update(key.1.as_bytes());
+    format!("{:x}", hash.finalize())
 }
 
 // Populate the private picker only. A user must explicitly publish a member
@@ -171,28 +158,26 @@ impl Host {
         let account_path = dir.join("supabase-account.json");
         let chats = ConversationStore::open(&dir.join("conversations.sqlite3"));
         // Corrupt trust state fails closed without taking down local tasks.
-        let mut links = HostStore::open(&dir.join("hosts.sqlite3"))
+        let links = HostStore::open(&dir.join("hosts.sqlite3"))
             .and_then(|storage| Links::open(Box::new(storage), &device))
             .and_then(|mut links| {
                 let (primary, teams) = store.agents()?;
                 update_catalog(&mut links, primary.as_ref(), &teams, &chats, &account_path)?;
                 Ok(links)
             });
-        let account_stamp = file_stamp(&account_path);
-        let (supabase, account_user_key) = open_account_sync(&account_path, &device, &mut links);
         let bridge_sync = BridgeSyncRunner::open(&dir)?;
-        Ok(Self {
+        let mut host = Self {
             chats,
             links,
-            supabase,
+            supabase: None,
             coord: CoordinatorRunner::default(),
             bridge_sync,
             pending_continuations: VecDeque::new(),
             last_continuation_notice: String::new(),
             device,
             account_path,
-            account_stamp,
-            account_user_key,
+            account_stamp: None,
+            account_user_key: None,
             next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
             model_provider: ModelProviderConfig::load(&dir.join("model-provider.json")),
@@ -205,10 +190,22 @@ impl Host {
             discovery: None,
             installing: None,
             checkpoint: Instant::now(),
-        })
+        };
+        host.reload_account_if_changed()?;
+        Ok(host)
     }
 
     fn refresh_catalog(&mut self) {
+        if let (Some(sync), Some((_, owner)), Ok(chats)) =
+            (&mut self.supabase, &self.account_user_key, &self.chats)
+        {
+            if let Ok(book) = chats.view(owner, "", 0) {
+                sync.update_profiles(
+                    &self.device.name,
+                    onagents_network::directory::profiles(&book.agents),
+                );
+            }
+        }
         if let Ok(links) = &mut self.links {
             if let Err(reason) = self.harness.snapshot(0, 0, None).and_then(|view| {
                 update_catalog(
@@ -510,57 +507,49 @@ impl Host {
 
     /// Hot-swap AccountSync when an external session file is written (for
     /// example after UI login) without restarting Host or touching Harness.
-    fn reload_account_if_changed(&mut self) {
-        if Instant::now() < self.next_account_check {
-            return;
+    fn reload_account_if_changed(&mut self) -> Result<(), String> {
+        let stamp = file_stamp(&self.account_path);
+        if stamp == self.account_stamp && Instant::now() < self.next_account_check {
+            return Ok(());
         }
         self.next_account_check = Instant::now() + Duration::from_secs(1);
-        let stamp = file_stamp(&self.account_path);
-        if stamp != self.account_stamp {
-            self.account_stamp = stamp;
-            self.refresh_catalog();
+        let changed = stamp != self.account_stamp;
+        self.account_stamp = stamp;
+        let session = SessionFile::load(&self.account_path).ok();
+        let key = session.as_ref().map(session_key);
+        // Rotating credentials for the same project/user must not interrupt work.
+        if key == self.account_user_key && (key.is_none() || self.supabase.is_some()) {
+            if changed {
+                self.refresh_catalog();
+            }
+            return Ok(());
         }
-        if !self.account_path.exists() {
-            self.supabase = None;
-            self.account_user_key = None;
-            self.coord.reset_account();
-            self.bridge_sync.reset_account();
-            self.pending_continuations.clear();
-            return;
-        }
-        let Ok(session) = SessionFile::load(&self.account_path) else {
-            self.supabase = None;
-            self.account_user_key = None;
-            self.coord.reset_account();
-            self.bridge_sync.reset_account();
-            self.pending_continuations.clear();
-            return;
-        };
-        let key = session_key(&session);
-        // Token refreshes (including refresh_token rotation) for the same account
-        // user are handled by AccountSync itself and never abort active jobs.
-        // Only an actual account switch replaces the session owner.
-        if self.supabase.is_some() && self.account_user_key.as_ref() == Some(&key) {
-            return;
-        }
-        let opened = match self.links.as_mut() {
-            Ok(links) => AccountSync::open(
+
+        // Tear down A *before* opening B, including when B's setup fails.
+        self.supabase = None;
+        self.account_user_key = None;
+        self.coord.reset_account();
+        self.bridge_sync.reset_account();
+        self.pending_continuations.clear();
+        self.last_continuation_notice.clear();
+        self.harness.repository().set_sync_scope("")?;
+        if let (Some(session), Some(key), Ok(links)) = (session, key, self.links.as_ref()) {
+            if let Ok(sync) = AccountSync::open(
                 links,
                 &self.device,
                 session,
                 &self.account_path,
                 SyncConfig::default(),
-            ),
-            Err(_) => return,
-        };
-        if let Ok(new_sync) = opened {
-            self.supabase = Some(new_sync);
-            self.account_user_key = Some(key);
-            self.coord.reset_account();
-            self.bridge_sync.reset_account();
-            self.pending_continuations.clear();
-            self.refresh_catalog();
+            ) {
+                let scope = sync_scope(&key);
+                self.harness.repository().set_sync_scope(&scope)?;
+                self.bridge_sync.bind_scope(&scope);
+                self.supabase = Some(sync);
+                self.account_user_key = Some(key);
+            }
         }
+        self.refresh_catalog();
+        Ok(())
     }
 
     fn enqueue_continuation(
@@ -688,6 +677,20 @@ impl Host {
     ) -> Result<serde_json::Value, String> {
         let method = req.get("method").and_then(|x| x.as_str()).unwrap_or("");
         let params = req.get("params").unwrap_or(req);
+        // Check the file on the read path too, including within one tick of logout.
+        let current = SessionFile::load(&self.account_path)
+            .ok()
+            .as_ref()
+            .map(session_key);
+        if current.is_none() || current != self.account_user_key || self.supabase.is_none() {
+            return match method {
+                "status" => Ok(serde_json::json!({"online":false,"session_pushes":0})),
+                "list_remote_sessions" | "list_remote_session_events" | "relay_inbox" => {
+                    Ok(serde_json::json!([]))
+                }
+                _ => Err("请先使用 GitHub 登录。".into()),
+            };
+        }
         match method {
             "status" => {
                 let peer_keys: std::collections::BTreeMap<String, String> =
@@ -835,7 +838,7 @@ impl Host {
     }
 
     pub async fn tick(&mut self) -> Result<(), String> {
-        self.reload_account_if_changed();
+        self.reload_account_if_changed()?;
         self.reload_provider_if_changed();
         let model_ready_for_links = self.effective_model_ready();
         if let Ok(links) = &mut self.links {
@@ -1032,6 +1035,10 @@ impl Host {
         // subsecond interval before the account worker sees a logout.
         let session =
             SessionFile::load(&self.account_path).map_err(|_| "请先使用 GitHub 登录。")?;
+        if self.account_user_key.as_ref() != Some(&session_key(&session)) {
+            self.next_account_check = Instant::now();
+            self.reload_account_if_changed()?;
+        }
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
@@ -1099,6 +1106,13 @@ impl Host {
                 view.partial = partial.borrow().clone();
             }
         }
+        view.account_directory = Some(
+            self.supabase
+                .as_ref()
+                .filter(|_| self.account_user_key.as_ref() == Some(&session_key(&session)))
+                .map(AccountSync::directory)
+                .unwrap_or_default(),
+        );
         Ok(Reply {
             version: PROTOCOL_VERSION,
             conversation: Some(view),
@@ -1107,6 +1121,7 @@ impl Host {
     }
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
+        self.reload_account_if_changed()?;
         let cmd = request.command();
         if let Some((op, digest)) = request.conversation()? {
             return self.conversation(op, &cmd.command_id, digest).await;
@@ -1180,6 +1195,8 @@ impl Host {
                 if cmd.operation() == Operation::RenameDevice {
                     if let (Ok(links), Some(device)) = (&mut self.links, &view.device) {
                         links.update_device(device);
+                        self.device = device.clone();
+                        self.refresh_catalog();
                     }
                 }
                 Some(view)
@@ -1276,17 +1293,17 @@ mod tests {
         assert_ne!(after_create.change, initial);
         assert!(after_create.collaboration.is_none());
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         assert_eq!(host.directory().change, after_create.change);
         fs::remove_file(&path).unwrap();
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         let after_logout = host.directory().change;
         assert_ne!(after_logout, after_create.change);
         assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
         write_session(&path, "second", "at");
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         let after_restore = host.directory().change;
         assert_ne!(after_restore, after_logout);
         let agent = op.agent.as_mut().unwrap();
@@ -1310,7 +1327,7 @@ mod tests {
         let path = host.account_path.clone();
         write_session(&path, "rt-one", "at-one");
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_some());
         assert_eq!(
             host.account_user_key.as_ref().map(|k| k.1.clone()),
@@ -1322,7 +1339,7 @@ mod tests {
         // must NOT replace AccountSync or reset coordinator jobs.
         write_session(&path, "rt-rotated", "at-rotated");
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         let ptr2 = host.supabase.as_ref().unwrap().instance_id();
         assert_eq!(
             ptr1, ptr2,
@@ -1334,24 +1351,24 @@ mod tests {
         switched.user_id = "00000000-0000-0000-0000-000000000099".into();
         switched.save(&path).unwrap();
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         let ptr3 = host.supabase.as_ref().unwrap().instance_id();
         assert_ne!(ptr2, ptr3, "account switch must rebuild AccountSync");
 
         fs::write(&path, br#"{"provider":"email"}"#).unwrap();
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_none());
         assert!(host.account_user_key.is_none());
 
         write_session(&path, "rt-three", "at-three");
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_some());
 
         fs::remove_file(&path).unwrap();
         host.next_account_check = Instant::now();
-        host.reload_account_if_changed();
+        host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_none());
         assert!(host.account_user_key.is_none());
     }

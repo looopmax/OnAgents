@@ -5,6 +5,11 @@ use std::collections::BTreeSet;
 fn record(id: u32, session_id: u32, goal: &str) -> Record {
     Record {
         task: Task {
+            member: Some(Member {
+                name: "测试成员".into(),
+                instructions: "仅用于工作区测试".into(),
+                ..Default::default()
+            }),
             row: Some(TaskRow {
                 id,
                 session_id,
@@ -48,7 +53,8 @@ fn assert_uid_shape(uid: &str) {
 // A pre-v4 fixture must not carry current sync tables or pending uploads.
 pub(super) fn restore_v3_schema(conn: &Connection) {
     conn.execute_batch(
-        "DROP TABLE sync_session_uids;
+        "DROP TABLE sync_session_owners;
+         DROP TABLE sync_session_uids;
          DROP TABLE sync_dirty;
          DROP TABLE sync_clock;
          DROP TABLE sync_remote_sessions;
@@ -60,7 +66,139 @@ pub(super) fn restore_v3_schema(conn: &Connection) {
 }
 
 #[test]
-fn v3_database_migrates_to_v4_and_backfills_session_uids() {
+fn account_switch_keeps_queues_mirrors_and_cursors_separate() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let db = Sqlite::open(&path).unwrap();
+    db.set_sync_scope("project-a").unwrap();
+    append_turn(&db, 1, 1, "只属于 A");
+    let first = db.pending_session_push("a", 10).unwrap();
+    let write = |scope: &str, cursor| {
+        let session = PulledSession {
+            session_uid: "collision".into(),
+            origin_device_id: scope.into(),
+            latest_task: 1,
+            accepted: 1,
+            compacted: 0,
+            sequence: 1,
+            memory: Some(scope.into()),
+            updated_at: 10,
+        };
+        let event = PulledSessionEvent {
+            id: cursor,
+            session_uid: session.session_uid.clone(),
+            origin_device_id: scope.into(),
+            seq: 1,
+            task_id: 1,
+            revision: 1,
+            kind: 0,
+            step: 0,
+            created: 1,
+            attempt: 1,
+            draft: 1,
+            task_data: serde_json::json!({"owner":scope}),
+        };
+        db.apply_session_pull(&[session], &[event], cursor).unwrap();
+    };
+    write("a", 31);
+    db.set_sync_scope("project-b").unwrap();
+    assert!(db.list_remote_sessions(10).unwrap().is_empty());
+    assert!(db
+        .list_remote_session_events("collision", 10)
+        .unwrap()
+        .is_empty());
+    assert_eq!(db.session_pull_cursor().unwrap(), 0);
+    assert_eq!(db.ack_session_push(&first).unwrap(), 0);
+    assert!(db
+        .pending_session_push("b", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
+    assert!(db
+        .transaction(|j| j.start_session(2, Some((1, 1))))
+        .is_err());
+    append_turn(&db, 2, 2, "只属于 B");
+    write("b", 7);
+    assert_eq!(db.session_pull_cursor().unwrap(), 7);
+    assert_eq!(
+        db.list_remote_sessions(10).unwrap()[0].origin_device_id,
+        "b"
+    );
+    drop(db);
+    let db = Sqlite::open(&path).unwrap();
+    assert!(db.list_remote_sessions(10).unwrap().is_empty());
+    assert!(db
+        .pending_session_push("anonymous", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
+    db.set_sync_scope("project-a").unwrap();
+    assert_eq!(db.session_pull_cursor().unwrap(), 31);
+    assert_eq!(
+        db.list_remote_sessions(10).unwrap()[0].origin_device_id,
+        "a"
+    );
+    assert_eq!(
+        db.list_remote_session_events("collision", 10).unwrap()[0].task_data["owner"],
+        "a"
+    );
+    let pending = db.pending_session_push("a", 10).unwrap();
+    // Reopening the synthetic running task records an interruption in its
+    // original scope. Even A's own pre-crash acknowledgement is now stale.
+    assert_eq!(pending.events.len(), 2);
+    assert!(pending.events.iter().all(|event| event.task_id == 1));
+    assert_eq!(
+        pending.sessions[0].session_uid,
+        first.sessions[0].session_uid
+    );
+    assert_eq!(db.ack_session_push(&first).unwrap(), 0);
+    assert_eq!(db.ack_session_push(&pending).unwrap(), 1);
+    db.set_sync_scope("project-b").unwrap();
+    assert_eq!(
+        db.pending_session_push("b", 10).unwrap().events[0].task_id,
+        2
+    );
+}
+
+#[test]
+fn upgrading_v4_never_attributes_unknown_rows_to_the_first_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    {
+        let db = Sqlite::open(&path).unwrap();
+        append_turn(&db, 1, 1, "旧账号不能推断");
+        restore_v3_schema(&db.conn);
+        super::sync::migrate(&db.conn).unwrap();
+        db.conn
+            .execute_batch(
+                "INSERT INTO sync_dirty VALUES(1,1);
+             UPDATE sync_pull_state SET cursor=29;
+             INSERT INTO sync_remote_sessions VALUES('old','peer',1,0,0,1,NULL,1);
+             INSERT INTO sync_remote_events VALUES('old',1,'peer',1,1,1,1,1,1,1,'{}',29);",
+            )
+            .unwrap();
+    }
+    let db = Sqlite::open(&path).unwrap();
+    assert_eq!(db.session_pull_cursor().unwrap(), 29);
+    assert_eq!(db.list_remote_session_events("old", 10).unwrap().len(), 1);
+    db.set_sync_scope("new-account").unwrap();
+    assert_eq!(db.session_pull_cursor().unwrap(), 0);
+    assert!(db
+        .pending_session_push("new", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
+    assert!(db.list_remote_sessions(10).unwrap().is_empty());
+    assert!(db.list_remote_session_events("old", 10).unwrap().is_empty());
+    assert!(std::fs::read_dir(dir.path()).unwrap().any(|e| e
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with("workspace.v4-")));
+}
+
+#[test]
+fn v3_database_migrates_to_v5_and_backfills_session_uids() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     {
@@ -78,7 +216,7 @@ fn v3_database_migrates_to_v4_and_backfills_session_uids() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     let backfilled: i64 = db
         .conn
         .query_row("SELECT COUNT(*) FROM sync_session_uids", [], |r| r.get(0))

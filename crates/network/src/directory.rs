@@ -1,0 +1,324 @@
+//! Same-account discovery is independent of space membership. No route,
+//! credentials, model settings, or instructions cross this boundary.
+use crate::account::{AgentRow, DeviceRow};
+use onagents_core::{
+    device::{valid_name, valid_profile},
+    wire::{AccountAgent, AccountDevice, AccountDirectory, ChatAgent},
+};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+const HEARTBEAT_TTL: i64 = 50;
+const MAX_DEVICES: usize = 64;
+const MAX_PER_DEVICE: usize = 64;
+const PREFIX: &str = "chat_";
+
+/// Only the locally generated ID is used. A rename must not change a route.
+pub fn chat_key(local: &str) -> String {
+    let digest = format!("{:x}", Sha256::digest(local.as_bytes()));
+    format!("{PREFIX}{}", &digest[..40])
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PublishedProfile {
+    pub key: String,
+    pub name: String,
+}
+
+pub fn profiles(agents: &[ChatAgent]) -> Vec<PublishedProfile> {
+    agents
+        .iter()
+        .filter_map(|a| {
+            let m = a.member.as_ref()?;
+            if a.id.is_empty() || !valid_name(&m.name) {
+                return None;
+            }
+            Some(PublishedProfile {
+                key: chat_key(&a.id),
+                name: m.name.clone(),
+            })
+        })
+        .collect()
+}
+
+fn managed(row: &AgentRow) -> bool {
+    row.agent_key
+        .strip_prefix(PREFIX)
+        .is_some_and(|suffix| suffix.len() == 40 && suffix.bytes().all(|c| c.is_ascii_hexdigit()))
+        && row.workspace_id == row.agent_key
+}
+
+pub(crate) fn changed_profiles(
+    desired: &[PublishedProfile],
+    current: &[AgentRow],
+    owner: &str,
+    device: &str,
+) -> Vec<AgentRow> {
+    let known: BTreeMap<_, _> = current
+        .iter()
+        .filter(|r| r.user_id == owner && r.device_id == device)
+        .map(|r| (r.agent_key.as_str(), r))
+        .collect();
+    let mut rows = Vec::new();
+    for profile in desired {
+        if known
+            .get(profile.key.as_str())
+            .is_some_and(|r| r.name == profile.name && managed(r))
+        {
+            continue;
+        }
+        rows.push(AgentRow {
+            device_id: device.into(),
+            user_id: owner.into(),
+            agent_key: profile.key.clone(),
+            workspace_id: profile.key.clone(),
+            name: profile.name.clone(),
+            ..Default::default()
+        });
+    }
+    // Retire only our own managed profiles without deleting historical IDs.
+    // Callers never reconcile if the local catalog couldn't be read.
+    for row in known.values().filter(|row| managed(row)) {
+        if !desired.iter().any(|p| p.key == row.agent_key) {
+            rows.push(AgentRow {
+                device_id: device.into(),
+                user_id: owner.into(),
+                agent_key: row.agent_key.clone(),
+                workspace_id: "retired".into(),
+                name: row.name.clone(),
+                ..Default::default()
+            });
+        }
+    }
+    rows
+}
+
+fn usable_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+}
+
+pub(crate) fn active_device(row: &DeviceRow, owner: &str) -> bool {
+    !owner.is_empty()
+        && row.user_id == owner
+        && usable_id(&row.id)
+        && row.revoked_at.is_none()
+        && row.cert_sha256.len() == 64
+        && row.cert_sha256.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+#[derive(Default)]
+pub(crate) struct Roster {
+    local: String,
+    peers: Vec<(AccountDevice, i64)>,
+    // Cloud row id -> opaque local profile key, never exposed in the UI.
+    local_keys: BTreeMap<String, String>,
+    ready: bool,
+}
+
+impl Roster {
+    pub fn local_key(&self, agent_id: &str) -> Option<&str> {
+        self.local_keys.get(agent_id).map(String::as_str)
+    }
+
+    pub fn observe(
+        &mut self,
+        owner: &str,
+        cert: &str,
+        devices: &[DeviceRow],
+        agents: Option<&[AgentRow]>,
+    ) {
+        let Some(local) = devices
+            .iter()
+            .find(|d| active_device(d, owner) && d.cert_sha256 == cert)
+        else {
+            *self = Self::default();
+            return;
+        };
+        if self.local != local.id {
+            *self = Self {
+                local: local.id.clone(),
+                ..Self::default()
+            };
+        }
+        let mut seen = BTreeSet::new();
+        let mut next = Vec::new();
+        for row in devices {
+            if !active_device(row, owner)
+                || row.cert_sha256 == cert
+                || row.id == self.local
+                || !valid_profile(&row.name, &row.platform)
+                || !seen.insert(&row.cert_sha256)
+            {
+                continue;
+            }
+            let mut list = if let Some(rows) = agents {
+                let mut ids = BTreeSet::new();
+                rows.iter()
+                    .filter(|r| {
+                        r.user_id == owner
+                            && r.device_id == row.id
+                            && managed(r)
+                            && usable_id(&r.id)
+                            && valid_name(&r.name)
+                            && ids.insert(&r.id)
+                    })
+                    .take(MAX_PER_DEVICE)
+                    .map(|r| AccountAgent {
+                        id: r.id.clone(),
+                        device_id: row.id.clone(),
+                        name: r.name.clone(),
+                        avatar: (Sha256::digest(r.id.as_bytes())[0] % 5) as u32,
+                    })
+                    .collect()
+            } else {
+                self.peers
+                    .iter()
+                    .find(|(d, _)| d.id == row.id && d.host_id == row.cert_sha256)
+                    .map(|(d, _)| d.agents.clone())
+                    .unwrap_or_default()
+            };
+            list.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+            next.push((
+                AccountDevice {
+                    id: row.id.clone(),
+                    host_id: row.cert_sha256.clone(),
+                    name: row.name.clone(),
+                    platform: row.platform.clone(),
+                    online: false,
+                    agents: list,
+                },
+                row.last_seen_at,
+            ));
+            if next.len() >= MAX_DEVICES {
+                break;
+            }
+        }
+        next.sort_by(|a, b| (&a.0.name, &a.0.id).cmp(&(&b.0.name, &b.0.id)));
+        if let Some(rows) = agents {
+            self.ready = true;
+            self.local_keys = rows
+                .iter()
+                .filter(|r| {
+                    r.user_id == owner
+                        && r.device_id == self.local
+                        && managed(r)
+                        && usable_id(&r.id)
+                })
+                .map(|r| (r.id.clone(), r.agent_key.clone()))
+                .collect();
+        }
+        self.peers = next;
+    }
+
+    pub fn view(&self, now: i64) -> AccountDirectory {
+        AccountDirectory {
+            local_device_id: self.local.clone(),
+            ready: self.ready,
+            devices: self
+                .peers
+                .iter()
+                .map(|(d, last_seen)| {
+                    let mut device = d.clone();
+                    device.online = *last_seen > 0
+                        && (-10..=HEARTBEAT_TTL).contains(&now.saturating_sub(*last_seen));
+                    device
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn device(id: &str, owner: &str) -> DeviceRow {
+        DeviceRow {
+            id: id.into(),
+            user_id: owner.into(),
+            cert_sha256: id.repeat(64),
+            name: "书房".into(),
+            platform: "Linux".into(),
+            last_seen_at: 100,
+            ..Default::default()
+        }
+    }
+
+    fn agent(device: &str, id: &str) -> AgentRow {
+        AgentRow {
+            id: id.into(),
+            device_id: device.into(),
+            user_id: "one".into(),
+            name: "同名".into(),
+            agent_key: chat_key(id),
+            workspace_id: chat_key(id),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn join_requires_same_owner_active_device_and_public_chat_profile() {
+        let mut roster = Roster::default();
+        let mut revoked = device("d", "one");
+        revoked.revoked_at = Some(7);
+        let devices = [
+            device("a", "one"),
+            device("b", "one"),
+            device("c", "two"),
+            revoked,
+        ];
+        let mut rows = vec![
+            agent("a", "self"),
+            agent("b", "p1"),
+            agent("b", "p2"),
+            agent("c", "p3"),
+            agent("d", "p4"),
+        ];
+        let mut foreign = agent("b", "p5");
+        foreign.user_id = "two".into();
+        rows.push(foreign);
+        let mut coordinator = agent("b", "p6");
+        coordinator.agent_key = "default_exec".into();
+        rows.push(coordinator);
+        let cert = &devices[0].cert_sha256;
+        roster.observe("one", cert, &devices, Some(&rows));
+        let view = roster.view(119);
+        assert!(view.ready && view.devices[0].online);
+        assert_eq!(view.devices.len(), 1);
+        assert_eq!(view.devices[0].agents.len(), 2);
+        assert_eq!(roster.local_key("self"), Some(chat_key("self").as_str()));
+        assert_eq!(roster.local_key("p1"), None);
+        roster.observe("one", cert, &devices, None);
+        assert!(!roster.view(160).devices[0].online);
+        assert_eq!(roster.view(160).devices[0].agents.len(), 2);
+        roster.observe("one", cert, &devices[..1], None);
+        assert!(roster.view(120).devices.is_empty());
+        roster.observe("one", cert, &[], None);
+        assert!(!roster.view(120).ready);
+        assert!(roster.local_key("self").is_none());
+    }
+
+    #[test]
+    fn reconcile_changes_only_managed_profiles_of_this_device() {
+        let profiles = [PublishedProfile {
+            key: chat_key("one"),
+            name: "改名".into(),
+        }];
+        let mut unowned = agent("a", "legacy");
+        unowned.workspace_id = "default".into();
+        let current = [
+            agent("a", "one"),
+            agent("a", "two"),
+            agent("b", "one"),
+            unowned,
+        ];
+        let changes = changed_profiles(&profiles, &current, "one", "a");
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0].name, "改名");
+        assert_eq!(changes[0].agent_key, current[0].agent_key);
+        assert_eq!(changes[1].workspace_id, "retired");
+        assert!(changes.iter().all(|r| r.device_id == "a"));
+        assert!(changed_profiles(&profiles, &changes, "one", "a").is_empty());
+    }
+}

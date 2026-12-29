@@ -109,6 +109,43 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
     tx.commit().map_err(db)
 }
 
+// Older rows carry no reliable account identity. Retain them under the local
+// namespace. A newly authenticated account starts at cursor zero and re-pulls
+// only the data allowed by its own RLS policy.
+pub(crate) fn migrate_scopes(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(db)?;
+    tx.execute_batch(
+        "CREATE TABLE sync_session_owners(
+           session_id INTEGER PRIMARY KEY, scope TEXT NOT NULL);
+         INSERT INTO sync_session_owners SELECT session_id,'' FROM sync_session_uids;
+         ALTER TABLE sync_remote_sessions RENAME TO unscoped_sessions;
+         CREATE TABLE sync_remote_sessions(
+           scope TEXT NOT NULL,session_uid TEXT NOT NULL,origin_device_id TEXT NOT NULL,
+           latest_task INTEGER NOT NULL,accepted INTEGER NOT NULL,compacted INTEGER NOT NULL,
+           sequence INTEGER NOT NULL,memory TEXT,updated_at INTEGER NOT NULL,
+           PRIMARY KEY(scope,session_uid));
+         INSERT INTO sync_remote_sessions SELECT '',* FROM unscoped_sessions;
+         DROP TABLE unscoped_sessions;
+         ALTER TABLE sync_remote_events RENAME TO unscoped_events;
+         CREATE TABLE sync_remote_events(
+           scope TEXT NOT NULL,session_uid TEXT NOT NULL,seq INTEGER NOT NULL,
+           origin_device_id TEXT NOT NULL,task_id INTEGER NOT NULL,revision INTEGER NOT NULL,
+           kind INTEGER NOT NULL,step INTEGER NOT NULL,created INTEGER NOT NULL,
+           attempt INTEGER NOT NULL,draft INTEGER NOT NULL,task_data TEXT NOT NULL,
+           remote_id INTEGER NOT NULL DEFAULT 0,
+           PRIMARY KEY(scope,session_uid,seq)) WITHOUT ROWID;
+         INSERT INTO sync_remote_events SELECT '',* FROM unscoped_events;
+         DROP TABLE unscoped_events;
+         ALTER TABLE sync_pull_state RENAME TO unscoped_cursor;
+         CREATE TABLE sync_pull_state(scope TEXT PRIMARY KEY,cursor INTEGER NOT NULL DEFAULT 0);
+         INSERT INTO sync_pull_state SELECT '',cursor FROM unscoped_cursor;
+         DROP TABLE unscoped_cursor;
+         PRAGMA user_version=5;",
+    )
+    .map_err(db)?;
+    tx.commit().map_err(db)
+}
+
 pub(crate) fn ensure_session_uid(conn: &Connection, session_id: i64) -> Result<String, String> {
     if let Some(uid) = conn
         .query_row(
@@ -140,6 +177,14 @@ pub(crate) fn ensure_session_uid(conn: &Connection, session_id: i64) -> Result<S
 
 pub(crate) fn mark_dirty(conn: &Connection, session_id: i64) -> Result<(), String> {
     ensure_session_uid(conn, session_id)?;
+    // Bind on creation, never at upload time. Late completions retain their
+    // original owner even if the UI has logged in as somebody else.
+    conn.execute(
+        "INSERT OR IGNORE INTO sync_session_owners(session_id,scope)
+         SELECT ?1,scope FROM temp.sync_context",
+        [session_id],
+    )
+    .map_err(db)?;
     conn.execute("UPDATE sync_clock SET value=value+1 WHERE id=1", [])
         .map_err(db)?;
     conn.execute(
@@ -165,6 +210,20 @@ fn task_data(conn: &Connection, task_id: i64) -> Result<serde_json::Value, Strin
 }
 
 impl Sqlite {
+    /// An opaque project + account identifier, never a token. The empty scope
+    /// is local-only and the Host never dispatches network work under it.
+    pub fn set_sync_scope(&self, scope: &str) -> Result<(), String> {
+        let tx = self.conn.unchecked_transaction().map_err(db)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO sync_pull_state(scope) VALUES(?1)",
+            [scope],
+        )
+        .map_err(db)?;
+        tx.execute("UPDATE temp.sync_context SET scope=?1 WHERE id=1", [scope])
+            .map_err(db)?;
+        tx.commit().map_err(db)
+    }
+
     /// Resolve a local session's latest continuable turn for follow-up continuation.
     /// Returns `(latest_task_id, revision)` only when locally owned and continuable.
     pub fn local_session_continuation(
@@ -174,7 +233,8 @@ impl Sqlite {
         let session_id: Option<i64> = self
             .conn
             .query_row(
-                "SELECT session_id FROM sync_session_uids WHERE session_uid=?1",
+                "SELECT session_id FROM sync_session_uids JOIN sync_session_owners USING(session_id)
+                 WHERE session_uid=?1 AND scope=(SELECT scope FROM temp.sync_context)",
                 params![session_uid],
                 |r| r.get(0),
             )
@@ -215,7 +275,8 @@ impl Sqlite {
         let tx = self.conn.unchecked_transaction().map_err(db)?;
         let mut stmt = tx
             .prepare(
-                "SELECT session_id,generation FROM sync_dirty ORDER BY generation ASC LIMIT ?1",
+                "SELECT session_id,generation FROM sync_dirty JOIN sync_session_owners USING(session_id)
+                 WHERE scope=(SELECT scope FROM temp.sync_context) ORDER BY generation ASC LIMIT ?1",
             )
             .map_err(db)?;
         let dirty: Vec<(i64, i64)> = stmt
@@ -315,7 +376,9 @@ impl Sqlite {
         for (session_id, generation) in &batch.marks {
             deleted += tx
                 .execute(
-                    "DELETE FROM sync_dirty WHERE session_id=?1 AND generation=?2",
+                    "DELETE FROM sync_dirty WHERE session_id=?1 AND generation=?2 AND EXISTS(
+                        SELECT 1 FROM sync_session_owners WHERE session_id=?1
+                        AND scope=(SELECT scope FROM temp.sync_context))",
                     params![session_id, generation],
                 )
                 .map_err(db)?;
@@ -326,7 +389,7 @@ impl Sqlite {
 
     pub fn session_pull_cursor(&self) -> Result<i64, String> {
         self.conn
-            .query_row("SELECT cursor FROM sync_pull_state WHERE id=1", [], |r| {
+            .query_row("SELECT cursor FROM sync_pull_state WHERE scope=(SELECT scope FROM temp.sync_context)", [], |r| {
                 r.get(0)
             })
             .map_err(db)
@@ -342,9 +405,9 @@ impl Sqlite {
         for s in sessions {
             tx.execute(
                 "INSERT INTO sync_remote_sessions(
-                   session_uid,origin_device_id,latest_task,accepted,compacted,sequence,memory,updated_at)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
-                 ON CONFLICT(session_uid) DO UPDATE SET
+                   scope,session_uid,origin_device_id,latest_task,accepted,compacted,sequence,memory,updated_at)
+                 VALUES((SELECT scope FROM temp.sync_context),?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(scope,session_uid) DO UPDATE SET
                    origin_device_id=excluded.origin_device_id,
                    latest_task=excluded.latest_task,
                    accepted=excluded.accepted,
@@ -371,8 +434,8 @@ impl Sqlite {
             inserted += tx
                 .execute(
                     "INSERT OR IGNORE INTO sync_remote_events(
-                       session_uid,seq,origin_device_id,task_id,revision,kind,step,created,attempt,draft,task_data,remote_id)
-                     VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                       scope,session_uid,seq,origin_device_id,task_id,revision,kind,step,created,attempt,draft,task_data,remote_id)
+                     VALUES((SELECT scope FROM temp.sync_context),?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
                     params![
                         e.session_uid,
                         e.seq,
@@ -391,7 +454,7 @@ impl Sqlite {
                 .map_err(db)?;
         }
         tx.execute(
-            "UPDATE sync_pull_state SET cursor=MAX(cursor,?1) WHERE id=1",
+            "UPDATE sync_pull_state SET cursor=MAX(cursor,?1) WHERE scope=(SELECT scope FROM temp.sync_context)",
             [next_cursor],
         )
         .map_err(db)?;
@@ -404,7 +467,8 @@ impl Sqlite {
             .conn
             .prepare(
                 "SELECT session_uid,origin_device_id,latest_task,accepted,compacted,sequence,memory,updated_at
-                 FROM sync_remote_sessions ORDER BY updated_at DESC, session_uid ASC LIMIT ?1",
+                 FROM sync_remote_sessions WHERE scope=(SELECT scope FROM temp.sync_context)
+                 ORDER BY updated_at DESC, session_uid ASC LIMIT ?1",
             )
             .map_err(db)?;
         let rows = query
@@ -433,7 +497,8 @@ impl Sqlite {
             .conn
             .prepare(
                 "SELECT remote_id,session_uid,origin_device_id,seq,task_id,revision,kind,step,created,attempt,draft,task_data
-                 FROM sync_remote_events WHERE session_uid=?1 ORDER BY seq ASC LIMIT ?2",
+                 FROM sync_remote_events WHERE session_uid=?1 AND scope=(SELECT scope FROM temp.sync_context)
+                 ORDER BY seq ASC LIMIT ?2",
             )
             .map_err(db)?;
         let rows = query

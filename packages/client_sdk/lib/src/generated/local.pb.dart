@@ -4221,6 +4221,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.String? partial,
     $core.Iterable<$core.MapEntry<$core.String, $core.int>>? unread,
     $core.String? lastThread,
+    AccountDirectory? accountDirectory,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4235,6 +4236,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (partial != null) result.partial = partial;
     if (unread != null) result.unread.addEntries(unread);
     if (lastThread != null) result.lastThread = lastThread;
+    if (accountDirectory != null) result.accountDirectory = accountDirectory;
     return result;
   }
 
@@ -4272,6 +4274,8 @@ class ConversationView extends $pb.GeneratedMessage {
         valueFieldType: $pb.PbFieldType.OU3,
         packageName: const $pb.PackageName('onagents.local.v3'))
     ..aOS(12, _omitFieldNames ? '' : 'lastThread')
+    ..aOM<AccountDirectory>(13, _omitFieldNames ? '' : 'accountDirectory',
+        subBuilder: AccountDirectory.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4378,6 +4382,295 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasLastThread() => $_has(11);
   @$pb.TagNumber(12)
   void clearLastThread() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  AccountDirectory get accountDirectory => $_getN(12);
+  @$pb.TagNumber(13)
+  set accountDirectory(AccountDirectory value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasAccountDirectory() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearAccountDirectory() => $_clearField(13);
+  @$pb.TagNumber(13)
+  AccountDirectory ensureAccountDirectory() => $_ensure(12);
+}
+
+/// Discovery only. A directory row grants no paired-host or file privileges.
+/// IDs are stable across display name edits. The authenticated Host joins
+/// device rows to public chat profiles; prompts and keys stay on their owner.
+class AccountDirectory extends $pb.GeneratedMessage {
+  factory AccountDirectory({
+    $core.String? localDeviceId,
+    $core.Iterable<AccountDevice>? devices,
+    $core.bool? ready,
+  }) {
+    final result = create();
+    if (localDeviceId != null) result.localDeviceId = localDeviceId;
+    if (devices != null) result.devices.addAll(devices);
+    if (ready != null) result.ready = ready;
+    return result;
+  }
+
+  AccountDirectory._();
+
+  factory AccountDirectory.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AccountDirectory.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AccountDirectory',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'localDeviceId')
+    ..pPM<AccountDevice>(2, _omitFieldNames ? '' : 'devices',
+        subBuilder: AccountDevice.create)
+    ..aOB(3, _omitFieldNames ? '' : 'ready')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountDirectory clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountDirectory copyWith(void Function(AccountDirectory) updates) =>
+      super.copyWith((message) => updates(message as AccountDirectory))
+          as AccountDirectory;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AccountDirectory create() => AccountDirectory._();
+  @$core.override
+  AccountDirectory createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AccountDirectory getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AccountDirectory>(create);
+  static AccountDirectory? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get localDeviceId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set localDeviceId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLocalDeviceId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLocalDeviceId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<AccountDevice> get devices => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.bool get ready => $_getBF(2);
+  @$pb.TagNumber(3)
+  set ready($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReady() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReady() => $_clearField(3);
+}
+
+class AccountDevice extends $pb.GeneratedMessage {
+  factory AccountDevice({
+    $core.String? id,
+    $core.String? hostId,
+    $core.String? name,
+    $core.String? platform,
+    $core.bool? online,
+    $core.Iterable<AccountAgent>? agents,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (hostId != null) result.hostId = hostId;
+    if (name != null) result.name = name;
+    if (platform != null) result.platform = platform;
+    if (online != null) result.online = online;
+    if (agents != null) result.agents.addAll(agents);
+    return result;
+  }
+
+  AccountDevice._();
+
+  factory AccountDevice.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AccountDevice.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AccountDevice',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'hostId')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aOS(4, _omitFieldNames ? '' : 'platform')
+    ..aOB(5, _omitFieldNames ? '' : 'online')
+    ..pPM<AccountAgent>(6, _omitFieldNames ? '' : 'agents',
+        subBuilder: AccountAgent.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountDevice clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountDevice copyWith(void Function(AccountDevice) updates) =>
+      super.copyWith((message) => updates(message as AccountDevice))
+          as AccountDevice;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AccountDevice create() => AccountDevice._();
+  @$core.override
+  AccountDevice createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AccountDevice getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AccountDevice>(create);
+  static AccountDevice? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get hostId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set hostId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHostId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHostId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get platform => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set platform($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPlatform() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPlatform() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get online => $_getBF(4);
+  @$pb.TagNumber(5)
+  set online($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOnline() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOnline() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $pb.PbList<AccountAgent> get agents => $_getList(5);
+}
+
+class AccountAgent extends $pb.GeneratedMessage {
+  factory AccountAgent({
+    $core.String? id,
+    $core.String? deviceId,
+    $core.String? name,
+    $core.int? avatar,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (name != null) result.name = name;
+    if (avatar != null) result.avatar = avatar;
+    return result;
+  }
+
+  AccountAgent._();
+
+  factory AccountAgent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AccountAgent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AccountAgent',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aI(4, _omitFieldNames ? '' : 'avatar', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountAgent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccountAgent copyWith(void Function(AccountAgent) updates) =>
+      super.copyWith((message) => updates(message as AccountAgent))
+          as AccountAgent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AccountAgent create() => AccountAgent._();
+  @$core.override
+  AccountAgent createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AccountAgent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AccountAgent>(create);
+  static AccountAgent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get avatar => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set avatar($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAvatar() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAvatar() => $_clearField(4);
 }
 
 const $core.bool _omitFieldNames =

@@ -456,4 +456,28 @@ message ConversationView {
   string partial = 10; // Transient only. Never used as subsequent context.
   map<string,uint32> unread = 11;
   string last_thread = 12; // Account-local selection for a fresh client window.
+  AccountDirectory account_directory = 13; // Optional on a network-capable Host.
+}
+
+// Discovery only. A directory row grants no paired-host or file privileges.
+// IDs are stable across display name edits. The authenticated Host joins
+// device rows to public chat profiles; prompts and keys stay on their owner.
+message AccountDirectory {
+  string local_device_id = 1;
+  repeated AccountDevice devices = 2; // Other devices of this account.
+  bool ready = 3; // Both tables have been read at least once for this account.
+}
+message AccountDevice {
+  string id = 1;
+  string host_id = 2; // Same certificate fingerprint as LinkedHost.host_id.
+  string name = 3;
+  string platform = 4;
+  bool online = 5;
+  repeated AccountAgent agents = 6;
+}
+message AccountAgent {
+  string id = 1;
+  string device_id = 2;
+  string name = 3;
+  uint32 avatar = 4;
 }

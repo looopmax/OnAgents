@@ -135,6 +135,19 @@ pub(super) fn start(
         super::sync::mark_dirty(conn, id as i64)?;
         return Ok(());
     };
+    // A continuation would upload the entire session as a single history.
+    // Allow pre-account local history to stay local, never mix two accounts.
+    if conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_session_owners WHERE session_id=?1 AND scope<>''
+            AND scope<>(SELECT scope FROM temp.sync_context))",
+            [session],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(db)?
+    {
+        return Err("请切换回创建此会话的账号后再继续。".into());
+    }
     let changed = conn
         .execute(
             "UPDATE sessions SET latest_task=? WHERE id=? AND latest_task=?",

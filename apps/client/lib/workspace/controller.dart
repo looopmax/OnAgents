@@ -24,7 +24,11 @@ class WorkspaceController extends ChangeNotifier {
   bool _disposed = false;
   bool _connected = false;
   int _generation = 0;
-  Timer? _poll, _draftTimer;
+  Timer? _poll, _draftTimer, _directoryTimer;
+  bool _readingDirectory = false;
+  AccountDirectory? _directory;
+  List<AccountDevice> get accountDevices => _directory?.devices ?? const [];
+  String get localDeviceId => _directory?.localDeviceId ?? '';
   final _drafts = <String, String>{};
   final _retries = <String, ({String text, String target, String id})>{};
   Future<void> _draftQueue = Future.value();
@@ -74,6 +78,8 @@ class WorkspaceController extends ChangeNotifier {
       } else {
         _generation++;
         _poll?.cancel();
+        _directoryTimer?.cancel();
+        _directoryTimer = null;
         reading = false;
       }
     }
@@ -89,6 +95,7 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   void _accept(ConversationView next) {
+    _acceptDirectory(next);
     // A new reply can shift the newest page by two rows. Preserve the
     // boundary with any older pages already loaded in this window.
     if (older.isNotEmpty &&
@@ -103,6 +110,43 @@ class WorkspaceController extends ChangeNotifier {
     _poll?.cancel();
     if (next.pending != 0 && online && !_disposed) {
       _poll = Timer(const Duration(milliseconds: 400), _updateReply);
+    }
+  }
+
+  void _acceptDirectory(ConversationView view) {
+    if (!view.hasAccountDirectory() || _disposed) return;
+    _directory = view.accountDirectory;
+    _directoryTimer ??= Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => unawaited(refreshDirectory()),
+    );
+  }
+
+  // Only read the authenticated Host's local snapshot. Reading the empty
+  // thread neither moves the selection nor clears unread messages.
+  Future<void> refreshDirectory() async {
+    if (!ready || _disposed || _readingDirectory || book.pending != 0) return;
+    final generation = _generation;
+    _readingDirectory = true;
+    try {
+      final next = await client.read('');
+      if (_disposed || !online || generation != _generation) return;
+      if (next.hasAccountDirectory() && next.accountDirectory != _directory) {
+        _acceptDirectory(next);
+        _notify();
+      }
+    } catch (_) {
+      // A stale directory is never proof of connectivity.
+      if (_disposed || generation != _generation) return;
+      if (accountDevices.any((device) => device.online)) {
+        _directory = _directory!.deepCopy();
+        for (final device in accountDevices) {
+          device.online = false;
+        }
+        _notify();
+      }
+    } finally {
+      _readingDirectory = false;
     }
   }
 
@@ -316,6 +360,7 @@ class WorkspaceController extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _poll?.cancel();
+    _directoryTimer?.cancel();
     _draftTimer?.cancel();
     unawaited(_subscription.cancel());
     super.dispose();

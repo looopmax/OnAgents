@@ -1520,6 +1520,14 @@ const ConversationView$json = {
       '10': 'unread'
     },
     {'1': 'last_thread', '3': 12, '4': 1, '5': 9, '10': 'lastThread'},
+    {
+      '1': 'account_directory',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountDirectory',
+      '10': 'accountDirectory'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1545,5 +1553,72 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'YnVzeV90aHJlYWQYCCABKAlSCmJ1c3lUaHJlYWQSGAoHcGVuZGluZxgJIAEoDVIHcGVuZGluZx'
     'IYCgdwYXJ0aWFsGAogASgJUgdwYXJ0aWFsEkcKBnVucmVhZBgLIAMoCzIvLm9uYWdlbnRzLmxv'
     'Y2FsLnYzLkNvbnZlcnNhdGlvblZpZXcuVW5yZWFkRW50cnlSBnVucmVhZBIfCgtsYXN0X3Rocm'
-    'VhZBgMIAEoCVIKbGFzdFRocmVhZBo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tleRIU'
-    'CgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'VhZBgMIAEoCVIKbGFzdFRocmVhZBJQChFhY2NvdW50X2RpcmVjdG9yeRgNIAEoCzIjLm9uYWdl'
+    'bnRzLmxvY2FsLnYzLkFjY291bnREaXJlY3RvcnlSEGFjY291bnREaXJlY3RvcnkaOQoLVW5yZW'
+    'FkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+
+@$core.Deprecated('Use accountDirectoryDescriptor instead')
+const AccountDirectory$json = {
+  '1': 'AccountDirectory',
+  '2': [
+    {'1': 'local_device_id', '3': 1, '4': 1, '5': 9, '10': 'localDeviceId'},
+    {
+      '1': 'devices',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountDevice',
+      '10': 'devices'
+    },
+    {'1': 'ready', '3': 3, '4': 1, '5': 8, '10': 'ready'},
+  ],
+};
+
+/// Descriptor for `AccountDirectory`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List accountDirectoryDescriptor = $convert.base64Decode(
+    'ChBBY2NvdW50RGlyZWN0b3J5EiYKD2xvY2FsX2RldmljZV9pZBgBIAEoCVINbG9jYWxEZXZpY2'
+    'VJZBI6CgdkZXZpY2VzGAIgAygLMiAub25hZ2VudHMubG9jYWwudjMuQWNjb3VudERldmljZVIH'
+    'ZGV2aWNlcxIUCgVyZWFkeRgDIAEoCFIFcmVhZHk=');
+
+@$core.Deprecated('Use accountDeviceDescriptor instead')
+const AccountDevice$json = {
+  '1': 'AccountDevice',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'host_id', '3': 2, '4': 1, '5': 9, '10': 'hostId'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'platform', '3': 4, '4': 1, '5': 9, '10': 'platform'},
+    {'1': 'online', '3': 5, '4': 1, '5': 8, '10': 'online'},
+    {
+      '1': 'agents',
+      '3': 6,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountAgent',
+      '10': 'agents'
+    },
+  ],
+};
+
+/// Descriptor for `AccountDevice`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List accountDeviceDescriptor = $convert.base64Decode(
+    'Cg1BY2NvdW50RGV2aWNlEg4KAmlkGAEgASgJUgJpZBIXCgdob3N0X2lkGAIgASgJUgZob3N0SW'
+    'QSEgoEbmFtZRgDIAEoCVIEbmFtZRIaCghwbGF0Zm9ybRgEIAEoCVIIcGxhdGZvcm0SFgoGb25s'
+    'aW5lGAUgASgIUgZvbmxpbmUSNwoGYWdlbnRzGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuQW'
+    'Njb3VudEFnZW50UgZhZ2VudHM=');
+
+@$core.Deprecated('Use accountAgentDescriptor instead')
+const AccountAgent$json = {
+  '1': 'AccountAgent',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'avatar', '3': 4, '4': 1, '5': 13, '10': 'avatar'},
+  ],
+};
+
+/// Descriptor for `AccountAgent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List accountAgentDescriptor = $convert.base64Decode(
+    'CgxBY2NvdW50QWdlbnQSDgoCaWQYASABKAlSAmlkEhsKCWRldmljZV9pZBgCIAEoCVIIZGV2aW'
+    'NlSWQSEgoEbmFtZRgDIAEoCVIEbmFtZRIWCgZhdmF0YXIYBCABKA1SBmF2YXRhcg==');

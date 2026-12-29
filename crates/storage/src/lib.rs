@@ -125,7 +125,7 @@ impl Sqlite {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if !(0..=4).contains(&version) {
+        if !(0..=5).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -138,7 +138,7 @@ impl Sqlite {
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
         }
-        if (1..=3).contains(&version) {
+        if (1..=4).contains(&version) {
             backup_before_upgrade(&conn, path, version)?;
         }
         if version < 2 {
@@ -150,6 +150,15 @@ impl Sqlite {
         if version < 4 {
             sync::migrate(&conn)?;
         }
+        if version < 5 {
+            sync::migrate_scopes(&conn)?;
+        }
+        // A process restart must never silently select the previous account.
+        conn.execute_batch(
+            "CREATE TEMP TABLE sync_context(id INTEGER PRIMARY KEY CHECK(id=1),scope TEXT NOT NULL);
+             INSERT INTO sync_context VALUES(1,'');",
+        )
+        .map_err(db)?;
         device::ensure(&conn)?;
         // Crashes leave the attempt charged. Never infer or access files on boot.
         let mut query = conn
