@@ -76,7 +76,10 @@ fn compatible() -> bool {
     true
 }
 
-#[cfg(not(any(target_arch = "x86_64", all(target_os = "macos", target_arch = "aarch64"))))]
+#[cfg(not(any(
+    target_arch = "x86_64",
+    all(target_os = "macos", target_arch = "aarch64")
+)))]
 fn compatible() -> bool {
     false
 }

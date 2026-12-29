@@ -2,8 +2,8 @@
 //! A dropped future closes the pipe and kills its child, including on timeout.
 use onagents_models::*;
 use serde::{Deserialize, Serialize};
-use std::{path::Path, time::Duration};
 use std::process::Stdio;
+use std::{path::Path, time::Duration};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Serialize, Deserialize)]
@@ -89,20 +89,25 @@ pub async fn infer(
     Err(BAD_REPLY.into())
 }
 
-
 pub(crate) fn chatml_to_messages(prompt: &str) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
     for part in prompt.split("<|im_start|>").skip(1) {
         let trimmed = part.trim_end();
         let body = trimmed.strip_suffix("<|im_end|>").unwrap_or(trimmed);
-        let Some((role, content)) = body.split_once('\n') else { continue };
-        if !matches!(role, "system" | "user" | "assistant") { continue; }
+        let Some((role, content)) = body.split_once('\n') else {
+            continue;
+        };
+        if !matches!(role, "system" | "user" | "assistant") {
+            continue;
+        }
         let clean = content
             .trim_end()
             .strip_suffix("/no_think")
             .unwrap_or(content.trim_end())
             .trim_end();
-        if clean.trim().is_empty() || clean == "<think>\n\n</think>" { continue; }
+        if clean.trim().is_empty() || clean == "<think>\n\n</think>" {
+            continue;
+        }
         out.push(serde_json::json!({"role": role, "content": clean}));
     }
     if out.is_empty() {
@@ -134,7 +139,9 @@ impl SseAccumulator {
             if self.process_line(line.trim())? {
                 added = true;
             }
-            if self.finished { break; }
+            if self.finished {
+                break;
+            }
         }
         Ok(added)
     }
@@ -149,8 +156,12 @@ impl SseAccumulator {
     }
 
     fn process_line(&mut self, line: &str) -> Result<bool, String> {
-        if line.is_empty() || line.starts_with(':') { return Ok(false); }
-        let Some(payload) = line.strip_prefix("data:") else { return Ok(false); };
+        if line.is_empty() || line.starts_with(':') {
+            return Ok(false);
+        }
+        let Some(payload) = line.strip_prefix("data:") else {
+            return Ok(false);
+        };
         let data = payload.trim_start();
         if data == "[DONE]" {
             self.finished = true;
@@ -161,7 +172,10 @@ impl SseAccumulator {
             return Ok(false);
         };
         if let Some(err) = v.get("error") {
-            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("模型流式接口返回错误");
+            let msg = err
+                .get("message")
+                .and_then(|m| m.as_str())
+                .unwrap_or("模型流式接口返回错误");
             return Err(format!("流式模型错误：{msg}"));
         }
         if let Some(u) = v.get("usage") {
@@ -175,7 +189,11 @@ impl SseAccumulator {
         let mut added = false;
         if let Some(choices) = v.get("choices").and_then(|c| c.as_array()) {
             if let Some(first) = choices.first() {
-                if let Some(delta) = first.get("delta").and_then(|d| d.get("content")).and_then(|c| c.as_str()) {
+                if let Some(delta) = first
+                    .get("delta")
+                    .and_then(|d| d.get("content"))
+                    .and_then(|c| c.as_str())
+                {
                     if !delta.is_empty() {
                         self.text.push_str(delta);
                         added = true;
@@ -200,7 +218,10 @@ async fn send_openai_stream(
     if !cfg.api_key.trim().is_empty() {
         req = req.bearer_auth(cfg.api_key.trim());
     }
-    let resp = req.send().await.map_err(|e| format!("模型流式接口请求失败（{e}）：请检查 Base URL、网络与超时设置。"))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("模型流式接口请求失败（{e}）：请检查 Base URL、网络与超时设置。"))?;
     Ok(resp)
 }
 
@@ -231,11 +252,17 @@ pub async fn infer_openai(
         if txt.contains("stream_options") {
             // Older OpenAI-compatible servers may reject stream_options; retry without it.
             let mut fallback = req_body.clone();
-            if let Some(obj) = fallback.as_object_mut() { obj.remove("stream_options"); }
+            if let Some(obj) = fallback.as_object_mut() {
+                obj.remove("stream_options");
+            }
             resp = send_openai_stream(cfg, &fallback).await?;
         } else {
             let snippet: String = txt.chars().take(300).collect();
-            let snippet = if cfg.api_key.trim().is_empty() { snippet } else { snippet.replace(cfg.api_key.trim(), "***") };
+            let snippet = if cfg.api_key.trim().is_empty() {
+                snippet
+            } else {
+                snippet.replace(cfg.api_key.trim(), "***")
+            };
             return Err(format!("模型流式接口返回 HTTP 400：{snippet}"));
         }
     }
@@ -243,13 +270,27 @@ pub async fn infer_openai(
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
         let snippet: String = text.chars().take(300).collect();
-        let snippet = if cfg.api_key.trim().is_empty() { snippet } else { snippet.replace(cfg.api_key.trim(), "***") };
-        return Err(format!("模型流式接口返回 HTTP {}：{}", status.as_u16(), snippet));
+        let snippet = if cfg.api_key.trim().is_empty() {
+            snippet
+        } else {
+            snippet.replace(cfg.api_key.trim(), "***")
+        };
+        return Err(format!(
+            "模型流式接口返回 HTTP {}：{}",
+            status.as_u16(),
+            snippet
+        ));
     }
 
     let mut acc = SseAccumulator::default();
     while !acc.finished {
-        let Some(chunk) = resp.chunk().await.map_err(|e| format!("流式响应读取中断：{e}"))? else { break; };
+        let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("流式响应读取中断：{e}"))?
+        else {
+            break;
+        };
         if acc.feed(&chunk)? {
             partial(&acc.text);
         }
@@ -262,9 +303,19 @@ pub async fn infer_openai(
     if content.len() > MAX_TEXT {
         return Err("模型输出超出长度上限。".into());
     }
-    let input_tokens = if acc.prompt_tokens > 0 { (acc.prompt_tokens as u32).min(MAX_INPUT) } else { input_est.min(MAX_INPUT) }.max(1);
+    let input_tokens = if acc.prompt_tokens > 0 {
+        (acc.prompt_tokens as u32).min(MAX_INPUT)
+    } else {
+        input_est.min(MAX_INPUT)
+    }
+    .max(1);
     let output_est = (content.chars().count() / 2).max(1) as u32;
-    let output_tokens = (if acc.completion_tokens > 0 { acc.completion_tokens as u32 } else { output_est }).clamp(1, call.mode.limit());
+    let output_tokens = (if acc.completion_tokens > 0 {
+        acc.completion_tokens as u32
+    } else {
+        output_est
+    })
+    .clamp(1, call.mode.limit());
     Ok(Completion {
         text: content,
         input_tokens,
@@ -476,7 +527,8 @@ mod provider_tests {
     #[test]
     fn sse_tail_without_trailing_newline_is_parsed_on_finish() {
         let mut acc = SseAccumulator::default();
-        acc.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}").unwrap();
+        acc.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}")
+            .unwrap();
         assert_eq!(acc.text, "");
         acc.finish().unwrap();
         assert_eq!(acc.text, "OK");

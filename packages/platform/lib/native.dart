@@ -76,7 +76,9 @@ class NativeTransport extends BinaryTransport {
 Future<void> ensureLocalHostStarted() async {
   if (!localAvailable) return;
   final home = Platform.environment['HOME'];
-  final socketPath = home != null && home.startsWith('/') ? '$home/.local/share/onagents/host.sock' : '';
+  final socketPath = home != null && home.startsWith('/')
+      ? '$home/.local/share/onagents/host.sock'
+      : '';
   if (socketPath.isNotEmpty) {
     try {
       final s = await Socket.connect(

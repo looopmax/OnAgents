@@ -22,12 +22,24 @@ pub struct ModelProviderConfig {
     pub timeout_secs: u64,
 }
 
-fn default_mode() -> String { "openai".into() }
-fn default_base_url() -> String { "https://api.openai.com/v1".into() }
-fn default_model() -> String { "gpt-4o-mini".into() }
-fn default_temperature() -> f32 { 0.7 }
-fn default_max_tokens() -> u32 { 1024 }
-fn default_timeout_secs() -> u64 { 180 }
+fn default_mode() -> String {
+    "openai".into()
+}
+fn default_base_url() -> String {
+    "https://api.openai.com/v1".into()
+}
+fn default_model() -> String {
+    "gpt-4o-mini".into()
+}
+fn default_temperature() -> f32 {
+    0.7
+}
+fn default_max_tokens() -> u32 {
+    1024
+}
+fn default_timeout_secs() -> u64 {
+    180
+}
 
 impl Default for ModelProviderConfig {
     fn default() -> Self {
@@ -51,7 +63,9 @@ impl ModelProviderConfig {
             .unwrap_or_default()
     }
 
-    pub fn is_openai(&self) -> bool { self.mode == "openai" }
+    pub fn is_openai(&self) -> bool {
+        self.mode == "openai"
+    }
 
     pub fn is_openai_ready(&self) -> bool {
         self.is_openai()
@@ -83,25 +97,42 @@ mod tests {
 
     #[test]
     fn chat_url_variants() {
-        let mut c = ModelProviderConfig::default();
-        c.base_url = "https://api.openai.com/v1/".into();
+        let mut c = ModelProviderConfig {
+            base_url: "https://api.openai.com/v1/".into(),
+            ..Default::default()
+        };
         assert_eq!(c.chat_url(), "https://api.openai.com/v1/chat/completions");
         c.base_url = "http://127.0.0.1:11434/v1".into();
         assert_eq!(c.chat_url(), "http://127.0.0.1:11434/v1/chat/completions");
         c.base_url = "https://api.deepseek.com".into();
         assert_eq!(c.chat_url(), "https://api.deepseek.com/v1/chat/completions");
         c.base_url = "http://localhost:8000/custom/chat/completions".into();
-        assert_eq!(c.chat_url(), "http://localhost:8000/custom/chat/completions");
+        assert_eq!(
+            c.chat_url(),
+            "http://localhost:8000/custom/chat/completions"
+        );
     }
 
     #[test]
     fn partial_json_loads_defaults_and_readiness() {
-        let cfg: ModelProviderConfig = serde_json::from_str(r#"{"base_url":"http://127.0.0.1:9/v1","api_key":"k"}"#).unwrap();
+        let cfg: ModelProviderConfig =
+            serde_json::from_str(r#"{"base_url":"http://127.0.0.1:9/v1","api_key":"k"}"#).unwrap();
         assert_eq!(cfg.model, "gpt-4o-mini");
         assert_eq!(cfg.timeout_secs, 180);
         assert!(cfg.is_openai_ready());
-        assert!(!ModelProviderConfig::default().is_openai_ready(), "default blank api_key not ready");
-        assert!(!ModelProviderConfig { model: " ".into(), ..Default::default() }.is_openai_ready());
-        assert!(!ModelProviderConfig { mode: "local_gguf".into(), ..Default::default() }.is_openai_ready());
+        assert!(
+            !ModelProviderConfig::default().is_openai_ready(),
+            "default blank api_key not ready"
+        );
+        assert!(!ModelProviderConfig {
+            model: " ".into(),
+            ..Default::default()
+        }
+        .is_openai_ready());
+        assert!(!ModelProviderConfig {
+            mode: "local_gguf".into(),
+            ..Default::default()
+        }
+        .is_openai_ready());
     }
 }

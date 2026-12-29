@@ -162,7 +162,10 @@ struct TokenUser {
 impl TokenUser {
     fn has_github(&self) -> bool {
         self.app_metadata["provider"] == "github"
-            || self.identities.iter().any(|identity| identity["provider"] == "github")
+            || self
+                .identities
+                .iter()
+                .any(|identity| identity["provider"] == "github")
     }
 }
 
@@ -644,10 +647,7 @@ impl SupabaseClient {
             .join(",");
         self.rest(
             reqwest::Method::DELETE,
-            &format!(
-                "{}/rest/v1/punch_signals?id=in.({list})",
-                self.base_url
-            ),
+            &format!("{}/rest/v1/punch_signals?id=in.({list})", self.base_url),
             Some("return=minimal"),
             None,
             session,

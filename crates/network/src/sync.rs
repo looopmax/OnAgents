@@ -295,7 +295,9 @@ impl AccountSync {
         let mut all_owned: BTreeSet<String> = self
             .devices
             .iter()
-            .filter(|d| d.revoked_at.is_none() && d.cert_sha256.len() == 64 && !d.endpoints.is_empty())
+            .filter(|d| {
+                d.revoked_at.is_none() && d.cert_sha256.len() == 64 && !d.endpoints.is_empty()
+            })
             .map(|d| d.cert_sha256.clone())
             .collect();
         all_owned.insert(view.host_id.clone());
