@@ -19,6 +19,8 @@ fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> Result<T, E
     catch_unwind(AssertUnwindSafe(|| call(&mut host))).unwrap_or_else(|_| {
         // Never let an unwind cross the ABI, or reuse partially mutated state.
         host.visible = false;
+        host.controller = None;
+        host.chats = None;
         host.harness = None;
         Err(Error::Internal)
     })

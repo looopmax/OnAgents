@@ -19,6 +19,7 @@ import 'controller.dart';
 import 'group_editor.dart';
 import 'sidebar.dart';
 import 'thread.dart';
+import 'welcome.dart';
 
 class WorkspacePage extends StatefulWidget {
   const WorkspacePage({
@@ -116,7 +117,9 @@ class _WorkspacePageState extends State<WorkspacePage>
       final yes = await confirm(
         context,
         '还没有可用成员',
-        '先在本机创建智能体，或确认同账号设备已经同步。',
+        state.controlsOtherHosts
+            ? '请在运行智能体的电脑上登录同一 GitHub 账号，稍后再试。'
+            : '先在本机创建智能体，或确认同账号设备已经同步。',
         '知道了',
       );
       if (yes && mounted) closeMenu();
@@ -490,45 +493,12 @@ class _WorkspacePageState extends State<WorkspacePage>
         tasks: tasks,
       );
     }
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(26),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ClipRRect(
-                borderRadius: BorderRadius.all(Radius.circular(20)),
-                child: RouteArt(),
-              ),
-              const SizedBox(height: 27),
-              Text(
-                '添加你的第一个智能体',
-                style: type(23, weight: FontWeight.w700),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '为它取个名字，写下职责，就可以开始一对一对话。',
-                style: type(14, color: subtle, height: 1.6),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 23),
-              FilledButton.icon(
-                onPressed: state.ready ? agentPanel : null,
-                icon: const Icon(LucideIcons.plus, size: 17),
-                label: const Text('添加智能体'),
-              ),
-              if (state.session.view?.hasDevice() == true)
-                TextButton(
-                  onPressed: () => _openDevices(context),
-                  child: const Text('关联其他设备'),
-                ),
-            ],
-          ),
-        ),
-      ),
+    return WorkspaceWelcome(
+      state: state,
+      select: select,
+      add: agentPanel,
+      group: groupPanel,
+      devices: () => _openDevices(context),
     );
   }
 

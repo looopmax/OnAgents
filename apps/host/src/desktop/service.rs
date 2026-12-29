@@ -341,6 +341,7 @@ impl Host {
             model_management: true,
             nearby_discovery: true,
             conversations: true,
+            account_link: false,
         });
         view.hosts = Some(self.directory());
         view.local_model = Some(model.clone());

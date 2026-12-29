@@ -57,7 +57,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    auth = widget.auth ?? GitHubAuth();
+    auth = widget.auth ?? GitHubAuth(widget.transport);
     session = LocalSession(widget.transport);
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;

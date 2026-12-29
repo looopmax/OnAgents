@@ -155,6 +155,7 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
     assert_eq!(
         result.capabilities,
         Some(HostCapabilities {
+            account_link: true,
             conversations: true,
             ..Default::default()
         })

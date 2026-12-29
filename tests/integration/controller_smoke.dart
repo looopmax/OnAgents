@@ -1,0 +1,320 @@
+// Run via tool/check_controller.sh. The HTTP client, foreground adapter,
+// binary framing, SQLite journals, signing and relay encryption are real.
+// Auth, the coordinator and inference services use local, isolated fixtures.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/account_link.dart';
+import 'package:onagents_platform/native.dart';
+
+import 'account_smoke.dart' show save, until;
+import 'smoke_support.dart' show check, log;
+
+class _Port extends AccountTransport {
+  _Port(this.process)
+    : stream = StreamIterator(process.stdout.map(Uint8List.fromList));
+  final Process process;
+  final StreamIterator<Uint8List> stream;
+  Future<void> tail = Future.value();
+  Uint8List rest = Uint8List(0);
+  int received = 0;
+
+  Future<Uint8List> _read(int count) async {
+    final result = Uint8List(count);
+    int pos = 0;
+    while (pos < count) {
+      if (rest.isEmpty) {
+        check(
+          await stream.moveNext().timeout(const Duration(seconds: 10)),
+          'native adapter stopped',
+        );
+        rest = stream.current;
+      }
+      final take = rest.length.clamp(0, count - pos);
+      result.setRange(pos, pos + take, rest);
+      rest = Uint8List.sublistView(rest, take);
+      pos += take;
+    }
+    return result;
+  }
+
+  @override
+  Future<Uint8List> exchange(Uint8List body) {
+    final result = tail.then((_) async {
+      process.stdin.add(
+        (ByteData(4)..setUint32(0, body.length)).buffer.asUint8List(),
+      );
+      process.stdin.add(body);
+      await process.stdin.flush();
+      final length = ByteData.sublistView(await _read(4)).getUint32(0);
+      check(length <= maxReplyBytes, 'invalid length');
+      final data = await _read(length);
+      if (body.isNotEmpty && Command.fromBuffer(body).hasAccountLink()) {
+        final res = Reply.fromBuffer(data);
+        if (res.error.isNotEmpty) {
+          log(
+            'controller rejected ${Command.fromBuffer(body).accountLink.action.name}: ${res.error}',
+          );
+        } else if (Command.fromBuffer(body).accountLink.action ==
+            LinkAction.LINK_RECEIVE) {
+          received++;
+        }
+      }
+      return data;
+    });
+    tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  @override
+  Future<void> start() => throw UnsupportedError('already launched');
+
+  Future<void> sync() async {
+    final view = (await request(Command(version: 3))).snapshot;
+    check(
+      view.capabilities.accountLink && !view.capabilities.inference,
+      'missing control-only mode',
+    );
+  }
+
+  Future<void> suspend() async {
+    pauseSync();
+    await exchange(Uint8List(0));
+  }
+
+  Future<void> dispose() async {
+    await unbindAccount();
+    await tail;
+    await process.stdin.close();
+    await stream.cancel();
+    check(
+      await process.exitCode.timeout(const Duration(seconds: 5)) == 0,
+      'native adapter failed',
+    );
+  }
+}
+
+Future<void> main(List<String> args) async {
+  final dir = await Directory.systemTemp.createTemp('oa-device-');
+  final process = await Process.start('python3', [
+    '-B',
+    'account_cluster.py',
+    File(args.first).absolute.path,
+  ]);
+  final port = _Port(await Process.start(args.last, [dir.path]));
+  final stderrPump = process.stderr
+      .transform(utf8.decoder)
+      .listen(stderr.write);
+  final input = StreamIterator(
+    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+  );
+  Future<dynamic> response([Map<String, dynamic>? request]) async {
+    if (request != null) process.stdin.writeln(jsonEncode(request));
+    check(
+      await input.moveNext().timeout(const Duration(seconds: 35)),
+      'fixture stopped',
+    );
+    return jsonDecode(input.current);
+  }
+
+  Future<ConversationClient> login({bool other = false}) async {
+    final path =
+        await response({'action': 'controller', 'other': other}) as String;
+    final profile = jsonDecode(await File(path).readAsString()) as Map;
+    final user = profile['user_id'] as String;
+    port.bindAccount(
+      owner: user,
+      url: profile['supabase_url'] as String,
+      publishable: profile['anon_key'] as String,
+      access: () => profile['access_token'] as String,
+    );
+    await port.sync();
+    return ConversationClient(port, user);
+  }
+
+  try {
+    final config = await response() as Map;
+    final sockets = (config['sockets'] as Map).cast<String, String>();
+    final owners = (config['owners'] as Map).cast<String, String>();
+    ConversationClient desktop(String n) =>
+        ConversationClient(NativeTransport('', sockets[n]!), owners[n]!);
+    final a = desktop('A'), b = desktop('B');
+    await response({'action': 'configure', 'host': 'A'});
+    await save(a, '主编');
+    await save(b, '审阅');
+    final client = await login();
+    Future<AccountDirectory> directory(ConversationClient c, int count) =>
+        until<AccountDirectory>(
+          'controller account directory ($count peers)',
+          () async {
+            final d = (await c.read('')).accountDirectory;
+            return d.ready &&
+                    d.devices.length == count &&
+                    d.devices.every((v) => v.online && v.agents.length == 1)
+                ? d
+                : null;
+          },
+        );
+    final roster = await directory(client, 2);
+    String route(String name) =>
+        'remote/${roster.devices.expand((d) => d.agents).singleWhere((p) => p.name == name).id}';
+    final lead = route('主编'), editor = route('审阅');
+    await until<bool>(
+      'controller shown as a device, without invented Agents',
+      () async {
+        final d = (await a.read('')).accountDirectory;
+        return d.devices.any(
+              (x) =>
+                  x.id == roster.localDeviceId && x.online && x.agents.isEmpty,
+            )
+            ? true
+            : null;
+      },
+    );
+    log(
+      'PASS  native foreground controller sees both desktop Agents, no fake profile is advertised',
+    );
+    await client.read(editor);
+    await client.send(editor, '检查这个测试句子。', id: client.newId());
+    await until<bool>('remote reply', () async {
+      final view = await client.read(editor);
+      if (view.pending != 0) return null;
+      check(
+        view.messages.length == 2 && view.messages.last.text == 'B · 第 1 次回复',
+        'wrong private reply',
+      );
+      return true;
+    }, seconds: 80);
+    log('PASS  encrypted turn from the mobile ABI executed on Host B');
+    await client.draft(editor, '未发送的草稿');
+    await port.suspend();
+    var refused = false;
+    try {
+      await client.read(editor);
+    } on HarnessInactive {
+      refused = true;
+    }
+    check(refused, 'access during pause');
+    port.resumeSync();
+    await port.sync();
+    final after = await directory(client, 2);
+    check(
+      after.localDeviceId == roster.localDeviceId,
+      'resume replaced identity',
+    );
+    final restored = await client.read(editor);
+    check(
+      restored.draft == '未发送的草稿' && restored.messages.length == 2,
+      'draft or transcript lost',
+    );
+    log(
+      'PASS  leaving and re-entering the ABI preserves identity, draft and chat',
+    );
+
+    const thread = 'group/foreground';
+    await client.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_GROUP,
+        thread: thread,
+        group: ChatGroup(
+          id: 'foreground',
+          name: '跨端协作',
+          agentIds: [lead, editor],
+          lead: lead,
+        ),
+      ),
+    );
+    await client.send(thread, '两台设备一起处理。', target: editor, id: client.newId());
+    Future<ConversationView> complete(
+      ConversationClient c,
+      int rows, {
+      bool goal = false,
+    }) => until<ConversationView>('group of $rows messages', () async {
+      if (!(await c.read('')).groups.any((g) => g.id == 'foreground')) {
+        return null;
+      }
+      final v = await c.read(thread);
+      if (v.pending != 0 ||
+          v.messages.length < rows ||
+          (goal && v.goal.state != GoalState.GOAL_SUCCEEDED)) {
+        return null;
+      }
+      check(
+        v.messages.length == rows &&
+            v.messages.every((m) => m.state == ChatState.POSTED),
+        'inconsistent transcript',
+      );
+      return v;
+    }, seconds: 115);
+    final posted = await complete(client, 2);
+    check(posted.messages.last.text == 'B · 第 2 次回复', 'incorrect mention');
+    await complete(a, 2);
+    await complete(b, 2);
+    log(
+      'PASS  controller created an all-remote group and mentioned B, both Hosts saw the transcript',
+    );
+    await client.request(
+      ConversationCommand(
+        action: ConversationAction.START_GOAL,
+        thread: thread,
+        text: '核对活动安排并汇总。',
+      ),
+    );
+    final done = await complete(client, 6, goal: true);
+    check(done.goal.steps.length == 3, 'unbounded goal');
+    check(done.messages.last.text.startsWith('A · '), 'wrong lead');
+    final replica = await complete(b, 6, goal: true);
+    check(
+      replica.messages.last.text == done.messages.last.text,
+      'divergent replicas',
+    );
+    check(port.received > 2, 'no inbox activity');
+    log(
+      'PASS  one goal on the controller triggered planning on A, execution on B and synthesis on A',
+    );
+
+    await port.unbindAccount();
+    final outsider = await login(other: true);
+    final third = await until<ConversationView>('different account', () async {
+      final v = await outsider.read('');
+      return v.accountDirectory.ready ? v : null;
+    });
+    check(
+      third.groups.isEmpty &&
+          third.accountDirectory.devices.every(
+            (d) => d.agents.every((p) => p.name != '主编' && p.name != '审阅'),
+          ),
+      'leaked shared account',
+    );
+    refused = false;
+    try {
+      await client.read(thread);
+    } on HarnessInactive {
+      refused = true;
+    }
+    check(refused, 'stale command accepted');
+    final again = await login();
+    check(
+      (await directory(again, 2)).localDeviceId == roster.localDeviceId,
+      're-login changed identity',
+    );
+    check(
+      (await again.read(editor)).messages.length == 2,
+      'history lost or replayed',
+    );
+    log(
+      'PASS  switching accounts rejects old conversations and restores the correct workspace',
+    );
+  } finally {
+    await port.dispose();
+    await process.stdin.close();
+    await input.cancel();
+    final code = await process.exitCode.timeout(const Duration(seconds: 20));
+    await stderrPump.cancel();
+    await dir.delete(recursive: true);
+    check(code == 0, 'fixture failure');
+  }
+}

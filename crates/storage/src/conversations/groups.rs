@@ -20,6 +20,31 @@ pub struct GroupDirectory {
 }
 
 impl GroupDirectory {
+    /// Project authenticated public IDs first. An executing Host may add
+    /// local profile aliases afterwards. A controller has no local agents.
+    pub fn from_roster(roster: &AccountDirectory) -> Self {
+        if !roster.ready {
+            return Self::default();
+        }
+        let mut directory = Self {
+            local: roster.local_device_id.clone(),
+            ..Self::default()
+        };
+        for d in &roster.devices {
+            if d.online {
+                directory.online.insert(d.id.clone());
+            }
+            for p in &d.agents {
+                if p.device_id == d.id {
+                    directory
+                        .members
+                        .insert(format!("remote/{}", p.id), p.clone());
+                }
+            }
+        }
+        directory
+    }
+
     fn id_for(&self, public: &AccountAgent) -> String {
         if public.device_id == self.local {
             if let Some((id, _)) = self

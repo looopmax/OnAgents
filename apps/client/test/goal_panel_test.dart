@@ -160,6 +160,7 @@ void main() {
     expect(find.textContaining('调用预算：4 次'), findsOneWidget);
     expect(find.textContaining('平板'), findsWidgets);
     expect(find.textContaining('不会授予工具权限'), findsOneWidget);
+    expect(find.byKey(const ValueKey('goal-recall')), findsNothing);
     expect(state.started, isNull);
     expect(tester.takeException(), isNull);
 

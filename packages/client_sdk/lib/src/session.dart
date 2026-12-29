@@ -39,6 +39,7 @@ class LocalSession {
   void pause() {
     if (_disposed || !embedded || _paused) return;
     _paused = true;
+    (transport as ForegroundTransport).pauseSync();
     _generation++;
     _timer?.cancel();
     _uncertain |= sending;
@@ -49,6 +50,7 @@ class LocalSession {
   Future<void> resume() async {
     if (_disposed || !embedded || !_paused) return;
     _paused = false;
+    (transport as ForegroundTransport).resumeSync();
     if (!_stopped) await connect();
   }
 
@@ -428,6 +430,7 @@ class LocalSession {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    if (embedded) (transport as ForegroundTransport).pauseSync();
     _timer?.cancel();
     unawaited(_changes.close());
   }

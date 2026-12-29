@@ -2,7 +2,30 @@
 
 Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立的 `dev.looopmax.onagents:harness` 进程运行共享 Rust Harness，独占工作区写锁。两者使用同一应用 UID。进程隔离让服务可以在 UI 无响应时完成已接收的工作，两端仍共享应用沙箱。
 
-手机启动后展示[登录与本机 Harness 状态](screenshots/github-android.png)。登录与恢复会话需要联网。登录有效期间可以在本地管理设备、智能体和群组，保存聊天草稿。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
+手机启动后展示[登录与本机 Harness 状态](screenshots/github-android.png)。登录与恢复需要联网。使用同一 GitHub 账号的设备自动出现在侧栏。点击远端智能体可私聊、发起群聊。手机可以调度运行在不同电脑上的智能体，不公开本机未接入推理的成员资料。手机端暂不运行模型、授权文件或发现附近设备。正常退到后台时释放写锁，回来后重新读取工作区。
+
+## 手机连接两台电脑
+
+| 选择智能体 | 设备列表 | 跨设备私聊 |
+| --- | --- | --- |
+| <img src="screenshots/workspace-android-home.png" width="256" alt="手机登录后可直接选择在线智能体"> | <img src="screenshots/workspace-android-devices.png" width="256" alt="按电脑列出当前账号的智能体"> | <img src="screenshots/workspace-android-private.png" width="256" alt="木棉在书房电脑上回答了手机发来的问题"> |
+
+| 跨设备建群 | 分工与状态 | 协作结果 |
+| --- | --- | --- |
+| <img src="screenshots/workspace-android-members.png" width="256" alt="在两台设备各选一名成员"> | <img src="screenshots/workspace-android-steps.png" width="256" alt="规划和汇总在书房电脑，协作在星河工作站"> | <img src="screenshots/workspace-android-goal.png" width="256" alt="手机收到三步协作成果"> |
+
+2026-12-29 的隔离联测使用 Android 7.1 x86_64 模拟器、两个独立目录和进程的 Linux Host，以及两份 Qwen3-1.7B。授权、目录与中继由本机测试服务模拟，单独生成的测试包只对该回环地址开放测试授权。正式版仍要求 HTTPS。手机发出私聊后退到桌面，等电脑执行完，再返回取得回复。手机创建 Orbit 群，选中书房电脑的木棉和星河工作站的砚青。一次提交月球展览目标，经历规划、协作、汇总三次模型调用。[覆盖安装后的工作台](screenshots/workspace-android-restored.png)保留了同一账号的群组与结果。这里验证的是三端进程间的协作。还需要独立真机、真实 GitHub 登录和公网环境的验收。
+
+### 哪个进程负责什么
+
+- 客户端从安全存储恢复授权，按需续期，访问固定项目的设备表、智能体表、收件箱和投递接口。HTTP 不跟随重定向。只有当前账号、当前前台会话的结果能进入工作区。OAuth 令牌不会写入本机协议。
+- Rust 使用账号独立的签名和收件密钥校验发送方、收件设备、消息类型和有效期。大目录分块传递，单块上限 48 KiB，总计不超过 2 MiB。聊天记录、已处理位置和待发送消息存储在工作区。中继确认后才删除待发项。
+- 手机建群时，调度状态由手机持有。保持前台可持续派发后续步骤。进入后台会暂停网络和调度，已送到远端的请求可以继续执行。重新打开后检查未过期的回执。超过有效期的任务不能保证恢复，也不会自动重复调用模型。
+- 本机登录会话由 Android Keystore 保护。设备签名和收件密钥依赖应用私有目录与禁止备份设置，尚未迁入硬件密钥库。
+
+`tool/check_controller.sh` 在 Linux 或 macOS 上通过真实 C ABI、Dart 传输和两个桌面进程检查目录、私聊、离开与恢复、全远端群、目标及换号隔离。授权和模型使用可重复的测试服务。详见[七阶段验收记录](roadmap.md)。
+
+## 旧版工作区
 
 | 历史版本的任务工作区 | 主动停止后 |
 | --- | --- |
@@ -76,7 +99,7 @@ Flutter 通道为 `dev.looopmax.onagents/harness.v1`。方法 `exchange` 接收�
 
 ### iOS 与鸿蒙的接入边界
 
-Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台。iOS 常规应用无法任意启动独立常驻子进程，鸿蒙需按应用模型验证可用的独立服务。两端在满足隔离和生命周期要求前，持续执行的目标路径是连接已配对的远端 Host。当前尚未交付该移动客户端路径。
+Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台。iOS 常规应用无法任意启动独立常驻子进程，鸿蒙需按应用模型验证可用的独立服务。两端在满足隔离和生命周期要求前，持续执行的目标路径是连接已配对的远端 Host。Android 已通过账号中继连接远端 Host。其他原生系统的验证进展见[七阶段验收记录](roadmap.md)。
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
@@ -177,7 +200,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-
 | Android 7.0 · ARMv7 和 Android 7.1、11 · x86_64 模拟器 | 对应架构的 release APK 均通过全流程。连续启动三次，进程、任务、Activity 和已打开的设备弹窗保持不变。通过 Flutter 创建成员，进入后台后内核写锁消失，返回后只有一个写入器。重建 Activity 不会覆盖手动停止。显式重启、强制终止进程后冷启动、竞争写锁并释放后原地重试均通过 |
 | 写入后立即离开 · Android 7.1 | 通过界面将设备改名为 Orbit，保存后立即回桌面。返回前台和再次启动均读回 Orbit。只读核对副本，设备修订号从 1 增至 2，SQLite 完整性检查通过 |
 | 引擎接管与失焦 | [JVM 通道检查](../tool/check_android_channel.sh)连续通过五轮，覆盖旧引擎打开失败后重试、丢弃迟到回执、手动停止和解绑。使用真实 Flutter 消息编解码、Kotlin、JNI、Rust 和 SQLite。[窗口测试](../apps/client/test/foreground_test.dart)在 320 和 860 逻辑像素宽度模拟隐藏、重新可见和恢复焦点，验证每次恢复只同步一次 |
-| 三个 APK | `arm64-v8a`、`armeabi-v7a`、`x86_64` 均通过开发签名、启动模式、四个 JNI 入口、ELF 和 ZIP 对齐检查。没有申请网络、外部存储或前台服务权限 |
+| 三个 APK | `arm64-v8a`、`armeabi-v7a`、`x86_64` 均通过开发签名、启动模式、四个 JNI 入口、ELF 和 ZIP 对齐检查。当时的版本未申请网络、外部存储或前台服务权限。当前登录和账号中继需要网络权限 |
 | Android 7.0 · ARM 原生库 | 在 ARM64 和 ARMv7 模拟器内运行 NDK 链接的 [C 调用程序](../crates/mobile/tests/abi.c)，使用与 APK 相同的 Rust release 静态库和随包 SQLite。12 线程接管、无效凭据、短缓冲区、停止与重启均通过 |
 | Android 原生回归 | 在 Android 7.0 的 ARM64、ARMv7 和 Android 7.1 的 x86_64 模拟器上分别运行 [12 项嵌入与 4 项移动宿主测试](../tool/check_embedded_android.sh)，三个架构均通过。这里测试的是 Rust 代码，未加载 Flutter 界面 |
 | [独立 Harness 源码包](../tool/build_harness.py) | 在无 Flutter 工程的临时目录中构建，通过 12 项嵌入测试、4 项移动宿主测试和 C 调用检查。重复执行的测试不再计入 188 项 |

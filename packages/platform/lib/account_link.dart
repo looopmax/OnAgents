@@ -1,0 +1,488 @@
+/// The foreground platform owns authenticated HTTP. All conversation and
+/// cryptographic operations use the same byte transport as the workspace.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+
+import 'src/auth/supabase.dart' show AuthProject, Json, unixTime;
+
+typedef _Request = Future<Reply> Function(Command);
+
+/// One sync worker per foreground transport. A new login never inherits the
+/// previous lease, outstanding HTTP responses, cursor or retry timer.
+abstract class AccountTransport extends ForegroundTransport {
+  _Worker? _worker;
+  DeviceProfile? _device;
+  bool _paused = false;
+  int _foreground = 0;
+
+  void bindAccount({
+    required String owner,
+    required String url,
+    required String publishable,
+    required String? Function() access,
+    http.Client Function()? client,
+  }) {
+    final project = AuthProject(url, publishable);
+    final current = _worker;
+    if (current != null &&
+        current.owner == owner &&
+        current.project.origin == project.origin &&
+        current.project.key == project.key) {
+      current.access = access;
+      current.wake();
+      return;
+    }
+    unawaited(unbindAccount());
+    final worker = _worker = _Worker(
+      super.request,
+      owner,
+      project,
+      access,
+      client ?? http.Client.new,
+    );
+    final device = _device;
+    if (!_paused && device != null) worker.start(device);
+  }
+
+  Future<void> unbindAccount() async {
+    final previous = _worker;
+    _worker = null;
+    if (previous != null) await previous.close();
+  }
+
+  @override
+  void pauseSync() {
+    _foreground++;
+    _paused = true;
+    _device = null;
+    _worker?.pause();
+  }
+
+  @override
+  void resumeSync() {
+    // Wait for the new foreground owner's successful SYNC before reopening.
+    _paused = false;
+  }
+
+  @override
+  Future<Reply> request(Command command) async {
+    if (command.operation == Operation.ACCOUNT_LINK ||
+        command.hasAccountLink()) {
+      throw const FormatException('只能通过账号连接处理同步操作。');
+    }
+    final worker = _worker;
+    final foreground = _foreground;
+    if (_paused) throw const HarnessInactive();
+    if (command.operation == Operation.CONVERSATION) {
+      if (worker == null || worker.owner != command.conversation.owner) {
+        throw const HarnessInactive();
+      }
+      await worker.ensureOpen();
+      if (foreground != _foreground || worker != _worker) {
+        throw const HarnessInactive();
+      }
+    }
+    final reply = await super.request(command);
+    if (foreground != _foreground) throw const HarnessInactive();
+    if (reply.stopping) {
+      _foreground++;
+      _worker?.pause();
+      _device = null;
+    } else if (reply.hasSnapshot() &&
+        reply.snapshot.capabilities.accountLink &&
+        reply.snapshot.hasDevice()) {
+      _device = reply.snapshot.device.deepCopy();
+      _worker?.start(_device!);
+    } else if (command.operation == Operation.CONVERSATION) {
+      if (worker != _worker) throw const HarnessInactive();
+      if (command.conversation.action != ConversationAction.READ_CHAT) {
+        worker?.wake();
+      }
+    }
+    return reply;
+  }
+}
+
+class _Worker {
+  _Worker(this.send, this.owner, this.project, this.access, this.makeClient);
+  final _Request send;
+  final String owner;
+  final AuthProject project;
+  String? Function() access;
+  final http.Client Function() makeClient;
+  DeviceProfile? _device;
+  http.Client? _client;
+  LinkState? _identity;
+  LinkState? _mailbox;
+  Future<void>? _opening;
+  Timer? _timer;
+  bool _running = false;
+  bool _soon = false;
+  int _epoch = 0;
+  int _heartbeat = 0;
+  int _directory = 0;
+  int _errors = 0;
+  int _activeUntil = 0;
+
+  void start(DeviceProfile device) {
+    if (_device?.name != device.name || _device?.revision != device.revision) {
+      _heartbeat = 0;
+    }
+    _device = device;
+    if (_client == null) {
+      _client = makeClient();
+      wake();
+    } else if (_heartbeat == 0) {
+      wake();
+    }
+  }
+
+  void pause() {
+    _epoch++;
+    _timer?.cancel();
+    _timer = null;
+    _client?.close();
+    _client = null;
+    _identity = null;
+    _mailbox = null;
+    _opening = null;
+    _running = false;
+    _soon = false;
+    _heartbeat = 0;
+    _directory = 0;
+    _errors = 0;
+  }
+
+  Future<void> close() async {
+    final lease = _identity?.lease;
+    pause();
+    if (lease == null) return;
+    try {
+      await send(
+        _command(
+          LinkFrame(action: LinkAction.LINK_CLOSE, owner: owner, lease: lease),
+        ),
+      ).timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // The previous engine may already have left, invalidating the lease.
+    }
+  }
+
+  void _check(int epoch) {
+    if (epoch != _epoch || _client == null || access() == null) {
+      throw const HarnessInactive();
+    }
+  }
+
+  void wake() {
+    if (_client == null) return;
+    _activeUntil = unixTime + 15;
+    if (_running) {
+      _soon = true;
+      return;
+    }
+    _timer?.cancel();
+    _timer = Timer(Duration.zero, () => unawaited(_run()));
+  }
+
+  Command _command(LinkFrame frame) => Command(
+    version: protocolVersion,
+    operation: Operation.ACCOUNT_LINK,
+    accountLink: frame,
+  );
+
+  Future<LinkState> _ipc(int epoch, LinkFrame frame) async {
+    _check(epoch);
+    final reply = await send(_command(frame..owner = owner));
+    _check(epoch);
+    if (!reply.hasAccountLink() ||
+        reply.accountLink.lease.isEmpty ||
+        (frame.lease.isNotEmpty && frame.lease != reply.accountLink.lease)) {
+      // A dropped engine can invalidate an in-flight read. Never retry
+      // application writes here. Re-establish just the account channel.
+      _identity = null;
+      _mailbox = null;
+      _heartbeat = 0;
+      _directory = 0;
+      throw const HarnessInactive();
+    }
+    return reply.accountLink;
+  }
+
+  Future<void> ensureOpen() {
+    if (_identity != null) {
+      _check(_epoch);
+      return Future.value();
+    }
+    final epoch = _epoch;
+    return _opening ??= _open(epoch).whenComplete(() {
+      if (epoch == _epoch) _opening = null;
+    });
+  }
+
+  Future<void> _open(int epoch) async {
+    final identity = await _ipc(epoch, LinkFrame(action: LinkAction.LINK_OPEN));
+    _check(epoch);
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(identity.fingerprint) ||
+        identity.publicKey.length != 44) {
+      throw const FormatException();
+    }
+    _identity = identity;
+  }
+
+  Future<LinkState> _rows(int epoch, LinkAction action, Json data) async {
+    final bytes = utf8.encode(jsonEncode(data));
+    if (bytes.length > 2 * 1024 * 1024) throw const FormatException();
+    const chunk = 48 * 1024;
+    late LinkState result;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      final end = min(bytes.length, i + chunk);
+      result = await _ipc(
+        epoch,
+        LinkFrame(
+          action: action,
+          lease: _identity!.lease,
+          offset: i,
+          more: end != bytes.length,
+          block: Uint8List.sublistView(bytes, i, end),
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Only fixed Supabase endpoints are used. Ignore redirects, never pass a
+  /// URL supplied by a row to the HTTP client, and bound both time and size.
+  Future<Object?> _web(
+    int epoch,
+    String path, {
+    Map<String, String>? query,
+    Json? body,
+    String? prefer,
+  }) async {
+    _check(epoch);
+    final request = http.Request(
+      body == null ? 'GET' : 'POST',
+      project.origin.replace(path: path, queryParameters: query),
+    )..followRedirects = false;
+    request.headers.addAll({
+      'apikey': project.key,
+      'Authorization': 'Bearer ${access()!}',
+      'Content-Type': 'application/json',
+      'Prefer': ?prefer,
+    });
+    if (body != null) request.bodyBytes = utf8.encode(jsonEncode(body));
+    final client = _client!;
+    Future<Object?> fetch() async {
+      final response = await client.send(request);
+      final data = BytesBuilder(copy: false);
+      await for (final part in response.stream) {
+        _check(epoch);
+        if (data.length + part.length > 2 * 1024 * 1024) {
+          throw const FormatException();
+        }
+        data.add(part);
+      }
+      _check(epoch);
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw const _Denied();
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw const FormatException();
+      }
+      if (data.isEmpty) return null;
+      return jsonDecode(utf8.decode(data.takeBytes()));
+    }
+
+    try {
+      return await fetch().timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      if (epoch == _epoch && client == _client) {
+        client.close();
+        _client = makeClient();
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<Json>> _page(
+    int epoch,
+    String table,
+    Map<String, String> query,
+    int limit,
+  ) async {
+    final value = await _web(
+      epoch,
+      '/rest/v1/$table',
+      query: {...query, 'user_id': 'eq.$owner', 'limit': '$limit'},
+    );
+    if (value is! List || value.length > limit) throw const FormatException();
+    return value.cast<Json>();
+  }
+
+  Future<void> _refresh(int epoch) async {
+    final identity = _identity!;
+    final device = _device!;
+    final at = unixTime;
+    if (at >= _heartbeat) {
+      await _web(
+        epoch,
+        '/rest/v1/devices',
+        query: const {'on_conflict': 'user_id,cert_sha256'},
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        body: {
+          'user_id': owner,
+          'name': device.name,
+          'platform': device.platform,
+          'cert_sha256': identity.fingerprint,
+          'relay_pubkey': identity.publicKey,
+          'last_seen_at': at,
+        },
+      );
+      _check(epoch);
+      if (_device?.revision == device.revision) _heartbeat = at + 18;
+    }
+    if (at < _directory && _mailbox != null) return;
+    final devices = await _page(epoch, 'devices', const {
+      'revoked_at': 'is.null',
+      'order': 'last_seen_at.desc',
+      'select':
+          'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey',
+    }, 256);
+    final agents = <Json>[];
+    const page = 256;
+    while (agents.length < 4096) {
+      final rows = await _page(epoch, 'agents', {
+        'order': 'id.asc',
+        'offset': '${agents.length}',
+        'select': 'id,user_id,device_id,agent_key,workspace_id,name',
+      }, page);
+      agents.addAll(rows);
+      if (rows.length < page) break;
+    }
+    final result = await _rows(epoch, LinkAction.LINK_DIRECTORY, {
+      'devices': devices,
+      'agents': agents,
+    });
+    _check(epoch);
+    if (result.localDeviceId.isEmpty) throw const FormatException();
+    _mailbox = result;
+    _directory = at + 10;
+  }
+
+  Future<void> _sync(int epoch) async {
+    await ensureOpen();
+    _check(epoch);
+    await _refresh(epoch);
+    _check(epoch);
+    final local = _mailbox!.localDeviceId;
+    final lease = _identity!.lease;
+    final incoming = await _page(epoch, 'relay_envelopes', {
+      'to_device_id': 'eq.$local',
+      'id': 'gt.${_mailbox!.cursor}',
+      'expires_at': 'gt.$unixTime',
+      'order': 'id.asc',
+      'select':
+          'id,user_id,from_device_id,to_device_id,envelope_id,kind,payload_b64,created_at,expires_at',
+    }, 5);
+    if (incoming.isNotEmpty) _activeUntil = unixTime + 15;
+    for (final row in incoming) {
+      final next = await _rows(epoch, LinkAction.LINK_RECEIVE, row);
+      _check(epoch);
+      _mailbox = next;
+      if (next.refreshDirectory) {
+        _directory = 0;
+        break;
+      }
+    }
+    final state = await _ipc(
+      epoch,
+      LinkFrame(action: LinkAction.LINK_TICK, lease: lease),
+    );
+    _check(epoch);
+    if (state.refreshDirectory) _directory = 0;
+    if (state.localDeviceId != local) throw const FormatException();
+    for (final item in state.outgoing) {
+      final receipt = await _web(
+        epoch,
+        '/functions/v1/coordinator',
+        body: {
+          'action': 'relay.push',
+          'from_device_id': local,
+          'to_device_id': item.toDeviceId,
+          'envelope_id': item.deliveryId,
+          'kind': item.kind,
+          'payload_b64': base64.encode(item.sealed),
+          'ttl_secs': item.ttl,
+        },
+      );
+      if (receipt is! Json ||
+          receipt['ok'] != true ||
+          receipt['id'] is! int ||
+          (receipt['id'] as int) <= 0) {
+        throw const FormatException();
+      }
+      await _ipc(
+        epoch,
+        LinkFrame(
+          action: LinkAction.LINK_SENT,
+          lease: lease,
+          deliveryId: item.deliveryId,
+        ),
+      );
+      _check(epoch);
+      _activeUntil = unixTime + 15;
+    }
+    if (incoming.length == 5 && _directory != 0) _soon = true;
+  }
+
+  Future<void> _run() async {
+    if (_running || _client == null) return;
+    _running = true;
+    _soon = false;
+    final epoch = _epoch;
+    try {
+      await _sync(epoch);
+      _check(epoch);
+      _errors = 0;
+    } catch (error) {
+      if (_epoch != epoch) return;
+      _errors = min(_errors + 1, 5);
+      // A transport exception and a remote account denial have different
+      // semantics. Remove the old directory immediately on explicit denial.
+      if (error is _Denied && _identity != null) {
+        try {
+          await _rows(epoch, LinkAction.LINK_DIRECTORY, const {
+            'devices': [],
+            'agents': [],
+          });
+        } catch (_) {
+          // Empty roster invalidates this lease. No remote operation retries.
+        }
+      }
+    } finally {
+      if (_epoch == epoch) {
+        _running = false;
+        final delay = _errors > 0
+            ? Duration(seconds: 1 << _errors)
+            : _soon
+            ? const Duration(milliseconds: 150)
+            : unixTime < _activeUntil
+            ? const Duration(milliseconds: 1100)
+            : const Duration(seconds: 4);
+        _timer = Timer(delay, () => unawaited(_run()));
+      }
+    }
+  }
+}
+
+class _Denied implements Exception {
+  const _Denied();
+}

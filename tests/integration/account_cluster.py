@@ -72,7 +72,10 @@ def main():
         for line in sys.stdin:
             request = json.loads(line)
             action = request["action"]
-            if action == "switch":
+            if action == "controller":
+                owner = "other" if request.get("other") else "shared"
+                result = str(fx.sign_in(Path(tmp) / "controller" / owner, owner))
+            elif action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
             elif action == "configure":

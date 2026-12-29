@@ -171,7 +171,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         ? state.session.online
         : peer != null
         ? state.session.online && peer.online
-        : account?.online ?? false;
+        : state.session.online && (account?.online ?? false);
     final connection = online
         ? '在线'
         : local && state.session.connecting
@@ -343,7 +343,9 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       padding: const EdgeInsets.fromLTRB(11, 6, 0, 7),
                       child: Text(
                         local
-                            ? '还没有智能体'
+                            ? state.controlsOtherHosts
+                                  ? '本机管理，其他设备执行'
+                                  : '还没有智能体'
                             : online
                             ? '未开放智能体'
                             : '暂无可用智能体',

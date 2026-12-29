@@ -158,6 +158,52 @@ Future<void> _close(WidgetTester t) => t.pumpWidget(const SizedBox.shrink());
 
 void main() {
   testWidgets(
+    'a fresh controller offers remote chats after discovery without a local agent',
+    (t) async {
+      final link = _ChatLink()..agents.clear();
+      link.snapshot.capabilities = HostCapabilities(
+        conversations: true,
+        accountLink: true,
+      );
+      link.directory = AccountDirectory(ready: false);
+      await _start(t, link, size: const Size(320, 640));
+      expect(find.text('连接你的智能体'), findsOneWidget);
+      expect(find.text('添加你的第一个智能体'), findsNothing);
+      link.directory = AccountDirectory(
+        ready: true,
+        localDeviceId: 'phone',
+        devices: [
+          for (var i = 0; i < 2; i++)
+            AccountDevice(
+              id: 'host-$i',
+              name: '书房',
+              hostId: 'host-$i',
+              online: i == 1,
+              agents: [
+                AccountAgent(id: 'agent-$i', name: '同名', deviceId: 'host-$i'),
+              ],
+            ),
+        ],
+      );
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(link.last, isEmpty);
+      expect(find.text('2 位智能体 · 1 / 2 台设备在线'), findsOneWidget);
+      expect(find.text('书房 · host-1'), findsOneWidget);
+      final first = find.byKey(const ValueKey('welcome-remote/agent-1'));
+      final second = find.byKey(const ValueKey('welcome-remote/agent-0'));
+      expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
+      await _tap(t, first);
+      expect(link.last, 'remote/agent-1');
+      await t.enterText(_input, '你好');
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.single.conversation.thread, 'remote/agent-1');
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets(
     'new user can add an agent, edit it in the right panel, and preserve drafts',
     (t) async {
       final link = _ChatLink()..agents.clear();

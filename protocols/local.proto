@@ -24,6 +24,7 @@ enum Operation {
   END_DISCOVERY = 17;
   MANAGE_HOSTS = 18; // Owner-only local IPC. Never accepted by the peer endpoint.
   CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
+  ACCOUNT_LINK = 20; // Local foreground adapter only. Never a peer or model command.
 }
 message Command {
   uint32 version = 1;
@@ -44,6 +45,7 @@ message Command {
   string device_id = 16; // RENAME_DEVICE / DISCOVER_DEVICES. revision targets the displayed profile.
   HostControl hosts = 17; // Only for MANAGE_HOSTS.
   ConversationCommand conversation = 18;
+  LinkFrame account_link = 19;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -349,6 +351,7 @@ message HostCapabilities {
   bool model_management = 2;
   bool nearby_discovery = 3;
   bool conversations = 4;
+  bool account_link = 5; // Platform owns authenticated HTTP for this adapter.
 }
 message Snapshot {
   Member member = 1;
@@ -375,6 +378,7 @@ message Reply {
   Snapshot snapshot = 3;
   bool stopping = 4;
   ConversationView conversation = 5;
+  LinkState account_link = 6;
 }
 
 // Local account-scoped chat. No model keys, OAuth tokens, or filesystem
@@ -552,4 +556,42 @@ message AccountAgent {
   string device_id = 2;
   string name = 3;
   uint32 avatar = 4;
+}
+
+// OAuth stays in the platform's auth adapter. No credential, arbitrary URL,
+// model instruction, plaintext send or private key enters this channel.
+// Large roster / inbox rows use contiguous chunks under the 64 KiB IPC cap.
+enum LinkAction {
+  LINK_UNSPECIFIED = 0;
+  LINK_OPEN = 1;
+  LINK_DIRECTORY = 2;
+  LINK_RECEIVE = 3;
+  LINK_TICK = 4;
+  LINK_SENT = 5;
+  LINK_CLOSE = 6;
+}
+message LinkFrame {
+  LinkAction action = 1;
+  string owner = 2;
+  string lease = 3; // Returned by OPEN. Replaced on account/foreground change.
+  bytes block = 4; // DIRECTORY or RECEIVE only. UTF-8 JSON from authenticated REST.
+  uint32 offset = 5;
+  bool more = 6;
+  string delivery_id = 7; // SENT only, after coordinator acknowledgement.
+}
+message LinkState {
+  string lease = 1;
+  string fingerprint = 2;
+  string public_key = 3;
+  string local_device_id = 4;
+  string cursor = 5; // Database bigint serialized as decimal.
+  repeated LinkDelivery outgoing = 6;
+  bool refresh_directory = 7;
+}
+message LinkDelivery {
+  string delivery_id = 1;
+  string to_device_id = 2;
+  string kind = 3;
+  bytes sealed = 4;
+  uint32 ttl = 5;
 }

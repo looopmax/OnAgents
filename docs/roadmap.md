@@ -9,7 +9,7 @@
 | 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除及乱序补收通过，待真机长时验收 |
 | 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Linux 跨设备分工、执行、汇总和中止联测通过，待真机验收 |
 | 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | 已接入群目标的受限文件工具、同群记忆、单次授权和 AI 提问。待更多设备、工具与模型验收 |
-| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | 待逐端验收 |
+| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Android 模拟器对两台 Linux Host 私聊、群聊和目标实测通过，其他平台分层验证 |
 | 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | 待验收 |
 
 ## 1　同账号目录
@@ -92,3 +92,15 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 `tool/check_portable.sh` 已在 Linux x64、Windows x64、macOS ARM64、Android ARM64、iOS ARM64 和鸿蒙 ARM64 编译 Harness、桥接、集群及账号消息库，并核对依赖边界。这一检查不覆盖系统界面、原生链接、登录、挂起恢复或签名安装。
 
 保留一份上一版的桌面 Host，在第一阶段联测命令中设置 `ONAGENTS_TEST_PEER_HOST=/absolute/path/to/old/onagents-host`，即可用上一版作为设备 B，检查新旧端互通。旧版需支持对应的群聊与目标命令。
+
+### Android 控制端与两台 Linux Host
+
+[手机实测及截图](mobile.md#手机连接两台电脑)覆盖首次打开、远端私聊后切后台、跨设备选群成员、两台电脑协作与覆盖安装恢复。服务端由本地测试程序模拟，模型执行使用两份独立运行的 Qwen3-1.7B。手机自建群时调度留在手机上，下一步派发需要前台网络。运行在电脑上的模型独立于手机界面。
+
+```sh
+./tool/check_controller.sh
+./tool/check_mobile_swift.sh
+./tool/check_mobile_targets.sh
+```
+
+第一条命令通过客户端传输、原生 C ABI 和两台桌面 Host 进行六项联测。第二条在 Linux 使用 Swift 6.1.2 读写真实工作区。第三条交叉编译 iOS 真机、模拟器与鸿蒙 ARM64 的 Rust 静态库，核对四个原生函数的调用和导出。后两条未运行 iOS 或鸿蒙应用。

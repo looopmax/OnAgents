@@ -53,6 +53,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(18, _omitEnumNames ? '' : 'MANAGE_HOSTS');
   static const Operation CONVERSATION =
       Operation._(19, _omitEnumNames ? '' : 'CONVERSATION');
+  static const Operation ACCOUNT_LINK =
+      Operation._(20, _omitEnumNames ? '' : 'ACCOUNT_LINK');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -75,10 +77,11 @@ class Operation extends $pb.ProtobufEnum {
     END_DISCOVERY,
     MANAGE_HOSTS,
     CONVERSATION,
+    ACCOUNT_LINK,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 19);
+      $pb.ProtobufEnum.$_initByValueList(values, 20);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -553,6 +556,43 @@ class GoalRole extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const GoalRole._(super.value, super.name);
+}
+
+/// OAuth stays in the platform's auth adapter. No credential, arbitrary URL,
+/// model instruction, plaintext send or private key enters this channel.
+/// Large roster / inbox rows use contiguous chunks under the 64 KiB IPC cap.
+class LinkAction extends $pb.ProtobufEnum {
+  static const LinkAction LINK_UNSPECIFIED =
+      LinkAction._(0, _omitEnumNames ? '' : 'LINK_UNSPECIFIED');
+  static const LinkAction LINK_OPEN =
+      LinkAction._(1, _omitEnumNames ? '' : 'LINK_OPEN');
+  static const LinkAction LINK_DIRECTORY =
+      LinkAction._(2, _omitEnumNames ? '' : 'LINK_DIRECTORY');
+  static const LinkAction LINK_RECEIVE =
+      LinkAction._(3, _omitEnumNames ? '' : 'LINK_RECEIVE');
+  static const LinkAction LINK_TICK =
+      LinkAction._(4, _omitEnumNames ? '' : 'LINK_TICK');
+  static const LinkAction LINK_SENT =
+      LinkAction._(5, _omitEnumNames ? '' : 'LINK_SENT');
+  static const LinkAction LINK_CLOSE =
+      LinkAction._(6, _omitEnumNames ? '' : 'LINK_CLOSE');
+
+  static const $core.List<LinkAction> values = <LinkAction>[
+    LINK_UNSPECIFIED,
+    LINK_OPEN,
+    LINK_DIRECTORY,
+    LINK_RECEIVE,
+    LINK_TICK,
+    LINK_SENT,
+    LINK_CLOSE,
+  ];
+
+  static final $core.List<LinkAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
+  static LinkAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const LinkAction._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =

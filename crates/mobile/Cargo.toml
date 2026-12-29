@@ -11,6 +11,11 @@ crate-type = ["rlib", "staticlib"]
 [dependencies]
 onagents-bridge.workspace = true
 onagents-core.workspace = true
+onagents-mail.workspace = true
+base64 = "0.22"
+getrandom = "0.2"
+serde.workspace = true
+serde_json.workspace = true
 onagents-runtime.workspace = true
 onagents-storage.workspace = true
 onagents-tools.workspace = true

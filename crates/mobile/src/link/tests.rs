@@ -1,0 +1,149 @@
+use super::*;
+use onagents_core::wire::{ChatState, ConversationAction};
+use serde_json::json;
+
+fn opening(owner: &str) -> LinkFrame {
+    LinkFrame {
+        owner: owner.into(),
+        action: LinkAction::LinkOpen as i32,
+        ..Default::default()
+    }
+}
+fn frame(link: &Controller, action: LinkAction) -> LinkFrame {
+    LinkFrame {
+        owner: link.owner.clone(),
+        lease: link.lease.clone(),
+        action: action as i32,
+        ..Default::default()
+    }
+}
+fn catalog(a: &Controller, b: &Controller) -> Vec<u8> {
+    let key = onagents_mail::directory::chat_key("agent");
+    serde_json::to_vec(&json!({
+        "devices":[
+            {"id":"a","user_id":"u","cert_sha256":a.identity.fingerprint(),"relay_pubkey":a.relay.public_key_b64(),"name":"一","platform":"Android","last_seen_at":now()},
+            {"id":"b","user_id":"u","cert_sha256":b.identity.fingerprint(),"relay_pubkey":b.relay.public_key_b64(),"name":"二","platform":"Linux","last_seen_at":now()}
+        ],
+        "agents":[{"user_id":"u","device_id":"b","id":"abc","agent_key":key,"workspace_id":key,"name":"阿墨"}],
+    })).unwrap()
+}
+
+#[test]
+fn foreground_leases_route_owner_and_partial_frames_are_bound() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+    for bad in ["/tmp", "..", "a/b", "", "a\\b"] {
+        assert!(Controller::open(dir, &opening(bad)).is_err());
+    }
+    let mut a = Controller::open(dir, &opening("u")).unwrap();
+    let b = Controller::open(&dir.join("b"), &opening("u")).unwrap();
+    let mut chunk = frame(&a, LinkAction::LinkDirectory);
+    chunk.block = b"{".to_vec();
+    chunk.more = true;
+    a.exchange(&mut db, &chunk).unwrap();
+    chunk.offset = 3;
+    assert!(a.exchange(&mut db, &chunk).is_err());
+    chunk.offset = 1;
+    assert!(a.exchange(&mut db, &chunk).is_err());
+    chunk.offset = 0;
+    chunk.block = vec![0; MAX_BLOCK + 1];
+    assert!(a.exchange(&mut db, &chunk).is_err());
+    let data = catalog(&a, &b);
+    let mut block = frame(&a, LinkAction::LinkDirectory);
+    block.block = data[..14].to_vec();
+    block.more = true;
+    a.exchange(&mut db, &block).unwrap();
+    assert!(!a.view().ready);
+    block.offset = 14;
+    block.block = data[14..].to_vec();
+    block.more = false;
+    let state = a.exchange(&mut db, &block).unwrap();
+    assert_eq!(state.local_device_id, "a");
+    assert_eq!(a.view().devices[0].agents[0].name, "阿墨");
+    let mut late = frame(&a, LinkAction::LinkTick);
+    late.owner = "v".into();
+    assert!(a.exchange(&mut db, &late).is_err());
+    let restarted = Controller::open(dir, &opening("u")).unwrap();
+    let other = Controller::open(dir, &opening("v")).unwrap();
+    assert_ne!(a.lease, restarted.lease);
+    assert_ne!(a.identity.fingerprint(), other.identity.fingerprint());
+    assert_eq!(a.identity.fingerprint(), restarted.identity.fingerprint());
+    assert!(a
+        .exchange(&mut db, &frame(&restarted, LinkAction::LinkTick))
+        .is_err());
+    let mut invalid = serde_json::from_slice::<serde_json::Value>(&data).unwrap();
+    invalid["devices"][0]["revoked_at"] = json!(now());
+    assert!(a.observe(&serde_json::to_vec(&invalid).unwrap()).is_err());
+    assert!(!a.view().ready);
+    assert!(a.view().devices.is_empty());
+}
+
+#[test]
+fn sealed_message_replay_and_unacknowledged_send_preserve_the_journal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut a = Controller::open(tmp.path(), &opening("u")).unwrap();
+    let mut b = Controller::open(&tmp.path().join("b"), &opening("u")).unwrap();
+    let mut left = ConversationStore::open(Path::new(":memory:")).unwrap();
+    let mut right = ConversationStore::open(Path::new(":memory:")).unwrap();
+    let data = catalog(&a, &b);
+    a.observe(&data).unwrap();
+    b.observe(&data).unwrap();
+    let mut cmd = ConversationCommand {
+        action: ConversationAction::SendChat as i32,
+        owner: "other".into(),
+        thread: "remote/abc".into(),
+        text: "你好".into(),
+        ..Default::default()
+    };
+    assert!(a
+        .conversation(&mut left, &cmd, "request1", &[9; 32])
+        .is_err());
+    cmd.owner = "u".into();
+    let view = a
+        .conversation(&mut left, &cmd, "request1", &[9; 32])
+        .unwrap();
+    assert_ne!(view.pending, 0);
+    let state = a
+        .exchange(&mut left, &frame(&a, LinkAction::LinkTick))
+        .unwrap();
+    let item = &state.outgoing[0];
+    assert_eq!(item.to_device_id, "b");
+    let mut ack = frame(&a, LinkAction::LinkSent);
+    ack.delivery_id = "not-sent".into();
+    assert!(a.exchange(&mut left, &ack).is_err());
+    let mut row = json!({"user_id":"u","id":1,"from_device_id":"a","to_device_id":"b",
+        "envelope_id":item.delivery_id,"payload_b64":B64.encode(&item.sealed),
+        "created_at":now(),"expires_at":now()+60,"kind":item.kind});
+    let mut recv = frame(&b, LinkAction::LinkReceive);
+    let mut wrong = row.clone();
+    wrong["user_id"] = json!("other");
+    recv.block = serde_json::to_vec(&wrong).unwrap();
+    assert!(b.exchange(&mut right, &recv).is_err());
+    assert_eq!(right.link_cursor("u", "b").unwrap(), 0);
+    let mut wrong = row.clone();
+    wrong["envelope_id"] = json!("wrong");
+    recv.block = serde_json::to_vec(&wrong).unwrap();
+    b.exchange(&mut right, &recv).unwrap();
+    assert!(right.claim_incoming("u").unwrap().is_none());
+    row["id"] = json!(2);
+    recv.block = serde_json::to_vec(&row).unwrap();
+    b.exchange(&mut right, &recv).unwrap();
+    b.exchange(&mut right, &recv).unwrap();
+    let job = right.claim_incoming("u").unwrap().unwrap();
+    assert_eq!(job.text, "你好");
+    assert!(right.claim_incoming("u").unwrap().is_none());
+    assert_eq!(right.link_cursor("u", "b").unwrap(), 2);
+    assert_eq!(right.link_cursor("u", "c").unwrap(), 0);
+    assert_eq!(right.link_cursor("v", "b").unwrap(), 0);
+    ack.delivery_id = item.delivery_id.clone();
+    a.exchange(&mut left, &ack).unwrap();
+    assert!(a.exchange(&mut left, &ack).is_err());
+    assert!(left.deliveries("u", now() + 10).unwrap().is_empty());
+    assert!(left
+        .view("u", "remote/abc", 0)
+        .unwrap()
+        .messages
+        .iter()
+        .all(|m| m.state() != ChatState::ReplyFailed));
+}

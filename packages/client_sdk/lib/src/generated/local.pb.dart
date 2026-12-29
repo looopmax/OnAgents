@@ -41,6 +41,7 @@ class Command extends $pb.GeneratedMessage {
     $core.String? deviceId,
     HostControl? hosts,
     ConversationCommand? conversation,
+    LinkFrame? accountLink,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -61,6 +62,7 @@ class Command extends $pb.GeneratedMessage {
     if (deviceId != null) result.deviceId = deviceId;
     if (hosts != null) result.hosts = hosts;
     if (conversation != null) result.conversation = conversation;
+    if (accountLink != null) result.accountLink = accountLink;
     return result;
   }
 
@@ -102,6 +104,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: HostControl.create)
     ..aOM<ConversationCommand>(18, _omitFieldNames ? '' : 'conversation',
         subBuilder: ConversationCommand.create)
+    ..aOM<LinkFrame>(19, _omitFieldNames ? '' : 'accountLink',
+        subBuilder: LinkFrame.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -287,6 +291,17 @@ class Command extends $pb.GeneratedMessage {
   void clearConversation() => $_clearField(18);
   @$pb.TagNumber(18)
   ConversationCommand ensureConversation() => $_ensure(17);
+
+  @$pb.TagNumber(19)
+  LinkFrame get accountLink => $_getN(18);
+  @$pb.TagNumber(19)
+  set accountLink(LinkFrame value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasAccountLink() => $_has(18);
+  @$pb.TagNumber(19)
+  void clearAccountLink() => $_clearField(19);
+  @$pb.TagNumber(19)
+  LinkFrame ensureAccountLink() => $_ensure(18);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3128,12 +3143,14 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? modelManagement,
     $core.bool? nearbyDiscovery,
     $core.bool? conversations,
+    $core.bool? accountLink,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
     if (modelManagement != null) result.modelManagement = modelManagement;
     if (nearbyDiscovery != null) result.nearbyDiscovery = nearbyDiscovery;
     if (conversations != null) result.conversations = conversations;
+    if (accountLink != null) result.accountLink = accountLink;
     return result;
   }
 
@@ -3155,6 +3172,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(2, _omitFieldNames ? '' : 'modelManagement')
     ..aOB(3, _omitFieldNames ? '' : 'nearbyDiscovery')
     ..aOB(4, _omitFieldNames ? '' : 'conversations')
+    ..aOB(5, _omitFieldNames ? '' : 'accountLink')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3211,6 +3229,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasConversations() => $_has(3);
   @$pb.TagNumber(4)
   void clearConversations() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get accountLink => $_getBF(4);
+  @$pb.TagNumber(5)
+  set accountLink($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAccountLink() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAccountLink() => $_clearField(5);
 }
 
 class Snapshot extends $pb.GeneratedMessage {
@@ -3477,6 +3504,7 @@ class Reply extends $pb.GeneratedMessage {
     Snapshot? snapshot,
     $core.bool? stopping,
     ConversationView? conversation,
+    LinkState? accountLink,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -3484,6 +3512,7 @@ class Reply extends $pb.GeneratedMessage {
     if (snapshot != null) result.snapshot = snapshot;
     if (stopping != null) result.stopping = stopping;
     if (conversation != null) result.conversation = conversation;
+    if (accountLink != null) result.accountLink = accountLink;
     return result;
   }
 
@@ -3508,6 +3537,8 @@ class Reply extends $pb.GeneratedMessage {
     ..aOB(4, _omitFieldNames ? '' : 'stopping')
     ..aOM<ConversationView>(5, _omitFieldNames ? '' : 'conversation',
         subBuilder: ConversationView.create)
+    ..aOM<LinkState>(6, _omitFieldNames ? '' : 'accountLink',
+        subBuilder: LinkState.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3576,6 +3607,17 @@ class Reply extends $pb.GeneratedMessage {
   void clearConversation() => $_clearField(5);
   @$pb.TagNumber(5)
   ConversationView ensureConversation() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  LinkState get accountLink => $_getN(5);
+  @$pb.TagNumber(6)
+  set accountLink(LinkState value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasAccountLink() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearAccountLink() => $_clearField(6);
+  @$pb.TagNumber(6)
+  LinkState ensureAccountLink() => $_ensure(5);
 }
 
 class ChatAgent extends $pb.GeneratedMessage {
@@ -5311,6 +5353,359 @@ class AccountAgent extends $pb.GeneratedMessage {
   $core.bool hasAvatar() => $_has(3);
   @$pb.TagNumber(4)
   void clearAvatar() => $_clearField(4);
+}
+
+class LinkFrame extends $pb.GeneratedMessage {
+  factory LinkFrame({
+    LinkAction? action,
+    $core.String? owner,
+    $core.String? lease,
+    $core.List<$core.int>? block,
+    $core.int? offset,
+    $core.bool? more,
+    $core.String? deliveryId,
+  }) {
+    final result = create();
+    if (action != null) result.action = action;
+    if (owner != null) result.owner = owner;
+    if (lease != null) result.lease = lease;
+    if (block != null) result.block = block;
+    if (offset != null) result.offset = offset;
+    if (more != null) result.more = more;
+    if (deliveryId != null) result.deliveryId = deliveryId;
+    return result;
+  }
+
+  LinkFrame._();
+
+  factory LinkFrame.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LinkFrame.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LinkFrame',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<LinkAction>(1, _omitFieldNames ? '' : 'action',
+        enumValues: LinkAction.values)
+    ..aOS(2, _omitFieldNames ? '' : 'owner')
+    ..aOS(3, _omitFieldNames ? '' : 'lease')
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'block', $pb.PbFieldType.OY)
+    ..aI(5, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(6, _omitFieldNames ? '' : 'more')
+    ..aOS(7, _omitFieldNames ? '' : 'deliveryId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkFrame clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkFrame copyWith(void Function(LinkFrame) updates) =>
+      super.copyWith((message) => updates(message as LinkFrame)) as LinkFrame;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LinkFrame create() => LinkFrame._();
+  @$core.override
+  LinkFrame createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LinkFrame getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LinkFrame>(create);
+  static LinkFrame? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  LinkAction get action => $_getN(0);
+  @$pb.TagNumber(1)
+  set action(LinkAction value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAction() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAction() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get owner => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set owner($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOwner() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOwner() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get lease => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set lease($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLease() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLease() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get block => $_getN(3);
+  @$pb.TagNumber(4)
+  set block($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasBlock() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearBlock() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get offset => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set offset($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOffset() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOffset() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get more => $_getBF(5);
+  @$pb.TagNumber(6)
+  set more($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasMore() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearMore() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get deliveryId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set deliveryId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDeliveryId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDeliveryId() => $_clearField(7);
+}
+
+class LinkState extends $pb.GeneratedMessage {
+  factory LinkState({
+    $core.String? lease,
+    $core.String? fingerprint,
+    $core.String? publicKey,
+    $core.String? localDeviceId,
+    $core.String? cursor,
+    $core.Iterable<LinkDelivery>? outgoing,
+    $core.bool? refreshDirectory,
+  }) {
+    final result = create();
+    if (lease != null) result.lease = lease;
+    if (fingerprint != null) result.fingerprint = fingerprint;
+    if (publicKey != null) result.publicKey = publicKey;
+    if (localDeviceId != null) result.localDeviceId = localDeviceId;
+    if (cursor != null) result.cursor = cursor;
+    if (outgoing != null) result.outgoing.addAll(outgoing);
+    if (refreshDirectory != null) result.refreshDirectory = refreshDirectory;
+    return result;
+  }
+
+  LinkState._();
+
+  factory LinkState.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LinkState.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LinkState',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'lease')
+    ..aOS(2, _omitFieldNames ? '' : 'fingerprint')
+    ..aOS(3, _omitFieldNames ? '' : 'publicKey')
+    ..aOS(4, _omitFieldNames ? '' : 'localDeviceId')
+    ..aOS(5, _omitFieldNames ? '' : 'cursor')
+    ..pPM<LinkDelivery>(6, _omitFieldNames ? '' : 'outgoing',
+        subBuilder: LinkDelivery.create)
+    ..aOB(7, _omitFieldNames ? '' : 'refreshDirectory')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkState clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkState copyWith(void Function(LinkState) updates) =>
+      super.copyWith((message) => updates(message as LinkState)) as LinkState;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LinkState create() => LinkState._();
+  @$core.override
+  LinkState createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LinkState getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LinkState>(create);
+  static LinkState? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get lease => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set lease($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLease() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLease() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get fingerprint => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set fingerprint($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFingerprint() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFingerprint() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get publicKey => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set publicKey($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPublicKey() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPublicKey() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get localDeviceId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set localDeviceId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLocalDeviceId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLocalDeviceId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get cursor => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set cursor($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCursor() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCursor() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $pb.PbList<LinkDelivery> get outgoing => $_getList(5);
+
+  @$pb.TagNumber(7)
+  $core.bool get refreshDirectory => $_getBF(6);
+  @$pb.TagNumber(7)
+  set refreshDirectory($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRefreshDirectory() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRefreshDirectory() => $_clearField(7);
+}
+
+class LinkDelivery extends $pb.GeneratedMessage {
+  factory LinkDelivery({
+    $core.String? deliveryId,
+    $core.String? toDeviceId,
+    $core.String? kind,
+    $core.List<$core.int>? sealed,
+    $core.int? ttl,
+  }) {
+    final result = create();
+    if (deliveryId != null) result.deliveryId = deliveryId;
+    if (toDeviceId != null) result.toDeviceId = toDeviceId;
+    if (kind != null) result.kind = kind;
+    if (sealed != null) result.sealed = sealed;
+    if (ttl != null) result.ttl = ttl;
+    return result;
+  }
+
+  LinkDelivery._();
+
+  factory LinkDelivery.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LinkDelivery.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LinkDelivery',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'deliveryId')
+    ..aOS(2, _omitFieldNames ? '' : 'toDeviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'kind')
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'sealed', $pb.PbFieldType.OY)
+    ..aI(5, _omitFieldNames ? '' : 'ttl', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkDelivery clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LinkDelivery copyWith(void Function(LinkDelivery) updates) =>
+      super.copyWith((message) => updates(message as LinkDelivery))
+          as LinkDelivery;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LinkDelivery create() => LinkDelivery._();
+  @$core.override
+  LinkDelivery createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LinkDelivery getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LinkDelivery>(create);
+  static LinkDelivery? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get deliveryId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set deliveryId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDeliveryId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDeliveryId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get toDeviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set toDeviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasToDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearToDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get kind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set kind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get sealed => $_getN(3);
+  @$pb.TagNumber(4)
+  set sealed($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSealed() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSealed() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get ttl => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set ttl($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTtl() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTtl() => $_clearField(5);
 }
 
 const $core.bool _omitFieldNames =

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import '../account_link.dart';
 import '../transport.dart';
 
 /// Flutter-only entry point. The headless Dart SDK keeps its VM transport.
@@ -14,7 +15,7 @@ LocalTransport? applicationTransport() {
 
 /// The native host owns foreground, suspension and the workspace path.
 /// Only typed bytes and an explicit restart cross the application channel.
-class MobileTransport extends ForegroundTransport {
+class MobileTransport extends AccountTransport {
   static const channel = MethodChannel('dev.looopmax.onagents/harness.v1');
 
   Future<T?> _invoke<T>(String method, [Uint8List? body]) async {

@@ -38,6 +38,7 @@ const Operation$json = {
     {'1': 'END_DISCOVERY', '2': 17},
     {'1': 'MANAGE_HOSTS', '2': 18},
     {'1': 'CONVERSATION', '2': 19},
+    {'1': 'ACCOUNT_LINK', '2': 20},
   ],
 };
 
@@ -48,7 +49,8 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'QVBQUk9WRRAGEgsKB0RFQ0xJTkUQBxIKCgZSRVZJU0UQCBIKCgZBQ0NFUFQQCRIKCgZDQU5DRU'
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
-    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThAT');
+    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
+    'TlRfTElOSxAU');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -322,6 +324,26 @@ final $typed_data.Uint8List goalRoleDescriptor = $convert.base64Decode(
     'CghHb2FsUm9sZRINCglHT0FMX1BMQU4QABITCg9HT0FMX0NPTlRSSUJVVEUQARITCg9HT0FMX1'
     'NZTlRIRVNJWkUQAg==');
 
+@$core.Deprecated('Use linkActionDescriptor instead')
+const LinkAction$json = {
+  '1': 'LinkAction',
+  '2': [
+    {'1': 'LINK_UNSPECIFIED', '2': 0},
+    {'1': 'LINK_OPEN', '2': 1},
+    {'1': 'LINK_DIRECTORY', '2': 2},
+    {'1': 'LINK_RECEIVE', '2': 3},
+    {'1': 'LINK_TICK', '2': 4},
+    {'1': 'LINK_SENT', '2': 5},
+    {'1': 'LINK_CLOSE', '2': 6},
+  ],
+};
+
+/// Descriptor for `LinkAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
+    'CgpMaW5rQWN0aW9uEhQKEExJTktfVU5TUEVDSUZJRUQQABINCglMSU5LX09QRU4QARISCg5MSU'
+    '5LX0RJUkVDVE9SWRACEhAKDExJTktfUkVDRUlWRRADEg0KCUxJTktfVElDSxAEEg0KCUxJTktf'
+    'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBg==');
+
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
   '1': 'Command',
@@ -392,6 +414,14 @@ const Command$json = {
       '6': '.onagents.local.v3.ConversationCommand',
       '10': 'conversation'
     },
+    {
+      '1': 'account_link',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.LinkFrame',
+      '10': 'accountLink'
+    },
   ],
 };
 
@@ -409,7 +439,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'ZlbnRSB3VpRXZlbnQSIwoNY29udGludWVfZnJvbRgPIAEoDVIMY29udGludWVGcm9tEhsKCWRl'
     'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQSNAoFaG9zdHMYESABKAsyHi5vbmFnZW50cy5sb2NhbC'
     '52My5Ib3N0Q29udHJvbFIFaG9zdHMSSgoMY29udmVyc2F0aW9uGBIgASgLMiYub25hZ2VudHMu'
-    'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9u');
+    'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9uEj8KDGFjY291bnRfbG'
+    'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbms=');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1171,6 +1202,7 @@ const HostCapabilities$json = {
     {'1': 'model_management', '3': 2, '4': 1, '5': 8, '10': 'modelManagement'},
     {'1': 'nearby_discovery', '3': 3, '4': 1, '5': 8, '10': 'nearbyDiscovery'},
     {'1': 'conversations', '3': 4, '4': 1, '5': 8, '10': 'conversations'},
+    {'1': 'account_link', '3': 5, '4': 1, '5': 8, '10': 'accountLink'},
   ],
 };
 
@@ -1179,7 +1211,7 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'ChBIb3N0Q2FwYWJpbGl0aWVzEhwKCWluZmVyZW5jZRgBIAEoCFIJaW5mZXJlbmNlEikKEG1vZG'
     'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
     'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
-    'F0aW9ucw==');
+    'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5r');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -1343,6 +1375,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.ConversationView',
       '10': 'conversation'
     },
+    {
+      '1': 'account_link',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.LinkState',
+      '10': 'accountLink'
+    },
   ],
 };
 
@@ -1351,7 +1391,9 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'CgVSZXBseRIYCgd2ZXJzaW9uGAEgASgNUgd2ZXJzaW9uEhQKBWVycm9yGAIgASgJUgVlcnJvch'
     'I3CghzbmFwc2hvdBgDIAEoCzIbLm9uYWdlbnRzLmxvY2FsLnYzLlNuYXBzaG90UghzbmFwc2hv'
     'dBIaCghzdG9wcGluZxgEIAEoCFIIc3RvcHBpbmcSRwoMY29udmVyc2F0aW9uGAUgASgLMiMub2'
-    '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9u');
+    '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9uEj8KDGFjY291'
+    'bnRfbGluaxgGIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtTdGF0ZVILYWNjb3VudExpbm'
+    's=');
 
 @$core.Deprecated('Use chatAgentDescriptor instead')
 const ChatAgent$json = {
@@ -1853,3 +1895,84 @@ const AccountAgent$json = {
 final $typed_data.Uint8List accountAgentDescriptor = $convert.base64Decode(
     'CgxBY2NvdW50QWdlbnQSDgoCaWQYASABKAlSAmlkEhsKCWRldmljZV9pZBgCIAEoCVIIZGV2aW'
     'NlSWQSEgoEbmFtZRgDIAEoCVIEbmFtZRIWCgZhdmF0YXIYBCABKA1SBmF2YXRhcg==');
+
+@$core.Deprecated('Use linkFrameDescriptor instead')
+const LinkFrame$json = {
+  '1': 'LinkFrame',
+  '2': [
+    {
+      '1': 'action',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.LinkAction',
+      '10': 'action'
+    },
+    {'1': 'owner', '3': 2, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'lease', '3': 3, '4': 1, '5': 9, '10': 'lease'},
+    {'1': 'block', '3': 4, '4': 1, '5': 12, '10': 'block'},
+    {'1': 'offset', '3': 5, '4': 1, '5': 13, '10': 'offset'},
+    {'1': 'more', '3': 6, '4': 1, '5': 8, '10': 'more'},
+    {'1': 'delivery_id', '3': 7, '4': 1, '5': 9, '10': 'deliveryId'},
+  ],
+};
+
+/// Descriptor for `LinkFrame`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List linkFrameDescriptor = $convert.base64Decode(
+    'CglMaW5rRnJhbWUSNQoGYWN0aW9uGAEgASgOMh0ub25hZ2VudHMubG9jYWwudjMuTGlua0FjdG'
+    'lvblIGYWN0aW9uEhQKBW93bmVyGAIgASgJUgVvd25lchIUCgVsZWFzZRgDIAEoCVIFbGVhc2US'
+    'FAoFYmxvY2sYBCABKAxSBWJsb2NrEhYKBm9mZnNldBgFIAEoDVIGb2Zmc2V0EhIKBG1vcmUYBi'
+    'ABKAhSBG1vcmUSHwoLZGVsaXZlcnlfaWQYByABKAlSCmRlbGl2ZXJ5SWQ=');
+
+@$core.Deprecated('Use linkStateDescriptor instead')
+const LinkState$json = {
+  '1': 'LinkState',
+  '2': [
+    {'1': 'lease', '3': 1, '4': 1, '5': 9, '10': 'lease'},
+    {'1': 'fingerprint', '3': 2, '4': 1, '5': 9, '10': 'fingerprint'},
+    {'1': 'public_key', '3': 3, '4': 1, '5': 9, '10': 'publicKey'},
+    {'1': 'local_device_id', '3': 4, '4': 1, '5': 9, '10': 'localDeviceId'},
+    {'1': 'cursor', '3': 5, '4': 1, '5': 9, '10': 'cursor'},
+    {
+      '1': 'outgoing',
+      '3': 6,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.LinkDelivery',
+      '10': 'outgoing'
+    },
+    {
+      '1': 'refresh_directory',
+      '3': 7,
+      '4': 1,
+      '5': 8,
+      '10': 'refreshDirectory'
+    },
+  ],
+};
+
+/// Descriptor for `LinkState`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
+    'CglMaW5rU3RhdGUSFAoFbGVhc2UYASABKAlSBWxlYXNlEiAKC2ZpbmdlcnByaW50GAIgASgJUg'
+    'tmaW5nZXJwcmludBIdCgpwdWJsaWNfa2V5GAMgASgJUglwdWJsaWNLZXkSJgoPbG9jYWxfZGV2'
+    'aWNlX2lkGAQgASgJUg1sb2NhbERldmljZUlkEhYKBmN1cnNvchgFIAEoCVIGY3Vyc29yEjsKCG'
+    '91dGdvaW5nGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuTGlua0RlbGl2ZXJ5UghvdXRnb2lu'
+    'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeQ==');
+
+@$core.Deprecated('Use linkDeliveryDescriptor instead')
+const LinkDelivery$json = {
+  '1': 'LinkDelivery',
+  '2': [
+    {'1': 'delivery_id', '3': 1, '4': 1, '5': 9, '10': 'deliveryId'},
+    {'1': 'to_device_id', '3': 2, '4': 1, '5': 9, '10': 'toDeviceId'},
+    {'1': 'kind', '3': 3, '4': 1, '5': 9, '10': 'kind'},
+    {'1': 'sealed', '3': 4, '4': 1, '5': 12, '10': 'sealed'},
+    {'1': 'ttl', '3': 5, '4': 1, '5': 13, '10': 'ttl'},
+  ],
+};
+
+/// Descriptor for `LinkDelivery`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List linkDeliveryDescriptor = $convert.base64Decode(
+    'CgxMaW5rRGVsaXZlcnkSHwoLZGVsaXZlcnlfaWQYASABKAlSCmRlbGl2ZXJ5SWQSIAoMdG9fZG'
+    'V2aWNlX2lkGAIgASgJUgp0b0RldmljZUlkEhIKBGtpbmQYAyABKAlSBGtpbmQSFgoGc2VhbGVk'
+    'GAQgASgMUgZzZWFsZWQSEAoDdHRsGAUgASgNUgN0dGw=');

@@ -5,10 +5,11 @@
 
 #[allow(unsafe_code)]
 mod ffi;
+mod link;
 
 use onagents_bridge::{encode_reply, error_reply, Request};
 use onagents_core::{
-    wire::{HostCapabilities, Reply},
+    wire::{HostCapabilities, LinkAction, Reply},
     PROTOCOL_VERSION,
 };
 use onagents_runtime::{Action, Environment, Harness};
@@ -36,6 +37,7 @@ struct Mobile {
     stopped: bool,
     harness: Option<Local>,
     chats: Option<ConversationStore>,
+    controller: Option<link::Controller>,
 }
 
 impl Mobile {
@@ -51,6 +53,7 @@ impl Mobile {
         if !self.stopped && self.harness.is_none() {
             self.harness = Some(open(&directory)?);
         }
+        self.controller = None;
         self.directory = Some(directory);
         self.generation = next;
         self.visible = true;
@@ -75,6 +78,7 @@ impl Mobile {
     }
 
     fn close(&mut self) -> Result<(), Error> {
+        self.controller = None;
         self.chats = None;
         if let Some(mut session) = self.harness.take() {
             session.shutdown().map_err(|_| Error::Storage)?;
@@ -98,19 +102,44 @@ impl Mobile {
         let harness = self.harness.as_mut().ok_or(Error::Storage)?;
         let reply = (|| {
             let request = Request::decode(body)?;
-            if let Some((op, digest)) = request.conversation()? {
-                if op.action() == onagents_core::wire::ConversationAction::StartGoal {
-                    return Err("当前设备尚未接入目标执行器。".into());
-                }
-                if self.chats.is_none() {
-                    let dir = self.directory.as_ref().ok_or("缺少工作区。")?;
-                    self.chats = Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);
-                }
-                let chats = self.chats.as_mut().ok_or("无法访问会话。")?;
-                chats.apply(op, &request.command().command_id, digest, false)?;
+            if let Some(frame) = request.account_link()? {
+                let dir = self.directory.as_ref().ok_or("缺少工作区。")?;
+                let state = if frame.action() == LinkAction::LinkOpen {
+                    let next = link::Controller::open(dir, frame)?;
+                    if self.chats.is_none() {
+                        self.chats =
+                            Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);
+                    }
+                    if let (Some(previous), Some(db)) = (&self.controller, &mut self.chats) {
+                        if previous.owner() != next.owner() {
+                            db.stop_account_goals(previous.owner())?;
+                        }
+                    }
+                    let result = next.opening();
+                    self.controller = Some(next);
+                    result
+                } else {
+                    let link = self.controller.as_mut().ok_or("请重新连接账号。")?;
+                    let result =
+                        link.exchange(self.chats.as_mut().ok_or("无法访问会话。")?, frame)?;
+                    if frame.action() == LinkAction::LinkClose {
+                        self.controller = None;
+                    }
+                    result
+                };
                 return Ok(Reply {
                     version: PROTOCOL_VERSION,
-                    conversation: Some(chats.view(&op.owner, &op.thread, op.before)?),
+                    account_link: Some(state),
+                    ..Default::default()
+                });
+            }
+            if let Some((op, digest)) = request.conversation()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                let db = self.chats.as_mut().ok_or("无法访问会话。")?;
+                let view = link.conversation(db, op, &request.command().command_id, digest)?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    conversation: Some(view),
                     ..Default::default()
                 });
             }
@@ -146,6 +175,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
         Action::None | Action::Cancel => {
             let mut snapshot = harness.snapshot(work.selected, work.offset, None)?;
             snapshot.capabilities = Some(HostCapabilities {
+                account_link: true,
                 conversations: true,
                 ..Default::default()
             });

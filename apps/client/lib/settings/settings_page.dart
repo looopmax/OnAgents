@@ -658,10 +658,26 @@ class _SettingsPageState extends State<SettingsPage> {
       case SettingsSection.agents:
         return [
           SettingsBlock('本机智能体', [
-            if (state.book.agents.isEmpty)
+            if (state.controlsOtherHosts)
+              const SettingsRow('在其他设备上运行', '本机保存资料和草稿。请选择在线设备上的智能体进行对话。')
+            else if (state.book.agents.isEmpty)
               const SettingsRow('暂无智能体', '返回工作台，在 Agents 旁点击加号添加。'),
             for (final agent in state.book.agents) _agent(agent),
           ]),
+          for (final device in state.accountDevices)
+            if (device.agents.isNotEmpty)
+              SettingsBlock(
+                state.memberDeviceLabel('remote/${device.agents.first.id}'),
+                [
+                  for (final agent in device.agents)
+                    SettingsRow(
+                      agent.name,
+                      '请在所属设备上修改智能体和模型设置。',
+                      icon: Avatar(agent.avatar, size: 34),
+                      value: state.online && device.online ? '在线' : '离线',
+                    ),
+                ],
+              ),
           SettingsBlock('群组', [
             if (state.book.groups.isEmpty)
               const SettingsRow('暂无群组', '从工作台的 Groups 创建群组。'),

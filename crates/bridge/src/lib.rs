@@ -2,7 +2,9 @@
 //! and caller authentication are the transport's responsibility.
 #![forbid(unsafe_code)]
 use onagents_core::{
-    wire::{Command, ConversationAction, ConversationCommand, HostControl, Operation, Reply},
+    wire::{
+        Command, ConversationAction, ConversationCommand, HostControl, LinkFrame, Operation, Reply,
+    },
     PROTOCOL_VERSION,
 };
 use onagents_runtime::{Dispatch, Environment, FileAccess, Harness, Repository};
@@ -36,6 +38,27 @@ impl Request {
 
     pub fn command(&self) -> &Command {
         &self.command
+    }
+
+    /// Only foreground adapters may consume this operation. It is mutually
+    /// exclusive with normal tasks, account conversations and peer commands.
+    pub fn account_link(&self) -> Result<Option<&LinkFrame>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::AccountLink as i32 && cmd.account_link.is_none() {
+            return Ok(None);
+        }
+        let frame = cmd.account_link.as_ref().ok_or("缺少同步内容。")?;
+        if *cmd
+            != (Command {
+                version: PROTOCOL_VERSION,
+                operation: Operation::AccountLink as i32,
+                account_link: Some(frame.clone()),
+                ..Default::default()
+            })
+        {
+            return Err("无效的本机同步命令。".into());
+        }
+        Ok(Some(frame))
     }
 
     /// Only the local owner may request the private chat journal. Reject an

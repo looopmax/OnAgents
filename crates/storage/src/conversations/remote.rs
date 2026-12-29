@@ -120,7 +120,9 @@ pub struct IncomingChat {
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS chat_outbox(
+        "CREATE TABLE IF NOT EXISTS link_cursor(
+            owner TEXT NOT NULL, device TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(owner, device));
+         CREATE TABLE IF NOT EXISTS chat_outbox(
             id TEXT PRIMARY KEY,owner TEXT NOT NULL,peer TEXT NOT NULL,kind TEXT NOT NULL,
             request TEXT NOT NULL,body BLOB NOT NULL,retry_at INTEGER NOT NULL,expires INTEGER NOT NULL);
          CREATE INDEX IF NOT EXISTS chat_due ON chat_outbox(owner,retry_at);
@@ -227,6 +229,86 @@ fn retire(
 }
 
 impl ConversationStore {
+    pub fn link_cursor(&self, owner: &str, device: &str) -> Result<i64, String> {
+        self.conn
+            .query_row(
+                "SELECT position FROM link_cursor WHERE owner=? AND device=?",
+                params![owner, device],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)
+            .map(|v| v.unwrap_or(0))
+    }
+
+    /// Only after the consumer commits. A crash between commits merely
+    /// replays a deduplicated frame. Cursors never cross accounts or devices.
+    pub fn advance_link(&self, owner: &str, device: &str, position: i64) -> Result<(), String> {
+        if !key(owner) || !key(device) || position <= 0 {
+            return Err(INVALID.into());
+        }
+        self.conn
+            .execute(
+                "INSERT INTO link_cursor(owner,device,position) VALUES(?,?,?)
+             ON CONFLICT(owner,device) DO UPDATE SET position=max(position,excluded.position)",
+                params![owner, device, position],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Handle the network-backed actions before generic journal writes.
+    /// Returns false when the caller should apply the ordinary command.
+    pub fn route_chat(
+        &mut self,
+        cmd: &ConversationCommand,
+        id: &str,
+        digest: &[u8; 32],
+        roster: &AccountDirectory,
+    ) -> Result<bool, String> {
+        if cmd.thread.starts_with("group/") && cmd.action() == ConversationAction::CancelReply {
+            let stopped = self.stop_remote(&cmd.owner, &cmd.thread, cmd.pending)?;
+            return Ok(stopped);
+        }
+        let Some(public_id) = cmd.thread.strip_prefix("remote/") else {
+            return Ok(false);
+        };
+        let peer = roster.devices.iter().find_map(|device| {
+            device
+                .agents
+                .iter()
+                .find(|a| a.id == public_id && a.device_id == device.id)
+                .map(|a| (device, a))
+        });
+        match cmd.action() {
+            ConversationAction::SendChat => {
+                let (device, agent) = peer
+                    .filter(|(d, _)| d.online)
+                    .ok_or("远端设备暂时不在线，请稍后再试。")?;
+                if device.id == roster.local_device_id {
+                    return Err("不能向本机发送远端请求。".into());
+                }
+                self.send_remote(cmd, id, digest, agent)?;
+                Ok(true)
+            }
+            ConversationAction::CancelReply => {
+                if !self.stop_remote(&cmd.owner, &cmd.thread, cmd.pending)? {
+                    return Err("这条回复已结束。".into());
+                }
+                Ok(true)
+            }
+            ConversationAction::ReadChat
+            | ConversationAction::SaveDraft
+            | ConversationAction::SavePreferences => {
+                if let Some((_, profile)) = peer {
+                    self.remember_remote(&cmd.owner, profile)?;
+                }
+                Ok(false)
+            }
+            _ => Err("不能在这里修改远端智能体。".into()),
+        }
+    }
+
     pub fn remember_remote(&self, owner: &str, profile: &AccountAgent) -> Result<(), String> {
         if !key(owner)
             || !key(&profile.id)

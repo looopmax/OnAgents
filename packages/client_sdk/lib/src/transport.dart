@@ -59,11 +59,15 @@ abstract class BinaryTransport implements LocalTransport {
     if ([
               reply.hasSnapshot(),
               reply.hasConversation(),
+              reply.hasAccountLink(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
             1 ||
         (reply.stopping && command.operation != Operation.STOP_HOST) ||
+        (reply.error.isEmpty &&
+            reply.hasAccountLink() !=
+                (command.operation == Operation.ACCOUNT_LINK)) ||
         (reply.error.isEmpty &&
             reply.hasConversation() !=
                 (command.operation == Operation.CONVERSATION))) {
@@ -75,7 +79,12 @@ abstract class BinaryTransport implements LocalTransport {
 
 /// In-process transport. The platform opens its workspace on foreground.
 /// start() is reserved for an explicit restart after STOP_HOST.
-abstract class ForegroundTransport extends BinaryTransport {}
+abstract class ForegroundTransport extends BinaryTransport {
+  /// Foreground-only network adapters can suspend polling here. Ownership
+  /// of the actual native workspace stays with the platform lifecycle.
+  void pauseSync() {}
+  void resumeSync() {}
+}
 
 /// STOP_HOST was accepted earlier in this application process.
 class HarnessStopped implements Exception {

@@ -20,18 +20,7 @@ impl Host {
         if !roster.ready {
             return Ok(GroupDirectory::default());
         }
-        let mut directory = GroupDirectory {
-            local: roster.local_device_id,
-            ..Default::default()
-        };
-        for d in roster.devices {
-            if d.online {
-                directory.online.insert(d.id.clone());
-            }
-            for p in d.agents {
-                directory.members.insert(format!("remote/{}", p.id), p);
-            }
-        }
+        let mut directory = GroupDirectory::from_roster(&roster);
         for a in self
             .chats
             .as_ref()
@@ -97,62 +86,20 @@ impl Host {
         id: &str,
         digest: &[u8; 32],
     ) -> Result<bool, String> {
-        if cmd.thread.starts_with("group/") && cmd.action() == ConversationAction::CancelReply {
-            let stopped = self.chats.as_mut().map_err(|e| e.clone())?.stop_remote(
-                &cmd.owner,
-                &cmd.thread,
-                cmd.pending,
-            )?;
-            if stopped {
-                self.next_chat_check = Instant::now();
-            }
-            return Ok(stopped);
-        }
-        let Some(public_id) = cmd.thread.strip_prefix("remote/") else {
+        if !cmd.thread.starts_with("remote/") && cmd.action() != ConversationAction::CancelReply {
             return Ok(false);
-        };
+        }
         let roster = self
             .supabase
             .as_ref()
             .map(AccountSync::directory)
             .unwrap_or_default();
-        let peer = roster.devices.iter().find_map(|device| {
-            device
-                .agents
-                .iter()
-                .find(|a| a.id == public_id && a.device_id == device.id)
-                .map(|a| (device, a))
-        });
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
-        match cmd.action() {
-            ConversationAction::SendChat => {
-                let (device, agent) = peer
-                    .filter(|(d, _)| d.online)
-                    .ok_or("远端设备暂时不在线，请稍后再试。")?;
-                if device.id == roster.local_device_id {
-                    return Err("不能向本机发送远端请求。".into());
-                }
-                store.send_remote(cmd, id, digest, agent)?;
-                self.next_chat_check = Instant::now();
-                Ok(true)
-            }
-            ConversationAction::CancelReply => {
-                if !store.stop_remote(&cmd.owner, &cmd.thread, cmd.pending)? {
-                    return Err("这条回复已结束。".into());
-                }
-                self.next_chat_check = Instant::now();
-                Ok(true)
-            }
-            ConversationAction::ReadChat
-            | ConversationAction::SaveDraft
-            | ConversationAction::SavePreferences => {
-                if let Some((_, profile)) = peer {
-                    store.remember_remote(&cmd.owner, profile)?;
-                }
-                Ok(false)
-            }
-            _ => Err("不能在这里修改远端智能体。".into()),
+        let handled = store.route_chat(cmd, id, digest, &roster)?;
+        if handled {
+            self.next_chat_check = Instant::now();
         }
+        Ok(handled)
     }
 
     pub(super) fn receive_chat(

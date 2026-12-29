@@ -3,12 +3,18 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'package:onagents_client_sdk/onagents_client_sdk.dart'
+    show LocalTransport;
+
+import '../../account_link.dart';
 import 'native_auth.dart';
 import 'supabase.dart';
 
 abstract interface class GitHubAuth {
-  factory GitHubAuth() =>
-      GitHubLogin(platform: Platform.isAndroid ? AndroidAuth() : DesktopAuth());
+  factory GitHubAuth([LocalTransport? transport]) => GitHubLogin(
+    platform: Platform.isAndroid ? AndroidAuth() : DesktopAuth(),
+    controller: transport is AccountTransport ? transport : null,
+  );
 
   Stream<AuthProblem> get invalidations;
   GitHubAccount? get account;
@@ -38,12 +44,14 @@ class _SignInAttempt {
 class GitHubLogin implements GitHubAuth {
   GitHubLogin({
     required this.platform,
+    this.controller,
     this.loadProject = AuthProject.load,
     http.Client? client,
     this.timeout = const Duration(minutes: 5),
   }) : _client = client ?? http.Client();
 
   final NativeAuth platform;
+  final AccountTransport? controller;
   final Future<AuthProject> Function() loadProject;
   final Duration timeout;
   final http.Client _client;
@@ -92,6 +100,22 @@ class GitHubLogin implements GitHubAuth {
   void _accept(AuthSession session, int epoch) {
     _check(epoch);
     _session = session;
+    final project = _api!.project;
+    controller?.bindAccount(
+      owner: session.id,
+      url: project.origin.origin,
+      publishable: project.key,
+      access: () {
+        final current = _session;
+        if (_epoch != epoch ||
+            current == null ||
+            current.id != session.id ||
+            current.expires <= unixTime) {
+          return null;
+        }
+        return current.access;
+      },
+    );
     _timer?.cancel();
     final early = platform.hostRefreshes ? 0 : 60;
     final seconds = (session.expires - unixTime - early).clamp(1, 300);
@@ -276,6 +300,8 @@ class GitHubLogin implements GitHubAuth {
         return;
       }
       _session = null;
+      await controller?.unbindAccount();
+      if (_epoch != epoch) return;
       _events.add(error is AuthProblem ? error : AuthProblem.storage);
     } finally {
       _busy = false;
@@ -289,6 +315,7 @@ class GitHubLogin implements GitHubAuth {
     final old = _session;
     final api = _api;
     _session = null;
+    await controller?.unbindAccount();
     try {
       await _writing;
     } catch (_) {
@@ -319,6 +346,7 @@ class GitHubLogin implements GitHubAuth {
     _epoch++;
     _timer?.cancel();
     unawaited(cancel());
+    unawaited(controller?.unbindAccount());
     platform.dispose();
     _client.close();
     unawaited(_events.close());

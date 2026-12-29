@@ -158,110 +158,110 @@ class _GoalEditorState extends State<_GoalEditor> {
         ),
       ),
       const SizedBox(height: 12),
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('可选准备与审核', style: type(13, weight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(
-              '全部默认关闭；不选时直接开始。准备后的审核须在 10 分钟内确认。',
-              style: type(12, color: subtle),
-            ),
-            const SizedBox(height: 5),
-            CheckboxListTile(
-              key: const ValueKey('goal-ask-local'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: askLocal,
-              onChanged: !busy && canAskLocally
-                  ? (value) => setState(() => askLocal = value ?? false)
-                  : null,
-              title: Text('先由本机成员提问', style: type(13, color: body)),
-              subtitle: Text(
-                canAskLocally
-                    ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
-                    : '需要本机成员和可用的本机模型。',
-                style: type(11, color: subtle),
+      if (widget.state.canPrepareGoal || askLocal || recall || paths.isNotEmpty)
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('可选准备与审核', style: type(13, weight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(
+                '全部默认关闭；不选时直接开始。准备后的审核须在 10 分钟内确认。',
+                style: type(12, color: subtle),
               ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            CheckboxListTile(
-              key: const ValueKey('goal-recall'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: recall,
-              onChanged: !busy && widget.state.canPrepareGoal
-                  ? (value) => setState(() => recall = value ?? false)
-                  : null,
-              title: Text('引用已完成群目标摘录', style: type(13, color: body)),
-              subtitle: Text(
-                '摘录会发给成员模型，可能被复述；请勿提供密码。',
-                style: type(11, color: subtle),
+              const SizedBox(height: 5),
+              CheckboxListTile(
+                key: const ValueKey('goal-ask-local'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: askLocal,
+                onChanged: !busy && canAskLocally
+                    ? (value) => setState(() => askLocal = value ?? false)
+                    : null,
+                title: Text('先由本机成员提问', style: type(13, color: body)),
+                subtitle: Text(
+                  canAskLocally
+                      ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
+                      : '需要本机成员和可用的本机模型。',
+                  style: type(11, color: subtle),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
               ),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const SizedBox(height: 2),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('goal-choose-files'),
-                    onPressed: !busy && widget.state.canPrepareGoal
-                        ? _chooseFiles
-                        : null,
-                    icon: const Icon(LucideIcons.fileText, size: 15),
-                    label: Text(
-                      paths.isEmpty
-                          ? '选择本机资料（最多 3 个）'
-                          : '已选择 ${paths.length} 个本机资料',
+              CheckboxListTile(
+                key: const ValueKey('goal-recall'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: recall,
+                onChanged: !busy && widget.state.canPrepareGoal
+                    ? (value) => setState(() => recall = value ?? false)
+                    : null,
+                title: Text('引用已完成群目标摘录', style: type(13, color: body)),
+                subtitle: Text(
+                  '摘录会发给成员模型，可能被复述；请勿提供密码。',
+                  style: type(11, color: subtle),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('goal-choose-files'),
+                      onPressed: !busy && widget.state.canPrepareGoal
+                          ? _chooseFiles
+                          : null,
+                      icon: const Icon(LucideIcons.fileText, size: 15),
+                      label: Text(
+                        paths.isEmpty
+                            ? '选择本机资料（最多 3 个）'
+                            : '已选择 ${paths.length} 个本机资料',
+                      ),
                     ),
                   ),
-                ),
-                if (paths.isNotEmpty)
-                  IconButton(
-                    key: const ValueKey('goal-clear-files'),
-                    tooltip: '清除已选资料',
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => paths = const []),
-                    icon: const Icon(LucideIcons.x, size: 16),
+                  if (paths.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('goal-clear-files'),
+                      tooltip: '清除已选资料',
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => paths = const []),
+                      icon: const Icon(LucideIcons.x, size: 16),
+                    ),
+                ],
+              ),
+              if (paths.isNotEmpty) ...[
+                for (final path in paths)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      path.replaceAll('\\', '/').split('/').last,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type(11, color: body),
+                    ),
                   ),
+                Text(
+                  '准备时核验实际版本和大小，总计上限 12 KiB。本机路径和未选资料不会发送给成员。',
+                  style: type(11, color: subtle, height: 1.45),
+                ),
               ],
-            ),
-            if (paths.isNotEmpty) ...[
-              for (final path in paths)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    path.replaceAll('\\', '/').split('/').last,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: type(11, color: body),
-                  ),
-                ),
-              Text(
-                '准备时核验实际版本和大小，总计上限 12 KiB。本机路径和未选资料不会发送给成员。',
-                style: type(11, color: subtle, height: 1.45),
-              ),
+              if (!widget.state.canPrepareGoal)
+                Text('请先恢复连接或关闭已选的准备选项。', style: type(11, color: subtle)),
             ],
-            if (!widget.state.canPrepareGoal)
-              Text(
-                '当前设备暂不能创建审核；直接协作流程仍按群组状态决定。',
-                style: type(11, color: subtle),
-              ),
-          ],
+          ),
         ),
-      ),
       const SizedBox(height: 10),
       Text(
-        '直接开始只使用群聊内容和成员智能体已有能力。可选审核会明确列出额外内容；不会授予工具权限。',
+        widget.state.controlsOtherHosts
+            ? '本机负责调度，智能体在各自的设备上执行。请保持应用在前台，以便传递任务和接收结果。此次协作不会授予工具权限。'
+            : '直接开始只使用群聊内容和成员已有的能力，不会授予工具权限。',
         style: type(12, color: subtle, height: 1.55),
       ),
       if (error != null) ...[

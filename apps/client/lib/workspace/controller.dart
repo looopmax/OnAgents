@@ -29,6 +29,10 @@ class WorkspaceController extends ChangeNotifier {
   AccountDirectory? _directory;
   List<AccountDevice> get accountDevices => _directory?.devices ?? const [];
   String get localDeviceId => _directory?.localDeviceId ?? '';
+  bool get controlsOtherHosts =>
+      session.view?.capabilities.accountLink == true &&
+      !session.supportsInference;
+  bool get directoryReady => online && _directory?.ready == true;
   bool get isRemote => selected.startsWith('remote/');
   AccountDevice? get remoteDevice => isRemote
       ? accountDevices
@@ -230,7 +234,9 @@ class WorkspaceController extends ChangeNotifier {
       !generating &&
       !goalActive &&
       review == null &&
-      (session.supportsInference || group!.homeDeviceId.isNotEmpty) &&
+      (session.supportsInference ||
+          (group!.homeDeviceId.isNotEmpty &&
+              group!.agentIds.every((id) => id.startsWith('remote/')))) &&
       group!.agentIds.length >= 2 &&
       group!.agentIds.every(memberOnline) &&
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
