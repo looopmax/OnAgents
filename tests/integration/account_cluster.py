@@ -2,6 +2,7 @@
 import contextlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import tempfile
 import time
 
 from account_fixture import AccountFixture
+from inference_fixture import InferenceFixture
 
 
 def stop(child):
@@ -24,13 +26,26 @@ def stop(child):
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \
-            AccountFixture() as fx, contextlib.ExitStack() as children:
+            AccountFixture() as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
         homes = {name: Path(tmp) / name for name in ("A", "B", "C")}
-        sessions, sockets = {}, {}
-        for name, home in homes.items():
-            account = "other" if name == "C" else "shared"
-            path = fx.sign_in(home, account)
-            sessions[name] = json.loads(path.read_text())
+        sessions, sockets, processes = {}, {}, {}
+        model = os.environ.get("ONAGENTS_TEST_GGUF")
+        if model:
+            destination = homes["B"] / ".local/share/onagents"
+            destination.mkdir(parents=True, mode=0o700)
+            shutil.copyfile(model, destination / "Qwen3-1.7B-Q4_K_M.gguf")
+            provider = destination / "model-provider.json"
+            provider.write_text(json.dumps({"mode": "local_gguf"}))
+            provider.chmod(0o600)
+        else:
+            ai.configure(homes["B"], "B")
+
+        def start(name):
+            home = homes[name]
+            if name not in sessions:
+                account = "other" if name == "C" else "shared"
+                path = fx.sign_in(home, account)
+                sessions[name] = json.loads(path.read_text())
             child = subprocess.Popen(
                 [binary], env={**os.environ, "HOME": str(home),
                                "XDG_DATA_HOME": str(home / ".local/share"),
@@ -38,13 +53,16 @@ def main():
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             )
             children.callback(stop, child)
-            socket = path.parent / "host.sock"
+            processes[name] = child
+            socket = home / ".local/share/onagents/host.sock"
             until = time.monotonic() + 12
             while not socket.is_socket():
                 if child.poll() is not None or time.monotonic() > until:
                     raise RuntimeError("Failed to start Host " + name)
                 time.sleep(.05)
             sockets[name] = str(socket)
+        for name in homes:
+            start(name)
         for field in ("access_token", "refresh_token"):
             assert sessions["A"][field] != sessions["B"][field]
         owners = {name: s["user_id"] for name, s in sessions.items()}
@@ -56,6 +74,24 @@ def main():
             if action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
+            elif action == "hold":
+                ai.release.clear()
+                ai.hold_next = True
+                result = True
+            elif action == "release":
+                ai.release.set()
+                result = True
+            elif action == "restart":
+                name = request["host"]
+                processes[name].kill()
+                processes[name].wait(timeout=5)
+                Path(sockets[name]).unlink(missing_ok=True)
+                start(name)
+                result = True
+            elif action == "inferences":
+                result = ai.count(request.get("host", "B"))
+            elif action == "texts":
+                result = ai.last_texts(request.get("host", "B"))
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "replay":

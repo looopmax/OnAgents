@@ -273,13 +273,14 @@ const ChatState$json = {
     {'1': 'GENERATING', '2': 1},
     {'1': 'REPLY_FAILED', '2': 2},
     {'1': 'REPLY_STOPPED', '2': 3},
+    {'1': 'REMOTE_PENDING', '2': 4},
   ],
 };
 
 /// Descriptor for `ChatState`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List chatStateDescriptor = $convert.base64Decode(
     'CglDaGF0U3RhdGUSCgoGUE9TVEVEEAASDgoKR0VORVJBVElORxABEhAKDFJFUExZX0ZBSUxFRB'
-    'ACEhEKDVJFUExZX1NUT1BQRUQQAw==');
+    'ACEhEKDVJFUExZX1NUT1BQRUQQAxISCg5SRU1PVEVfUEVORElORxAE');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -1528,6 +1529,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.AccountDirectory',
       '10': 'accountDirectory'
     },
+    {
+      '1': 'remote_agent',
+      '3': 14,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountAgent',
+      '10': 'remoteAgent'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1554,8 +1563,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'IYCgdwYXJ0aWFsGAogASgJUgdwYXJ0aWFsEkcKBnVucmVhZBgLIAMoCzIvLm9uYWdlbnRzLmxv'
     'Y2FsLnYzLkNvbnZlcnNhdGlvblZpZXcuVW5yZWFkRW50cnlSBnVucmVhZBIfCgtsYXN0X3Rocm'
     'VhZBgMIAEoCVIKbGFzdFRocmVhZBJQChFhY2NvdW50X2RpcmVjdG9yeRgNIAEoCzIjLm9uYWdl'
-    'bnRzLmxvY2FsLnYzLkFjY291bnREaXJlY3RvcnlSEGFjY291bnREaXJlY3RvcnkaOQoLVW5yZW'
-    'FkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'bnRzLmxvY2FsLnYzLkFjY291bnREaXJlY3RvcnlSEGFjY291bnREaXJlY3RvcnkSQgoMcmVtb3'
+    'RlX2FnZW50GA4gASgLMh8ub25hZ2VudHMubG9jYWwudjMuQWNjb3VudEFnZW50UgtyZW1vdGVB'
+    'Z2VudBo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdm'
+    'FsdWU6AjgB');
 
 @$core.Deprecated('Use accountDirectoryDescriptor instead')
 const AccountDirectory$json = {

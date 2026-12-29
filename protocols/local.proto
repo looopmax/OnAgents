@@ -418,7 +418,7 @@ message ChatPreferences {
 message ConversationCommand {
   ConversationAction action = 1;
   string owner = 2; // Account namespace, not an authentication credential.
-  string thread = 3; // agent/<id> or group/<id>.
+  string thread = 3; // agent/<id>, group/<id> or remote/<account-agent-id>.
   ChatAgent agent = 4;
   ChatGroup group = 5;
   string text = 6;
@@ -432,6 +432,7 @@ enum ChatState {
   GENERATING = 1;
   REPLY_FAILED = 2;
   REPLY_STOPPED = 3;
+  REMOTE_PENDING = 4;
 }
 message ChatMessage {
   uint32 sequence = 1;
@@ -457,6 +458,7 @@ message ConversationView {
   map<string,uint32> unread = 11;
   string last_thread = 12; // Account-local selection for a fresh client window.
   AccountDirectory account_directory = 13; // Optional on a network-capable Host.
+  AccountAgent remote_agent = 14; // Frozen identity for offline history.
 }
 
 // Discovery only. A directory row grants no paired-host or file privileges.

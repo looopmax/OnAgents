@@ -336,13 +336,23 @@ class _WorkspacePageState extends State<WorkspacePage>
   Widget _header(bool phone) {
     final a = state.agent;
     final g = state.group;
+    final accountAgent = state.remoteAgent;
+    final accountDevice = state.remoteDevice;
+    final remoteDeviceName = accountDevice?.name ?? '';
     final hosts = state.session.view?.hosts;
     final peer = hosts?.peers
         .where((p) => p.hostId == remote?.hostId)
         .firstOrNull;
-    final avatar = remote?.avatar ?? a?.member.avatar;
-    final title = remote?.name ?? a?.member.name ?? g?.name ?? '我的工作台';
-    final caption = remote != null
+    final avatar = accountAgent?.avatar ?? remote?.avatar ?? a?.member.avatar;
+    final title =
+        accountAgent?.name ??
+        remote?.name ??
+        a?.member.name ??
+        g?.name ??
+        '我的工作台';
+    final caption = state.isRemote
+        ? '${remoteDeviceName.isNotEmpty ? remoteDeviceName : '远端设备'} · ${state.remoteOnline ? '在线' : '离线'}'
+        : remote != null
         ? '${peer?.name ?? '远端设备'} · ${peer?.online == true ? '在线' : '离线'}'
         : a != null
         ? '${a.role} · ${state.device}'
@@ -404,6 +414,8 @@ class _WorkspacePageState extends State<WorkspacePage>
                   onPressed: () => _openDevices(context),
                   icon: const Icon(LucideIcons.monitorSmartphone),
                 )
+              else if (state.isRemote)
+                const SizedBox(width: 34)
               else if (a != null) ...[
                 if (compact)
                   IconButton(
@@ -464,7 +476,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         ),
       );
     }
-    if (state.agent != null || state.group != null) {
+    if (state.isRemote || state.agent != null || state.group != null) {
       return ThreadPane(
         key: ValueKey(state.selected),
         state: state,

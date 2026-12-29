@@ -137,6 +137,8 @@ pub struct BridgeSyncRunner {
     relay_key: Option<RelayKeyPair>,
     cursor_path: PathBuf,
     relay_cursor: i64,
+    cursor_dirty: bool,
+    acknowledged: VecDeque<String>,
     pub(crate) device_uuid: Option<String>,
     relay_key_uploaded: bool,
     was_online: bool,
@@ -185,6 +187,8 @@ impl BridgeSyncRunner {
             relay_key,
             cursor_path,
             relay_cursor,
+            cursor_dirty: false,
+            acknowledged: VecDeque::new(),
             device_uuid: None,
             relay_key_uploaded: false,
             was_online: false,
@@ -232,8 +236,10 @@ impl BridgeSyncRunner {
         self.desired_agents.clear();
         self.active_push = None;
         self.inbox.clear();
+        self.acknowledged.clear();
         self.replay_guard = EnvelopeReplayGuard::default();
         self.relay_cursor = 0;
+        self.cursor_dirty = false;
         self.last_relay_activity = None;
         self.last_error.clear();
         self.session_pushes = 0;
@@ -257,6 +263,29 @@ impl BridgeSyncRunner {
 
     pub fn peer_pubkey_snapshot(&self) -> BTreeMap<String, String> {
         self.peer_pubkeys.clone()
+    }
+
+    pub fn request_peer_keys(&mut self) {
+        self.next_peer_devices = Instant::now();
+    }
+
+    pub fn has_account_messages(&self) -> bool {
+        self.inbox
+            .iter()
+            .any(|m| m.kind == onagents_storage::CHAT_KIND)
+    }
+
+    pub fn retry_inbox(&mut self, messages: impl Iterator<Item = RelayMessage>) {
+        self.inbox.extend(messages);
+    }
+
+    // A crash before the consumer commits must re-fetch the batch. Chat
+    // requests are deduplicated in the same transaction as their effects.
+    pub fn commit_inbox(&mut self) {
+        if self.cursor_dirty && self.inbox.is_empty() {
+            self.save_cursor();
+            self.cursor_dirty = false;
+        }
     }
 
     pub fn take_inbox(&mut self) -> Vec<RelayMessage> {
@@ -293,6 +322,38 @@ impl BridgeSyncRunner {
         kind: &str,
         payload: &[u8],
     ) -> Result<String, String> {
+        let id = new_envelope_id();
+        self.queue_envelope(to_device_id, kind, payload, &id, 60)?;
+        Ok(id)
+    }
+
+    pub fn take_acknowledged(&mut self) -> Vec<String> {
+        self.acknowledged.drain(..).collect()
+    }
+
+    pub fn queue_delivery(
+        &mut self,
+        item: &onagents_storage::DispatchItem,
+        signed: &[u8],
+    ) -> Result<(), String> {
+        self.queue_envelope(&item.peer, &item.kind, signed, &item.id, 300)
+    }
+
+    fn queue_envelope(
+        &mut self,
+        to_device_id: &str,
+        kind: &str,
+        payload: &[u8],
+        id: &str,
+        ttl: u32,
+    ) -> Result<(), String> {
+        let tag = BTag::RelayPush(id.into());
+        if self.in_flight(&tag) || self.queued_out.iter().any(|(r, _)| r.tag == tag) {
+            return Ok(());
+        }
+        if self.queued_out.len() >= 100 {
+            return Err("待投递消息较多，请稍后再试。".into());
+        }
         let from_device = self
             .device_uuid
             .clone()
@@ -313,7 +374,7 @@ impl BridgeSyncRunner {
                 .ok_or("尚未获取收件设备的加密公钥，请等待几秒设备同步后重试。".to_string())?
         };
         let sealed = seal_for(&pub_b64, payload)?;
-        let envelope_id = new_envelope_id();
+        let envelope_id = id.to_owned();
         let body = json!({
             "action": "relay.push",
             "from_device_id": from_device,
@@ -321,7 +382,7 @@ impl BridgeSyncRunner {
             "envelope_id": envelope_id,
             "kind": kind,
             "payload_b64": B64.encode(sealed),
-            "ttl_secs": 60,
+            "ttl_secs": ttl,
         });
         self.queued_out.push_back((
             OutReq {
@@ -333,7 +394,8 @@ impl BridgeSyncRunner {
             None,
         ));
         self.last_relay_activity = Some(Instant::now());
-        Ok(envelope_id)
+        self.next_relay_pull = Instant::now();
+        Ok(())
     }
 
     pub fn tick<S: SessionStorePort>(
@@ -524,11 +586,11 @@ impl BridgeSyncRunner {
                 now,                transport,                );
         }
 
-        if now >= self.next_relay_pull {
+        if now >= self.next_relay_pull && !self.cursor_dirty {
             let active_burst = self.last_relay_activity.is_some_and(|t| {
                 now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS)
             });
-            let interval = if active_burst {
+            let interval = if active_burst || self.peer_pubkeys.len() > 1 {
                 RELAY_PULL_ACTIVE_SECS
             } else {
                 RELAY_PULL_IDLE_SECS
@@ -793,13 +855,20 @@ impl BridgeSyncRunner {
                         }
                         if max_id > self.relay_cursor {
                             self.relay_cursor = max_id;
-                            self.save_cursor();
+                            self.cursor_dirty = self.has_account_messages();
+                            if !self.cursor_dirty {
+                                self.save_cursor();
+                            }
                         }
                     }
                 }
             }
-            BTag::RelayPush(_) => {
+            BTag::RelayPush(id) => {
                 if status == 200 || status == 201 {
+                    self.acknowledged.push_back(id.clone());
+                    if self.acknowledged.len() > 256 {
+                        self.acknowledged.pop_front();
+                    }
                     self.relay_sent += 1;
                     self.last_error.clear();
                 } else {
@@ -1144,6 +1213,34 @@ mod tests {
         );
         assert!(bridge.sent.borrow().iter().all(|s| s.path != FN_PATH));
         assert!(!r.last_error.is_empty());
+    }
+
+    #[test]
+    fn chat_cursor_follows_the_consumer_commit_even_after_a_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut receiver = BridgeSyncRunner::open(dir.path()).unwrap();
+        let cipher = seal_for(&receiver.relay_public_key_b64().unwrap(), b"chat").unwrap();
+        let row = json!([{
+            "id":42,"from_device_id":"dev-a","envelope_id":"delivery",
+            "kind":onagents_storage::CHAT_KIND,"payload_b64":B64.encode(cipher),"created_at":now_secs(),
+        }]);
+        receiver.handle_response(
+            &BTag::PullRelay,
+            200,
+            row,
+            &clean_store(),
+            None,
+            Instant::now(),
+        );
+        let messages = receiver.take_inbox();
+        assert_eq!(messages.len(), 1);
+        receiver.retry_inbox(messages.into_iter());
+        receiver.commit_inbox();
+        assert_eq!(BridgeSyncRunner::open(dir.path()).unwrap().relay_cursor, 0);
+        let messages = receiver.take_inbox();
+        assert_eq!(messages[0].payload, b"chat");
+        receiver.commit_inbox();
+        assert_eq!(BridgeSyncRunner::open(dir.path()).unwrap().relay_cursor, 42);
     }
 
     #[test]

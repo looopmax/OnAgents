@@ -4222,6 +4222,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, $core.int>>? unread,
     $core.String? lastThread,
     AccountDirectory? accountDirectory,
+    AccountAgent? remoteAgent,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4237,6 +4238,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (unread != null) result.unread.addEntries(unread);
     if (lastThread != null) result.lastThread = lastThread;
     if (accountDirectory != null) result.accountDirectory = accountDirectory;
+    if (remoteAgent != null) result.remoteAgent = remoteAgent;
     return result;
   }
 
@@ -4276,6 +4278,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOS(12, _omitFieldNames ? '' : 'lastThread')
     ..aOM<AccountDirectory>(13, _omitFieldNames ? '' : 'accountDirectory',
         subBuilder: AccountDirectory.create)
+    ..aOM<AccountAgent>(14, _omitFieldNames ? '' : 'remoteAgent',
+        subBuilder: AccountAgent.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4393,6 +4397,17 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearAccountDirectory() => $_clearField(13);
   @$pb.TagNumber(13)
   AccountDirectory ensureAccountDirectory() => $_ensure(12);
+
+  @$pb.TagNumber(14)
+  AccountAgent get remoteAgent => $_getN(13);
+  @$pb.TagNumber(14)
+  set remoteAgent(AccountAgent value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasRemoteAgent() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearRemoteAgent() => $_clearField(14);
+  @$pb.TagNumber(14)
+  AccountAgent ensureRemoteAgent() => $_ensure(13);
 }
 
 /// Discovery only. A directory row grants no paired-host or file privileges.

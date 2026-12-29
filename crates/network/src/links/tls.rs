@@ -87,6 +87,14 @@ impl Key {
         Ok((key, reg.book))
     }
 
+    pub(super) fn sign_account_mail(&self, body: &[u8]) -> Result<Vec<u8>, String> {
+        let key = rustls::crypto::aws_lc_rs::sign::any_ecdsa_type(&self.private).map_err(fail)?;
+        key.choose_scheme(&[rustls::SignatureScheme::ECDSA_NISTP256_SHA256])
+            .ok_or(TLS)?
+            .sign(body)
+            .map_err(fail)
+    }
+
     fn chain(&self) -> Vec<CertificateDer<'static>> {
         vec![CertificateDer::from(self.cert.clone())]
     }

@@ -153,45 +153,10 @@ class _SidebarState extends State<WorkspaceSidebar> {
         ),
       ],
     ),
-    selected: false,
+    selected: state.selected == 'remote/${agent.id}',
     dim: !device.online,
-    onTap: () => _showAccountAgent(device, agent),
+    onTap: () => widget.select('remote/${agent.id}'),
   );
-
-  Future<void> _showAccountAgent(AccountDevice device, AccountAgent agent) =>
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Row(
-            children: [
-              Avatar(agent.avatar, size: 30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  agent.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('来源设备：${device.name.isEmpty ? '其他设备' : device.name}'),
-              const SizedBox(height: 8),
-              Text('状态：${device.online ? '在线' : '离线'}'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
-            ),
-          ],
-        ),
-      );
 
   Widget _device(
     LinkedHost? peer,
@@ -364,6 +329,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   else
                     for (final card in cards)
                       _item(
+                        key: ValueKey('p2p-agent-${card.address}'),
                         label: card.name,
                         icon: Avatar(card.avatar, size: 28),
                         selected: widget.remote?.address == card.address,

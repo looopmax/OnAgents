@@ -13,6 +13,7 @@ socket2 = { version = "0.6", features = ["all"] }
 libc = { workspace = true }
 sha2.workspace = true
 aws-lc-rs = "1.20"
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["aws-lc-rs", "std"] }
 getrandom = "0.2"
 
 onagents-cluster.workspace = true

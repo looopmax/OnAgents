@@ -1,6 +1,7 @@
 //! Optional LAN membership and direct messaging. Only the authenticated
 //! local embedding can publish an agent or authorize use of the model.
 mod control;
+pub mod mail;
 mod mesh;
 mod punch;
 mod reconcile;

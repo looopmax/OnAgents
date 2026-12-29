@@ -118,6 +118,12 @@ class _ChatLink extends MemoryLink {
       preferences: prefs,
       lastThread: last,
       accountDirectory: directory,
+      remoteAgent: thread.startsWith('remote/')
+          ? directory.devices
+                .expand((device) => device.agents)
+                .where((agent) => 'remote/${agent.id}' == thread)
+                .firstOrNull
+          : null,
     ).deepCopy(),
   );
 }
@@ -271,7 +277,7 @@ void main() {
     },
   );
 
-  testWidgets('account agents share paired host rows and open safe details', (
+  testWidgets('account agents open remote chats and preserve P2P entries', (
     t,
   ) async {
     final link = _ChatLink();
@@ -325,6 +331,7 @@ void main() {
         ),
       ],
     );
+    link.snapshot.capabilities.inference = false;
     await _start(t, link);
 
     // The paired and account entries with the same host identity render one
@@ -360,14 +367,39 @@ void main() {
       t,
       find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
     );
-    expect(find.text('来源设备：客厅云端名'), findsOneWidget);
-    expect(find.text('状态：在线'), findsOneWidget);
-    expect(find.text('cloud-agent-paired'), findsNothing);
+    expect(find.byType(ThreadPane), findsOneWidget);
+    expect(find.text('同名成员').first, findsOneWidget);
+    expect(find.text('客厅云端名 · 在线'), findsOneWidget);
     expect(find.text('private-device-uuid'), findsNothing);
-    await _tap(t, find.text('关闭'));
+    await t.enterText(_input, '从设备 A 发给设备 B');
+    await _tap(t, find.byTooltip('发送消息'));
+    expect(link.sent.single.conversation.thread, 'remote/cloud-agent-paired');
+    expect(link.sent.single.conversation.text, '从设备 A 发给设备 B');
+
+    // A known offline account device retains the thread but cannot send.
+    await _tap(
+      t,
+      find.byKey(const ValueKey('account-agent-cloud-agent-offline')),
+    );
+    expect(find.text('离线成员'), findsWidgets);
+    await t.enterText(_input, '等设备上线');
+    expect(find.text('远端设备离线，草稿会保留'), findsOneWidget);
+    expect(
+      t
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('发送消息'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('配置所选模型后即可回复'), findsNothing);
+    expect(link.sent.length, 1);
 
     // The P2P entry remains separately addressable and keeps its old action.
-    await _tap(t, find.text('同名成员').last);
+    await _tap(t, find.byKey(const ValueKey('p2p-agent-p2p-address')));
     expect(find.text('与同名成员的跨设备消息'), findsOneWidget);
     await _close(t);
   });
@@ -401,6 +433,8 @@ void main() {
     await _tap(t, find.byTooltip('打开导航'));
     expect(find.byKey(const ValueKey('host-host-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-agent-agent-0')), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('account-agent-agent-0')));
+    expect(find.byType(ThreadPane), findsOneWidget);
     expect(t.takeException(), isNull);
     await _close(t);
   });

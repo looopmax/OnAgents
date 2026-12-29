@@ -1105,6 +1105,7 @@ dependencies = [
  "reqwest",
  "rustix",
  "rustls",
+ "rustls-webpki",
  "serde",
  "serde_json",
  "sha2",

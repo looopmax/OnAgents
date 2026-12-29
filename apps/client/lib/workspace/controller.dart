@@ -29,6 +29,23 @@ class WorkspaceController extends ChangeNotifier {
   AccountDirectory? _directory;
   List<AccountDevice> get accountDevices => _directory?.devices ?? const [];
   String get localDeviceId => _directory?.localDeviceId ?? '';
+  bool get isRemote => selected.startsWith('remote/');
+  AccountDevice? get remoteDevice => isRemote
+      ? accountDevices
+            .where((d) => d.agents.any((a) => 'remote/${a.id}' == selected))
+            .firstOrNull
+      : null;
+  AccountAgent? get remoteAgent {
+    if (!isRemote) return null;
+    return remoteDevice?.agents
+            .where((a) => 'remote/${a.id}' == selected)
+            .firstOrNull ??
+        (book.thread == selected && book.hasRemoteAgent()
+            ? book.remoteAgent
+            : null);
+  }
+
+  bool get remoteOnline => online && (remoteDevice?.online ?? false);
   final _drafts = <String, String>{};
   final _retries = <String, ({String text, String target, String id})>{};
   Future<void> _draftQueue = Future.value();
@@ -131,7 +148,14 @@ class WorkspaceController extends ChangeNotifier {
     try {
       final next = await client.read('');
       if (_disposed || !online || generation != _generation) return;
-      if (next.hasAccountDirectory() && next.accountDirectory != _directory) {
+      final unreadChanged = !mapEquals(book.unread, next.unread);
+      if (unreadChanged) {
+        book.unread
+          ..clear()
+          ..addAll(next.unread);
+      }
+      if (unreadChanged ||
+          (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);
         _notify();
       }
@@ -212,13 +236,19 @@ class WorkspaceController extends ChangeNotifier {
       if (generation != _generation || _disposed) return;
       var next = await client.read(thread);
       if (generation != _generation || _disposed) return;
-      if (thread.isEmpty && next.agents.isNotEmpty) {
+      if (thread.isEmpty &&
+          (next.agents.isNotEmpty ||
+              next.groups.isNotEmpty ||
+              next.lastThread.startsWith('remote/'))) {
         final last = next.lastThread;
         selected =
             next.agents.any((a) => 'agent/${a.id}' == last) ||
-                next.groups.any((g) => 'group/${g.id}' == last)
+                next.groups.any((g) => 'group/${g.id}' == last) ||
+                last.startsWith('remote/')
             ? last
-            : 'agent/${next.agents.first.id}';
+            : next.agents.isNotEmpty
+            ? 'agent/${next.agents.first.id}'
+            : 'group/${next.groups.first.id}';
         next = await client.read(selected);
       }
       if (generation != _generation || _disposed) return;
@@ -324,6 +354,7 @@ class WorkspaceController extends ChangeNotifier {
   );
 
   Future<bool> send(String text, {String target = ''}) async {
+    if (isRemote && !remoteOnline) return false;
     final thread = selected;
     final last = _retries[thread];
     final id = last != null && last.text == text && last.target == target

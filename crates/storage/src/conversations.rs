@@ -6,6 +6,8 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+pub mod remote;
+
 const PAGE: usize = 16;
 const INVALID: &str = "会话内容已变更，请刷新后重试。";
 const INTERRUPTED: &str = "上次生成已中断，消息已保留。";
@@ -265,6 +267,7 @@ impl ConversationStore {
              CREATE TABLE IF NOT EXISTS chat_receipts(
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
+        remote::initialize(&conn)?;
         conn.execute(
             "UPDATE chat_messages SET state=2,body=? WHERE state=1",
             [INTERRUPTED],
@@ -450,6 +453,10 @@ impl ConversationStore {
             if id.starts_with("agent/") {
                 view.agents
                     .push(ChatAgent::decode(&profile[..]).map_err(|_| DB)?);
+            } else if id.starts_with("remote/") {
+                if thread == id {
+                    view.remote_agent = Some(AccountAgent::decode(&profile[..]).map_err(|_| DB)?);
+                }
             } else {
                 view.groups
                     .push(ChatGroup::decode(&profile[..]).map_err(|_| DB)?);
@@ -462,8 +469,9 @@ impl ConversationStore {
         if let Some((busy, pending)) = self
             .conn
             .query_row(
-                "SELECT thread,seq FROM chat_messages WHERE owner=? AND state=1",
-                [owner],
+                "SELECT thread,seq FROM chat_messages WHERE owner=?1 AND
+                 (state=1 OR (state=?2 AND thread=?3)) ORDER BY (thread=?3) DESC LIMIT 1",
+                params![owner, ChatState::RemotePending as i32, thread],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()

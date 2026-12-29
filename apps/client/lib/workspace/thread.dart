@@ -55,14 +55,17 @@ class _ThreadPaneState extends State<ThreadPane> {
     _bottom(force: true);
   }
 
-  bool get _inference => state.agent != null || target.isNotEmpty;
+  bool get _inference =>
+      !state.isRemote && (state.agent != null || target.isNotEmpty);
   bool get _canSend =>
       state.ready &&
-      (!_inference ||
-          (state.book.pending == 0 &&
-              state.session.supportsInference &&
-              !state.session.working &&
-              state.modelReady(_assigned?.backend)));
+      (state.isRemote
+          ? state.remoteOnline && state.book.pending == 0
+          : !_inference ||
+                (state.book.pending == 0 &&
+                    state.session.supportsInference &&
+                    !state.session.working &&
+                    state.modelReady(_assigned?.backend)));
 
   ChatAgent? get _assigned => state.agent ?? state.findAgent(target);
 
@@ -184,6 +187,7 @@ class _ThreadPaneState extends State<ThreadPane> {
 
   Widget _empty() {
     final a = state.agent;
+    final remote = state.remoteAgent;
     final group = state.group;
     return Center(
       child: SingleChildScrollView(
@@ -193,6 +197,8 @@ class _ThreadPaneState extends State<ThreadPane> {
           children: [
             if (a != null)
               Avatar(a.member.avatar, size: 73)
+            else if (remote != null)
+              Avatar(remote.avatar, size: 73)
             else if (group != null)
               AvatarStack([
                 for (final id in group.agentIds.take(3))
@@ -200,13 +206,15 @@ class _ThreadPaneState extends State<ThreadPane> {
               ], size: 52),
             const SizedBox(height: 14),
             Text(
-              a?.member.name ?? group?.name ?? '',
+              a?.member.name ?? remote?.name ?? group?.name ?? '',
               textAlign: TextAlign.center,
               style: type(22, weight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
             Text(
-              a != null
+              state.isRemote
+                  ? '这是你和${remote?.name ?? '远端智能体'}的私聊。'
+                  : a != null
                   ? '这是你和${a.member.name}的私聊。'
                   : '群消息留在本机。指定一名智能体，就能请它回复。',
               style: type(14, color: subtle),
@@ -221,6 +229,7 @@ class _ThreadPaneState extends State<ThreadPane> {
   Widget _message(ChatMessage m, bool compact) {
     final me = m.author.isEmpty;
     final working = m.state == ChatState.GENERATING;
+    final remotePending = m.state == ChatState.REMOTE_PENDING;
     final failed = m.state == ChatState.REPLY_FAILED;
     final stopped = m.state == ChatState.REPLY_STOPPED;
     final content = working ? (partial.isEmpty ? '正在思考…' : partial) : m.text;
@@ -303,7 +312,12 @@ class _ThreadPaneState extends State<ThreadPane> {
                     ),
                   ),
                 ),
-                if (failed)
+                if (remotePending)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text('远端设备正在处理', style: type(12, color: subtle)),
+                  ),
+                if (failed && !state.isRemote)
                   TextButton.icon(
                     onPressed: widget.models,
                     icon: const Icon(LucideIcons.cpu, size: 15),
@@ -362,27 +376,41 @@ class _ThreadPaneState extends State<ThreadPane> {
 
   Widget _composer(bool compact, bool tight) {
     final direct = state.agent;
+    final remote = state.remoteAgent;
     final group = state.group;
-    final modelMissing = _inference && !state.modelReady(_assigned?.backend);
+    final modelMissing =
+        !state.isRemote && _inference && !state.modelReady(_assigned?.backend);
     final busyElsewhere =
+        !state.isRemote &&
         _inference &&
         !state.generating &&
         (state.book.pending != 0 || state.session.working);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!tight && (modelMissing || !state.online || busyElsewhere))
+        if (!tight &&
+            (state.isRemote
+                ? !state.remoteOnline || state.book.pending != 0
+                : modelMissing || !state.online || busyElsewhere))
           Row(
             children: [
               Icon(
-                !state.online ? LucideIcons.wifiOff : LucideIcons.cpu,
+                (state.isRemote ? !state.remoteOnline : !state.online)
+                    ? LucideIcons.wifiOff
+                    : state.isRemote
+                    ? LucideIcons.cloud
+                    : LucideIcons.cpu,
                 size: 16,
                 color: subtle,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  !state.online
+                  state.isRemote
+                      ? !state.remoteOnline
+                            ? '远端设备离线，草稿会保留'
+                            : '远端设备正在处理消息…'
+                      : !state.online
                       ? '本机 Harness 未连接，草稿会暂存在窗口中'
                       : !state.session.supportsInference
                       ? '此设备暂不支持本机推理'
@@ -392,7 +420,10 @@ class _ThreadPaneState extends State<ThreadPane> {
                   style: type(12, color: subtle),
                 ),
               ),
-              if (modelMissing && state.online && state.session.supportsModels)
+              if (!state.isRemote &&
+                  modelMissing &&
+                  state.online &&
+                  state.session.supportsModels)
                 TextButton(onPressed: widget.models, child: const Text('设置模型')),
             ],
           ),
@@ -431,7 +462,9 @@ class _ThreadPaneState extends State<ThreadPane> {
                     decoration: InputDecoration(
                       contentPadding: const EdgeInsets.fromLTRB(5, 10, 5, 4),
                       isDense: true,
-                      hintText: direct == null
+                      hintText: state.isRemote
+                          ? '给${remote?.name ?? '远端智能体'}发消息…'
+                          : direct == null
                           ? '发消息到${group?.name ?? '群组'}…'
                           : '给${direct.member.name}发消息…',
                       hintStyle: type(15, color: muted),
@@ -447,7 +480,9 @@ class _ThreadPaneState extends State<ThreadPane> {
                     Expanded(
                       child: Row(
                         children: [
-                          if (group != null)
+                          if (state.isRemote)
+                            Text('远端私聊', style: type(13, color: forest))
+                          else if (group != null)
                             Flexible(
                               child: PopupMenuButton<String>(
                                 tooltip: '选择回复成员',
@@ -503,7 +538,9 @@ class _ThreadPaneState extends State<ThreadPane> {
                             const SizedBox(width: 14),
                             Flexible(
                               child: Text(
-                                direct != null
+                                state.isRemote
+                                    ? '远端私聊'
+                                    : direct != null
                                     ? '一对一私聊'
                                     : target.isEmpty
                                     ? '仅发送消息'

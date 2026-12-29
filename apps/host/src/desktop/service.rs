@@ -1,4 +1,5 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
+mod chat;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
     coordinator::{CoordAction, CoordinatorRunner},
@@ -31,6 +32,10 @@ use std::{
 use tokio::{sync::watch, task::JoinHandle};
 
 enum Worker {
+    Incoming {
+        job: Box<onagents_storage::IncomingChat>,
+        ticket: TextTicket,
+    },
     Workspace(Ticket),
     Conversation {
         job: Box<ChatJob>,
@@ -91,6 +96,8 @@ pub struct Host {
     account_stamp: Option<(std::time::SystemTime, u64)>,
     account_user_key: Option<(String, String)>,
     next_account_check: Instant,
+    next_chat_check: Instant,
+    retry_inbox_at: Instant,
     installing: Option<Installation>,
     checkpoint: Instant,
 }
@@ -178,6 +185,8 @@ impl Host {
             account_path,
             account_stamp: None,
             account_user_key: None,
+            next_chat_check: Instant::now(),
+            retry_inbox_at: Instant::now(),
             next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
             model_provider: ModelProviderConfig::load(&dir.join("model-provider.json")),
@@ -402,6 +411,17 @@ impl Host {
             run.handle.abort();
             let _ = run.handle.await;
             match run.worker {
+                Worker::Incoming { job, ticket } => {
+                    let _ = self
+                        .harness
+                        .end_text(ticket, Err("已停止远端回复。".into()));
+                    if let Ok(store) = &mut self.chats {
+                        if let Err(error) = store.finish_incoming(&job, None) {
+                            self.chats = Err(error);
+                        }
+                    }
+                    self.next_chat_check = Instant::now();
+                }
                 Worker::Isolated { id, ticket } => {
                     let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
                     self.finish_isolated(&id, None);
@@ -530,6 +550,8 @@ impl Host {
         self.account_user_key = None;
         self.coord.reset_account();
         self.bridge_sync.reset_account();
+        self.retry_inbox_at = Instant::now();
+        self.next_chat_check = Instant::now();
         self.pending_continuations.clear();
         self.last_continuation_notice.clear();
         self.harness.repository().set_sync_scope("")?;
@@ -592,9 +614,25 @@ impl Host {
     }
 
     fn process_relay_inbox(&mut self) {
-        let messages = self.bridge_sync.take_inbox();
-        for msg in messages {
-            if msg.kind == "session-continue" {
+        if Instant::now() < self.retry_inbox_at {
+            return;
+        }
+        if self.bridge_sync.has_account_messages()
+            && !self.supabase.as_ref().is_some_and(|s| s.directory().ready)
+        {
+            return;
+        }
+        let mut messages = self.bridge_sync.take_inbox().into_iter();
+        while let Some(msg) = messages.next() {
+            if msg.kind == onagents_storage::CHAT_KIND {
+                if let Err(reason) = self.receive_chat(&msg) {
+                    self.bridge_sync.last_error = reason;
+                    self.retry_inbox_at = Instant::now() + Duration::from_secs(1);
+                    self.bridge_sync
+                        .retry_inbox(std::iter::once(msg).chain(messages));
+                    return;
+                }
+            } else if msg.kind == "session-continue" {
                 if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&msg.payload) {
                     let suid = v.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
                     let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
@@ -603,7 +641,7 @@ impl Host {
                             Ok(()) => {
                                 self.last_continuation_notice = format!(
                                     "已接收对端设备接续请求：{}",
-                                    &suid[..suid.len().min(16)]
+                                    suid.chars().take(16).collect::<String>()
                                 )
                             }
                             Err(e) => {
@@ -614,6 +652,7 @@ impl Host {
                 }
             }
         }
+        self.bridge_sync.commit_inbox();
     }
 
     fn pump_continuations(&mut self) {
@@ -743,6 +782,9 @@ impl Host {
                     .and_then(|x| x.as_str())
                     .unwrap_or("");
                 let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
+                if kind == onagents_storage::CHAT_KIND {
+                    return Err("请使用会话接口向智能体发送消息。".into());
+                }
                 let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
                 if to.is_empty() || text.trim().is_empty() {
                     return Err("to_device_id 和 text 不能为空。".into());
@@ -757,6 +799,7 @@ impl Host {
                     .bridge_sync
                     .inbox()
                     .into_iter()
+                    .filter(|m| m.kind != onagents_storage::CHAT_KIND)
                     .rev()
                     .take(50)
                     .map(|m| {
@@ -864,6 +907,15 @@ impl Host {
                 .await
                 .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
             match run.worker {
+                Worker::Incoming { job, ticket } => {
+                    let result = self.harness.end_text(ticket, result);
+                    if let Ok(store) = &mut self.chats {
+                        if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
+                            self.chats = Err(error);
+                        }
+                    }
+                    self.next_chat_check = Instant::now();
+                }
                 Worker::Conversation { job, ticket } => {
                     let result = self.harness.end_text(ticket, result);
                     if let Ok(store) = &mut self.chats {
@@ -952,6 +1004,9 @@ impl Host {
             );
         }
         self.process_relay_inbox();
+        if let Err(reason) = self.pump_account_chat().await {
+            self.bridge_sync.last_error = reason;
+        }
         self.pump_continuations();
         self.schedule_isolated();
         Ok(())
@@ -1042,7 +1097,8 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
-        if op.action == ConversationAction::CancelReply as i32 {
+        let handled = self.account_chat(op, id, digest)?;
+        if !handled && op.action == ConversationAction::CancelReply as i32 {
             let matches = matches!(&self.running, Some(Run {
                 worker: Worker::Conversation{job,..}, ..
             }) if job.owner == op.owner && job.thread == op.thread && job.sequence == op.pending);
@@ -1050,7 +1106,7 @@ impl Host {
                 return Err("这条回复已结束。".into());
             }
             self.cancel_run().await;
-        } else {
+        } else if !handled {
             let available = self.running.is_none() && self.installing.is_none();
             let job = self
                 .chats
@@ -1062,12 +1118,7 @@ impl Host {
                 self.abort_retired().await;
             }
             if let Some(job) = job {
-                let mut provider = self.model_provider.clone();
-                match job.agent.backend() {
-                    ChatBackend::DeviceDefault => {}
-                    ChatBackend::DeviceApi => provider.mode = "openai".into(),
-                    ChatBackend::DeviceGguf => provider.mode = "local_gguf".into(),
-                }
+                let provider = self.chat_provider(&job.agent);
                 let env = self.provider_conditions(&Command::default(), &provider);
                 let activity = format!("chat-{}", job.sequence);
                 match self
