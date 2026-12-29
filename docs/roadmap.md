@@ -9,7 +9,7 @@
 | 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除及乱序补收通过，待真机长时验收 |
 | 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Linux 跨设备分工、执行、汇总和中止联测通过，待真机验收 |
 | 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | 已接入群目标的受限文件工具、同群记忆、单次授权和 AI 提问。待更多设备、工具与模型验收 |
-| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Android 模拟器和 Windows 兼容环境分别与两台 Linux Host 联测，其他平台分层验证 |
+| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | 六端已有原生入口。Linux、Android 模拟器与 Windows 兼容环境实测，OpenHarmony 已打包。苹果两端待 Xcode，六端仍需真机验收 |
 | 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | 待验收 |
 
 ## 1　同账号目录
@@ -120,3 +120,7 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 - **已运行**　Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 的 C 交叉编译器，对 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` 分别执行 `cargo check --locked -p onagents-host --all-targets --target <目标>`。不含可选的本机推理。`cargo test --locked -p onagents-host --test ipc` 在 Linux 实测长目录连接两条接口、单例、退出清理。Flutter 测试覆盖回环授权、会话私有权限和退出。Swift 队列联测含共用的 URL 校验。
 - **打包分支**　`python3 tool/test_macos_build.py` 在临时目录运行实际脚本，替代 Xcode、编译器、lipo 和 codesign，检查调试包、通用包、权限范围、签名顺序和失败分支。两份 Xcode 工程与权限文件通过格式解析。
 - **尚需 Mac**　Xcode 实际编译和链接、App Sandbox 子进程继承、系统浏览器回环、真实账号双端联测、后台执行与窗口重开、本机模型、文件授权、Developer ID 签名和公证。
+
+### 鸿蒙
+
+[构建与验证](ohos.md)记录了 OpenHarmony 26 的未签名 ARM64 HAP、Flutter OH 3.41.9 的客户端与平台测试，以及 N-API 和两台独立 Host 的联测。ArkTS 经异步队列连接本机 Rust Harness。后台不常驻，系统浏览器、Asset Store、沙箱、实际设备断网与恢复、HarmonyOS 商业版 SDK 和签名仍需验证。

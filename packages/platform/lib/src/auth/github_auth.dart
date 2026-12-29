@@ -15,6 +15,7 @@ abstract interface class GitHubAuth {
     platform: switch (Platform.operatingSystem) {
       'android' => ChannelAuth.android(),
       'ios' => ChannelAuth.ios(),
+      'ohos' => ChannelAuth.ohos(),
       'windows' => ChannelAuth.windows(),
       'macos' => DesktopAuth.macos(),
       _ => DesktopAuth(),

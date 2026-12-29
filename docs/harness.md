@@ -38,7 +38,7 @@ Linux 的[执行循环、会话与上下文](agent-loop.md)和[设备视图](dev
 | macOS | 系统重开回调恢复主窗口。直接执行二进制时，在创建 Flutter 引擎前锁定应用支持目录下的文件 | 两种架构的 Host 通过交叉检查，沙箱继承和签名待 Mac 实机核验 |
 | Android | 入口 Activity 采用 `singleTask`，重复打开交给已有任务栈 | 服务运行于单独的 `:harness` 进程，详见[双进程验证](mobile.md#双进程回归) |
 | iOS | 当前使用单一主窗口，未启用多场景 | Swift 队列与 Rust 联测通过，待 Xcode 链接、后台恢复与 iPad 分屏 |
-| 鸿蒙 NEXT | 计划以单实例 UIAbility 接收新的启动请求 | 移动 ABI 已编译，原生入口待实现 |
+| 鸿蒙 | 单例 UIAbility 激活同一窗口。退到后台、断开引擎或销毁时归还前台写入权 | [OpenHarmony ARM64 HAP](ohos.md) 已链接，和 UI 同进程。待签名安装与后台实测 |
 
 浏览器中的模拟演示不创建本机 Harness，也不限制标签页。独立模拟应用使用生成的原生入口，不作为正式窗口单例的验收依据。Linux 和 Android 分别通过 Unix 套接字、Binder 访问各自的独立服务。
 

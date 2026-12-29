@@ -1,6 +1,6 @@
 # OnAgents · Flutter 客户端
 
-桌面、平板和手机共用一套 Dart 界面。当前仓库包含 Linux、macOS、Windows、Android、iOS 五个原生入口。鸿蒙 NEXT 需使用兼容的社区引擎和原生工程，当前尚未完成，见[平台清单](../../docs/m0-platforms.md)。
+桌面、平板和手机共用一套 Dart 界面。仓库包含 Linux、macOS、Windows、Android、iOS 和鸿蒙六个原生入口。各端的可运行范围与待验收项见[七阶段记录](../../docs/roadmap.md)。[鸿蒙构建](../../docs/ohos.md)单独使用 Flutter OH，在临时目录编译 HAP。
 
 ## 完整桌面体验
 

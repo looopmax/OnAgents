@@ -104,9 +104,9 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
 | iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已接入单窗口场景、系统钥匙串和构建阶段。仍需用 Xcode 链接及安装，验证系统授权回调、锁屏、分屏、系统终止 |
-| HarmonyOS NEXT | ARM64 Rust 库和同一 C 接口 | 使用 HarmonyOS SDK 链接 SQLite 与原生模块，由 ArkTS 通过 N-API 转发字节。单例 UIAbility 处理 `onNewWant`，用 `onForeground`、`onBackground` 和 `onDestroy` 管理所有权。验证 HAP、文件锁、应用沙箱及 Flutter 引擎版本 |
+| 鸿蒙 | ARM64 Rust 库和同一 C 接口 | [OpenHarmony ARM64 HAP](ohos.md) 已链接。单例 UIAbility 经 ArkTS、N-API 收发字节。待商业版 SDK、签名、真机回环登录和系统安全存储验证 |
 
-当前仅 Android 注册了生产通道。其他端在完成系统 SDK 链接、生命周期和设备验收前保持未启用。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
+三端都在工程中注册了生产通道。Android 使用独立服务进程。iOS 与鸿蒙通过各自的原生队列在前台持有 Harness，不承诺 UI 进程被回收后继续在本机执行。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
 
 ### iOS 构建和验收
 

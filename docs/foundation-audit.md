@@ -63,7 +63,7 @@ flowchart TB
 | Windows x64 | [Wine 下的 Windows 实测](windows.md)覆盖 Flutter 窗口、命名管道、独立进程、DPAPI、崩溃恢复和两台 Linux Host 联测 | Visual Studio 构建、跨会话、Windows 真机登录、签名与升级 |
 | macOS ARM64 | ARM64 和 x86-64 完整 Host 交叉类型检查，长路径 IPC 在 Linux 实测，签名顺序、通用包与权限脚本测试通过 | Mac 沙箱内服务启动、系统浏览器、签名安装与运行 |
 | iOS ARM64 | [Swift 生产队列](mobile.md#ios-构建和验收)在 Linux 连接 Rust，设备和模拟器静态库的 C ABI 导出及调用已核验 | Xcode 链接、签名、真机授权、系统挂起与恢复 |
-| 鸿蒙 ARM64 | 另查 OHOS 目标的四个 C ABI 导出与原生调用符号 | 缺生产 UIAbility 入口、桥接、应用链接与设备运行 |
+| 鸿蒙 ARM64 | [OpenHarmony 未签名 HAP](ohos.md) 包含 ArkTS、Flutter AOT、N-API、Rust 与 SQLite。生产桥接在 Linux 联测两台 Host | 商业 SDK、真机系统存储和回环授权、进程约束、应用签名 |
 
 ## 本轮修复和回归
 

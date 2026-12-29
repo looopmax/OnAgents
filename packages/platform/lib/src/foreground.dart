@@ -10,7 +10,9 @@ LocalTransport? applicationTransport() {
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.windows)) {
+          defaultTargetPlatform == TargetPlatform.windows ||
+          // Flutter OH adds this enum value. Upstream Flutter lacks it.
+          defaultTargetPlatform.name == 'ohos')) {
     return MobileTransport();
   }
   return localAvailable ? localTransport() : null;

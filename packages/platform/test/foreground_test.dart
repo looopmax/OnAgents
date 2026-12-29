@@ -21,6 +21,13 @@ void main() {
     expect(applicationTransport(), isA<MobileTransport>());
   });
 
+  for (final platform in TargetPlatform.values.where((p) => p.name == 'ohos')) {
+    test('Flutter OH uses the native N-API account controller', () {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(applicationTransport(), isA<MobileTransport>());
+    });
+  }
+
   test('Windows uses the controller in a separate local process', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     expect(applicationTransport(), isA<MobileTransport>());

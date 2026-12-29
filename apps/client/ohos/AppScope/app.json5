@@ -1,0 +1,10 @@
+{
+  "app": {
+    "bundleName": "dev.looopmax.onagents",
+    "vendor": "OnAgents",
+    "versionCode": 9,
+    "versionName": "0.6.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

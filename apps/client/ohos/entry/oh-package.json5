@@ -1,0 +1,7 @@
+{
+  "name": "entry",
+  "version": "0.6.0",
+  "dependencies": {
+    "libonagents_harness.so": "file:./src/main/cpp/types/libonagents_harness"
+  }
+}

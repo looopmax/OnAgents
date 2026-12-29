@@ -761,38 +761,45 @@ void main() {
       },
     );
 
-    test(
-      'Windows delegates credential persistence but keeps the verifier in memory',
-      () async {
-        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-        final port = socket.port;
-        await socket.close();
-        final native = ChannelAuth.windows(port: port);
-        final auth = login(native: native);
-        expect(native.hostRefreshes, isFalse);
-        expect(await auth.restore(), isFalse);
-        final attempt = auth.signIn();
-        final launch = await opened.future;
-        expect(launch.queryParameters['provider'], 'github');
-        expect(
-          launch.toString(),
-          contains(
-            'redirect_to=http%3A%2F%2F127.0.0.1%3A$port%2Fauth%2Fcallback',
-          ),
-        );
-        expect(store, isEmpty);
-        final response = await http.get(
-          native.redirect.replace(query: 'code=approved'),
-        );
-        expect(response.statusCode, 200);
-        expect(response.body, isNot(contains('href=')));
-        await attempt;
-        expect(closed, 0);
-        expect(store.keys, ['session']);
-        await auth.signOut();
-        expect(store, isEmpty);
-      },
-    );
+    for (final platform in ['Windows', 'HarmonyOS']) {
+      test(
+        '$platform delegates credential persistence but keeps the verifier in memory',
+        () async {
+          final socket = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          final port = socket.port;
+          await socket.close();
+          final native = platform == 'Windows'
+              ? ChannelAuth.windows(port: port)
+              : ChannelAuth.ohos(port: port);
+          final auth = login(native: native);
+          expect(native.hostRefreshes, isFalse);
+          expect(await auth.restore(), isFalse);
+          final attempt = auth.signIn();
+          final launch = await opened.future;
+          expect(launch.queryParameters['provider'], 'github');
+          expect(
+            launch.toString(),
+            contains(
+              'redirect_to=http%3A%2F%2F127.0.0.1%3A$port%2Fauth%2Fcallback',
+            ),
+          );
+          expect(store, isEmpty);
+          final response = await http.get(
+            native.redirect.replace(query: 'code=approved'),
+          );
+          expect(response.statusCode, 200);
+          expect(response.body, isNot(contains('href=')));
+          await attempt;
+          expect(closed, 0);
+          expect(store.keys, ['session']);
+          await auth.signOut();
+          expect(store, isEmpty);
+        },
+      );
+    }
 
     test('Android defaults to the verified device-local GitHub return', () {
       final native = ChannelAuth.android();
