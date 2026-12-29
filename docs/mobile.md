@@ -127,9 +127,11 @@ python3 tool/check_android_client.py --create-member
 
 ### GitHub 登录页验证记录
 
-2026-12-29 在 Android 7.1（API 25）x86_64 模拟器上安装了使用本机回调的 release APK。[启动截图](screenshots/github-android.png)显示唯一的 GitHub 登录入口和就绪的本机 Harness。`--check-login` 验证了独立进程、回跳复用 Activity 和切换前后台。测试镜像没有 root 权限，本次未检查内核锁表。
+2026-12-29 在 [Android 7.1（API 25）](screenshots/github-android.png) 和 [Android 11（API 30）](screenshots/github-android-11.png) 两台 x86_64 模拟器上安装了使用本机回调的 release APK。两端都通过了 `--check-login`，确认只有 GitHub 登录入口、本机 Harness 在独立进程中就绪、回跳复用原 Activity，切换前后台后仍显示未登录状态。两台测试镜像都没有 root 权限，本次未检查内核锁表。
 
-点击登录后，系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。Android 11 软件模拟器在安装期间系统服务重启，本轮未完成该版本的回归。
+在 Android 7.1 上还点击了「使用 GitHub 登录」，由系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。
+
+没有硬件加速时，Android 11 模拟器在启动阶段可能触发系统看门狗。此次使用单核和 `-qemu -icount shift=2,sleep=on` 启动模拟器，等待 `dumpsys user` 显示 `RUNNING_UNLOCKED` 后再安装。单独检查 `sys.boot_completed` 不能确认用户已解锁。
 
 ## 双进程回归
 
