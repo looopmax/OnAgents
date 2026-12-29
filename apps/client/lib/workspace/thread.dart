@@ -1,0 +1,545 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
+
+import '../collaboration/status.dart' show timeLabel;
+import 'controller.dart';
+
+class ThreadPane extends StatefulWidget {
+  const ThreadPane({
+    super.key,
+    required this.state,
+    required this.models,
+    required this.tasks,
+  });
+  final WorkspaceController state;
+  final VoidCallback models, tasks;
+
+  @override
+  State<ThreadPane> createState() => _ThreadPaneState();
+}
+
+class _ThreadPaneState extends State<ThreadPane> {
+  WorkspaceController get state => widget.state;
+  late final draft = TextEditingController(text: state.draft);
+  final focus = FocusNode();
+  final scroll = ScrollController(keepScrollOffset: false);
+  String target = '';
+  int last = 0;
+  String partial = '';
+
+  @override
+  void dispose() {
+    draft.dispose();
+    focus.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _draftChanged(String text) {
+    if (text != state.draft && !state.saving) state.editDraft(text);
+    setState(() {});
+  }
+
+  Future<void> _send() async {
+    final text = draft.text.trim();
+    if (text.isEmpty || !_canSend) return;
+    final sent = await state.send(text, target: target);
+    if (!mounted || !sent) return;
+    setState(draft.clear);
+    focus.requestFocus();
+    _bottom(force: true);
+  }
+
+  bool get _inference => state.agent != null || target.isNotEmpty;
+  bool get _canSend =>
+      state.ready &&
+      (!_inference ||
+          (state.book.pending == 0 &&
+              state.session.supportsInference &&
+              !state.session.working &&
+              state.modelReady(_assigned?.backend)));
+
+  ChatAgent? get _assigned => state.agent ?? state.findAgent(target);
+
+  void _bottom({bool force = false}) {
+    if (!force && scroll.hasClients && scroll.position.extentAfter > 70) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scroll.hasClients) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  Future<void> _earlier() async {
+    final previous = scroll.position.maxScrollExtent;
+    final at = scroll.offset;
+    await state.earlier();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients) return;
+      final max = scroll.position.maxScrollExtent;
+      scroll.jumpTo((at + max - previous).clamp(0, max));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = [...state.older, ...state.book.messages];
+    final current = rows.lastOrNull?.sequence ?? 0;
+    if (current != last || partial != state.book.partial) {
+      _bottom(force: last == 0);
+      last = current;
+      partial = state.book.partial;
+    }
+    if (state.group != null && !state.group!.agentIds.contains(target)) {
+      target = '';
+    }
+    return LayoutBuilder(
+      builder: (context, limits) {
+        final compact = limits.maxWidth < 495;
+        final tight = limits.maxHeight < 370;
+        final padding = compact ? 14.0 : 32.0;
+        return Column(
+          children: [
+            Expanded(
+              child: rows.isEmpty
+                  ? _empty()
+                  : ListView.builder(
+                      controller: scroll,
+                      padding: EdgeInsets.fromLTRB(padding, 16, padding, 20),
+                      itemCount: rows.length + 1,
+                      itemBuilder: (context, i) {
+                        if (i == 0) {
+                          return state.hasMore
+                              ? Center(
+                                  child: TextButton(
+                                    onPressed: state.loadingMore
+                                        ? null
+                                        : _earlier,
+                                    child: Text(
+                                      state.loadingMore ? '正在读取' : '查看更早的消息',
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink();
+                        }
+                        final message = rows[i - 1];
+                        final time = DateTime.fromMillisecondsSinceEpoch(
+                          message.created * 1000,
+                        );
+                        final showDate =
+                            i == 1 ||
+                            !DateUtils.isSameDay(
+                              time,
+                              DateTime.fromMillisecondsSinceEpoch(
+                                rows[i - 2].created * 1000,
+                              ),
+                            );
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 856),
+                            child: Column(
+                              children: [
+                                if (showDate)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 18),
+                                    child: Text(
+                                      DateUtils.isSameDay(time, DateTime.now())
+                                          ? '今天'
+                                          : '${time.year} 年 ${time.month} 月 ${time.day} 日',
+                                      style: type(12, color: muted),
+                                    ),
+                                  ),
+                                _message(message, compact),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 920),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    padding,
+                    4,
+                    padding,
+                    tight ? 6 : 23,
+                  ),
+                  child: _composer(compact, tight),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _empty() {
+    final a = state.agent;
+    final group = state.group;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (a != null)
+              Avatar(a.member.avatar, size: 73)
+            else if (group != null)
+              AvatarStack([
+                for (final id in group.agentIds.take(3))
+                  state.findAgent(id)?.member.avatar ?? 0,
+              ], size: 52),
+            const SizedBox(height: 14),
+            Text(
+              a?.member.name ?? group?.name ?? '',
+              textAlign: TextAlign.center,
+              style: type(22, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              a != null
+                  ? '这是你和${a.member.name}的私聊。'
+                  : '群消息留在本机。指定一名智能体，就能请它回复。',
+              style: type(14, color: subtle),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _message(ChatMessage m, bool compact) {
+    final me = m.author.isEmpty;
+    final working = m.state == ChatState.GENERATING;
+    final failed = m.state == ChatState.REPLY_FAILED;
+    final stopped = m.state == ChatState.REPLY_STOPPED;
+    final content = working ? (partial.isEmpty ? '正在思考…' : partial) : m.text;
+    final group = state.group;
+    final to = group == null ? null : state.findAgent(m.target);
+    return Padding(
+      padding: EdgeInsets.only(bottom: state.prefs.compact ? 12 : 23),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
+        children: [
+          if (!me) ...[
+            Avatar(m.avatar, size: compact ? 30 : 37),
+            const SizedBox(width: 11),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: me
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                if (!me) ...[
+                  Wrap(
+                    spacing: 9,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(m.name, style: type(14, weight: FontWeight.w700)),
+                      if (!compact)
+                        Text(
+                          state.findAgent(m.author)?.role ?? '',
+                          style: type(12, color: subtle),
+                        ),
+                      Text(
+                        timeLabel(m.created).split(' ').last,
+                        style: type(12, color: muted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Container(
+                  padding: me
+                      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+                      : EdgeInsets.zero,
+                  decoration: me
+                      ? const BoxDecoration(
+                          color: Color(0xffe7f3e9),
+                          borderRadius: BorderRadius.only(
+                            topLeft: Radius.circular(16),
+                            topRight: Radius.circular(4),
+                            bottomLeft: Radius.circular(16),
+                            bottomRight: Radius.circular(16),
+                          ),
+                        )
+                      : null,
+                  child: SelectableText.rich(
+                    me
+                        ? TextSpan(
+                            children: [
+                              if (to != null)
+                                TextSpan(
+                                  text: '@${to.member.name}  ',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: forest,
+                                  ),
+                                ),
+                              TextSpan(text: content),
+                            ],
+                          )
+                        : _replyText(content),
+                    style: type(
+                      state.prefs.largeText ? 18 : 16,
+                      color: failed
+                          ? danger
+                          : stopped || working && partial.isEmpty
+                          ? subtle
+                          : ink,
+                      height: 1.65,
+                    ),
+                  ),
+                ),
+                if (failed)
+                  TextButton.icon(
+                    onPressed: widget.models,
+                    icon: const Icon(LucideIcons.cpu, size: 15),
+                    label: const Text('检查模型'),
+                  ),
+              ],
+            ),
+          ),
+          if (me) ...[
+            const SizedBox(width: 11),
+            Avatar(5, size: compact ? 29 : 34),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // Only format emphasis. Model output must never load an external image,
+  // open a link or construct interactive controls.
+  TextSpan _replyText(String text) {
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (final match in RegExp(r'\*\*([^*\n]+)\*\*').allMatches(text)) {
+      if (start < match.start) {
+        spans.add(TextSpan(text: text.substring(start, match.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: match.group(1),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      );
+      start = match.end;
+    }
+    spans.add(TextSpan(text: text.substring(start)));
+    return TextSpan(children: spans);
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        (event.logicalKey != LogicalKeyboardKey.enter &&
+            event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
+        !draft.value.composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed ||
+        (state.prefs.enterNewline &&
+            !keys.isControlPressed &&
+            !keys.isMetaPressed)) {
+      return KeyEventResult.ignored;
+    }
+    unawaited(_send());
+    return KeyEventResult.handled;
+  }
+
+  Widget _composer(bool compact, bool tight) {
+    final direct = state.agent;
+    final group = state.group;
+    final modelMissing = _inference && !state.modelReady(_assigned?.backend);
+    final busyElsewhere =
+        _inference &&
+        !state.generating &&
+        (state.book.pending != 0 || state.session.working);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!tight && (modelMissing || !state.online || busyElsewhere))
+          Row(
+            children: [
+              Icon(
+                !state.online ? LucideIcons.wifiOff : LucideIcons.cpu,
+                size: 16,
+                color: subtle,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  !state.online
+                      ? '本机 Harness 未连接，草稿会暂存在窗口中'
+                      : !state.session.supportsInference
+                      ? '此设备暂不支持本机推理'
+                      : modelMissing
+                      ? '配置所选模型后即可回复'
+                      : '本机正在处理其他请求，请稍候',
+                  style: type(12, color: subtle),
+                ),
+              ),
+              if (modelMissing && state.online && state.session.supportsModels)
+                TextButton(onPressed: widget.models, child: const Text('设置模型')),
+            ],
+          ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xffccdad0)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0c193d30),
+                blurRadius: 16,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, tight ? 0 : 5, 12, 9),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Focus(
+                  onKeyEvent: _key,
+                  child: TextField(
+                    key: const ValueKey('message-input'),
+                    controller: draft,
+                    onChanged: _draftChanged,
+                    focusNode: focus,
+                    readOnly: state.saving,
+                    minLines: tight ? 1 : 2,
+                    maxLines: tight ? 1 : 5,
+                    maxLength: 1500,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    style: type(state.prefs.largeText ? 18 : 16),
+                    decoration: InputDecoration(
+                      contentPadding: const EdgeInsets.fromLTRB(5, 10, 5, 4),
+                      isDense: true,
+                      hintText: direct == null
+                          ? '发消息到${group?.name ?? '群组'}…'
+                          : '给${direct.member.name}发消息…',
+                      hintStyle: type(15, color: muted),
+                      counterText: '',
+                      border: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (group != null)
+                            Flexible(
+                              child: PopupMenuButton<String>(
+                                tooltip: '选择回复成员',
+                                initialValue: target,
+                                onSelected: (v) => setState(() => target = v),
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                    value: '',
+                                    child: Text('仅发送群消息'),
+                                  ),
+                                  for (final id in group.agentIds)
+                                    PopupMenuItem(
+                                      value: id,
+                                      child: Text(
+                                        '@${state.findAgent(id)?.member.name}${id == group.lead ? ' · 负责人' : ''}',
+                                      ),
+                                    ),
+                                ],
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: surface,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Text(
+                                    target.isEmpty
+                                        ? '@ 指定成员'
+                                        : '@ ${_assigned?.member.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: type(13, color: forest),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            TextButton.icon(
+                              onPressed: widget.tasks,
+                              style: TextButton.styleFrom(
+                                backgroundColor: surface,
+                              ),
+                              icon: const Icon(
+                                LucideIcons.flag,
+                                size: 15,
+                                color: forest,
+                              ),
+                              label: const Text('任务与记录'),
+                            ),
+                          if (!compact) ...[
+                            const SizedBox(width: 14),
+                            Flexible(
+                              child: Text(
+                                direct != null
+                                    ? '一对一私聊'
+                                    : target.isEmpty
+                                    ? '仅发送消息'
+                                    : '请求回复',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: type(12, color: muted),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (state.generating)
+                      IconButton.filled(
+                        color: Colors.white,
+                        onPressed: state.ready ? state.cancel : null,
+                        tooltip: '停止生成',
+                        icon: const Icon(LucideIcons.square, size: 16),
+                      )
+                    else
+                      IconButton.filled(
+                        color: Colors.white,
+                        onPressed: draft.text.trim().isEmpty || !_canSend
+                            ? null
+                            : _send,
+                        tooltip: '发送消息',
+                        icon: const Icon(LucideIcons.arrowUp, size: 21),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

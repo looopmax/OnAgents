@@ -72,7 +72,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (widget.session == null && session.embedded) WidgetsBinding.instance.removeObserver(this);
+    if (widget.session == null && session.embedded) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     if (widget.session == null) session.dispose();
     super.dispose();
   }
@@ -451,7 +453,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                   icon: const Icon(LucideIcons.logOut, color: navText),
                   onPressed: () async {
                     closeMenu();
-                    if (await confirm(context, '退出登录？', '将退出这台设备上的账号，保留本机资料。', '退出') && mounted) {
+                    if (await confirm(
+                          context,
+                          '退出登录？',
+                          '将退出这台设备上的账号，保留本机资料。',
+                          '退出',
+                        ) &&
+                        mounted) {
                       widget.onSignOut!();
                     }
                   },
@@ -473,6 +481,12 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       ),
       child: Row(
         children: [
+          if (Navigator.of(context).canPop())
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(LucideIcons.arrowLeft),
+              tooltip: '返回会话',
+            ),
           if (compact)
             IconButton(
               onPressed: () => scaffold.currentState?.openDrawer(),

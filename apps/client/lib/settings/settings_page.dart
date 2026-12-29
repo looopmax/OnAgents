@@ -1,0 +1,739 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
+
+import '../collaboration/agents.dart';
+import '../workspace/agent_editor.dart';
+import '../workspace/controller.dart';
+import 'model_overview.dart';
+import 'rows.dart';
+
+enum SettingsSection {
+  account(
+    '账户',
+    '账户',
+    LucideIcons.userCircle,
+    '查看你的账户详情',
+    '姓名 用户名 GitHub 个人资料 退出登录',
+  ),
+  security(
+    '账户',
+    '登录与安全',
+    LucideIcons.shieldCheck,
+    '管理这台设备上的登录状态',
+    'GitHub 退出登录',
+  ),
+  general('应用', '常规', LucideIcons.settings, '设置本机聊天习惯', '输入 发送 回车 换行'),
+  appearance('应用', '外观', LucideIcons.sun, '调整文字大小和列表间距', '字体 文字 紧凑模式'),
+  notifications('应用', '通知', LucideIcons.bell, '控制工作台内的提醒', '未读 数字角标'),
+  shortcuts('应用', '键盘快捷键', LucideIcons.keyboard, '常用的键盘操作', '发送 换行 Enter'),
+  devices(
+    '设备与智能体',
+    '设备与 Harness',
+    LucideIcons.monitor,
+    '查看运行状态与已关联的设备',
+    '设备名 本机服务 启动 停止 连接 在线 关联',
+  ),
+  models(
+    '设备与智能体',
+    '模型与推理',
+    LucideIcons.cpu,
+    '为这台设备上的智能体选择默认模型',
+    '模型接口 API OpenAI 本地模型 GGUF 下载 密钥',
+  ),
+  agents(
+    '设备与智能体',
+    '智能体与群组',
+    LucideIcons.users,
+    '管理本机智能体和群组成员',
+    'Agents Groups 职责 行为 指令',
+  ),
+  permissions(
+    '数据与隐私',
+    '资料与授权',
+    LucideIcons.shield,
+    '了解智能体可以使用哪些资料',
+    '文件 权限 访问范围 开放',
+  ),
+  sync('数据与隐私', '会话与同步', LucideIcons.refreshCw, '了解消息的保存和传输范围', '聊天记录 私聊 直连'),
+  storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
+
+  const SettingsSection(
+    this.section,
+    this.title,
+    this.icon,
+    this.caption,
+    this.terms,
+  );
+  final String section, title, caption, terms;
+  final IconData icon;
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({
+    super.key,
+    required this.state,
+    required this.onSignOut,
+    required this.devices,
+    required this.manageAgent,
+    required this.manageGroup,
+    this.initial,
+  });
+  final WorkspaceController state;
+  final SettingsSection? initial;
+  final Future<void> Function() onSignOut;
+  final ValueChanged<BuildContext> devices;
+  final ValueChanged<ChatAgent> manageAgent;
+  final ValueChanged<ChatGroup> manageGroup;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  WorkspaceController get state => widget.state;
+  final search = TextEditingController();
+  late SettingsSection section = widget.initial ?? SettingsSection.account;
+  late bool showDetail = widget.initial != null;
+  String query = '';
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  void _open(SettingsSection page) {
+    setState(() {
+      section = page;
+      showDetail = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, limits) {
+        final compact = limits.maxWidth < 760;
+        return PopScope(
+          canPop: !compact || !showDetail,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && compact && showDetail) {
+              setState(() => showDetail = false);
+            }
+          },
+          child: Scaffold(
+            backgroundColor: const Color(0xfff7f8f7),
+            body: SafeArea(
+              child: Row(
+                children: [
+                  if (!compact || !showDetail)
+                    SizedBox(
+                      width: compact
+                          ? limits.maxWidth
+                          : (limits.maxWidth * .266).clamp(250, 334).toDouble(),
+                      child: _navigation(compact),
+                    ),
+                  if (!compact || showDetail)
+                    Expanded(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: const Color(0xffe9ebe9)),
+                          borderRadius: compact
+                              ? null
+                              : const BorderRadius.horizontal(
+                                  left: Radius.circular(16),
+                                ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (compact)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () =>
+                                      setState(() => showDetail = false),
+                                  icon: const Icon(
+                                    LucideIcons.arrowLeft,
+                                    size: 17,
+                                  ),
+                                  label: const Text('设置'),
+                                ),
+                              ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                key: ValueKey(section),
+                                padding: EdgeInsets.fromLTRB(
+                                  compact ? 21 : 50,
+                                  compact ? 16 : 68,
+                                  compact ? 21 : 50,
+                                  50,
+                                ),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 730,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          section.title,
+                                          style: type(
+                                            26,
+                                            weight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          section.caption,
+                                          style: type(14, color: subtle),
+                                        ),
+                                        ..._details(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
+  Widget _navigation(bool compact) {
+    final items = SettingsSection.values
+        .where(
+          (entry) =>
+              '${entry.section} ${entry.title} ${entry.terms} ${entry.caption}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 21, 12, 20),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('settings-back'),
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(LucideIcons.arrowLeft, size: 17),
+            style: TextButton.styleFrom(foregroundColor: ink),
+            label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
+          ),
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          controller: search,
+          onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+          onSubmitted: (_) {
+            if (items.isNotEmpty) _open(items.first);
+          },
+          style: type(14),
+          decoration: InputDecoration(
+            hintText: '搜索设置',
+            prefixIcon: const Icon(LucideIcons.search, size: 16),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 11,
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 40,
+              minHeight: 38,
+            ),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: '清空搜索',
+                    icon: const Icon(LucideIcons.x, size: 16),
+                    onPressed: () {
+                      search.clear();
+                      setState(() => query = '');
+                    },
+                  ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: Color(0xffdcdfdc)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: subtle),
+            ),
+          ),
+        ),
+        if (query.isEmpty || state.name.toLowerCase().contains(query)) ...[
+          _label('个人资料'),
+          _navRow(
+            state.name,
+            const Avatar(5, size: 24),
+            false,
+            () => _open(SettingsSection.account),
+            end: LucideIcons.arrowUpRight,
+          ),
+        ],
+        for (final group in items.map((e) => e.section).toSet()) ...[
+          _label(group),
+          for (final item in items.where((e) => e.section == group))
+            _navRow(
+              item.title,
+              Icon(item.icon, size: 17, color: ink),
+              section == item && !compact,
+              () => _open(item),
+              end: compact ? LucideIcons.chevronRight : null,
+            ),
+        ],
+        if (items.isEmpty && !state.name.toLowerCase().contains(query))
+          _label('没有匹配的设置'),
+      ],
+    );
+  }
+
+  Widget _label(String label) => Padding(
+    padding: const EdgeInsets.fromLTRB(11, 20, 7, 7),
+    child: Text(
+      label,
+      style: type(13, color: muted, weight: FontWeight.w500),
+    ),
+  );
+
+  Widget _navRow(
+    String label,
+    Widget icon,
+    bool active,
+    VoidCallback tap, {
+    IconData? end,
+  }) => Material(
+    color: active ? const Color(0xffe9ebe9) : Colors.transparent,
+    borderRadius: BorderRadius.circular(9),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: tap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7.5),
+        child: Row(
+          children: [
+            icon,
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: type(
+                  14,
+                  weight: active ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+            if (end != null) Icon(end, size: 16, color: muted),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _prefs(ChatPreferences value) async {
+    final ok = await state.savePreferences(value);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(state.error.isEmpty ? '保存失败，请检查本机服务。' : state.error),
+        ),
+      );
+    }
+  }
+
+  Future<void> _rename() async {
+    final input = TextEditingController(text: state.name);
+    final value = await panel<String>(
+      context,
+      '显示名称',
+      Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: input,
+              maxLength: 32,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: '姓名'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, input.text.trim()),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (value != null && mounted) {
+      await _prefs(state.prefs.deepCopy()..displayName = value);
+    }
+    // The outgoing dialog may still be using its controller while animating.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    input.dispose();
+  }
+
+  Future<void> _logout() async {
+    if (!await confirm(
+          context,
+          '退出登录？',
+          '本机将停止账号同步，聊天记录和已下载的模型会保留。其他设备不受影响。',
+          '退出',
+        ) ||
+        !mounted) {
+      return;
+    }
+    await state.flushDraft();
+    if (mounted) await widget.onSignOut();
+  }
+
+  Future<void> _stop() async {
+    final session = state.session;
+    final snapshot = session.view;
+    if (snapshot == null || !session.online) return;
+    final work = [
+      if (session.installing) '模型安装',
+      if (snapshot.busyTask != 0) '任务 #${snapshot.busyTask}',
+      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '跨设备协作',
+      if (state.book.pending != 0) '正在生成的聊天回复',
+    ];
+    final hint = work.isEmpty
+        ? '停止后无法在这台设备生成回复或接收新的任务。'
+        : '以下工作会被中断，且不会自动重试。\n${work.join('、')}';
+    if (!await confirm(context, '停止本机服务？', hint, '停止服务') || !mounted) return;
+    await state.flushDraft();
+    await session.submit(
+      Operation.STOP_HOST,
+      expectedActivity: snapshot.activityId,
+    );
+  }
+
+  Widget _toggle(
+    String title,
+    String hint,
+    bool value,
+    void Function(ChatPreferences, bool) apply,
+  ) => SettingsRow(
+    title,
+    hint,
+    control: Switch(
+      value: value,
+      onChanged: !state.ready
+          ? null
+          : (v) {
+              final updated = state.prefs.deepCopy();
+              apply(updated, v);
+              _prefs(updated);
+            },
+    ),
+  );
+
+  Widget _agent(ChatAgent agent) => SettingsRow(
+    agent.member.name,
+    agent.role,
+    icon: Avatar(agent.member.avatar, size: 34),
+    value: backendLabel(agent.backend),
+    action: () {
+      Navigator.pop(context);
+      widget.manageAgent(agent);
+    },
+  );
+
+  List<Widget> _details() {
+    final session = state.session;
+    final hosts = session.view?.hosts;
+    final device = session.view?.device;
+    final peers = hosts?.peers ?? <LinkedHost>[];
+    final logout = SettingsBlock('', [
+      SettingsRow(
+        '退出登录',
+        '仅退出这台设备，保留本机资料',
+        control: TextButton(
+          key: const ValueKey('sign-out'),
+          onPressed: _logout,
+          style: TextButton.styleFrom(
+            foregroundColor: danger,
+            backgroundColor: const Color(0xffffe9e6),
+          ),
+          child: const Text('退出'),
+        ),
+      ),
+    ]);
+    switch (section) {
+      case SettingsSection.account:
+        return [
+          SettingsBlock('详细信息', [
+            SettingsRow(
+              '姓名',
+              '在这台设备的 OnAgents 中显示的名字',
+              value: state.name,
+              action: state.ready ? _rename : null,
+            ),
+            SettingsRow(
+              'GitHub 用户名',
+              '与当前账户关联的 GitHub 身份',
+              value: state.account.login.isEmpty
+                  ? '已授权'
+                  : '@${state.account.login}',
+            ),
+            const SettingsRow('登录方式', '用于验证你的身份', value: 'GitHub'),
+          ]),
+          SettingsBlock('账户安全', [
+            SettingsRow(
+              '登录与安全',
+              '查看当前设备上的登录状态',
+              value: state.device,
+              action: () => _open(SettingsSection.security),
+            ),
+          ]),
+          logout,
+        ];
+      case SettingsSection.security:
+        return [
+          SettingsBlock('当前登录', [
+            SettingsRow(
+              state.device,
+              device?.platform ?? '本机',
+              icon: const Icon(LucideIcons.laptop),
+              value: '已登录',
+              valueColor: teal,
+            ),
+            const SettingsRow('身份验证', '由 GitHub 在系统浏览器中授权', value: 'GitHub'),
+            SettingsRow(
+              '执行设备',
+              '账号登录与设备间授权分别管理',
+              action: () => _open(SettingsSection.devices),
+            ),
+          ]),
+          logout,
+        ];
+      case SettingsSection.general:
+        return [
+          SettingsBlock('消息输入', [
+            _toggle(
+              '按 Enter 换行',
+              '开启后使用 Ctrl 或 ⌘ + Enter 发送消息',
+              state.prefs.enterNewline,
+              (p, v) => p.enterNewline = v,
+            ),
+            SettingsRow(
+              '键盘快捷键',
+              '查看发送和换行方式',
+              action: () => _open(SettingsSection.shortcuts),
+            ),
+          ]),
+        ];
+      case SettingsSection.appearance:
+        return [
+          SettingsBlock('聊天和导航', [
+            _toggle(
+              '紧凑模式',
+              '缩小成员列表和消息之间的间距',
+              state.prefs.compact,
+              (p, v) => p.compact = v,
+            ),
+            _toggle(
+              '大号文字',
+              '放大消息内容和输入框文字',
+              state.prefs.largeText,
+              (p, v) => p.largeText = v,
+            ),
+          ]),
+        ];
+      case SettingsSection.notifications:
+        return [
+          SettingsBlock('未读消息', [
+            _toggle(
+              '显示未读角标',
+              '离开会话后有新回复时，在左侧显示数量',
+              !state.prefs.hideBadges,
+              (p, v) => p.hideBadges = !v,
+            ),
+          ]),
+        ];
+      case SettingsSection.shortcuts:
+        return [
+          SettingsBlock('聊天', [
+            SettingsRow(
+              '发送消息',
+              '在输入框中使用',
+              value: state.prefs.enterNewline ? 'Ctrl / ⌘ + Enter' : 'Enter',
+            ),
+            const SettingsRow('插入换行', '继续编辑当前消息', value: 'Shift + Enter'),
+            SettingsRow(
+              '更改 Enter 键行为',
+              '前往常规设置',
+              action: () => _open(SettingsSection.general),
+            ),
+          ]),
+        ];
+      case SettingsSection.devices:
+        return [
+          SettingsBlock('这台设备', [
+            SettingsRow(
+              '设备名称',
+              '用于在设备列表中识别本机',
+              value: state.device,
+              action: session.online ? () => widget.devices(context) : null,
+            ),
+            SettingsRow(
+              '系统',
+              device?.architecture ?? '',
+              value: device?.platform ?? '未知',
+            ),
+            SettingsRow(
+              '本机 Harness',
+              session.embedded ? '随应用进入前台，独立进程运行' : '关闭窗口后服务仍可运行',
+              value: session.online
+                  ? '在线'
+                  : session.stopped
+                  ? '已停止'
+                  : session.connecting
+                  ? '正在连接'
+                  : '离线',
+              valueColor: session.online ? teal : amber,
+            ),
+          ]),
+          SettingsBlock('已关联设备', [
+            if (peers.isEmpty)
+              const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
+            for (final peer in peers)
+              SettingsRow(
+                peer.name,
+                peer.platform,
+                value: peer.online && session.online ? '在线' : '离线',
+                valueColor: peer.online && session.online ? teal : subtle,
+              ),
+            if (!session.embedded)
+              SettingsRow(
+                '管理设备',
+                '关联、暂停或撤销设备',
+                action: session.online ? () => widget.devices(context) : null,
+              ),
+          ]),
+          SettingsBlock('服务操作', [
+            if (session.online)
+              SettingsRow(
+                '停止本机服务',
+                '正在执行的工作会中断',
+                control: TextButton(
+                  onPressed: session.sending ? null : _stop,
+                  child: const Text('停止', style: TextStyle(color: danger)),
+                ),
+              )
+            else
+              SettingsRow(
+                '启动本机服务',
+                session.error,
+                control: FilledButton(
+                  onPressed: session.connecting
+                      ? null
+                      : () => session.connect(
+                          restart: session.embedded && session.stopped,
+                        ),
+                  child: const Text('启动'),
+                ),
+              ),
+          ]),
+        ];
+      case SettingsSection.models:
+        return [ModelOverview(state: state, agentRow: _agent)];
+      case SettingsSection.agents:
+        return [
+          SettingsBlock('本机智能体', [
+            if (state.book.agents.isEmpty)
+              const SettingsRow('暂无智能体', '返回工作台，在 Agents 旁点击加号添加。'),
+            for (final agent in state.book.agents) _agent(agent),
+          ]),
+          SettingsBlock('本机群组', [
+            if (state.book.groups.isEmpty)
+              const SettingsRow('暂无群组', '从工作台的 Groups 创建群组。'),
+            for (final group in state.book.groups)
+              SettingsRow(
+                group.name,
+                '负责人 · ${state.findAgent(group.lead)?.member.name ?? ''}',
+                value: '${group.agentIds.length} 位成员',
+                action: () {
+                  Navigator.pop(context);
+                  widget.manageGroup(group);
+                },
+              ),
+          ]),
+        ];
+      case SettingsSection.permissions:
+        return [
+          SettingsBlock('授权范围', [
+            const SettingsRow(
+              '私聊和群聊',
+              '普通聊天不会读取文件。需要资料的任务会单独请求授权。',
+              value: '无文件权限',
+            ),
+            SettingsRow(
+              '模型与推理',
+              '使用兼容接口时，消息和近期上下文会发送给所选服务。',
+              action: () => _open(SettingsSection.models),
+            ),
+            if (hosts?.hasCollaboration() == true && session.online)
+              SettingsRow(
+                '对其他设备开放',
+                '只开放你选择的本机成员。执行和回传需要分别确认。',
+                action: () => manageAgents(context, session),
+              ),
+          ]),
+        ];
+      case SettingsSection.sync:
+        return [
+          const SettingsBlock('资料去向', [
+            SettingsRow('私聊和草稿', '按账户和会话分别保存在本机，登录其他设备不会复制历史。', value: '仅本机'),
+            SettingsRow('本机群组', '群内成员可以看到该群的近期对话，无法读取私聊。', value: '仅本机'),
+            SettingsRow('跨设备协作', '在已关联的设备之间传送。未确认的请求不会执行。', value: '设备直连'),
+          ]),
+        ];
+      case SettingsSection.storage:
+        final mib = session.view?.model.diskMib ?? 0;
+        return [
+          SettingsBlock('本机资料', [
+            SettingsRow(
+              '可用磁盘空间',
+              state.device,
+              value: mib > 0
+                  ? '${(mib / 1024).toStringAsFixed(1)} GiB'
+                  : '暂不可用',
+            ),
+            SettingsRow(
+              '本机会话',
+              '智能体与群组分别保存消息和草稿',
+              value: '${state.book.agents.length + state.book.groups.length} 个',
+            ),
+            SettingsRow(
+              '任务记录',
+              '保存在本机工作台',
+              value: '${session.view?.total ?? 0} 条',
+            ),
+            SettingsRow(
+              '本地模型',
+              '查看安装状态和模型大小',
+              action: () => _open(SettingsSection.models),
+            ),
+          ]),
+        ];
+    }
+  }
+}

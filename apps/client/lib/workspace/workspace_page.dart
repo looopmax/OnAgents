@@ -1,0 +1,588 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart';
+import 'package:onagents_ui/onagents_ui.dart';
+
+import '../collaboration/compose.dart';
+import '../collaboration/desk.dart';
+import '../collaboration/detail.dart';
+import '../collaboration/status.dart';
+import '../devices/devices.dart';
+import '../local/page.dart';
+import '../local/setup.dart';
+import '../settings/settings_page.dart';
+import 'agent_editor.dart';
+import 'controller.dart';
+import 'group_editor.dart';
+import 'sidebar.dart';
+import 'thread.dart';
+
+class WorkspacePage extends StatefulWidget {
+  const WorkspacePage({
+    super.key,
+    required this.session,
+    required this.account,
+    required this.onSignOut,
+  });
+  final LocalSession session;
+  final GitHubAccount account;
+  final Future<void> Function() onSignOut;
+
+  @override
+  State<WorkspacePage> createState() => _WorkspacePageState();
+}
+
+class _WorkspacePageState extends State<WorkspacePage>
+    with WidgetsBindingObserver {
+  late final state = WorkspaceController(widget.session, widget.account);
+  final scaffold = GlobalKey<ScaffoldState>();
+  final editor = GlobalKey<AgentEditorState>();
+  ChatAgent? editing;
+  AgentCard? remote;
+  bool showEditor = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState status) {
+    if (status == AppLifecycleState.inactive ||
+        status == AppLifecycleState.hidden) {
+      unawaited(state.flushDraft());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    state.dispose();
+    super.dispose();
+  }
+
+  void closeMenu() {
+    if (scaffold.currentState?.isDrawerOpen == true) {
+      scaffold.currentState!.closeDrawer();
+    }
+  }
+
+  Future<bool> closeEditor() async {
+    if (!showEditor) return true;
+    if (!(await editor.currentState?.mayClose() ?? true) || !mounted) {
+      return false;
+    }
+    setState(() => showEditor = false);
+    return true;
+  }
+
+  Future<void> select(String id) async {
+    closeMenu();
+    if (state.saving || !await closeEditor() || !mounted) return;
+    if (remote == null &&
+        id == state.selected &&
+        state.loaded &&
+        state.book.thread == id &&
+        state.error.isEmpty) {
+      return;
+    }
+    setState(() => remote = null);
+    await state.select(id);
+  }
+
+  Future<void> agentPanel([ChatAgent? value]) async {
+    closeMenu();
+    if (showEditor) {
+      final same = editing?.id == value?.id;
+      if (!await closeEditor() || same || !mounted) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    setState(() {
+      editing = value?.deepCopy();
+      showEditor = true;
+    });
+  }
+
+  Future<void> groupPanel({ChatGroup? group, ChatAgent? initial}) async {
+    closeMenu();
+    if (!await closeEditor() || !mounted) return;
+    if (state.book.agents.isEmpty) {
+      final yes = await confirm(
+        context,
+        '先添加一名智能体',
+        '你可以选择已有智能体创建群组，后续也能继续添加成员。',
+        '添加智能体',
+      );
+      if (yes && mounted) await agentPanel();
+      return;
+    }
+    final ok = await editGroup(context, state, group: group, initial: initial);
+    if (ok && mounted) setState(() => remote = null);
+  }
+
+  void settings([SettingsSection? section]) {
+    closeMenu();
+    unawaited(state.flushDraft());
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(
+          state: state,
+          initial: section,
+          onSignOut: widget.onSignOut,
+          devices: _openDevices,
+          manageAgent: (agent) => agentPanel(agent),
+          manageGroup: (group) => groupPanel(group: group),
+        ),
+      ),
+    );
+  }
+
+  void models() => settings(SettingsSection.models);
+
+  void _openDevices(BuildContext from) {
+    if (!state.session.online || state.session.view?.hasDevice() != true) {
+      return;
+    }
+    showDevices(from, widget.session, openSpace: () => _inbox(from));
+  }
+
+  void _inbox(BuildContext from) {
+    closeMenu();
+    if (!state.session.online ||
+        state.session.view?.hosts.hasCollaboration() != true) {
+      return;
+    }
+    panel<void>(
+      from,
+      '跨设备协作',
+      StreamBuilder<void>(
+        stream: state.session.changes,
+        builder: (context, _) => state.session.online
+            ? SizedBox(
+                height: MediaQuery.sizeOf(from).height * .66,
+                child: CollaborationDesk(
+                  state.session,
+                  create: () {
+                    Navigator.of(context).pop();
+                    if (from != this.context && Navigator.of(from).canPop()) {
+                      Navigator.of(from).pop();
+                    }
+                    unawaited(agentPanel());
+                  },
+                ),
+              )
+            : const Text('本机服务未连接'),
+      ),
+      width: 860,
+      scrollBody: false,
+    );
+  }
+
+  void tasks() {
+    closeMenu();
+    unawaited(state.flushDraft());
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => LocalPage(session: state.session),
+      ),
+    );
+  }
+
+  Future<void> _openRemote(AgentCard agent) async {
+    closeMenu();
+    if (!await closeEditor() || !mounted) return;
+    await state.flushDraft();
+    if (mounted) setState(() => remote = agent.deepCopy());
+  }
+
+  Widget sidebarPane() => WorkspaceSidebar(
+    state: state,
+    select: select,
+    createAgent: agentPanel,
+    createGroup: groupPanel,
+    openSettings: settings,
+    openAccount: () => settings(SettingsSection.account),
+    devices: () {
+      closeMenu();
+      if (state.session.online) {
+        _openDevices(context);
+      } else {
+        settings(SettingsSection.devices);
+      }
+    },
+    openRemote: _openRemote,
+    remote: remote,
+    history: tasks,
+    inbox: () => _inbox(context),
+    onRemoteDevice: (peer) {
+      closeMenu();
+      _openDevices(context);
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) {
+      // Older v3 and task-only embeddings retain the existing workspace.
+      final view = widget.session.view;
+      if (view != null && !view.capabilities.conversations) {
+        return LocalPage(session: widget.session, onSignOut: widget.onSignOut);
+      }
+      return LayoutBuilder(
+        builder: (context, limits) {
+          final phone = limits.maxWidth < 795;
+          final overlay = limits.maxWidth < 1100;
+          final side = phone
+              ? 0.0
+              : (limits.maxWidth * .223).clamp(266, 300).toDouble();
+          final drawer = phone
+              ? Drawer(width: 295, child: sidebarPane())
+              : null;
+          final panelWidth = limits.maxWidth < 570 ? limits.maxWidth : 354.0;
+          final panel = showEditor
+              ? SizedBox(
+                  width: panelWidth,
+                  child: AgentEditor(
+                    key: editor,
+                    state: state,
+                    source: editing,
+                    close: closeEditor,
+                    models: models,
+                    saved: () => setState(() {
+                      showEditor = false;
+                      remote = null;
+                    }),
+                  ),
+                )
+              : null;
+          return PopScope(
+            canPop: !showEditor,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && showEditor) closeEditor();
+            },
+            child: Scaffold(
+              key: scaffold,
+              drawer: drawer,
+              body: Stack(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!phone) SizedBox(width: side, child: sidebarPane()),
+                      Expanded(
+                        child: SafeArea(
+                          child: Column(
+                            children: [
+                              _header(phone),
+                              if (state.error.isNotEmpty)
+                                Material(
+                                  color: const Color(0xfffff4e6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 14),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            state.error,
+                                            style: type(13, color: amber),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: '关闭提示',
+                                          onPressed: state.clearError,
+                                          icon: const Icon(
+                                            LucideIcons.x,
+                                            size: 16,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              Expanded(child: _body()),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (panel != null && !overlay) panel,
+                    ],
+                  ),
+                  if (panel != null && overlay) ...[
+                    Positioned.fill(
+                      child: GestureDetector(
+                        onTap: closeEditor,
+                        child: const ColoredBox(color: Color(0x350d261e)),
+                      ),
+                    ),
+                    Positioned(right: 0, top: 0, bottom: 0, child: panel),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  Widget _header(bool phone) {
+    final a = state.agent;
+    final g = state.group;
+    final hosts = state.session.view?.hosts;
+    final peer = hosts?.peers
+        .where((p) => p.hostId == remote?.hostId)
+        .firstOrNull;
+    final avatar = remote?.avatar ?? a?.member.avatar;
+    final title = remote?.name ?? a?.member.name ?? g?.name ?? '我的工作台';
+    final caption = remote != null
+        ? '${peer?.name ?? '远端设备'} · ${peer?.online == true ? '在线' : '离线'}'
+        : a != null
+        ? '${a.role} · ${state.device}'
+        : g != null
+        ? '${g.agentIds.length} 位智能体 · 本机群组'
+        : '${state.device} · ${state.online
+              ? '本机 Harness 已就绪'
+              : state.session.connecting
+              ? '正在启动'
+              : '未连接'}';
+    return LayoutBuilder(
+      builder: (context, limits) {
+        final compact = limits.maxWidth < 570;
+        return Container(
+          height: phone ? 66 : 76,
+          padding: EdgeInsets.symmetric(horizontal: phone ? 7 : 22),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: line)),
+          ),
+          child: Row(
+            children: [
+              if (phone)
+                IconButton(
+                  tooltip: '打开导航',
+                  icon: const Icon(LucideIcons.menu),
+                  onPressed: () => scaffold.currentState?.openDrawer(),
+                ),
+              if (avatar != null)
+                Avatar(avatar, size: phone ? 35 : 40)
+              else if (g != null)
+                const GroupIcon('reading', size: 38)
+              else if (!phone)
+                const Brand(size: 35),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type(18, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type(13, color: subtle),
+                    ),
+                  ],
+                ),
+              ),
+              if (remote != null)
+                IconButton(
+                  tooltip: '设备详情',
+                  onPressed: () => _openDevices(context),
+                  icon: const Icon(LucideIcons.monitorSmartphone),
+                )
+              else if (a != null) ...[
+                if (compact)
+                  IconButton(
+                    tooltip: '发起群聊',
+                    onPressed: () => groupPanel(initial: a),
+                    icon: const Icon(LucideIcons.users),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: () => groupPanel(initial: a),
+                    icon: const Icon(LucideIcons.users, size: 17),
+                    label: const Text('发起群聊'),
+                  ),
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: '智能体设置',
+                  onPressed: () => agentPanel(a),
+                  style: IconButton.styleFrom(
+                    backgroundColor: showEditor ? tint : null,
+                  ),
+                  icon: Icon(
+                    LucideIcons.settings,
+                    color: showEditor ? accent : subtle,
+                  ),
+                ),
+              ] else if (g != null)
+                IconButton(
+                  tooltip: '群组设置',
+                  onPressed: () => groupPanel(group: g),
+                  icon: const Icon(LucideIcons.users),
+                )
+              else
+                IconButton(
+                  tooltip: '设置',
+                  onPressed: settings,
+                  icon: const Icon(LucideIcons.settings),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body() {
+    if (remote != null) return _remote(remote!);
+    if (!state.loaded && !state.online) {
+      return SingleChildScrollView(child: LocalSetup(state.session));
+    }
+    if (state.reading || (!state.loaded && state.error.isEmpty)) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    }
+    if (!state.loaded || state.selected != state.book.thread) {
+      return Center(
+        child: OutlinedButton(
+          onPressed: () => state.select(state.selected),
+          child: const Text('重新连接会话'),
+        ),
+      );
+    }
+    if (state.agent != null || state.group != null) {
+      return ThreadPane(
+        key: ValueKey(state.selected),
+        state: state,
+        models: models,
+        tasks: tasks,
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(26),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ClipRRect(
+                borderRadius: BorderRadius.all(Radius.circular(20)),
+                child: RouteArt(),
+              ),
+              const SizedBox(height: 27),
+              Text(
+                '添加你的第一个智能体',
+                style: type(23, weight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '为它取个名字，写下职责，就可以开始一对一对话。',
+                style: type(14, color: subtle, height: 1.6),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 23),
+              FilledButton.icon(
+                onPressed: state.ready ? agentPanel : null,
+                icon: const Icon(LucideIcons.plus, size: 17),
+                label: const Text('添加智能体'),
+              ),
+              if (state.session.view?.hasDevice() == true)
+                TextButton(
+                  onPressed: () => _openDevices(context),
+                  child: const Text('关联其他设备'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _remote(AgentCard agent) {
+    final directory = state.session.view?.hosts;
+    final live = directory?.collaboration.peers
+        .where((a) => a.address == agent.address && a.hostId == agent.hostId)
+        .firstOrNull;
+    final online =
+        state.session.online &&
+        live != null &&
+        directory!.peers.any((h) => h.hostId == agent.hostId && h.online);
+    final items =
+        directory?.collaboration.entries
+            .where((e) => e.peerAddress == agent.address)
+            .toList() ??
+        [];
+    return Column(
+      children: [
+        Expanded(
+          child: items.isEmpty
+              ? Center(
+                  child: Text(
+                    '与${agent.name}的跨设备消息',
+                    style: type(14, color: subtle),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final row = items[index];
+                    return ListTile(
+                      leading: Avatar(agent.avatar),
+                      title: Text(
+                        row.preview,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        '${row.outgoing ? '发出' : '收到'} · ${row.label} · ${timeLabel(row.createdAt)}',
+                      ),
+                      onTap: state.session.online
+                          ? () => inspectDelivery(context, state.session, row)
+                          : null,
+                    );
+                  },
+                ),
+        ),
+        const Divider(),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                online ? '需经对方确认才会执行请求' : '设备离线或智能体未开放',
+                style: type(13, color: subtle),
+              ),
+              FilledButton(
+                onPressed: online
+                    ? () =>
+                          composeDirect(context, state.session, directory, live)
+                    : null,
+                child: const Text('发消息或请求协作'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

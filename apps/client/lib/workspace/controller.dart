@@ -1,0 +1,323 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart';
+
+/// Coordinates the selected chat without coupling it to the task inspector.
+/// Selection, draft and reply callbacks are bound to immutable thread ids.
+class WorkspaceController extends ChangeNotifier {
+  WorkspaceController(this.session, this.account)
+    : client = ConversationClient(session.transport, account.id) {
+    _subscription = session.changes.listen((_) => _syncConnection());
+    _syncConnection();
+  }
+
+  final LocalSession session;
+  final GitHubAccount account;
+  final ConversationClient client;
+  late final StreamSubscription<void> _subscription;
+  ConversationView book = ConversationView();
+  bool loaded = false;
+  bool saving = false;
+  bool reading = false;
+  bool _disposed = false;
+  bool _connected = false;
+  int _generation = 0;
+  Timer? _poll, _draftTimer;
+  final _drafts = <String, String>{};
+  final _retries = <String, ({String text, String target, String id})>{};
+  Future<void> _draftQueue = Future.value();
+  String selected = '';
+  String error = '';
+  String get name =>
+      prefs.displayName.isEmpty ? account.name : prefs.displayName;
+  ChatPreferences get prefs => book.preferences;
+  ChatAgent? get agent =>
+      book.agents.where((a) => selected == 'agent/${a.id}').firstOrNull;
+  ChatGroup? get group =>
+      book.groups.where((g) => selected == 'group/${g.id}').firstOrNull;
+  ChatAgent? findAgent(String id) =>
+      book.agents.where((a) => a.id == id).firstOrNull;
+  String get device => session.view?.device.name.isNotEmpty == true
+      ? session.view!.device.name
+      : '本机';
+  String get draft =>
+      _drafts[selected] ?? (book.thread == selected ? book.draft : '');
+  bool get online =>
+      session.online && session.view?.capabilities.conversations == true;
+  bool get generating => selected.isNotEmpty && selected == book.busyThread;
+  bool get ready => loaded && online && !reading && !saving;
+  bool modelReady(ChatBackend? backend) {
+    if (!session.supportsInference || !online) return false;
+    return switch (backend) {
+      ChatBackend.DEVICE_GGUF =>
+        session.view?.localModel.stage == InstallStage.READY,
+      ChatBackend.DEVICE_API => session.view?.apiReady ?? false,
+      _ => session.ready,
+    };
+  }
+
+  final older = <ChatMessage>[];
+  bool loadingMore = false;
+  bool hasMore = false;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _syncConnection() {
+    if (online != _connected) {
+      _connected = online;
+      if (online) {
+        unawaited(select(selected));
+      } else {
+        _generation++;
+        _poll?.cancel();
+        reading = false;
+      }
+    }
+    _notify();
+  }
+
+  String _message(Object e) =>
+      e is ChatFailure ? e.message : '本机服务未确认这次操作，请检查连接后重试。';
+
+  void clearError() {
+    error = '';
+    _notify();
+  }
+
+  void _accept(ConversationView next) {
+    // A new reply can shift the newest page by two rows. Preserve the
+    // boundary with any older pages already loaded in this window.
+    if (older.isNotEmpty &&
+        next.thread == book.thread &&
+        next.messages.isNotEmpty) {
+      final boundary = next.messages.first.sequence;
+      older.addAll(book.messages.where((m) => m.sequence < boundary));
+    }
+    book = next;
+    loaded = true;
+    if (older.isEmpty) hasMore = next.hasMore;
+    _poll?.cancel();
+    if (next.pending != 0 && online && !_disposed) {
+      _poll = Timer(const Duration(milliseconds: 400), _updateReply);
+    }
+  }
+
+  Future<void> _updateReply() async {
+    if (_disposed || !online || !loaded) return;
+    if (saving || reading) {
+      _poll = Timer(const Duration(milliseconds: 400), _updateReply);
+      return;
+    }
+    final generation = _generation;
+    try {
+      final next = await client.read(selected);
+      if (_generation != generation || saving || _disposed) return;
+      _accept(next);
+    } catch (e) {
+      if (_generation != generation || _disposed) return;
+      error = _message(e);
+      _poll = Timer(const Duration(seconds: 2), _updateReply);
+    }
+    _notify();
+  }
+
+  void editDraft(String text) {
+    if (selected.isEmpty) return;
+    _drafts[selected] = text;
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 400), flushDraft);
+  }
+
+  Future<void> flushDraft() {
+    _draftTimer?.cancel();
+    final thread = selected;
+    final text = _drafts[thread];
+    if (text == null || !online || thread.isEmpty) return _draftQueue;
+    _draftQueue = _draftQueue.then((_) async {
+      try {
+        await client.draft(thread, text);
+        if (_drafts[thread] == text) {
+          if (book.thread == thread) book.draft = text;
+          _drafts.remove(thread);
+        }
+      } catch (e) {
+        if (_disposed) return;
+        error = '草稿暂未保存。${_message(e)}';
+        _notify();
+      }
+    });
+    return _draftQueue;
+  }
+
+  Future<void> select(String thread) async {
+    if (_disposed || !online) return;
+    final generation = ++_generation;
+    final previous = flushDraft();
+    selected = thread;
+    reading = true;
+    error = '';
+    older.clear();
+    hasMore = false;
+    _notify();
+    try {
+      await previous;
+      if (generation != _generation || _disposed) return;
+      var next = await client.read(thread);
+      if (generation != _generation || _disposed) return;
+      if (thread.isEmpty && next.agents.isNotEmpty) {
+        final last = next.lastThread;
+        selected =
+            next.agents.any((a) => 'agent/${a.id}' == last) ||
+                next.groups.any((g) => 'group/${g.id}' == last)
+            ? last
+            : 'agent/${next.agents.first.id}';
+        next = await client.read(selected);
+      }
+      if (generation != _generation || _disposed) return;
+      _accept(next);
+    } catch (e) {
+      if (generation == _generation) error = _message(e);
+    } finally {
+      if (generation == _generation) {
+        reading = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> earlier() async {
+    if (!ready || loadingMore || !hasMore) return;
+    final generation = _generation;
+    final cursor = (older.isEmpty ? book.messages.first : older.first).sequence;
+    loadingMore = true;
+    _notify();
+    try {
+      final page = await client.read(selected, before: cursor);
+      if (generation != _generation || _disposed) return;
+      older.insertAll(0, page.messages);
+      hasMore = page.hasMore;
+    } catch (e) {
+      if (generation == _generation) error = _message(e);
+    } finally {
+      loadingMore = false;
+      _notify();
+    }
+  }
+
+  Future<bool> _change(
+    Future<ConversationView> Function() action, {
+    String? after,
+  }) async {
+    if (!ready) return false;
+    final generation = ++_generation;
+    saving = true;
+    error = '';
+    _notify();
+    try {
+      await flushDraft();
+      if (generation != _generation || _disposed) return false;
+      final next = await action();
+      if (generation != _generation || _disposed) return false;
+      if (after != null && after != selected) {
+        selected = after;
+        older.clear();
+      }
+      _accept(next);
+      return true;
+    } catch (e) {
+      if (generation == _generation) error = _message(e);
+      if (book.pending != 0 && !_disposed) {
+        _poll?.cancel();
+        _poll = Timer(const Duration(seconds: 1), _updateReply);
+      }
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+    }
+  }
+
+  Future<bool> saveAgent(ChatAgent value) {
+    final thread = 'agent/${value.id}';
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_AGENT,
+          agent: value,
+          thread: thread,
+        ),
+      ),
+      after: thread,
+    );
+  }
+
+  Future<bool> saveGroup(ChatGroup value) {
+    final thread = 'group/${value.id}';
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_GROUP,
+          group: value,
+          thread: thread,
+        ),
+      ),
+      after: thread,
+    );
+  }
+
+  Future<bool> savePreferences(ChatPreferences value) => _change(
+    () => client.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_PREFERENCES,
+        preferences: value,
+        thread: selected,
+      ),
+    ),
+  );
+
+  Future<bool> send(String text, {String target = ''}) async {
+    final thread = selected;
+    final last = _retries[thread];
+    final id = last != null && last.text == text && last.target == target
+        ? last.id
+        : client.newId();
+    _retries[thread] = (text: text, target: target, id: id);
+    final ok = await _change(
+      () => client.send(thread, text, target: target, id: id),
+    );
+    if (ok) {
+      _retries.remove(thread);
+      _drafts.remove(thread);
+      // Acknowledgement of a retried send may follow a draft save that
+      // raced the original response. Clear only the acknowledged draft.
+      if (book.thread == thread && book.draft.trim() == text) {
+        editDraft('');
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> cancel() => _change(
+    () => client.request(
+      ConversationCommand(
+        action: ConversationAction.CANCEL_REPLY,
+        thread: selected,
+        pending: book.pending,
+      ),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    _poll?.cancel();
+    _draftTimer?.cancel();
+    unawaited(_subscription.cancel());
+    super.dispose();
+  }
+}

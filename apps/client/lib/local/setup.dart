@@ -143,9 +143,11 @@ class _ModelSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final model = session.view!.model;
+    final model = session.view!.hasLocalModel()
+        ? session.view!.localModel
+        : session.view!.model;
     final activity = session.view!.activityId;
-    final ready = session.ready;
+    final ready = model.stage == InstallStage.READY;
     final active = session.installing;
     final transfer =
         model.stage == InstallStage.DOWNLOADING ||

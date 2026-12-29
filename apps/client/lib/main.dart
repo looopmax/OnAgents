@@ -7,7 +7,7 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'auth/login_page.dart';
-import 'local/page.dart';
+import 'workspace/workspace_page.dart';
 
 void main() => runApp(OnAgents(transport: applicationTransport()));
 
@@ -142,7 +142,11 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (phase == LoginPhase.signedIn && auth.account != null) {
       return _app(
-        LocalPage(session: session, onSignOut: _signOut),
+        WorkspacePage(
+          session: session,
+          account: auth.account!,
+          onSignOut: _signOut,
+        ),
         signedIn: true,
       );
     }

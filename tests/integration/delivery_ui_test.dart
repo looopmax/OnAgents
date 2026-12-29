@@ -9,7 +9,16 @@ import 'package:onagents_platform/native.dart';
 
 import 'delivery_smoke.dart' show DirectHost, Phase, installFixture;
 import 'hosts_smoke.dart' as hosts;
-import 'hosts_ui_test.dart' show tap, visible, capture, env, frame, fonts, SignedInFixture;
+import 'hosts_ui_test.dart'
+    show
+        tap,
+        visible,
+        capture,
+        env,
+        frame,
+        fonts,
+        SignedInFixture,
+        installTestAccount;
 
 Future<void> desk(WidgetTester t, hosts.Node node) async {
   await t.pumpWidget(const SizedBox());
@@ -24,6 +33,11 @@ Future<void> desk(WidgetTester t, hosts.Node node) async {
       ),
     ),
   );
+  await visible(t, find.byKey(const ValueKey('collaboration')));
+  if (node.hub.peers.length == 2 && node.name == 'B') {
+    await visible(t, find.text('云杉').first);
+    await capture('workspace-hosts');
+  }
   await tap(t, find.byKey(const ValueKey('collaboration')));
   await visible(t, find.text('往来记录'));
 }
@@ -31,9 +45,9 @@ Future<void> desk(WidgetTester t, hosts.Node node) async {
 Future<void> openForAll(WidgetTester t, hosts.Node node) async {
   await desk(t, node);
   await tap(t, find.text('选择开放'));
-  await tap(t, find.byKey(const ValueKey('publish-primary')));
+  await tap(t, find.byKey(ValueKey('publish-${node.hub.local.single.slot}')));
   await visible(t, find.text('停止开放'));
-  await tap(t, find.byTooltip('关闭'));
+  await tap(t, find.byTooltip('关闭').last);
 }
 
 void main() {
@@ -57,6 +71,7 @@ void main() {
         await binding.setSurfaceSize(const Size(1320, 880));
         if (fixture != null) await installFixture(c, fixture);
         for (final n in names.keys) {
+          await installTestAccount(n);
           await n.start();
           expect(
             await n.session.submit(
@@ -73,7 +88,23 @@ void main() {
           await n.until(hosts.complete, 'admissions');
         }
         await a.profile('远山');
-        await b.profile('山雀');
+        // Register through the new journal. Its card must stay private
+        // until explicitly selected in the existing collaboration desk.
+        final chat = ConversationClient(b.session.transport, 'integration');
+        await chat.request(
+          ConversationCommand(
+            action: ConversationAction.SAVE_AGENT,
+            thread: 'agent/sparrow',
+            agent: ChatAgent(
+              id: 'sparrow',
+              role: '观察员',
+              style: 'auto',
+              member: Member(name: '山雀', avatar: 1, instructions: '简短回答。'),
+            ),
+          ),
+        );
+        await b.refresh();
+        expect(b.hub.local.single.address, isEmpty);
         await c.profile('云杉');
         await a.publish();
         await openForAll(t, b);
@@ -125,7 +156,7 @@ void main() {
           await tap(t, tile);
           await visible(t, find.text('结果'));
           await capture('direct-result');
-          await tap(t, find.byTooltip('关闭'));
+          await tap(t, find.byTooltip('关闭').last);
         } else {
           await tap(t, find.text('拒绝请求'));
           await b.reaches(id, Phase.REFUSED);
@@ -135,9 +166,10 @@ void main() {
         await capture('direct-narrow');
         await tap(t, tile);
         await visible(t, find.text('协作请求'));
-        await tap(t, find.byTooltip('关闭'));
-        await tap(t, find.byTooltip('返回本机工作台'));
-        await tap(t, find.byTooltip('我的设备'));
+        await tap(t, find.byTooltip('关闭').last);
+        await tap(t, find.byTooltip('关闭').last);
+        await tap(t, find.byTooltip('打开导航'));
+        await tap(t, find.byKey(const ValueKey('devices')));
         await tap(t, find.text('进入跨设备协作'));
         await visible(t, find.text('往来记录'));
         expect(t.takeException(), isNull);

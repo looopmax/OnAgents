@@ -126,6 +126,9 @@ Future<void> installFixture(Node n, String source) async {
   await dir.create(recursive: true);
   await Process.run('chmod', ['700', dir.path]);
   final path = '${dir.path}/Qwen3-1.7B-Q4_K_M.gguf';
+  await File(
+    '${dir.path}/model-provider.json',
+  ).writeAsString(jsonEncode({'mode': 'local_gguf'}));
   final result = await Process.run('ln', [source, path]);
   if (result.exitCode != 0) await File(source).copy(path);
 }
