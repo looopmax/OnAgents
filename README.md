@@ -2,7 +2,9 @@
 
 用自己的电脑和手机，组建一支个人智能体团队。在群里说出目标，成员之间可以提问、分工、互相审阅，最后交付一份可追溯的成果。
 
-查看[七阶段进度与复验步骤](docs/roadmap.md)和[签名升级记录](docs/release.md)。下载[开发待办与验收清单](docs/todo.html)，用浏览器打开即可按阶段、优先级、模块和状态筛选。勾选进度保存在本机，换设备时可用「保存副本」导出完整清单。
+查看[七阶段图文手册](docs/progress.html)、[复验步骤](docs/roadmap.md)和[签名升级记录](docs/release.md)。运行 `python3 tool/build_progress.py` 可将截图和清单打包为独立的 `dist/OnAgents-Seven-Stages.html`。
+
+下载[开发待办与验收清单](docs/todo.html)，用浏览器打开即可按阶段、优先级、模块和状态筛选。勾选进度保存在本机，换设备时可用「保存副本」导出完整清单。
 
 **打开 OnAgents，使用 GitHub 登录。** 启动页显示本机 Harness 状态。登录后，在 Agents 下按设备查看智能体和在线状态，点击智能体进入私聊，或从 Groups 选择不同设备上的智能体建群。右上角齿轮打开智能体设置，左下角可以管理账户、设备和模型。查看[工作台截图和使用说明](docs/workspace.md)。
 

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>OnAgents · 七阶段验收手册</title>
+<style>
+:root{--ink:#1a322c;--teal:#135f4b;--sub:#536860;--deep:#133a31;--rule:#dfe7e1;--tint:#edf4e9;--accent:#fdbd72}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.7 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif}
+a{color:inherit;text-decoration:none}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{padding:0;background:none;border:0}
+a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #d78129;outline-offset:3px}
+button,[href]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[hidden]{display:none!important}
+h1,h2,h3,p,figure,ol,dl,dd{margin:0}
+h1,h2{letter-spacing:-.03em;text-wrap:balance}
+h1{font-size:clamp(26px,3.1vw,40px);line-height:1.24}
+h2{font-size:clamp(23px,2.2vw,31px);line-height:1.36;margin:12px 0}
+article h2:focus{outline:none}article h2:focus-visible{box-shadow:-3px 0 #75aa8b;padding-left:10px}
+h3{font-size:15px;letter-spacing:.02em}
+svg.icon,nav svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(22px,4vw,64px)}
+.top{background:var(--deep);color:#fff}
+.top .wrap,.word,.actions-bar,.button,nav a,article header,.tabs,footer,.footnav,dialog header,.pager{display:flex;align-items:center}
+.top .wrap,footer,dialog header,.pager{justify-content:space-between;gap:16px}
+.top .wrap{min-height:74px}
+.word{font-weight:680;font-size:22px;letter-spacing:-.55px;line-height:1.2;gap:10px}
+.word svg{width:31px;height:31px}
+.top .version{font-size:13px;font-weight:500;background:#ffffff14;padding:5px 10px;border-radius:8px;letter-spacing:0;color:#e4eee8}
+.actions-bar{gap:12px}
+.button{gap:7px;border-radius:9px;border:1px solid #ffffff30;padding:7px 14px;font-weight:580;font-size:14px;line-height:1.6}
+.button:hover{background:#ffffff14}
+.button.cta{background:#fff;color:var(--deep)}
+.button.cta:hover{background:var(--tint)}
+.print{display:none}
+.js .print{display:flex}
+.hero{position:relative;isolation:isolate;overflow:hidden;margin:32px 0 38px;background:var(--tint);border-radius:19px;padding:29px 34px 31px}
+.hero .landscape{position:absolute;right:0;top:0;height:100%;width:min(46%,435px);z-index:-1}
+.kicker{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--teal);font-weight:600;margin-bottom:10px}
+.kicker time{font-size:13px;color:var(--sub);font-weight:400;border-left:1px solid #b8cdc1;padding-left:12px;line-height:1.25}
+.hero p{font-size:15px;color:#47645a;max-width: 60ch;margin-top:11px}
+.board{display:grid;grid-template-columns:232px minmax(0,1fr);gap:clamp(24px,3.5vw,54px);align-items:start}
+.sidebar{position:sticky;top:22px}
+.sidebar h2{color:var(--sub);font-size:13px;font-weight:550;margin:0 0 12px 15px}
+nav{display:grid;gap:5px}
+nav a{height:50px;padding:0 12px;gap:12px;font-size:15px;border-radius:10px;font-weight:550;line-height:1.4}
+nav a span{font-variant-numeric:tabular-nums;font-size:13px;color:#72867e;font-weight:500}
+nav a:hover{background:#f4f7f4}
+nav a[aria-current=true]{color:#125941;background:#eaf3ed}
+nav a[aria-current=true] span{color:var(--teal)}
+nav svg{width:15px;height:15px;opacity:0;margin-left:auto}
+nav a[aria-current=true] svg,nav a:hover svg{opacity:1}
+.menu{display:none}
+.note{margin:24px 12px 0;border-top:1px solid var(--rule);padding-top:18px;font-size:13px;line-height:1.8;color:var(--sub)}
+.note strong{display:block;color:var(--ink);margin-bottom:4px}
+article{scroll-margin-top:20px;min-width:0;overflow-wrap:anywhere}
+article+article{border-top:1px solid var(--rule);margin-top:40px;padding-top:34px}
+.js article+article{border:none;margin:0;padding:0}
+article header{font-size:13px;gap:14px;color:var(--teal);font-weight:600}
+.status{background:#e4f3e8;color:#1c644c;font-style:normal;font-weight:580;font-size:12px;border-radius:7px;padding:2px 8px}
+.s1,.s7{color:#874316;background:#fff0df}
+.s5,.s6{color:#375f79;background:#eaf2f8}
+.intro{font-size:15px;line-height:1.85;color:var(--sub);max-width:57em}
+.pair{display:grid;grid-template-columns:minmax(0,37fr) minmax(0,63fr);gap:clamp(21px,2.5vw,38px);margin:25px 0 21px;align-items:start}
+.actions h3,.results h3{margin:3px 0 15px}
+ol{padding:0;list-style:none;counter-reset:step;font-size:14px;line-height:1.78;color:#2b463c}
+li{position:relative;padding-left:34px;margin-bottom:13px;counter-increment:step}
+li:last-child{margin:0}
+li:before{position:absolute;left:0;top:.1em;content:counter(step);border-radius:50%;font-size:12px;font-weight:630;line-height:23px;background:var(--tint);width:23px;text-align:center;color:var(--teal)}
+.gallery{min-width:0}
+.tabs{display:none;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.js .tabs{display:flex}
+.tabs button{font-size:13px;min-height:32px;padding:4px 11px;line-height:1.45;border-radius:8px;color:#4e6a60;font-weight:540}
+.tabs button:hover{background:#e7efe9}
+.tabs button[aria-pressed=true]{color:#fff;background:var(--deep)}
+figure+figure{margin-top:22px}
+.js figure+figure{margin:0}
+.zoom{display:grid;place-items:center;position:relative;overflow:hidden;width:100%;aspect-ratio:1.535;cursor:zoom-in;border-radius:11px;background:#eef3f1;box-shadow:0 6px 22px #133a310c}
+.zoom:after{content:"";position:absolute;inset:0;border:1px solid #102c211e;border-radius:inherit;pointer-events:none}
+.zoom img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+figcaption{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.65}
+aside{padding:15px 18px;display:flex;align-items:baseline;gap:15px;border-radius:10px;background:#f6f8f5;color:#486057;font-size:13px;line-height:1.8}
+aside strong{color:#263f35;white-space:nowrap}
+.results{border-radius:13px;background:#f4f7f4;padding:16px 22px 19px}
+.results dl div{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #dbe4dc;font-size:14px}
+.results h3{margin-bottom:6px}
+.results dd{font-weight:600;color:var(--teal)}
+.results p{font-size:12px;color:var(--sub);margin-top:13px}
+.pager{display:none;margin-top:24px;border-top:1px solid var(--rule);padding-top:18px;font-size:14px;line-height:1.6}
+.js .pager{display:flex}
+.pager button{font-weight:600;color:var(--teal);min-height:38px}
+.pager button:hover,footer a:hover{text-decoration:underline}
+.pager button:disabled{visibility:hidden}
+footer{margin-top:54px;border-top:1px solid var(--rule);padding:24px 0 32px;color:#64766e;font-size:13px;flex-wrap:wrap}
+.footnav{gap:18px;color:var(--teal);font-weight:550}
+dialog{padding:12px 16px 16px;border:none;border-radius:14px;color:var(--ink);width:max-content;max-width:96vw;max-height:96dvh;overflow:auto}
+dialog::backdrop{background:#0d201bd6}
+dialog header{margin-bottom:10px;font-size:14px}
+dialog .dialog-buttons{display:flex;gap:6px;flex:none}
+dialog header button{padding-inline:9px;border-radius:7px;min-width:44px;min-height:37px;background:#edf3ee;font-size:14px}
+.viewer{overflow:auto;max-width:91vw;max-height:77dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+dialog img{display:block;max-width:91vw;max-height:76dvh;object-fit:contain;margin:auto}
+dialog.full img{max-width:none;max-height:none}
+dialog.full .viewer{border:1px solid var(--rule)}
+dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
+@media(max-width:1060px){
+  .wrap{padding-inline:26px}
+  .board{grid-template-columns:200px minmax(0,1fr);gap:26px}
+  .pair{grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:20px}
+  .hero .landscape{width:42%}
+  .hero p{max-width:56%}
+  .hero h1{max-width:61%;font-size:29px}
+  .tabs button{padding-inline:9px}
+}
+@media(max-width:860px){
+  .board{display:block}
+  .sidebar{position:static;margin-bottom:22px}
+  .sidebar h2,.note,.js nav{display:none}
+  nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  nav a{font-size:14px;gap:6px;padding:5px 7px}
+  .js .menu{display:flex;align-items:center;gap:16px}
+  .menu label{font-size:14px;font-weight:550;flex:none}
+  select{width:100%;min-width:0;background:#fff;padding:9px 12px;border-radius:9px;border:1px solid #ceddd2;font-size:15px}
+  .hero{margin:22px 0 20px;padding:25px}
+  .hero .landscape{width:39%}
+}
+@media(max-width:690px){
+  .pair{display:flex;flex-direction:column;gap:18px;margin-block:20px}
+  .gallery,.results{width:100%}
+  .wrap{padding-inline:18px}
+  .top .wrap{min-height:62px}
+  .word{font-size:19px;gap:6px}
+  .word svg{width:27px;height:27px}
+  .top .version,.print span{display:none}
+  .button{font-size:13px;padding:7px 10px}
+  .actions-bar{gap:7px}
+  .hero{padding:19px 18px 21px}
+  .hero h1{font-size:24px;max-width:100%}
+  .hero p{font-size:13px;max-width:68%;line-height:1.75}
+  .hero .landscape{width:50%;height:52%;top:auto;bottom:0;mask-image:linear-gradient(90deg,transparent 12%,black 62%),linear-gradient(0deg,black 70%,transparent);mask-composite:intersect}
+  .kicker,.kicker time{font-size:12px}
+  .intro{font-size:14px}
+  aside{display:block;padding:13px 16px}
+  aside strong{display:block;margin-bottom:4px}
+  .pager{font-size:13px;gap:11px}
+  .pager button{max-width:49%;text-align:start}
+  #after{text-align:end}
+  footer{margin:34px 0 0;padding:17px 0 24px;gap:7px}
+  .footnav{gap:14px}
+  .actions h3{margin:0 0 10px}
+  li{margin-bottom:10px}
+  dialog{padding:12px}
+  dialog header{align-items:start;gap:10px;flex-direction:column}
+  .viewer,dialog img{max-width:86vw}
+}
+@media(max-width:380px){
+  .wrap{padding-inline:13px}
+  .hero h1{font-size:21px}
+  .hero .landscape{width:46%}
+  .hero p{max-width:74%}
+  .button{padding:6px 8px}
+  .tabs button{font-size:12px;padding-inline:8px}
+  nav a svg{display:none}
+}
+@media print{
+  @page{size:A4;margin:14mm}
+  .top,.hero,.sidebar,.pager,.tabs,dialog,footer{display:none!important}
+  .wrap{padding:0}
+  .board{display:block}
+  article,article[hidden]{display:block!important;break-before:page}
+  article:first-child{break-before:auto}
+  .pair{display:flex;flex-direction:column}
+  .gallery{width:100%}
+  .pictures figure:not(:first-child){display:none!important}
+  .pictures figure:first-child{display:block!important}
+  .zoom{max-width:13cm;margin:auto}
+  figcaption{text-align:center}
+  .results{width:100%}
+  h2{font-size:22px}
+  body{font-size:13px}
+  ol,.intro{font-size:13px}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+
+<symbol id="mark" viewBox="0 0 36 36">
+  <path d="M18 3v7M3 18h7m8 15v-7m15-8h-7M7.4 7.4l5 5m0 11.2-5 5m21.2 0-5-5" stroke="#ffc673" stroke-width="5.6" stroke-linecap="round"/>
+  <circle cx="28" cy="8" r="3.2" fill="#ff8553"/>
+</symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7h-3M6 14h12v7H6zM17 11h1"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+</defs>
+</svg>
+<header class="top"><div class="wrap">
+  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version">0.6.0+9　内测</span></div>
+  <div class="actions-bar">
+    <button type="button" class="button print" aria-label="打印七个阶段"><svg class="icon" aria-hidden="true"><use href="#print"/></svg><span>打印</span></button>
+    <a class="button cta" id="checklist" download="OnAgents-Todo.html" href="todo.html"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>离线待办</a>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="hero">
+    <div class="kicker">开发进展与验收手册 <time datetime="2026-12-29">2026 年 12 月 29 日</time></div>
+    <h1>从登录到跨设备协作</h1>
+    <p>已验证多台 Host 协作，下一步核对 GitHub 双端登录。</p>
+    <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky"><stop stop-color="#edf4e9"/><stop offset="1" stop-color="#fff0d5"/></linearGradient>
+    <linearGradient id="mist"><stop stop-color="#edf4e9"/><stop offset=".3" stop-color="#edf4e9" stop-opacity="0"/></linearGradient>
+    <pattern id="seeds" width="11" height="9" patternUnits="userSpaceOnUse"><path d="M1 2h1M6 7h.5" stroke="#13372b" opacity=".08" stroke-width=".8"/></pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h466v202H0z"/>
+  <circle cx="331" cy="82" r="56" fill="#ff9c65"/>
+  <path fill="#fffdf2" opacity=".69" d="M120 74q32-7 59-6q24-20 54-3q40-4 72 9Zm222-22q20-9 39-8q15-14 38-3q25-1 47 11Z"/>
+  <path fill="none" stroke="#18493d" stroke-width="2.5" stroke-linecap="round" d="M204 38q7 0 9 6q3-8 10-8m16-10q5-1 8 5q2-6 8-6m-82 27q6-1 8 4q2-6 6-6"/>
+  <path fill="#b4d6c8" d="M0 109q66-12 140-8t157 7q77 3 169-14v108H0Z"/>
+  <path fill="#79b6ab" d="M0 126q142-22 309 2l32 74H0z"/>
+  <path fill="#f8eed0" d="m57 134 124-8 59 2-92 3zm99 14 91-8 49 5-45 1zm-133 9 90-10 39 5z"/>
+  <path fill="#a4ba79" d="M218 138Q331 76 466 81v121H181z"/>
+  <g fill="#174839"><path d="M347 108q-3-43 8-72q17 30 12 74Z"/><path d="M330 110q-2-31 6-51q12 24 7 54Z"/><path d="M440 89q1-36 10-53q11 23 6 56Z"/></g>
+  <path fill="#efe1bc" d="M385 102V66l24-17 26 18v33Z"/>
+  <path fill="#fff7df" d="M370 102V66h40v36z"/>
+  <path fill="#c55130" d="m364 68 13-18h46l17 18h-5l-13-13-10 13z"/>
+  <path fill="#15493d" d="M377 75h7v10h-7zm13 0h7v10h-7zm27 3h9v20h-9z"/>
+  <path fill="#fff7df" d="M285 125V92h39l16-9 17 10v29Z"/>
+  <path fill="#ffe8be" d="M325 122V94l16-17 16 17v29z"/>
+  <path fill="#c55433" d="m279 95 14-19h49l19 19h-6l-13-13-14 13Z"/>
+  <path fill="#214e3b" d="M291 101h8v11h-8zm15 0h7v11h-7zm32-10h6v5h-6zm-1 12h9v20h-9z"/>
+  <path fill="#437343" d="M128 166Q306 103 466 92v110H94Z"/>
+  <path fill="#226353" d="M0 146q96-29 187-8l186 64H0Z"/>
+  <path fill="#f8c775" d="M342 119q-104 24-59 34q63 12 136 49h-45q-34-19-111-43q-49-16 79-40Z"/>
+  <path fill="#15493c" d="M0 165q101-48 213 1l112 36H0zm323 37q53-62 143-75v75Z"/>
+  <path fill="#0f392f" d="M414 163q0-38 11-63q11 27 9 57zm27-5q-1-39 7-52q10 24 8 52z"/>
+  <path fill="url(#seeds)" d="M0 0h466v202H0z"/>
+  <path fill="url(#mist)" d="M0 0h466v202H0z"/>
+</svg>
+  </div>
+  <div class="board">
+    <div class="sidebar">
+      <h2>七个阶段</h2>
+      <nav aria-label="选择验收阶段">
+<a href="#stage-1" data-id="1"><span>01</span>账号与设备统一<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-2" data-id="2"><span>02</span>跨 Host 私聊<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-3" data-id="3"><span>03</span>跨 Host 群聊<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-4" data-id="4"><span>04</span>Agent 自主协作<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-5" data-id="5"><span>05</span>Harness 增强<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-6" data-id="6"><span>06</span>跨端交付<svg aria-hidden="true"><use href="#next"/></svg></a>
+<a href="#stage-7" data-id="7"><span>07</span>正式发布<svg aria-hidden="true"><use href="#next"/></svg></a>
+      </nav>
+      <div class="menu"><label for="phase">开发阶段</label><select id="phase"><option value="1">01　账号与设备统一</option><option value="2">02　跨 Host 私聊</option><option value="3">03　跨 Host 群聊</option><option value="4">04　Agent 自主协作</option><option value="5">05　Harness 增强</option><option value="6">06　跨端交付</option><option value="7">07　正式发布</option></select></div>
+      <p class="note"><strong>如何阅读</strong>点击界面截图可放大查看。设备与模型测试使用独立工作区，不包含用户的 GitHub 身份。各阶段的真实环境验证单独记录。</p>
+    </div>
+    <div id="content">
+<article id="stage-1">
+  <header><span>阶段 01</span><em class="status s1">等待真实账号验证</em></header>
+  <h2 tabindex="-1">用同一 GitHub 账号登录两台设备</h2>
+  <p class="intro">两台设备应当自动发现对方的智能体。已在独立的 Linux 进程验证同名成员、改名、账号隔离和设备撤销，使用的是本机模拟身份服务。</p>
+  <div class="pair">
+    <div class="actions"><h3>验证登录</h3><ol><li>点「使用 GitHub 登录」，在浏览器授权。</li><li>若授权后看到 ERR_BLOCKED_BY_CLIENT，按 Ctrl+L、Ctrl+C 复制被拦截页面的完整地址。手机可从地址栏复制。</li><li>切回原窗口，点「浏览器无法返回？手动完成登录」。只粘贴到应用的遮盖输入框，点「继续登录」。</li><li>在「设置 → 账户」核对 GitHub 身份。重开后，再在另一台设备单独登录并核对目录。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">等待授权</button><button type="button" data-photo="1" aria-pressed="false">手动返回</button><button type="button" data-photo="2" aria-pressed="false">设备目录</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="本机 Harness 已就绪，GitHub 登录请求正在等待返回。"></button><figcaption>本机 Harness 已就绪，GitHub 登录请求正在等待返回。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手动返回"><img src="screenshots/github-manual-return.png" alt="手动入口只在授权等待期间出现，输入内容默认遮盖。"></button><figcaption>手动入口只在授权等待期间出现，输入内容默认遮盖。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>保护授权信息</strong><span>请勿在聊天或截图中分享返回地址。若已超过 5 分钟，请重新发起授权。浏览器显示收到结果时，仍需回到应用确认是否已进入工作台。</span></aside>
+</article>
+<article id="stage-2">
+  <header><span>阶段 02</span><em class="status s2">本地联测通过</em></header>
+  <h2 tabindex="-1">从设备 A 问，设备 B 回答</h2>
+  <p class="intro">A 直接选中 B 的智能体。请求限定账号、来源和目标，运行模型的是 B。A 无需模型，也不能读出 B 的密钥或私有指令。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>让 B 使用本地 Qwen3-1.7B 生成并向 A 返回回答。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">桌面私聊</button><button type="button" data-photo="1" aria-pressed="false">手机私聊</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看桌面私聊"><img src="screenshots/workspace-account-private.png" alt="桌面端选中远端智能体并收到它的回复。"></button><figcaption>桌面端选中远端智能体并收到它的回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机私聊"><img src="screenshots/workspace-android-private.png" alt="Android 控制端向电脑上的成员提问。"></button><figcaption>Android 控制端向电脑上的成员提问。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>验收边界</strong><span>还需在不同公网的两台真实设备上核对身份、消息顺序、断线补收和取消。当前账号私聊依赖加密信封中继。</span></aside>
+</article>
+<article id="stage-3">
+  <header><span>阶段 03</span><em class="status s3">本地联测通过</em></header>
+  <h2 tabindex="-1">把不同设备的成员放进同一个群</h2>
+  <p class="intro">在 Groups 里选择不同设备上的智能体。参与设备按建群设备分配的序号接收消息，私聊上下文不会自动进入群聊。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>从不同设备选择成员并确定负责人。</li><li>从两端分别发言，指定对面的智能体回复。</li><li>验证乱序、重发、缺失消息补收与成员被移除后的只读历史。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">选择成员</button><button type="button" data-photo="1" aria-pressed="false">群内消息</button><button type="button" data-photo="2" aria-pressed="false">手机建群</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看选择成员"><img src="screenshots/workspace-account-members.png" alt="桌面客户端按设备选择同账号成员。"></button><figcaption>桌面客户端按设备选择同账号成员。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内消息"><img src="screenshots/workspace-account-group.png" alt="同一群可指定其他设备上的智能体回复。"></button><figcaption>同一群可指定其他设备上的智能体回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机建群"><img src="screenshots/workspace-android-members.png" alt="Android 控制端从两台电脑选择成员。"></button><figcaption>Android 控制端从两台电脑选择成员。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>验收边界</strong><span>建群设备离线后，其他设备暂时无法继续发言。真实网络长时间离线、多设备负载和调度权迁移仍需验证。</span></aside>
+</article>
+<article id="stage-4">
+  <header><span>阶段 04</span><em class="status s4">本地联测通过</em></header>
+  <h2 tabindex="-1">提交一次目标，成员按分工交付</h2>
+  <p class="intro">用户明确发起协作后，负责人分工，成员按顺序执行，最后由负责人汇总。各端共享步骤与结果，每位成员只看到允许的历史和限长摘录。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>验证负责人和执行者分别位于两台 Host，协作步骤在群内可追溯。</li><li>使用两份本地模型完成三名成员的协作任务。</li><li>在另一端中止目标，检查后续步骤不再执行，迟到的中止消息不能影响新一轮。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">任务步骤</button><button type="button" data-photo="1" aria-pressed="false">群内交付</button><button type="button" data-photo="2" aria-pressed="false">手机查看</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看任务步骤"><img src="screenshots/workspace-account-steps.png" alt="展开可查看负责人、执行成员和所属设备。"></button><figcaption>展开可查看负责人、执行成员和所属设备。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内交付"><img src="screenshots/workspace-account-goal.png" alt="不同设备上的成员在同一群交付成果。"></button><figcaption>不同设备上的成员在同一群交付成果。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机查看"><img src="screenshots/workspace-android-steps.png" alt="Android 控制端显示群内协作步骤。"></button><figcaption>Android 控制端显示群内协作步骤。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>验收边界</strong><span>基础流程最多调用模型 17 次，目标执行限时 20 分钟。当前按顺序执行，不会在失败后自动重试。真实多网络接续和并行调度仍待处理。</span></aside>
+</article>
+<article id="stage-5">
+  <header><span>阶段 05</span><em class="status s5">部分能力已接入</em></header>
+  <h2 tabindex="-1">让智能体提出问题，由用户决定授权</h2>
+  <p class="intro">模型可以生成受限问题和选项。用户确认后，本机 Harness 校验一次性文件授权。下一目标可以引用当前群版本最近三次成功目标的摘要。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>验证必填、选项范围、跳过提问与过期表单。</li><li>检查文件、账号与群版本。替换文件、取消或重放请求时不得再次读取。</li><li>两台 Linux Host 使用本地模型，根据确认的内容完成目标。执行材料清理后可预览新摘要。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">AI 提问</button><button type="button" data-photo="1" aria-pressed="false">一次授权</button><button type="button" data-photo="2" aria-pressed="false">群内记忆</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看AI 提问"><img src="screenshots/workspace-account-questions.png" alt="本机模型生成面向受众和文案风格的确认表单。"></button><figcaption>本机模型生成面向受众和文案风格的确认表单。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看一次授权"><img src="screenshots/workspace-account-approval.png" alt="读取前核对文件、参与成员和设备。"></button><figcaption>读取前核对文件、参与成员和设备。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内记忆"><img src="screenshots/workspace-account-recall.png" alt="下一目标可选用同一群的历史成果摘要。"></button><figcaption>下一目标可选用同一群的历史成果摘要。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>验收边界</strong><span>现有资料工具限建群设备上的文本读取。摘录可发送给参与成员和它们配置的模型。写入、命令、浏览器工具及通用审批仍未开放。</span></aside>
+</article>
+<article id="stage-6">
+  <header><span>阶段 06</span><em class="status s6">部分平台已运行</em></header>
+  <h2 tabindex="-1">通过轻量客户端控制多台执行设备</h2>
+  <p class="intro">Flutter 客户端复用 Rust Harness。Linux 可执行本机模型。Android 与 Windows 控制端可向其他设备发起私聊、群聊和协作目标。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>Linux 已在 X11 实测冻结、关闭和杀掉界面，原 Harness 保持运行。</li><li>Android 模拟器通过独立服务连接两台 Linux Host。Windows 客户端与独立服务在 Wine 下运行。</li><li>macOS 完成交叉编译检查。iOS 已在 Linux 验证 Swift 队列、生命周期和存储接口。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">手机工作台</button><button type="button" data-photo="1" aria-pressed="false">手机协作</button><button type="button" data-photo="2" aria-pressed="false">Windows</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看手机工作台"><img src="screenshots/workspace-android-home.png" alt="Android 模拟器中的设备工作台。"></button><figcaption>Android 模拟器中的设备工作台。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机协作"><img src="screenshots/workspace-android-goal.png" alt="控制端可以向不同设备上的智能体提交协作目标。"></button><figcaption>控制端可以向不同设备上的智能体提交协作目标。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看Windows"><img src="screenshots/github-windows.png" alt="Wine 兼容环境中的客户端与本机 Harness。"></button><figcaption>Wine 兼容环境中的客户端与本机 Harness。</figcaption></figure></div></div>
+  </div>
+  <aside><strong>验收边界</strong><span>Windows 需要原生环境验收，苹果两端需要 Xcode、签名和真机。Android 还要核对 ARM64 真机。鸿蒙按当前安排暂停。</span></aside>
+</article>
+<article id="stage-7">
+  <header><span>阶段 07</span><em class="status s7">尚未发布</em></header>
+  <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
+  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 使用临时测试密钥验证升级，不具备生产签名。</p>
+  <div class="pair">
+    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0007，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在临时工作区完成 +8 → +9 → +8，回滚后重复安装 +9 被拒绝。</li><li>Android 三种架构通过签名检查，模拟器验证同签升级、异签拒绝与降级拦截。</li></ol></div>
+    <div class="results">
+  <h3>最新一轮回归</h3>
+  <dl>
+    <div><dt>Rust 工作区</dt><dd>242 项通过</dd></div>
+    <div><dt>Dart 与 Flutter</dt><dd>215 项通过</dd></div>
+    <div><dt>数据库权限</dt><dd>115 项通过</dd></div>
+    <div><dt>Linux 更新工具</dt><dd>12 项通过</dd></div>
+    <div><dt>Android 签名检查</dt><dd>3 个架构</dd></div>
+  </dl>
+  <p>Rust 另有 3 项忽略。各套件覆盖不同范围，数量不代表发布完成度。</p>
+</div>
+  </div>
+  <aside><strong>验收边界</strong><span>线上仍启用邮箱登录。0006、0007 与配套函数待部署。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
+</article>
+      <div class="pager"><button id="before" type="button">上一阶段</button><button id="after" type="button">下一阶段</button></div>
+    </div>
+  </div>
+  <footer>
+    <span>OnAgents　·　main　·　内测构建 0.6.0+9</span>
+    <div class="footnav">
+      <a href="https://github.com/looopmax/OnAgents/blob/636aa8f/docs/roadmap.md" target="_blank" rel="noreferrer noopener">复验步骤 ↗</a>
+      <a href="https://github.com/looopmax/OnAgents/blob/636aa8f/docs/release.md" target="_blank" rel="noreferrer noopener">发布条件 ↗</a>
+      <a href="#stage-1" id="home">回到登录</a>
+    </div>
+  </footer>
+</main>
+<dialog aria-labelledby="caption"><header><strong id="caption"></strong><div class="dialog-buttons"><button type="button" id="actual" aria-pressed="false">原图</button><button type="button" id="close" autofocus>关闭</button></div></header><div class="viewer" tabindex="0" role="region" aria-label="截图，可滚动"><img alt=""></div></dialog>
+<script id="embedded" type="application/octet-stream"></script>
+<script>
+(() => {
+  'use strict';
+  const one = (s, root = document) => root.querySelector(s);
+  const many = (s, root = document) => Array.from(root.querySelectorAll(s));
+  const chapters = many('article');
+  const links = many('nav a');
+  const picker = one('#phase');
+  const previous = one('#before');
+  const next = one('#after');
+  const modal = one('dialog');
+  const checklist = one('#checklist');
+  const embedded = one('#embedded').textContent.trim();
+  if (embedded) {
+    const raw = Uint8Array.from(atob(embedded), c => c.charCodeAt(0));
+    checklist.href = URL.createObjectURL(new Blob([raw], {type:'text/html;charset=utf-8'}));
+  }
+  function current() {
+    const match = /^#stage-([1-7])$/.exec(location.hash);
+    return match ? Number(match[1]) : 1;
+  }
+  function show(index, focus = false) {
+    chapters.forEach((page,i) => {
+      page.hidden = index !== i+1;
+      links[i].setAttribute('aria-current',String(index === i+1));
+    });
+    picker.value = String(index);
+    previous.disabled = index === 1;
+    next.disabled = index === chapters.length;
+    previous.textContent = previous.disabled ? '上一阶段' : '← ' + picker.options[index-2].text;
+    next.textContent = next.disabled ? '下一阶段' : picker.options[index].text + ' →';
+    if (focus) {
+      one('h2',chapters[index-1]).focus({preventScroll:true});
+      if (one('.board').getBoundingClientRect().top < 0) one('.board').scrollIntoView({block:'start'});
+    }
+  }
+  function go(index) {
+    if (index < 1 || index > chapters.length) return;
+    try {history.pushState(null, '', '#stage-'+index);}
+    catch (_) {location.hash = 'stage-'+index;}
+    show(index,true);
+  }
+  links.forEach(link => link.addEventListener('click', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    go(Number(link.dataset.id));
+  }));
+  one('#home').onclick = event => {event.preventDefault();go(1);window.scrollTo(0,0);};
+  previous.onclick = () => go(Number(picker.value)-1);
+  next.onclick = () => go(Number(picker.value)+1);
+  picker.onchange = () => go(Number(picker.value));
+  window.addEventListener('popstate', () => show(current(),true));
+  window.addEventListener('hashchange', () => show(current()));
+  many('.gallery').forEach(gallery => {
+    const tabs = many('[data-photo]',gallery);
+    const images = many('figure',gallery);
+    function display(index) {
+      images.forEach((figure,i) => {
+        figure.hidden = index !== i;
+        tabs[i].setAttribute('aria-pressed',String(index === i));
+      });
+    }
+    tabs.forEach((tab,i) => {tab.onclick = () => display(i);});
+    display(0);
+  });
+  function zoom(full) {
+    modal.classList.toggle('full', full);
+    one('#actual').setAttribute('aria-pressed',String(full));
+    one('#actual').textContent = full ? '适应窗口' : '原图';
+    one('.viewer').scrollTo(0,0);
+  }
+  one('#actual').onclick = () => zoom(!modal.classList.contains('full'));
+  many('.zoom').forEach(button => button.onclick = () => {
+    zoom(false);
+    const source = one('img',button);
+    const enlarged = one('img',modal);
+    enlarged.src = source.src;
+    enlarged.alt = source.alt;
+    one('#caption').textContent = source.alt;
+    modal.showModal();
+  });
+  one('#close').onclick = () => modal.close();
+  modal.onclick = event => {if (event.target === modal) modal.close();};
+  one('.print').onclick = () => window.print();
+  document.documentElement.classList.add('js');
+  show(current());
+})();
+</script>
+</body>
+</html>
