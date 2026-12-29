@@ -1,6 +1,8 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
+mod conversations;
 mod device;
+pub use conversations::{ChatJob, ConversationStore};
 mod hosts;
 pub use hosts::HostStore;
 mod lease;

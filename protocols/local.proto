@@ -23,6 +23,7 @@ enum Operation {
   DISCOVER_DEVICES = 16;
   END_DISCOVERY = 17;
   MANAGE_HOSTS = 18; // Owner-only local IPC. Never accepted by the peer endpoint.
+  CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
 }
 message Command {
   uint32 version = 1;
@@ -42,6 +43,7 @@ message Command {
   uint32 continue_from = 15; // START: explicit continuation from the latest eligible task.
   string device_id = 16; // RENAME_DEVICE / DISCOVER_DEVICES. revision targets the displayed profile.
   HostControl hosts = 17; // Only for MANAGE_HOSTS.
+  ConversationCommand conversation = 18;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -346,6 +348,7 @@ message HostCapabilities {
   bool inference = 1;
   bool model_management = 2;
   bool nearby_discovery = 3;
+  bool conversations = 4;
 }
 message Snapshot {
   Member member = 1;
@@ -362,10 +365,95 @@ message Snapshot {
   DeviceProfile device = 11; // Describes this local Harness, never a nearby unverified peer.
   HostCapabilities capabilities = 13; // Absent on earlier v3 desktop hosts.
   HostDirectory hosts = 14; // Absent on hosts with no cluster adapter.
+  Model local_model = 15; // GGUF installation, independent of selected API.
+  bool api_ready = 16; // Configured, not a connectivity test.
+  bool api_default = 17;
 }
 message Reply {
   uint32 version = 1;
   string error = 2;
   Snapshot snapshot = 3;
   bool stopping = 4;
+  ConversationView conversation = 5;
+}
+
+// Local account-scoped chat. No model keys, OAuth tokens, or filesystem
+// capabilities are accepted here. Thread ids are stable across name edits.
+enum ConversationAction {
+  READ_CHAT = 0;
+  SAVE_AGENT = 1;
+  SAVE_GROUP = 2;
+  SAVE_DRAFT = 3;
+  SEND_CHAT = 4;
+  SAVE_PREFERENCES = 5;
+  CANCEL_REPLY = 6;
+}
+enum ChatBackend {
+  DEVICE_DEFAULT = 0;
+  DEVICE_GGUF = 1;
+  DEVICE_API = 2;
+}
+message ChatAgent {
+  string id = 1;
+  uint32 revision = 2; // 0 creates, otherwise compare and replace.
+  Member member = 3;
+  string role = 4;
+  ChatBackend backend = 5;
+  string style = 6; // auto, concise or detailed
+}
+message ChatGroup {
+  string id = 1;
+  uint32 revision = 2;
+  string name = 3;
+  repeated string agent_ids = 4;
+  string lead = 5;
+}
+message ChatPreferences {
+  string display_name = 1;
+  bool enter_newline = 2;
+  bool compact = 3;
+  bool hide_badges = 4;
+  bool large_text = 5;
+}
+message ConversationCommand {
+  ConversationAction action = 1;
+  string owner = 2; // Account namespace, not an authentication credential.
+  string thread = 3; // agent/<id> or group/<id>.
+  ChatAgent agent = 4;
+  ChatGroup group = 5;
+  string text = 6;
+  string target = 7; // A plain group post never starts inference.
+  uint32 before = 8; // Exclusive sequence cursor for earlier messages.
+  ChatPreferences preferences = 9;
+  uint32 pending = 10; // CANCEL_REPLY targets the displayed pending row.
+}
+enum ChatState {
+  POSTED = 0;
+  GENERATING = 1;
+  REPLY_FAILED = 2;
+  REPLY_STOPPED = 3;
+}
+message ChatMessage {
+  uint32 sequence = 1;
+  uint32 created = 2;
+  string author = 3; // Empty for the user, otherwise stable local agent id.
+  string name = 4; // Frozen at send time.
+  uint32 avatar = 5;
+  string text = 6;
+  ChatState state = 7;
+  string target = 8;
+}
+message ConversationView {
+  repeated ChatAgent agents = 1;
+  repeated ChatGroup groups = 2;
+  string thread = 3;
+  repeated ChatMessage messages = 4;
+  string draft = 5;
+  bool has_more = 6;
+  ChatPreferences preferences = 7;
+  string busy_thread = 8;
+  uint32 pending = 9;
+  string partial = 10; // Transient only. Never used as subsequent context.
+  map<string,uint32> unread = 11;
+  string last_thread = 12; // Account-local selection for a fresh client window.
 }

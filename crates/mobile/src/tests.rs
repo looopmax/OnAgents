@@ -152,5 +152,11 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
     assert_eq!(result.member.unwrap().name, "霜降");
     assert!(result.history.is_empty());
     assert!(result.model.is_none() && result.discovery.is_none());
-    assert_eq!(result.capabilities, Some(HostCapabilities::default()));
+    assert_eq!(
+        result.capabilities,
+        Some(HostCapabilities {
+            conversations: true,
+            ..Default::default()
+        })
+    );
 }
