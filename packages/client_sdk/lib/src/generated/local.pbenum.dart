@@ -419,6 +419,10 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(5, _omitEnumNames ? '' : 'SAVE_PREFERENCES');
   static const ConversationAction CANCEL_REPLY =
       ConversationAction._(6, _omitEnumNames ? '' : 'CANCEL_REPLY');
+  static const ConversationAction START_GOAL =
+      ConversationAction._(7, _omitEnumNames ? '' : 'START_GOAL');
+  static const ConversationAction STOP_GOAL =
+      ConversationAction._(8, _omitEnumNames ? '' : 'STOP_GOAL');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -428,10 +432,12 @@ class ConversationAction extends $pb.ProtobufEnum {
     SEND_CHAT,
     SAVE_PREFERENCES,
     CANCEL_REPLY,
+    START_GOAL,
+    STOP_GOAL,
   ];
 
   static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 6);
+      $pb.ProtobufEnum.$_initByValueList(values, 8);
   static ConversationAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -489,6 +495,55 @@ class ChatState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const ChatState._(super.value, super.name);
+}
+
+/// A group goal is one explicitly requested, bounded execution. Step order
+/// and the eligible members are fixed before the first model invocation.
+class GoalState extends $pb.ProtobufEnum {
+  static const GoalState GOAL_ACTIVE =
+      GoalState._(0, _omitEnumNames ? '' : 'GOAL_ACTIVE');
+  static const GoalState GOAL_SUCCEEDED =
+      GoalState._(1, _omitEnumNames ? '' : 'GOAL_SUCCEEDED');
+  static const GoalState GOAL_FAILED =
+      GoalState._(2, _omitEnumNames ? '' : 'GOAL_FAILED');
+  static const GoalState GOAL_STOPPED =
+      GoalState._(3, _omitEnumNames ? '' : 'GOAL_STOPPED');
+
+  static const $core.List<GoalState> values = <GoalState>[
+    GOAL_ACTIVE,
+    GOAL_SUCCEEDED,
+    GOAL_FAILED,
+    GOAL_STOPPED,
+  ];
+
+  static final $core.List<GoalState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static GoalState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const GoalState._(super.value, super.name);
+}
+
+class GoalRole extends $pb.ProtobufEnum {
+  static const GoalRole GOAL_PLAN =
+      GoalRole._(0, _omitEnumNames ? '' : 'GOAL_PLAN');
+  static const GoalRole GOAL_CONTRIBUTE =
+      GoalRole._(1, _omitEnumNames ? '' : 'GOAL_CONTRIBUTE');
+  static const GoalRole GOAL_SYNTHESIZE =
+      GoalRole._(2, _omitEnumNames ? '' : 'GOAL_SYNTHESIZE');
+
+  static const $core.List<GoalRole> values = <GoalRole>[
+    GOAL_PLAN,
+    GOAL_CONTRIBUTE,
+    GOAL_SYNTHESIZE,
+  ];
+
+  static final $core.List<GoalRole?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static GoalRole? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const GoalRole._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =

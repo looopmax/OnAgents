@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 pub mod agent_loop;
 pub mod collaboration;
+pub mod goals;
 pub mod profiles;
 mod record;
 mod repository;

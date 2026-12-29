@@ -49,15 +49,14 @@ impl SharedContext {
                 <= 3000
     }
 
-    fn collect(conn: &Connection, owner: &str, thread: &str) -> Result<Option<Self>, String> {
-        let Some(id) = thread.strip_prefix("group/") else {
+    fn collect(conn: &Connection, cmd: &ConversationCommand) -> Result<Option<Self>, String> {
+        let Some(id) = cmd.thread.strip_prefix("group/") else {
             return Ok(None);
         };
-        let (mut history, _) = read_messages(conn, owner, thread, 0)?;
-        groups::restrict_history(conn, owner, thread, &mut history)?;
+        let history = groups::history(conn, cmd)?;
         let mut budget = 3000;
         let mut lines = Vec::new();
-        for message in history.into_iter().rev() {
+        for message in history.into_iter().rev().take(16) {
             if budget == 0 {
                 break;
             }
@@ -301,6 +300,17 @@ impl ConversationStore {
 
     pub fn stop_remote(&mut self, owner: &str, thread: &str, seq: u32) -> Result<bool, String> {
         let tx = self.conn.transaction().map_err(db)?;
+        let stopped = Self::stop_waiting(&tx, owner, thread, seq)?;
+        tx.commit().map_err(db)?;
+        Ok(stopped)
+    }
+
+    pub(super) fn stop_waiting(
+        tx: &Connection,
+        owner: &str,
+        thread: &str,
+        seq: u32,
+    ) -> Result<bool, String> {
         let Some((request, peer, agent)) = tx
             .query_row(
                 "SELECT request,peer,agent FROM chat_waiting WHERE owner=? AND thread=? AND seq=?",
@@ -319,15 +329,14 @@ impl ConversationStore {
             return Ok(false);
         };
         retire(
-            &tx,
+            tx,
             owner,
             &request,
             seq,
             "已停止等待远端回复。",
             ChatState::ReplyStopped,
         )?;
-        queue(&tx, owner, &peer, &request, &agent, Action::Stop)?;
-        tx.commit().map_err(db)?;
+        queue(tx, owner, &peer, &request, &agent, Action::Stop)?;
         Ok(true)
     }
 
@@ -590,7 +599,7 @@ pub(super) fn send_turn(
     }
     let owner = &cmd.owner;
     let thread = &cmd.thread;
-    let group = SharedContext::collect(conn, owner, thread)?;
+    let group = SharedContext::collect(conn, cmd)?;
     if conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM chat_waiting WHERE owner=? AND thread=?)",
@@ -601,16 +610,20 @@ pub(super) fn send_turn(
     {
         return Err("这段对话正在等待远端回复。".into());
     }
-    conn.execute(
-        "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
-        params![owner, thread, now(), text, cmd.target],
-    )
-    .map_err(db)?;
-    conn.execute(
-        "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
-        params![owner, thread],
-    )
-    .map_err(db)?;
+    // Goal steps are internal handoffs. Only the original objective
+    // and the members' answers belong in the visible transcript.
+    if cmd.action() != ConversationAction::StartGoal {
+        conn.execute(
+            "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
+            params![owner, thread, now(), text, cmd.target],
+        )
+        .map_err(db)?;
+        conn.execute(
+            "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
+            params![owner, thread],
+        )
+        .map_err(db)?;
+    }
     conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,state) VALUES(?,?,?,?,?,?,?)",
         params![owner,thread,now(),format!("remote/{}",agent.id),agent.name,agent.avatar,ChatState::RemotePending as i32]).map_err(db)?;
     let seq = conn.last_insert_rowid();

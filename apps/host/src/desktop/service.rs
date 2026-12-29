@@ -525,6 +525,25 @@ impl Host {
         self.model_provider = ModelProviderConfig::load(&self.provider_path);
     }
 
+    async fn refresh_account(&mut self) -> Result<(), String> {
+        let previous = self.account_user_key.clone();
+        let result = self.reload_account_if_changed();
+        if previous != self.account_user_key {
+            if let Some((_, owner)) = previous {
+                if matches!(
+                    self.running.as_ref().map(|r| &r.worker),
+                    Some(Worker::Conversation { .. } | Worker::Incoming { .. })
+                ) {
+                    self.cancel_run().await;
+                }
+                if let Ok(store) = &mut self.chats {
+                    store.stop_account_goals(&owner)?;
+                }
+            }
+        }
+        result
+    }
+
     /// Hot-swap AccountSync when an external session file is written (for
     /// example after UI login) without restarting Host or touching Harness.
     fn reload_account_if_changed(&mut self) -> Result<(), String> {
@@ -881,7 +900,7 @@ impl Host {
     }
 
     pub async fn tick(&mut self) -> Result<(), String> {
-        self.reload_account_if_changed()?;
+        self.refresh_account().await?;
         self.reload_provider_if_changed();
         let model_ready_for_links = self.effective_model_ready();
         if let Ok(links) = &mut self.links {
@@ -1092,7 +1111,7 @@ impl Host {
             SessionFile::load(&self.account_path).map_err(|_| "请先使用 GitHub 登录。")?;
         if self.account_user_key.as_ref() != Some(&session_key(&session)) {
             self.next_account_check = Instant::now();
-            self.reload_account_if_changed()?;
+            self.refresh_account().await?;
         }
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
@@ -1111,7 +1130,10 @@ impl Host {
             let directory = if op.thread.starts_with("group/")
                 && matches!(
                     op.action(),
-                    ConversationAction::SaveGroup | ConversationAction::SendChat
+                    ConversationAction::SaveGroup
+                        | ConversationAction::SendChat
+                        | ConversationAction::StartGoal
+                        | ConversationAction::StopGoal
                 ) {
                 self.next_chat_check = Instant::now();
                 self.group_directory()?
@@ -1123,6 +1145,9 @@ impl Host {
                 .as_mut()
                 .map_err(|e| e.clone())?
                 .apply_with_directory(op, id, digest, available, &directory)?;
+            if op.action() == ConversationAction::StopGoal {
+                self.abort_stopped_chat().await?;
+            }
             if op.action() == ConversationAction::SaveAgent {
                 self.refresh_catalog();
                 self.abort_retired().await;
@@ -1161,7 +1186,7 @@ impl Host {
     }
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
-        self.reload_account_if_changed()?;
+        self.refresh_account().await?;
         let cmd = request.command();
         if let Some((op, digest)) = request.conversation()? {
             return self.conversation(op, &cmd.command_id, digest).await;

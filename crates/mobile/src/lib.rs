@@ -99,6 +99,9 @@ impl Mobile {
         let reply = (|| {
             let request = Request::decode(body)?;
             if let Some((op, digest)) = request.conversation()? {
+                if op.action() == onagents_core::wire::ConversationAction::StartGoal {
+                    return Err("当前设备尚未接入目标执行器。".into());
+                }
                 if self.chats.is_none() {
                     let dir = self.directory.as_ref().ok_or("缺少工作区。")?;
                     self.chats = Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);

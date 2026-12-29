@@ -241,6 +241,8 @@ const ConversationAction$json = {
     {'1': 'SEND_CHAT', '2': 4},
     {'1': 'SAVE_PREFERENCES', '2': 5},
     {'1': 'CANCEL_REPLY', '2': 6},
+    {'1': 'START_GOAL', '2': 7},
+    {'1': 'STOP_GOAL', '2': 8},
   ],
 };
 
@@ -248,7 +250,8 @@ const ConversationAction$json = {
 final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode(
     'ChJDb252ZXJzYXRpb25BY3Rpb24SDQoJUkVBRF9DSEFUEAASDgoKU0FWRV9BR0VOVBABEg4KCl'
     'NBVkVfR1JPVVAQAhIOCgpTQVZFX0RSQUZUEAMSDQoJU0VORF9DSEFUEAQSFAoQU0FWRV9QUkVG'
-    'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAG');
+    'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAGEg4KClNUQVJUX0dPQUwQBxINCglTVE9QX0dPQU'
+    'wQCA==');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -283,6 +286,37 @@ final $typed_data.Uint8List chatStateDescriptor = $convert.base64Decode(
     'CglDaGF0U3RhdGUSCgoGUE9TVEVEEAASDgoKR0VORVJBVElORxABEhAKDFJFUExZX0ZBSUxFRB'
     'ACEhEKDVJFUExZX1NUT1BQRUQQAxISCg5SRU1PVEVfUEVORElORxAEEg4KClBVQkxJU0hJTkcQ'
     'BQ==');
+
+@$core.Deprecated('Use goalStateDescriptor instead')
+const GoalState$json = {
+  '1': 'GoalState',
+  '2': [
+    {'1': 'GOAL_ACTIVE', '2': 0},
+    {'1': 'GOAL_SUCCEEDED', '2': 1},
+    {'1': 'GOAL_FAILED', '2': 2},
+    {'1': 'GOAL_STOPPED', '2': 3},
+  ],
+};
+
+/// Descriptor for `GoalState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List goalStateDescriptor = $convert.base64Decode(
+    'CglHb2FsU3RhdGUSDwoLR09BTF9BQ1RJVkUQABISCg5HT0FMX1NVQ0NFRURFRBABEg8KC0dPQU'
+    'xfRkFJTEVEEAISEAoMR09BTF9TVE9QUEVEEAM=');
+
+@$core.Deprecated('Use goalRoleDescriptor instead')
+const GoalRole$json = {
+  '1': 'GoalRole',
+  '2': [
+    {'1': 'GOAL_PLAN', '2': 0},
+    {'1': 'GOAL_CONTRIBUTE', '2': 1},
+    {'1': 'GOAL_SYNTHESIZE', '2': 2},
+  ],
+};
+
+/// Descriptor for `GoalRole`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List goalRoleDescriptor = $convert.base64Decode(
+    'CghHb2FsUm9sZRINCglHT0FMX1BMQU4QABITCg9HT0FMX0NPTlRSSUJVVEUQARITCg9HT0FMX1'
+    'NZTlRIRVNJWkUQAg==');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -1440,6 +1474,7 @@ const ConversationCommand$json = {
       '10': 'preferences'
     },
     {'1': 'pending', '3': 10, '4': 1, '5': 13, '10': 'pending'},
+    {'1': 'goal_id', '3': 11, '4': 1, '5': 9, '10': 'goalId'},
   ],
 };
 
@@ -1452,7 +1487,7 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'R3JvdXBSBWdyb3VwEhIKBHRleHQYBiABKAlSBHRleHQSFgoGdGFyZ2V0GAcgASgJUgZ0YXJnZX'
     'QSFgoGYmVmb3JlGAggASgNUgZiZWZvcmUSRAoLcHJlZmVyZW5jZXMYCSABKAsyIi5vbmFnZW50'
     'cy5sb2NhbC52My5DaGF0UHJlZmVyZW5jZXNSC3ByZWZlcmVuY2VzEhgKB3BlbmRpbmcYCiABKA'
-    '1SB3BlbmRpbmc=');
+    '1SB3BlbmRpbmcSFwoHZ29hbF9pZBgLIAEoCVIGZ29hbElk');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -1551,6 +1586,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.AccountAgent',
       '10': 'remoteAgent'
     },
+    {
+      '1': 'goal',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatGoal',
+      '10': 'goal'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1579,8 +1622,72 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'VhZBgMIAEoCVIKbGFzdFRocmVhZBJQChFhY2NvdW50X2RpcmVjdG9yeRgNIAEoCzIjLm9uYWdl'
     'bnRzLmxvY2FsLnYzLkFjY291bnREaXJlY3RvcnlSEGFjY291bnREaXJlY3RvcnkSQgoMcmVtb3'
     'RlX2FnZW50GA4gASgLMh8ub25hZ2VudHMubG9jYWwudjMuQWNjb3VudEFnZW50UgtyZW1vdGVB'
-    'Z2VudBo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdm'
-    'FsdWU6AjgB');
+    'Z2VudBIvCgRnb2FsGA8gASgLMhsub25hZ2VudHMubG9jYWwudjMuQ2hhdEdvYWxSBGdvYWwaOQ'
+    'oLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4'
+    'AQ==');
+
+@$core.Deprecated('Use goalStepDescriptor instead')
+const GoalStep$json = {
+  '1': 'GoalStep',
+  '2': [
+    {'1': 'member_id', '3': 1, '4': 1, '5': 9, '10': 'memberId'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {
+      '1': 'role',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.GoalRole',
+      '10': 'role'
+    },
+    {'1': 'assignment', '3': 4, '4': 1, '5': 9, '10': 'assignment'},
+    {'1': 'result_seq', '3': 5, '4': 1, '5': 13, '10': 'resultSeq'},
+  ],
+};
+
+/// Descriptor for `GoalStep`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List goalStepDescriptor = $convert.base64Decode(
+    'CghHb2FsU3RlcBIbCgltZW1iZXJfaWQYASABKAlSCG1lbWJlcklkEhIKBG5hbWUYAiABKAlSBG'
+    '5hbWUSLwoEcm9sZRgDIAEoDjIbLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxSb2xlUgRyb2xlEh4K'
+    'CmFzc2lnbm1lbnQYBCABKAlSCmFzc2lnbm1lbnQSHQoKcmVzdWx0X3NlcRgFIAEoDVIJcmVzdW'
+    'x0U2Vx');
+
+@$core.Deprecated('Use chatGoalDescriptor instead')
+const ChatGoal$json = {
+  '1': 'ChatGoal',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'objective', '3': 2, '4': 1, '5': 9, '10': 'objective'},
+    {
+      '1': 'state',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.GoalState',
+      '10': 'state'
+    },
+    {
+      '1': 'steps',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.GoalStep',
+      '10': 'steps'
+    },
+    {'1': 'current', '3': 5, '4': 1, '5': 13, '10': 'current'},
+    {'1': 'error', '3': 6, '4': 1, '5': 9, '10': 'error'},
+    {'1': 'started', '3': 7, '4': 1, '5': 13, '10': 'started'},
+    {'1': 'deadline', '3': 8, '4': 1, '5': 13, '10': 'deadline'},
+  ],
+};
+
+/// Descriptor for `ChatGoal`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatGoalDescriptor = $convert.base64Decode(
+    'CghDaGF0R29hbBIOCgJpZBgBIAEoCVICaWQSHAoJb2JqZWN0aXZlGAIgASgJUglvYmplY3Rpdm'
+    'USMgoFc3RhdGUYAyABKA4yHC5vbmFnZW50cy5sb2NhbC52My5Hb2FsU3RhdGVSBXN0YXRlEjEK'
+    'BXN0ZXBzGAQgAygLMhsub25hZ2VudHMubG9jYWwudjMuR29hbFN0ZXBSBXN0ZXBzEhgKB2N1cn'
+    'JlbnQYBSABKA1SB2N1cnJlbnQSFAoFZXJyb3IYBiABKAlSBWVycm9yEhgKB3N0YXJ0ZWQYByAB'
+    'KA1SB3N0YXJ0ZWQSGgoIZGVhZGxpbmUYCCABKA1SCGRlYWRsaW5l');
 
 @$core.Deprecated('Use accountDirectoryDescriptor instead')
 const AccountDirectory$json = {

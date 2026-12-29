@@ -246,6 +246,34 @@ Future<void> main(List<String> args) async {
     );
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
     await sharedGroup(a, b, c, atA, atB, control);
+    const paused = 'group/switch';
+    await b.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_GROUP,
+        thread: paused,
+        group: ChatGroup(
+          id: 'switch',
+          name: '切换账号',
+          agentIds: ['writer', 'remote/${atA.id}'],
+          lead: 'writer',
+        ),
+      ),
+    );
+    final beforeSwitch = await control({'action': 'inferences'});
+    await control({'action': 'hold'});
+    await b.request(
+      ConversationCommand(
+        action: ConversationAction.START_GOAL,
+        thread: paused,
+        text: '未完成的目标',
+      ),
+    );
+    await until<bool>(
+      'local lead before account switch',
+      () async => await control({'action': 'inferences'}) == beforeSwitch + 1
+          ? true
+          : null,
+    );
     await control({'action': 'switch', 'other': true});
     var rejected = false;
     try {
@@ -260,6 +288,7 @@ Future<void> main(List<String> args) async {
       'local profile crossed accounts',
     );
     await findAgent(otherB, '其他用户');
+    await control({'action': 'release'});
     await control({'action': 'switch', 'other': false});
     await findAgent(b, '同名编辑');
     check(
@@ -268,6 +297,18 @@ Future<void> main(List<String> args) async {
     );
     log(
       'PASS  hot account switch invalidates old access and restores the right directory',
+    );
+    final cancelled = await b.read(paused);
+    check(
+      cancelled.hasGoal() &&
+          cancelled.goal.state == GoalState.GOAL_STOPPED &&
+          cancelled.messages.length == 2 &&
+          cancelled.messages.last.state == ChatState.REPLY_STOPPED &&
+          await control({'action': 'inferences'}) == beforeSwitch + 1,
+      'old goal continued after account switch',
+    );
+    log(
+      'PASS  account switch stopped a running goal and did not restart it on sign-in',
     );
     final beforeCrash = await control({'action': 'inferences'});
     await control({'action': 'hold'});
@@ -459,6 +500,107 @@ Future<void> sharedGroup(
   log(
     'PASS  guest post and @A executed once, identical transcript on both devices, untouched home draft',
   );
+  final peerCount = await control({'action': 'inferences'});
+  const objective = '协作编写科普资料';
+  final start = ConversationCommand(
+    action: ConversationAction.START_GOAL,
+    thread: thread,
+    text: objective,
+  );
+  final goalId = a.newId();
+  final scheduled = await a.request(start, id: goalId);
+  check(
+    scheduled.goal.id == goalId &&
+        scheduled.goal.steps.length == 3 &&
+        scheduled.goal.steps.first.memberId == atBRoute,
+    'wrong leader or goal budget',
+  );
+  await a.request(start, id: goalId);
+  Future<ConversationView> completed(
+    ConversationClient client,
+    GoalState state,
+    int expected,
+  ) => until<ConversationView>('shared goal ${state.name}', () async {
+    final v = await client.read(thread);
+    if (v.goal.state == GoalState.GOAL_FAILED &&
+        state != GoalState.GOAL_FAILED) {
+      throw StateError('${v.goal.error} at step ${v.goal.current}');
+    }
+    return v.hasGoal() && v.goal.state == state && v.messages.length == expected
+        ? v
+        : null;
+  }, seconds: 90);
+  final progress = await Future.wait([
+    completed(a, GoalState.GOAL_SUCCEEDED, 9),
+    completed(b, GoalState.GOAL_SUCCEEDED, 9),
+  ]);
+  final ended = progress.first;
+  check(
+    ended.goal.current == 3 &&
+        ended.goal.steps[1].assignment == '核对群里的关键事实并解释依据' &&
+        ended.messages[6].author == atBRoute &&
+        ended.messages[7].author == 'writer' &&
+        ended.messages.last.author == atBRoute &&
+        progress.last.goal.steps.first.memberId == 'writer',
+    'missing handoff or wrong contributor',
+  );
+  check(
+    ended.draft == '本机草稿' &&
+        await control({'action': 'inferences'}) == peerCount + 2 &&
+        await control({'action': 'inferences', 'host': 'A'}) == 2,
+    'duplicate goal performed extra work or erased a draft',
+  );
+  check(
+    (await control({'action': 'texts'}) as List).join().contains(
+          'A · 第 2 次回复',
+        ) &&
+        (await control({'action': 'texts', 'host': 'A'}) as List)
+            .join()
+            .contains('核对群里的关键事实'),
+    'lead and worker did not exchange outputs',
+  );
+  check(!(await c.read('')).hasGoal(), 'other account saw a goal');
+  log(
+    'PASS  one user goal produced B plan → A contribution → B synthesis with shared progress',
+  );
+  await control({'action': 'hold'});
+  final invited = await b.request(
+    ConversationCommand(
+      action: ConversationAction.START_GOAL,
+      thread: thread,
+      text: '从 B 发起的目标',
+    ),
+  );
+  check(
+    invited.messages.last.state == ChatState.PUBLISHING,
+    'guest goal did not queue',
+  );
+  await until<bool>(
+    'running guest goal',
+    () async =>
+        await control({'action': 'inferences'}) == peerCount + 3 ? true : null,
+  );
+  final active = (await a.read(thread)).goal;
+  check(
+    active.state == GoalState.GOAL_ACTIVE && active.objective == '从 B 发起的目标',
+    'wrong guest goal',
+  );
+  await a.request(
+    ConversationCommand(
+      action: ConversationAction.STOP_GOAL,
+      thread: thread,
+      goalId: active.id,
+    ),
+  );
+  await completed(b, GoalState.GOAL_STOPPED, 11);
+  await control({'action': 'release'});
+  check(
+    await control({'action': 'inferences', 'host': 'A'}) == 2,
+    'stopped goal continued',
+  );
+  log(
+    'PASS  a participant submitted a second goal and the home cancelled the running leader before handoff',
+  );
   await saveGroup(a, ['writer'], 1);
   await until<bool>(
     'member removal',
@@ -471,7 +613,7 @@ Future<void> sharedGroup(
     rejected = true;
   }
   check(
-    rejected && (await b.read(thread)).messages.length == 5,
+    rejected && (await b.read(thread)).messages.length == 11,
     'removed device wrote or lost history',
   );
   log('PASS  removed member has read-only history');

@@ -149,6 +149,54 @@ class WorkspaceController extends ChangeNotifier {
     };
   }
 
+  ChatGoal? get goal =>
+      selected.startsWith('group/') && book.thread == selected && book.hasGoal()
+      ? book.goal
+      : null;
+  bool get goalActive => goal?.state == GoalState.GOAL_ACTIVE;
+  bool get canStartGoal =>
+      ready &&
+      canPostGroup &&
+      !generating &&
+      !goalActive &&
+      (session.supportsInference || group!.homeDeviceId.isNotEmpty) &&
+      group!.agentIds.length >= 2 &&
+      group!.agentIds.every(memberOnline) &&
+      !book.messages.any((m) => m.state == ChatState.PUBLISHING);
+  bool get canStopGoal => ready && goalActive && !isGroupGuest;
+
+  final _goalRetries = <String, ({String text, String id})>{};
+  Future<bool> startGoal(String objective) async {
+    final text = objective.trim();
+    if (!canStartGoal || text.isEmpty || text.runes.length > 600) return false;
+    final thread = selected;
+    final last = _goalRetries[thread];
+    final id = last != null && last.text == text ? last.id : client.newId();
+    _goalRetries[thread] = (text: text, id: id);
+    final saved = await _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.START_GOAL,
+          thread: thread,
+          text: text,
+        ),
+        id: id,
+      ),
+    );
+    if (saved) _goalRetries.remove(thread);
+    return saved;
+  }
+
+  Future<bool> stopGoal() {
+    if (!canStopGoal) return Future.value(false);
+    final cmd = ConversationCommand(
+      action: ConversationAction.STOP_GOAL,
+      thread: selected,
+      goalId: goal!.id,
+    );
+    return _change(() => client.request(cmd));
+  }
+
   final older = <ChatMessage>[];
   bool loadingMore = false;
   bool hasMore = false;
@@ -195,7 +243,7 @@ class WorkspaceController extends ChangeNotifier {
     loaded = true;
     if (older.isEmpty) hasMore = next.hasMore;
     _poll?.cancel();
-    if (next.pending != 0 && online && !_disposed) {
+    if ((next.pending != 0 || goalActive) && online && !_disposed) {
       _poll = Timer(const Duration(milliseconds: 400), _updateReply);
     }
   }
@@ -387,7 +435,7 @@ class WorkspaceController extends ChangeNotifier {
       return true;
     } catch (e) {
       if (generation == _generation) error = _message(e);
-      if (book.pending != 0 && !_disposed) {
+      if ((book.pending != 0 || goalActive) && !_disposed) {
         _poll?.cancel();
         _poll = Timer(const Duration(seconds: 1), _updateReply);
       }
@@ -437,7 +485,7 @@ class WorkspaceController extends ChangeNotifier {
   );
 
   Future<bool> send(String text, {String target = ''}) async {
-    if (isRemote && !remoteOnline) return false;
+    if (goalActive || (isRemote && !remoteOnline)) return false;
     if (group != null &&
         (!canPostGroup || (target.isNotEmpty && !memberOnline(target)))) {
       return false;

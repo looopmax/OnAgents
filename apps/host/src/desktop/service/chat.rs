@@ -199,6 +199,31 @@ impl Host {
         Ok(())
     }
 
+    // A goal stop first commits the stopped row and terminal state. Do
+    // not call ConversationStore::cancel twice for the same reservation.
+    pub(super) async fn abort_stopped_chat(&mut self) -> Result<(), String> {
+        if let Some(Worker::Conversation { job, .. }) = self.running.as_ref().map(|r| &r.worker) {
+            if self
+                .chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .chat_cancelled(job)?
+            {
+                if let Some(Run {
+                    worker: Worker::Conversation { ticket, .. },
+                    handle,
+                    ..
+                }) = self.running.take()
+                {
+                    handle.abort();
+                    let _ = handle.await;
+                    let _ = self.harness.end_text(ticket, Err("协作已停止。".into()));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) async fn pump_account_chat(&mut self) -> Result<(), String> {
         let now = Instant::now();
         if now < self.next_chat_check || self.stopping() {
@@ -223,6 +248,16 @@ impl Host {
             }
         }
         let directory = self.group_directory()?;
+        if let (Some((_, owner)), Ok(store)) = (&self.account_user_key, &mut self.chats) {
+            if let Some(job) = store.poll_goals(
+                owner,
+                &directory,
+                self.running.is_none() && self.installing.is_none(),
+            )? {
+                return self.launch_workbench_chat(job);
+            }
+        }
+        self.abort_stopped_chat().await?;
         let (Some((_, owner)), Some(sync), Ok(store)) =
             (&self.account_user_key, &self.supabase, &mut self.chats)
         else {

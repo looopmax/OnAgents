@@ -121,7 +121,7 @@ fn member_id<'a>(g: &'a ChatGroup, id: &str) -> Result<&'a str, String> {
         .ok_or_else(|| INVALID.into())
 }
 
-fn busy(conn: &Connection, owner: &str, thread: &str) -> Result<bool, String> {
+pub(super) fn busy(conn: &Connection, owner: &str, thread: &str) -> Result<bool, String> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE owner=? AND thread=? AND state IN (1,4))",
         params![owner, thread],
@@ -152,7 +152,7 @@ pub(super) fn save(
     {
         return Err("只能在建群设备上修改群组。".into());
     }
-    if busy(conn, owner, thread)? {
+    if busy(conn, owner, thread)? || goals::active(conn, owner, thread)? {
         return Err(PENDING.into());
     }
     let shared = !previous.home_device_id.is_empty()
@@ -228,7 +228,39 @@ pub(super) fn save(
     Ok(())
 }
 
-pub(super) fn restrict_history(
+/// Local and remote work use the same projection. A step's assignment
+/// belongs in the request, prior outputs belong only in its background.
+pub(super) fn history(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+) -> Result<Vec<ChatMessage>, String> {
+    let (mut lines, _) = read_messages(conn, &cmd.owner, &cmd.thread, 0)?;
+    restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
+    if cmd.action() == ConversationAction::StartGoal {
+        let goal = goals::get(conn, &cmd.owner, &cmd.thread)?.ok_or(INVALID)?;
+        // During a goal no other posts can interleave. Its objective is
+        // already part of every step's prompt. A team has at most 16 prior
+        // completed steps, so the entire handoff fits one history page.
+        let count = goal.current as usize;
+        if let Some(i) = lines.len().checked_sub(count + 1) {
+            if lines[i].author.is_empty()
+                && lines[i].text == format!("协作目标 · {}", goal.objective)
+            {
+                lines.remove(i);
+            }
+        }
+        let limit = 2380 / count.max(1);
+        for line in lines.iter_mut().rev().take(count) {
+            if line.text.chars().count() > limit {
+                line.text = line.text.chars().take(limit - 1).collect();
+                line.text.push('…');
+            }
+        }
+    }
+    Ok(lines)
+}
+
+fn restrict_history(
     conn: &Connection,
     owner: &str,
     thread: &str,
@@ -246,6 +278,32 @@ pub(super) fn restrict_history(
         {
             history.retain(|m| m.sequence > since && m.state() == ChatState::Posted);
         }
+    }
+    Ok(())
+}
+
+pub(super) fn share_goal(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    goal: &ChatGoal,
+) -> Result<(), String> {
+    let group = record::<ChatGroup>(conn, owner, thread)?;
+    if group.home_device_id.is_empty() {
+        return Ok(());
+    }
+    let mut progress = goal.clone();
+    for step in &mut progress.steps {
+        step.member_id = public_id(&group, &step.member_id)?.into();
+    }
+    for peer in peers(&group) {
+        announce(
+            conn,
+            owner,
+            thread,
+            &peer,
+            Event::Progress(progress.clone()),
+        )?;
     }
     Ok(())
 }
@@ -272,10 +330,10 @@ pub(super) fn local_submit(
     if group.archived {
         return Err(GONE.into());
     }
-    if group.home_device_id.is_empty() {
-        return queue(conn, cmd, inference);
+    if goals::active(conn, &cmd.owner, &cmd.thread)? {
+        return Err(goals::ACTIVE.into());
     }
-    if group.home_device_id != ctx.local {
+    if !group.home_device_id.is_empty() && group.home_device_id != ctx.local {
         return posts::forward(conn, cmd, id, ctx, &group);
     }
     let job = submit_at_home(conn, cmd, id, inference, ctx, &group)?;
@@ -291,6 +349,13 @@ fn submit_at_home(
     ctx: &GroupDirectory,
     group: &ChatGroup,
 ) -> Result<Option<ChatJob>, String> {
+    if goals::active(conn, &cmd.owner, &cmd.thread)? {
+        return Err(goals::ACTIVE.into());
+    }
+    if cmd.action() == ConversationAction::StartGoal {
+        goals::begin(conn, cmd, id, ctx, group)?;
+        return Ok(None);
+    }
     if !cmd.target.is_empty() && !group.agent_ids.contains(&cmd.target) {
         return Err("选择的智能体不在这个群里。".into());
     }
@@ -347,9 +412,9 @@ impl ConversationStore {
             Some(Event::Ack(true)) if frame.position > 0 => {
                 delivery::confirm(&tx, owner, &thread, peer, frame.position)
             }
-            Some(Event::Welcome(_) | Event::Message(_) | Event::Removed(true))
-                if frame.position > 0 =>
-            {
+            Some(
+                Event::Welcome(_) | Event::Message(_) | Event::Removed(true) | Event::Progress(_),
+            ) if frame.position > 0 => {
                 delivery::receive(&tx, owner, &thread, peer, ctx, raw, frame.position)
             }
             _ => return Ok(false),

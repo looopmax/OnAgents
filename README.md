@@ -44,6 +44,8 @@ B、C 在核验身份后通过 QUIC 直连，这条链路上的正文和结果�
 
 点击 Groups 旁的加号，按设备选择成员，指定一位负责人。建群设备负责排序和保存成员名单。成员设备能看到群、发言和 @ 其他在线成员。重新上线后可补收群消息。把本机群组共享给其他设备时，只从共享之后开始投递。详情见[群组与跨设备协作](docs/workspace.md#群组与跨设备协作)。
 
+包含至少两位智能体的群可以「提交目标」。负责人分工，其他成员依次完成各自的部分，负责人再把成果汇总到群里。启动前核对参与设备、模型调用次数和时限。可在建群设备停止。见[一次目标如何执行](docs/workspace.md#提交协作目标)。
+
 ## 在另一台桌面设备上继续任务
 
 两台设备使用同一 GitHub 账号登录。在侧栏打开「跨设备会话」，选择已同步的任务会话并发送下一条指令。原设备上的 Harness 负责接续执行，回复随会话更新同步回来。原设备需要运行且能联网。历史漫游与草稿同步仍待接入。
@@ -111,7 +113,7 @@ B、C 在核验身份后通过 QUIC 直连，这条链路上的正文和结果�
 | [模型网关](docs/models.md) | 首次安装后怎样获得可用的本地推理能力？ |
 | [交付与验收](docs/validation.md) | 如何证明协作有效、权限受控、故障可恢复？ |
 
-架构目标是 Flutter 六端客户端、可嵌入的 Rust Harness 和 Host 间的 P2P 通信。Linux Host 通过本机 Unix 套接字连接客户端，Android 通过应用私有的 Binder 接口连接服务。两端共用 SQLite 持久化。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。多设备组网和文本投递在 Linux 可用，跨 Host 群调度仍在规划中。
+架构目标是 Flutter 六端客户端、可嵌入的 Rust Harness 和 Host 间的 P2P 通信。Linux Host 通过本机 Unix 套接字连接客户端，Android 通过应用私有的 Binder 接口连接服务。两端共用 SQLite 持久化。[独立移动端实验](experiments/mobile-host/README.md)用 Bun、TypeScript 与 Wasm 验证规则执行，与桌面工作台分开构建。Linux 已打通多设备组网、跨 Host 私聊、群聊和有界目标协作。真机及公网验收进展见[七阶段验收记录](docs/roadmap.md)。
 
 ## 实施顺序
 

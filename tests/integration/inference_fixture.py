@@ -81,6 +81,8 @@ class InferenceFixture:
                     fixture.hold_next = False
 
                 answer = f"{label} · 第 {count} 次回复"
+                if any("你负责群内分工。" in text for text in texts):
+                    answer = "1 | 核对群里的关键事实并解释依据"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache")

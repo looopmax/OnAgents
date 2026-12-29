@@ -92,7 +92,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             return Err("请检查智能体和消息内容。".into());
         }
         let style = match agent.style.as_str() {
-            "concise" => "简短回答，先说结论。",
+            "concise" => "遵循用户要求的格式，简明作答。",
             "detailed" => "给出充分解释，必要时举例。",
             _ => "根据对话需要决定回复长度。",
         };

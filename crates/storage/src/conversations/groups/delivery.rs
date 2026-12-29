@@ -9,7 +9,7 @@ pub(super) struct Frame {
     pub group: String,
     #[prost(uint64, tag = "2")]
     pub position: u64,
-    #[prost(oneof = "Event", tags = "3,4,5,6,7,8")]
+    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9")]
     pub event: Option<Event>,
 }
 
@@ -27,6 +27,8 @@ pub(super) enum Event {
     Post(Post),
     #[prost(string, tag = "8")]
     Rejected(String),
+    #[prost(message, tag = "9")]
+    Progress(ChatGoal),
 }
 
 #[derive(Clone, Message)]
@@ -47,6 +49,8 @@ pub(super) struct Post {
     pub target: String,
     #[prost(uint32, tag = "4")]
     pub revision: u32,
+    #[prost(bool, tag = "5")]
+    pub goal: bool,
 }
 
 fn encode(thread: &str, position: u64, event: Event) -> Result<Vec<u8>, String> {
@@ -390,6 +394,16 @@ pub(super) fn receive(
             Event::Welcome(group) => welcome(conn, owner, thread, peer, ctx, group)?,
             Event::Message(row) => append(conn, owner, thread, peer, row)?,
             Event::Removed(true) => remove(conn, owner, thread, peer)?,
+            Event::Progress(mut goal) => {
+                let group = record::<ChatGroup>(conn, owner, thread)?;
+                if group.home_device_id != peer || group.archived {
+                    return Err(INVALID.into());
+                }
+                for step in &mut goal.steps {
+                    step.member_id = member_id(&group, &step.member_id)?.into();
+                }
+                goals::replica(conn, owner, thread, &group, goal)?;
+            }
             _ => return Err(INVALID.into()),
         }
         seen += 1;

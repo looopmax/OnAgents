@@ -387,6 +387,8 @@ enum ConversationAction {
   SEND_CHAT = 4;
   SAVE_PREFERENCES = 5;
   CANCEL_REPLY = 6;
+  START_GOAL = 7;
+  STOP_GOAL = 8;
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -429,6 +431,7 @@ message ConversationCommand {
   uint32 before = 8; // Exclusive sequence cursor for earlier messages.
   ChatPreferences preferences = 9;
   uint32 pending = 10; // CANCEL_REPLY targets the displayed pending row.
+  string goal_id = 11; // STOP_GOAL requires the current stable goal ID.
 }
 enum ChatState {
   POSTED = 0;
@@ -463,7 +466,40 @@ message ConversationView {
   string last_thread = 12; // Account-local selection for a fresh client window.
   AccountDirectory account_directory = 13; // Optional on a network-capable Host.
   AccountAgent remote_agent = 14; // Frozen identity for offline history.
+  ChatGoal goal = 15; // Latest goal in the selected group.
 }
+
+// A group goal is one explicitly requested, bounded execution. Step order
+// and the eligible members are fixed before the first model invocation.
+enum GoalState {
+  GOAL_ACTIVE = 0;
+  GOAL_SUCCEEDED = 1;
+  GOAL_FAILED = 2;
+  GOAL_STOPPED = 3;
+}
+enum GoalRole {
+  GOAL_PLAN = 0;
+  GOAL_CONTRIBUTE = 1;
+  GOAL_SYNTHESIZE = 2;
+}
+message GoalStep {
+  string member_id = 1;
+  string name = 2;
+  GoalRole role = 3;
+  string assignment = 4;
+  uint32 result_seq = 5; // Home's ordered chat sequence.
+}
+message ChatGoal {
+  string id = 1;
+  string objective = 2;
+  GoalState state = 3;
+  repeated GoalStep steps = 4;
+  uint32 current = 5; // Number of steps completed.
+  string error = 6;
+  uint32 started = 7;
+  uint32 deadline = 8;
+}
+
 
 // Discovery only. A directory row grants no paired-host or file privileges.
 // IDs are stable across display name edits. The authenticated Host joins

@@ -55,6 +55,14 @@ class AccountFixture:
             def log_message(self, *_args: object) -> None:
                 pass
 
+            def handle(self) -> None:
+                try:
+                    super().handle()
+                except (BrokenPipeError, ConnectionResetError):
+                    # A Host can be killed during a heartbeat or drop the old
+                    # connection during the account-switch test.
+                    self.close_connection = True
+
             def _reply(self, data: object = None, status: int = 200,
                        prefer: str | None = None) -> None:
                 payload = b"" if status == 204 else json.dumps(data).encode("utf-8")

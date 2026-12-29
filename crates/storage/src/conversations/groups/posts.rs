@@ -14,6 +14,13 @@ pub(super) fn forward(
     if !key(id) || text.is_empty() || !valid_text(text, 1500) {
         return Err(INVALID.into());
     }
+    if cmd.action() == ConversationAction::StartGoal
+        && (!cmd.target.is_empty()
+            || !valid_text(text, onagents_scheduler::goals::MAX_OBJECTIVE)
+            || group.agent_ids.len() < 2)
+    {
+        return Err(INVALID.into());
+    }
     if !ctx.online.contains(&group.home_device_id) {
         return Err(OFFLINE.into());
     }
@@ -22,6 +29,7 @@ pub(super) fn forward(
         text: text.to_owned(),
         target: public_id(group, &cmd.target)?.to_owned(),
         revision: group.revision,
+        goal: cmd.action() == ConversationAction::StartGoal,
     };
     if !post.target.is_empty() {
         let p = group
@@ -58,11 +66,13 @@ pub(super) fn forward(
         ],
     )
     .map_err(db)?;
-    conn.execute(
-        "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
-        params![cmd.owner, cmd.thread],
-    )
-    .map_err(db)?;
+    if !post.goal {
+        conn.execute(
+            "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
+            params![cmd.owner, cmd.thread],
+        )
+        .map_err(db)?;
+    }
     delivery::send(
         conn,
         &cmd.owner,
@@ -206,7 +216,11 @@ pub(super) fn poll(
         return Ok(None);
     }
     let cmd = ConversationCommand {
-        action: ConversationAction::SendChat as i32,
+        action: if post.goal {
+            ConversationAction::StartGoal
+        } else {
+            ConversationAction::SendChat
+        } as i32,
         owner: owner.into(),
         thread: thread.clone(),
         text: post.text,

@@ -6,6 +6,7 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+mod goals;
 pub mod groups;
 pub mod remote;
 use groups::GroupDirectory;
@@ -194,18 +195,21 @@ fn queue(
         }
         Some(record(conn, owner, &format!("agent/{target}"))?)
     };
-    let (mut history, _) = read_messages(conn, owner, thread, 0)?;
-    groups::restrict_history(conn, owner, thread, &mut history)?;
-    conn.execute(
-        "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
-        params![owner, thread, now(), text, target],
-    )
-    .map_err(db)?;
-    conn.execute(
-        "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
-        params![owner, thread],
-    )
-    .map_err(db)?;
+    let history = groups::history(conn, cmd)?;
+    // Goal steps are internal handoffs. Only the original objective
+    // and the members' answers belong in the visible transcript.
+    if cmd.action() != ConversationAction::StartGoal {
+        conn.execute(
+            "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
+            params![owner, thread, now(), text, target],
+        )
+        .map_err(db)?;
+        conn.execute(
+            "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
+            params![owner, thread],
+        )
+        .map_err(db)?;
+    }
     let Some(agent) = agent else { return Ok(None) };
     let m = member(&agent)?;
     conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,state) VALUES(?,?,?,?,?,?,1)",
@@ -253,6 +257,7 @@ impl ConversationStore {
             [INTERRUPTED],
         )
         .map_err(db)?;
+        goals::initialize(&conn)?;
         groups::initialize(&conn)?;
         Ok(Self {
             conn,
@@ -343,9 +348,13 @@ impl ConversationStore {
                     return Err(INVALID.into());
                 }
             }
-            ConversationAction::SendChat if cmd.thread.starts_with("group/") => {
+            ConversationAction::SendChat | ConversationAction::StartGoal
+                if cmd.thread.starts_with("group/") =>
+            {
                 job = groups::local_submit(&tx, cmd, id, inference, directory)?;
             }
+            ConversationAction::StartGoal => return Err("请先选择有两位以上成员的群组。".into()),
+            ConversationAction::StopGoal => goals::stop(&tx, cmd)?,
             ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
             ConversationAction::SavePreferences => {
                 let prefs = cmd.preferences.as_ref().ok_or(INVALID)?;
@@ -497,6 +506,9 @@ impl ConversationStore {
                 .map_err(db)?
                 .ok_or(INVALID)?;
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
+            if thread.starts_with("group/") {
+                view.goal = goals::get(&self.conn, owner, thread)?;
+            }
         }
         Ok(view)
     }

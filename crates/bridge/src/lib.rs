@@ -57,7 +57,10 @@ impl Request {
             ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
-            ConversationAction::SaveDraft => expected.text.clone_from(&op.text),
+            ConversationAction::SaveDraft | ConversationAction::StartGoal => {
+                expected.text.clone_from(&op.text)
+            }
+            ConversationAction::StopGoal => expected.goal_id.clone_from(&op.goal_id),
             ConversationAction::SendChat => {
                 expected.text.clone_from(&op.text);
                 expected.target.clone_from(&op.target);

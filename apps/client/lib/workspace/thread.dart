@@ -8,6 +8,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/status.dart' show timeLabel;
 import 'controller.dart';
+import 'goal_panel.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({
@@ -62,7 +63,7 @@ class _ThreadPaneState extends State<ThreadPane> {
           (target.isNotEmpty && !target.startsWith('remote/')));
 
   bool get _canSend {
-    if (!state.ready || state.generating) return false;
+    if (!state.ready || state.generating || state.goalActive) return false;
     if (state.isRemote) return state.remoteOnline;
     if (state.group != null &&
         (!state.canPostGroup ||
@@ -117,6 +118,8 @@ class _ThreadPaneState extends State<ThreadPane> {
         final padding = compact ? 14.0 : 32.0;
         return Column(
           children: [
+            if (state.goal != null)
+              GoalProgress(state: state, compact: compact || tight),
             Expanded(
               child: rows.isEmpty
                   ? _empty()
@@ -225,7 +228,11 @@ class _ThreadPaneState extends State<ThreadPane> {
                   ? '这是你和${remote?.name ?? '远端智能体'}的私聊。'
                   : a != null
                   ? '这是你和${a.member.name}的私聊。'
-                  : '群消息留在本机。指定一名智能体，就能请它回复。',
+                  : group?.archived == true
+                  ? '此设备已退出群聊，只能查看已有消息。'
+                  : group?.homeDeviceId.isNotEmpty == true
+                  ? '消息会同步到群成员所在的设备。指定成员回复，或提交一个协作目标。'
+                  : '消息保存在本机。指定成员回复，或提交一个协作目标。',
               style: type(14, color: subtle),
               textAlign: TextAlign.center,
             ),
@@ -563,15 +570,32 @@ class _ThreadPaneState extends State<ThreadPane> {
                               ),
                               label: const Text('任务与记录'),
                             ),
-                          if (!compact && !state.isRemote) ...[
+                          if (group != null &&
+                              group.agentIds.length >= 2 &&
+                              !group.archived) ...[
+                            const SizedBox(width: 6),
+                            if (compact)
+                              IconButton(
+                                tooltip: '提交目标',
+                                icon: const Icon(LucideIcons.flag, size: 17),
+                                onPressed: state.canStartGoal
+                                    ? () => editGoal(context, state)
+                                    : null,
+                              )
+                            else
+                              TextButton.icon(
+                                onPressed: state.canStartGoal
+                                    ? () => editGoal(context, state)
+                                    : null,
+                                icon: const Icon(LucideIcons.flag, size: 15),
+                                label: const Text('提交目标'),
+                              ),
+                          ],
+                          if (!compact && !state.isRemote && group == null) ...[
                             const SizedBox(width: 14),
                             Flexible(
                               child: Text(
-                                direct != null
-                                    ? '一对一私聊'
-                                    : target.isEmpty
-                                    ? '仅发送消息'
-                                    : '请求回复',
+                                '一对一私聊',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: type(12, color: muted),
@@ -581,7 +605,9 @@ class _ThreadPaneState extends State<ThreadPane> {
                         ],
                       ),
                     ),
-                    if (state.generating && !state.isGroupGuest)
+                    if (state.generating &&
+                        !state.isGroupGuest &&
+                        !state.goalActive)
                       IconButton.filled(
                         color: Colors.white,
                         onPressed: state.ready ? state.cancel : null,
