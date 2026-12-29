@@ -36,6 +36,8 @@ flutter pub get --enforce-lockfile
 flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
 
+默认构建需要先在 Supabase 登记 `dev.looopmax.onagents://auth/callback`。如果项目暂时只登记了桌面的回环地址，构建 APK 时追加 `--dart-define=onagents_android_loopback=true`。内测包采用这个选项，浏览器完成授权后在同一台手机上返回客户端。两者都只显示 GitHub 登录。详见[回调模式与限制](../../docs/supabase-account.md#4-配置-github-登录)。
+
 ## 生产入口和依赖
 
 [main.dart](lib/main.dart) 负责装配 GitHub 登录、服务连接和正式工作台。桌面包缺少相邻的 `onagents-host` 时会提示本机服务不可用。旧的任务界面从「任务与记录」进入。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。

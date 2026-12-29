@@ -76,7 +76,9 @@ OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<�
 在 Auth 的 URL Configuration 增加下面两个精确地址，保留原返回地址和 Site URL。
 
 - 桌面使用 `http://127.0.0.1:53682/auth/callback`，仅监听本机 IPv4 回环接口。
-- Android 使用 `dev.looopmax.onagents://auth/callback`，由单例 Activity 接收，交给客户端登录模块。
+- Android 默认使用 `dev.looopmax.onagents://auth/callback`，由单例 Activity 接收，交给客户端登录模块。
+
+如果 Android 的自定义地址还未登记，而桌面地址已经可用，内测 APK 可在构建时追加 `--dart-define=onagents_android_loopback=true`。浏览器将返回手机自己的 `127.0.0.1:53682`，不连接电脑。客户端只在本次授权期间监听这个地址，收到响应、取消或超时都会关闭监听。浏览器中的「返回 OnAgents」只唤回窗口，不传授权码。这个模式的 PKCE 验证信息只保存在内存中，客户端进程被回收时需重新授权。两种模式由构建时选择，登录页不提供配置入口。
 
 确认已有账号能通过 GitHub 登录，再关闭 Email 提供商。保留项目的全局注册开关，以便首次通过 GitHub 建立账号。关闭 Email 不会自动撤销历史会话。旧版未标注提供商的会话文件不能恢复，需在每台设备用 GitHub 重新登录。
 
@@ -99,7 +101,7 @@ python3 tool/supabase_login.py --check
 
 发行包应内置项目地址和公开密钥。Linux 构建脚本接受 `--auth-config`，macOS 构建脚本读取 `ONAGENTS_AUTH_CONFIG`，两者都用 `tool/client_config.py` 校验文件。Android 先运行同一校验，再将返回的绝对路径传给 Flutter 的 `--dart-define-from-file`。参见[客户端各端构建步骤](../apps/client/README.md)。
 
-登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。桌面将会话写入数据目录的 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。Android 以 Keystore 密钥保护会话和短时授权验证信息，轮换由客户端完成。退出只结束当前设备的会话并保留本地工作资料。命令行工具仅检查只读状态。
+登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。桌面将会话写入数据目录的 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。Android 以 Keystore 密钥保护会话和自定义地址模式的短时验证信息，轮换由客户端完成。退出只结束当前设备的会话并保留本地工作资料。`supabase_login.py --check` 仅检查只读状态。
 
 本地 Supabase 用独立开发 OAuth App。将 `SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID` 和 `SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET` 交给 Supabase CLI 再执行 `supabase start`。开发 OAuth App 的回调指向 `http://127.0.0.1:54321/auth/v1/callback`。移动设备须使用能访问的 HTTPS 开发项目，不能用设备自身回环地址连接电脑。
 

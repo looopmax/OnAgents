@@ -6,6 +6,10 @@
 
 ![Linux 实机 GitHub 登录页](screenshots/github-login.png)
 
+Android 也只显示 GitHub 入口。在使用本机回调的内测包中，完成浏览器授权后点击「返回 OnAgents」或切回应用。授权时请保持客户端运行。如果系统回收了客户端，重新发起一次授权即可。
+
+<img src="screenshots/github-android.png" alt="Android 7.1 模拟器上的 GitHub 登录和本机 Harness 状态" width="320">
+
 每台设备分别授权。退出当前设备会移除登录会话并关闭所有需要身份的窗口，保留本机资料和已下载的模型。已登录的其他设备不受影响。首次登录和重启时的账户核验需要联网，已配对设备间的局域网投递可独立进行。
 
 ## 创建智能体和私聊

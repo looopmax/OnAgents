@@ -93,10 +93,13 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 ```sh
 rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+config=$(python3 tool/client_config.py ~/.config/onagents/supabase.json)
 cd apps/client
 flutter pub get --enforce-lockfile
-flutter build apk --release --split-per-abi --no-pub
+flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
+
+在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，本机 Harness 状态可以在登录前查看。默认由 `MainActivity` 接收浏览器回跳。要复现本轮内测包，在上述命令中增加 `--dart-define=onagents_android_loopback=true`，用同一手机上的回环地址接收回跳。两种模式的移动凭据都由客户端管理，不通过 Binder 传给服务。
 
 [Gradle](../apps/client/android/app/build.gradle.kts) 在 `preBuild` 前调用 [构建脚本](../tool/build_android.py)。Cargo 从锁文件构建 Rust 和随包 SQLite，NDK 将静态库与 JNI 链接成各 ABI 对应的 `libonagents_mobile.so`。不需要预先复制二进制。输出在 `apps/client/build/app/outputs/flutter-apk/`。单架构示例为 `flutter build apk --release --target-platform android-arm64`。当前 release 构建使用开发签名，只供内部测试。
 
@@ -109,10 +112,24 @@ flutter build apk --release --split-per-abi --no-pub
 ```sh
 export ANDROID_SERIAL=emulator-5554
 adb install -r apps/client/build/app/outputs/flutter-apk/app-x86_64-release.apk
+python3 tool/check_android_client.py --check-login
+```
+
+在未登录的模拟器上，`--check-login` 检查唯一登录入口、本机服务就绪状态、独立进程、回跳地址解析及前后台切换。脚本通过 Android 发送一次不含凭据的拒绝授权回跳，确认它不会绕过登录或创建第二个窗口。真实 GitHub 授权、Supabase 回跳白名单和用户身份校验仍须单独验收。
+
+以下工作台检查需要已用 GitHub 登录的测试账户。客户端冷启动后，脚本从左栏「任务与记录」进入原任务页面。
+
+```sh
 python3 tool/check_android_client.py --create-member
 ```
 
 [正式客户端检查](../tool/check_android_client.py)覆盖冷启动、重复打开后保留设备弹窗、保存、退到后台与恢复、停止、重建 Activity、显式重启、强制结束进程和重开。独立的 [Rust 嵌入检查](../tool/check_embedded_android.sh)可额外覆盖执行循环与授权，使用固定模型测试回复。
+
+### GitHub 登录页验证记录
+
+2026-12-29 在 Android 7.1（API 25）x86_64 模拟器上安装了使用本机回调的 release APK。[启动截图](screenshots/github-android.png)显示唯一的 GitHub 登录入口和就绪的本机 Harness。`--check-login` 验证了独立进程、回跳复用 Activity 和切换前后台。测试镜像没有 root 权限，本次未检查内核锁表。
+
+点击登录后，系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。Android 11 软件模拟器在安装期间系统服务重启，本轮未完成该版本的回归。
 
 ## 双进程回归
 

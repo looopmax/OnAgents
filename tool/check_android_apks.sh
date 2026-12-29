@@ -24,6 +24,23 @@ for arch in "$@"; do
   grep -Eq 'android:launchMode\(.*\)=\(type 0x10\)0x2$' "$tmp/manifest"
   grep -Eq 'android:documentLaunchMode\(.*\)=\(type 0x10\)0x3$' "$tmp/manifest"
   grep -Eq 'android:allowBackup\(.*\)=\(type 0x12\)0x0$' "$tmp/manifest"
+  # The system browser must be able to return to MainActivity. Require all
+  # callback fields on one filter, and keep Flutter route parsing disabled.
+  awk '/^      E: / {activity = /E: activity /}
+       activity && /"dev\.looopmax\.onagents\.MainActivity"/ {main=1}
+       /^      E: / {main=0}
+       main {print}' "$tmp/manifest" >"$tmp/main"
+  grep -A1 '"flutter_deeplinking_enabled"' "$tmp/main" |
+    grep -Eq 'android:value\(.*\)=\(type 0x12\)0x0$'
+  awk '/^        E: / {filter = /E: intent-filter /; block=""}
+       filter {block=block $0 "\n"}
+       /android:path\(/ && /="\/callback"/ &&
+       block ~ /"android\.intent\.action\.VIEW"/ &&
+       block ~ /"android\.intent\.category\.DEFAULT"/ &&
+       block ~ /"android\.intent\.category\.BROWSABLE"/ &&
+       block ~ /android:scheme\(.*\)="dev\.looopmax\.onagents"/ &&
+       block ~ /android:host\(.*\)="auth"/ {found=1}
+       END {exit !found}' "$tmp/main"
   # Verify all attributes on the same service in the merged APK, not just
   # matches somewhere in the manifest (other services can be contributed).
   awk '/E: / {service = /E: service /} service {print}' "$tmp/manifest" |
@@ -51,5 +68,5 @@ for arch in "$@"; do
   for symbol in enter exchange leave restart; do
     grep -q " T Java_dev_looopmax_onagents_NativeHarness_${symbol}$" "$tmp/exports"
   done
-  echo "PASS  $arch signature, manifest, JNI exports, ELF and ZIP alignment"
+  echo "PASS  $arch signature, manifest, GitHub callback, JNI exports, ELF and ZIP alignment"
 done
