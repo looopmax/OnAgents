@@ -7,6 +7,7 @@
 #   FLUTTER_BIN   Path to flutter (defaults to `flutter` on PATH; use Flutter 3.41
 #                 on machines where Flutter 3.44 breaks lucide_icons 0.257.0).
 #   HOST_FEATURES Extra cargo features for onagents-host (e.g. "inference").
+#   ONAGENTS_AUTH_CONFIG Optional JSON with only the project URL and publishable key.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +25,10 @@ export PATH="${HOME}/.cargo/bin:$PATH"
 
 CARGO_ARGS=(build --locked -p onagents-host)
 FLUTTER_ARGS=(build macos)
+if [[ -n "${ONAGENTS_AUTH_CONFIG:-}" ]]; then
+  config=$(python3 "$ROOT/tool/client_config.py" "$ONAGENTS_AUTH_CONFIG")
+  FLUTTER_ARGS+=("--dart-define-from-file=$config")
+fi
 if [ "$MODE" = "release" ]; then
   CARGO_ARGS+=(--release)
   FLUTTER_ARGS+=(--release)

@@ -155,13 +155,20 @@ class DesktopAuth extends NativeAuth {
           (uri.queryParameters.containsKey('code') ||
               uri.queryParameters.containsKey('error') ||
               uri.queryParameters.containsKey('error_code'));
+      final denied =
+          uri.queryParameters.containsKey('error') ||
+          uri.queryParameters.containsKey('error_code');
       response
         ..statusCode = valid ? HttpStatus.ok : HttpStatus.notFound
-        ..headers.contentType = ContentType.text
+        ..headers.contentType = valid ? ContentType.html : ContentType.text
         ..headers.set('Cache-Control', 'no-store')
         ..headers.set('Referrer-Policy', 'no-referrer')
-        ..headers.set('Content-Security-Policy', "default-src 'none'")
-        ..write(valid ? '已收到授权结果。请返回 OnAgents 查看登录状态，可关闭此页面。' : '未找到此页面。');
+        ..headers.set('X-Content-Type-Options', 'nosniff')
+        ..headers.set(
+          'Content-Security-Policy',
+          "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        )
+        ..write(valid ? _returnPage(denied) : '未找到此页面。');
       await response.close();
       if (valid && !pending.isCompleted) {
         pending.complete(redirect.replace(query: uri.query));
@@ -171,6 +178,27 @@ class DesktopAuth extends NativeAuth {
       await response.close().catchError((_) {});
     }
   }
+
+  // Only static copy. The browser cannot prove that PKCE exchange and
+  // local session persistence have completed, and never echoes the code.
+  String _returnPage(bool denied) =>
+      '''<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>返回 OnAgents</title>
+<style>
+body{margin:0;display:grid;min-height:100vh;place-items:center;
+background:#f5f8f4;color:#192825;font:16px/1.7 system-ui,sans-serif}
+main{padding:2rem}header{font-size:22px;letter-spacing:-.6px;font-weight:700}
+b{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:10px;
+background:#183a33;border-radius:9px;color:#ffb35c}
+h1{margin:2rem 0 .5rem;font-size:clamp(23px,5vw,30px)}
+p{margin:0;color:#536b61}
+</style>
+<main><header><b aria-hidden="true">✳</b>OnAgents</header>
+<h1>${denied ? 'GitHub 授权未完成' : '已收到 GitHub 授权结果'}</h1>
+<p>${denied ? '请返回 OnAgents 重新登录。' : '请返回 OnAgents 查看登录状态。'}可以关闭此页面。</p>
+</main></html>''';
 
   Future<void> _close() async {
     final server = _server;

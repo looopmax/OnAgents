@@ -12,6 +12,7 @@ from urllib.error import HTTPError
 
 import supabase_login as login
 import configure_github_auth as config
+from client_config import validate_config
 
 
 class SupabaseLogin(unittest.TestCase):
@@ -69,6 +70,25 @@ class SupabaseLogin(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 login.main(["--check", *args])
         self.http.assert_not_called()
+
+
+class FlutterBuild(unittest.TestCase):
+    def test_only_public_values_are_allowed_in_client_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "project.json"
+            public = {"supabase_url": "https://example.supabase.co", "anon_key": "sb_publishable_test"}
+            path.write_text(json.dumps(public))
+            self.assertEqual(validate_config(path), path.resolve())
+            for bad in (
+                {"supabase_url": "https://example.com/other"},
+                {"anon_key": "sb_secret_do_not_include"},
+                {"anon_key": "eyJ-do-not-include"},
+                {"SUPABASE_ACCESS_TOKEN": "private"},
+                {"refresh_token": "sensitive"},
+            ):
+                path.write_text(json.dumps(public | bad))
+                with self.assertRaises(ValueError):
+                    validate_config(path)
 
 
 class GitHubProjectConfig(unittest.TestCase):

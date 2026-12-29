@@ -374,6 +374,13 @@ void main() {
       final result = await http.get(callback);
       expect(result.statusCode, 200);
       expect(result.headers['cache-control'], 'no-store');
+      expect(result.headers['referrer-policy'], 'no-referrer');
+      expect(
+        result.headers['content-security-policy'],
+        contains("default-src 'none'"),
+      );
+      expect(result.body, contains('请返回 OnAgents 查看登录状态'));
+      expect(result.body, isNot(contains('登录成功')));
       expect(result.body, isNot(contains('secret-code')));
       await signIn;
       final file = File('${tmp.path}/supabase-account.json');
