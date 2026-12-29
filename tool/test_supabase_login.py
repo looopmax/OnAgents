@@ -9,6 +9,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import call, patch
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import supabase_login as login
 import configure_github_auth as config
@@ -111,6 +112,40 @@ class GitHubProjectConfig(unittest.TestCase):
     def test_dry_run_does_not_write(self):
         self.assertEqual(config.main([]), 0)
         self.request.assert_called_once_with("test-token")
+
+    def test_cancelled_flow_detects_silent_site_url_fallback_without_management_access(self):
+        github = ("https://github.com/login/oauth/authorize?state=sensitive-value"
+                  f"&redirect_uri={config.PUBLIC_AUTH}/callback")
+        denied = "?error=access_denied#error=access_denied"
+        for final, status in ((config.RETURNS[1], 0), ("http://localhost:3000/", 1)):
+            redirects = [github, config.RETURNS[0] + denied, github, final + denied]
+            with patch.dict(os.environ, SUPABASE_ACCESS_TOKEN=""), patch.object(
+                config, "_location", side_effect=redirects
+            ) as read:
+                self.assertEqual(config.main(["--verify-returns"]), status)
+                self.assertEqual(read.call_count, 4)
+                for i, dest in enumerate(config.RETURNS):
+                    start = urlsplit(read.call_args_list[2 * i].args[1])
+                    self.assertEqual(start.path, "/auth/v1/authorize")
+                    query = parse_qs(start.query)
+                    self.assertEqual(query["provider"], ["github"])
+                    self.assertEqual(query["redirect_to"], [dest])
+                    self.assertEqual(query["code_challenge_method"], ["s256"])
+                    callback = urlsplit(read.call_args_list[2 * i + 1].args[1])
+                    self.assertEqual(callback.path, "/auth/v1/callback")
+                    self.assertEqual(parse_qs(callback.query)["error"], ["access_denied"])
+        self.request.assert_not_called()
+        self.assertNotIn("sensitive-value", self.output.getvalue())
+
+    def test_probe_does_not_follow_unexpected_or_ambiguous_redirects(self):
+        for redirect in ("https://invalid.example/path?state=sensitive-value",
+                         "https://github.com/login/oauth/authorize?state=a&state=b"
+                         f"&redirect_uri={config.PUBLIC_AUTH}/callback"):
+            with patch.object(config, "_location", return_value=redirect) as read:
+                self.assertFalse(config.check_return(config.RETURNS[0]))
+                self.assertEqual(read.call_count, 1)
+        self.request.assert_not_called()
+        self.assertNotIn("sensitive-value", self.output.getvalue())
 
     def test_preserves_existing_callbacks_and_updates_only_intended_fields(self):
         applied = {**self.current, **self.patch}
