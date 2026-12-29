@@ -71,19 +71,31 @@ Supabase Free 套餐面向个人/原型场景免费（常见额度包括约 500 
 
 ## 4. 配置 Auth 并登录生成会话文件
 
-1. Dashboard → **Authentication → Sign In / Providers → Email**，开启 Email provider 和邮箱密码登录（本机自用可将 Confirm email 关闭，省去验证邮件）。
-2. 在每台 Linux Host 上执行（纯 Python 标准库脚本，不依赖第三方包）：
+在 Supabase Dashboard 的 **Authentication → Sign In / Providers → Email** 中启用邮箱登录。每台设备可以把项目配置放在仓库外的 `~/.config/onagents/supabase.json`。若设置了绝对路径 `XDG_CONFIG_HOME`，则使用 `$XDG_CONFIG_HOME/onagents/supabase.json`。文件只需以下两个字段。
 
-```bash
-python3 tool/supabase_login.py \
-  --url https://<你的项目>.supabase.co \
-  --anon-key <sb_publishable_...> \
-  --email <你的账号邮箱> \
-  --password '<密码>' \
-  --output ~/.local/share/onagents/supabase-account.json
+```json
+{
+  "supabase_url": "https://<项目编号>.supabase.co",
+  "anon_key": "<项目 Publishable Key>"
+}
 ```
 
-也可以用已有刷新令牌：`--refresh-token '<refresh_token>'`（替代 `--email/--password`）。
+`anon_key` 沿用 Host 的字段名，支持 Publishable Key。请勿在本机项目配置中保存账号密码、会话令牌或服务端密钥。也可以同时传入 `--url` 和 `--anon-key` 临时切换项目。只传其中一项会在发送请求前报错。
+
+从仓库根目录运行以下只读检查。脚本用发布密钥获取 Auth 设置，核对 OnAgents 协调器的健康响应。检查不登录、不写入会话，也不注册设备。
+
+```bash
+python3 tool/supabase_login.py --check
+```
+
+要在 Linux 上启用当前账号的设备同步，在交互式终端执行下列命令，按提示输入密码。请将示例邮箱替换为自己的账号。登录成功后，本机 Host 可热加载会话并开始同步和认领任务。
+
+```bash
+python3 tool/supabase_login.py --email you@example.com \
+  --output "${XDG_DATA_HOME:-$HOME/.local/share}/onagents/supabase-account.json"
+```
+
+脚本保留 `--password` 和 `--refresh-token` 供已有流程使用。交互式登录建议省略这些参数，避免凭据进入命令历史和进程列表。每台设备分别登录，项目配置与账号会话应使用不同的文件。
 
 ### 本地一键启动（Supabase CLI + Docker）
 
@@ -111,8 +123,7 @@ supabase stop                  # 停止（数据卷保留）
 python3 tool/supabase_login.py \
   --url http://127.0.0.1:54321 \
   --anon-key sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH \
-  --email shao.x@outlook.com \
-  --password '<你的密码>' \
+  --email you@example.com \
   --output ~/.local/share/onagents/supabase-account.local.json
 ```
 
@@ -120,7 +131,7 @@ python3 tool/supabase_login.py \
 
 脚本行为：
 
-- 强制 HTTPS（仅 `http://127.0.0.1` 本机调试例外），调用 `/auth/v1/token`。
+- 登录调用 `/auth/v1/token`。仅回环地址允许 HTTP，所有请求均不跟随重定向。
 - 以 **0600** 原子写入 JSON，父目录权限 0700；字段与 `SessionFile` 一致（`supabase_url`、`anon_key`、`refresh_token`、`access_token`、`expires_at`、`user_id`），绝不向终端打印令牌。
 - 若要在一台机器上跑多个 Host 进程测试，请给每个进程指定**不同的数据目录**（不同 Host 证书身份），并放入各自的 `supabase-account.json`。
 
