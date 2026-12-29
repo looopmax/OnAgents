@@ -1,0 +1,83 @@
+import type { GroupStore } from './store.ts';
+import { CoordinatorService } from './service.ts';
+
+export interface HttpOptions {
+  store: GroupStore;
+  supabaseUrl: string;
+  serviceKey: string;
+  fetchImpl?: typeof fetch;
+}
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+
+function jsonResponse(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+}
+
+export function createHttpHandler(options: HttpOptions): (req: Request) => Promise<Response> {
+  const baseUrl = options.supabaseUrl.replace(/\/+$/, '');
+  const service = new CoordinatorService({ store: options.store });
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  return async (req: Request): Promise<Response> => {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+
+    const url = new URL(req.url);
+    if (req.method === 'GET' && (url.pathname.endsWith('/health') || url.pathname === '/')) {
+      return jsonResponse(200, { ok: true, service: 'onagents-coordinator' });
+    }
+    if (req.method !== 'POST') {
+      return jsonResponse(405, { ok: false, code: 'METHOD_NOT_ALLOWED', message: 'use POST' });
+    }
+
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      return jsonResponse(401, { ok: false, code: 'UNAUTHORIZED', message: 'missing Bearer token' });
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      const parsed = await req.json();
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('object expected');
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return jsonResponse(400, { ok: false, code: 'INVALID_JSON', message: 'request body must be a JSON object' });
+    }
+
+    const isService = token === options.serviceKey;
+    let userId = '';
+
+    if (isService) {
+      userId = typeof body.user_id === 'string' ? body.user_id : '';
+      if (!userId && body.action !== 'sweep') {
+        return jsonResponse(400, { ok: false, code: 'INVALID_INPUT', message: 'user_id is required for service-role calls other than sweep' });
+      }
+    } else {
+      try {
+        const res = await fetchImpl(`${baseUrl}/auth/v1/user`, {
+          method: 'GET',
+          headers: { apikey: options.serviceKey, Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          return jsonResponse(401, { ok: false, code: 'INVALID_TOKEN', message: 'Supabase user JWT verification failed' });
+        }
+        const user = (await res.json()) as { id?: string };
+        if (!user.id) return jsonResponse(401, { ok: false, code: 'INVALID_TOKEN', message: 'no user id in token' });
+        userId = user.id;
+      } catch {
+        return jsonResponse(503, { ok: false, code: 'AUTH_UNAVAILABLE', message: 'could not reach Supabase Auth to verify token' });
+      }
+    }
+
+    const result = await service.handle(userId, body, isService);
+    return jsonResponse(result.status, result.body);
+  };
+}

@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../settings/model_settings_page.dart';
 import '../devices/devices.dart';
 import '../collaboration/desk.dart';
 import '../collaboration/status.dart' show collaborationCaption;
@@ -263,6 +264,21 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           modelSettings(context, session);
                         },
                       ),
+                    _Nav(
+                      key: const ValueKey('model-provider'),
+                      leading: const Icon(LucideIcons.settings, color: navText),
+                      title: '模型接口设置',
+                      caption: 'OpenAI 接口 / 本地 GGUF',
+                      trailing: LucideIcons.chevronRight,
+                      onTap: () {
+                        closeMenu();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ModelSettingsPage(),
+                          ),
+                        );
+                      },
+                    ),
                     const Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 16,

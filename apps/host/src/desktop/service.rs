@@ -1,11 +1,16 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
-use super::{engine, model};
+use super::{coordinator::{CoordAction, CoordinatorRunner}, engine, model, provider::ModelProviderConfig};
 use onagents_bridge::Request;
 use onagents_core::{agents::workspace_agents, wire::*, PROTOCOL_VERSION};
 use onagents_models::{Call, Completion};
-use onagents_network::{links::Links, Discovery};
+use onagents_network::{
+    account::SessionFile,
+    links::Links,
+    sync::{AccountSync, SyncConfig},
+    Discovery,
+};
 use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, TextTicket, Ticket};
-use onagents_storage::{HostStore, Sqlite};
+use onagents_storage::{AgentWorkspaces, HostStore, Sqlite};
 use onagents_tools::linux::LinuxFiles;
 use std::{
     fs,
@@ -17,6 +22,7 @@ use tokio::{sync::watch, task::JoinHandle};
 enum Worker {
     Workspace(Ticket),
     Isolated { id: String, ticket: TextTicket },
+    Coordinator { key: String, ticket: TextTicket },
 }
 
 struct Run {
@@ -36,28 +42,80 @@ pub struct Host {
     harness: Harness<Sqlite, LinuxFiles>,
     dir: PathBuf,
     model: Model,
+    model_provider: ModelProviderConfig,
+    provider_path: PathBuf,
+    provider_stamp: Option<(std::time::SystemTime, u64)>,
+    next_provider_check: Instant,
     running: Option<Run>,
     discovery: Option<Discovery>,
     links: Result<Links, String>,
+    supabase: Option<AccountSync>,
+    coord: CoordinatorRunner,
+    device: DeviceProfile,
+    account_path: PathBuf,
+    account_stamp: Option<(std::time::SystemTime, u64)>,
+    account_refresh_token: Option<String>,
+    next_account_check: Instant,
     installing: Option<Installation>,
     checkpoint: Instant,
 }
 
+fn file_stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+fn open_account_sync(
+    path: &std::path::Path,
+    device: &DeviceProfile,
+    links: &mut Result<Links, String>,
+) -> (Option<AccountSync>, Option<String>) {
+    if !path.exists() {
+        return (None, None);
+    }
+    let Ok(session) = SessionFile::load(&path) else {
+        return (None, None);
+    };
+    let token = session.refresh_token.clone();
+    let Ok(links) = links.as_mut() else {
+        return (None, None);
+    };
+    match AccountSync::open(links, device, session, &path.to_path_buf(), SyncConfig::default()) {
+        Ok(sync) => (Some(sync), Some(token)),
+        Err(_) => (None, None),
+    }
+}
+
 impl Host {
     pub fn open(dir: PathBuf) -> Result<Self, String> {
-        let store = Sqlite::open(&dir.join("workspace.sqlite3"))?;
+        let workspaces = AgentWorkspaces::new(dir.clone());
+        let store = Sqlite::open(&workspaces.default_path())?;
         let device = store.device_profile()?;
         // Corrupt trust state fails closed without taking down local tasks.
-        let links = HostStore::open(&dir.join("hosts.sqlite3"))
+        let mut links = HostStore::open(&dir.join("hosts.sqlite3"))
             .and_then(|storage| Links::open(Box::new(storage), &device))
             .and_then(|mut links| {
                 let (primary, teams) = store.agents()?;
                 links.update_agents(workspace_agents(primary.as_ref(), &teams))?;
                 Ok(links)
             });
+        let account_path = dir.join("supabase-account.json");
+        let account_stamp = file_stamp(&account_path);
+        let (supabase, account_refresh_token) = open_account_sync(&account_path, &device, &mut links);
         Ok(Self {
             links,
+            supabase,
+            coord: CoordinatorRunner::default(),
+            device,
+            account_path,
+            account_stamp,
+            account_refresh_token,
+            next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
+            model_provider: ModelProviderConfig::load(&dir.join("model-provider.json")),
+            provider_path: dir.join("model-provider.json"),
+            provider_stamp: file_stamp(&dir.join("model-provider.json")),
+            next_provider_check: Instant::now(),
             model: model::status(&dir),
             dir,
             running: None,
@@ -79,18 +137,24 @@ impl Host {
     fn launch_worker(&mut self, worker: Worker, call: Call, remaining: Duration) {
         let preview = matches!(worker, Worker::Workspace(_));
         let model = self.dir.join(model::ACTIVE);
+        let provider_cfg = self.model_provider.clone();
         let (output, partial) = watch::channel(String::new());
         let handle = tokio::spawn(async move {
-            tokio::time::timeout(
-                remaining,
-                engine::infer(&model, call, |text| {
+            let fut = async move {
+                let mut send_part = |text: &str| {
                     if preview {
                         output.send_replace(text.to_owned());
                     }
-                }),
-            )
-            .await
-            .map_err(|_| "已达到任务的 15 分钟执行上限。")?
+                };
+                if provider_cfg.is_openai() {
+                    engine::infer_openai(&provider_cfg, call, &mut send_part).await
+                } else {
+                    engine::infer(&model, call, &mut send_part).await
+                }
+            };
+            tokio::time::timeout(remaining, fut)
+                .await
+                .map_err(|_| "已达到任务的 15 分钟执行上限。")?
         });
         self.running = Some(Run {
             worker,
@@ -111,7 +175,13 @@ impl Host {
             discovery: Ok(self.discovery.as_ref().map(|d| d.id.clone())),
             installing: self.installing.as_ref().map(|i| i.activity_id.clone()),
             can_install: model::preflight(&self.model, bytes),
-            can_run: if self.model.stage() != InstallStage::Ready || self.installing.is_some() {
+            can_run: if self.model_provider.is_openai() {
+                if self.model_provider.is_openai_ready() {
+                    Ok(())
+                } else {
+                    Err("请先在「模型设置」中填写完整的接口地址与模型名称。".into())
+                }
+            } else if self.model.stage() != InstallStage::Ready || self.installing.is_some() {
                 Err("请先在本机安装并验证模型。".into())
             } else {
                 model::preflight(&self.model, 0)
@@ -145,6 +215,12 @@ impl Host {
             nearby_discovery: true,
         });
         view.hosts = Some(self.directory());
+        if self.model_provider.is_openai() {
+            let ready = self.model_provider.is_openai_ready();
+            model.set_stage(if ready { InstallStage::Ready } else { InstallStage::Missing });
+            model.name = format!("OpenAI 兼容 · {}", self.model_provider.model);
+            model.error = if ready { String::new() } else { "请在「模型设置」中配置接口地址与模型名称。".into() };
+        }
         view.model = Some(model);
         Ok(view)
     }
@@ -166,7 +242,7 @@ impl Host {
             return Err("本机服务正在停止。".into());
         }
         let mut view = self.snapshot(cmd.task_id, cmd.offset)?;
-        let ready = self.model.stage() == InstallStage::Ready && self.installing.is_none();
+        let ready = self.effective_model_ready();
         let links = self.links.as_mut().map_err(|e| e.clone())?;
         links.set_model_ready(ready);
         let directory = links.manage(control)?;
@@ -198,9 +274,16 @@ impl Host {
         if let Some(run) = self.running.take() {
             run.handle.abort();
             let _ = run.handle.await;
-            if let Worker::Isolated { id, ticket } = run.worker {
-                let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
-                self.finish_isolated(&id, None);
+            match run.worker {
+                Worker::Isolated { id, ticket } => {
+                    let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
+                    self.finish_isolated(&id, None);
+                }
+                Worker::Coordinator { key, ticket } => {
+                    let _ = self.harness.end_text(ticket, Err("协调器任务已停止。".into()));
+                    self.coord.local_aborted(&key);
+                }
+                Worker::Workspace(_) => {}
             }
         }
     }
@@ -264,6 +347,71 @@ impl Host {
         }
     }
 
+
+    fn effective_model_ready(&self) -> bool {
+        if self.model_provider.is_openai() {
+            self.model_provider.is_openai_ready()
+        } else {
+            self.model.stage() == InstallStage::Ready && self.installing.is_none()
+        }
+    }
+
+    fn reload_provider_if_changed(&mut self) {
+        if Instant::now() < self.next_provider_check {
+            return;
+        }
+        self.next_provider_check = Instant::now() + Duration::from_secs(1);
+        let stamp = file_stamp(&self.provider_path);
+        if stamp == self.provider_stamp {
+            return;
+        }
+        self.provider_stamp = stamp;
+        self.model_provider = ModelProviderConfig::load(&self.provider_path);
+    }
+
+    /// Hot-swap AccountSync when an external session file is written (for
+    /// example after UI login) without restarting Host or touching Harness.
+    fn reload_account_if_changed(&mut self) {
+        if Instant::now() < self.next_account_check {
+            return;
+        }
+        self.next_account_check = Instant::now() + Duration::from_secs(1);
+        let stamp = file_stamp(&self.account_path);
+        if stamp == self.account_stamp {
+            return;
+        }
+        self.account_stamp = stamp;
+        if stamp.is_none() {
+            self.supabase = None;
+            self.account_refresh_token = None;
+            self.coord.reset_account();
+            return;
+        }
+        let Ok(session) = SessionFile::load(&self.account_path) else {
+            return;
+        };
+        if self.supabase.is_some()
+            && self.account_refresh_token.as_deref() == Some(session.refresh_token.as_str())
+        {
+            return;
+        }
+        let Some(links) = self.links.as_mut().ok() else {
+            return;
+        };
+        let token = session.refresh_token.clone();
+        if let Ok(new_sync) = AccountSync::open(
+            links,
+            &self.device,
+            session,
+            &self.account_path,
+            SyncConfig::default(),
+        ) {
+            self.supabase = Some(new_sync);
+            self.account_refresh_token = Some(token);
+            self.coord.reset_account();
+        }
+    }
+
     pub fn stopping(&self) -> bool {
         self.harness.stopping()
     }
@@ -272,16 +420,21 @@ impl Host {
         self.cancel_run().await;
         self.cancel_install().await;
         self.discovery = None;
+        self.supabase = None;
         self.links = Err("本机服务已停止。".into());
         self.harness.shutdown()
     }
 
     pub async fn tick(&mut self) -> Result<(), String> {
+        self.reload_account_if_changed();
+        self.reload_provider_if_changed();
+        let model_ready_for_links = self.effective_model_ready();
         if let Ok(links) = &mut self.links {
-            links.set_model_ready(
-                self.model.stage() == InstallStage::Ready && self.installing.is_none(),
-            );
+            links.set_model_ready(model_ready_for_links);
             links.tick().await;
+        }
+        if let (Some(sync), Ok(links)) = (&mut self.supabase, &mut self.links) {
+            sync.tick(links);
         }
         self.abort_retired().await;
         // Network availability cannot take down inference or the local IPC listener.
@@ -307,6 +460,10 @@ impl Host {
                 Worker::Isolated { id, ticket } => {
                     let text = self.harness.end_text(ticket, result).ok();
                     self.finish_isolated(&id, text.as_deref());
+                }
+                Worker::Coordinator { key, ticket } => {
+                    let r = self.harness.end_text(ticket, result);
+                    self.coord.local_finished(&key, r);
                 }
             }
         } else if self.running.is_some() && self.checkpoint.elapsed() > Duration::from_secs(2) {
@@ -353,8 +510,62 @@ impl Host {
                 }
             }
         }
+        self.tick_coordinator().await;
         self.schedule_isolated();
         Ok(())
+    }
+
+
+    async fn tick_coordinator(&mut self) {
+        let local_cert = self.links.as_ref().map(|l| l.view().host_id).unwrap_or_default();
+        let model_ready = self.effective_model_ready();
+        let compute_free = self.running.is_none();
+        let (actions, reqs) = self.coord.compute_step(
+            Instant::now(),
+            &local_cert,
+            model_ready,
+            compute_free,
+            self.supabase.is_some(),
+        );
+        for action in actions {
+            match action {
+                CoordAction::StartLocal { key, member, prompt } => {
+                    if self.running.is_some() {
+                        self.coord.local_start_failed(&key);
+                        continue;
+                    }
+                    let env = self.conditions(&Command::default());
+                    match self.harness.begin_text(&key, &member, &prompt, env) {
+                        Ok(run) => {
+                            self.coord.local_started(&key);
+                            self.launch_worker(
+                                Worker::Coordinator { key, ticket: run.ticket },
+                                run.call,
+                                run.remaining,
+                            );
+                        }
+                        Err(_) => self.coord.local_start_failed(&key),
+                    }
+                }
+                CoordAction::AbortLocal { key } => {
+                    let matches = matches!(
+                        self.running.as_ref().map(|r| &r.worker),
+                        Some(Worker::Coordinator { key: k, .. }) if k == &key
+                    );
+                    if matches {
+                        if let Some(run) = self.running.take() {
+                            run.handle.abort();
+                            let _ = run.handle.await;
+                            if let Worker::Coordinator { ticket, .. } = run.worker {
+                                let _ = self.harness.end_text(ticket, Err("协调器任务已取消或租约失效。".into()));
+                            }
+                        }
+                    }
+                    self.coord.local_aborted(&key);
+                }
+            }
+        }
+        self.coord.send_out(reqs, self.supabase.as_ref());
     }
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
@@ -440,5 +651,78 @@ impl Host {
             },
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_session(path: &std::path::Path, rt: &str, at: &str) {
+        let s = SessionFile {
+            supabase_url: "http://127.0.0.1:9".into(),
+            anon_key: "key".into(),
+            refresh_token: rt.into(),
+            access_token: at.into(),
+            expires_at: (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs() as i64)
+                + 3600,
+            user_id: "00000000-0000-0000-0000-000000000001".into(),
+        };
+        s.save(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn model_provider_file_hot_reloads_and_enables_openai_without_gguf() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        assert!(host.model_provider.is_openai());
+        let custom = r#"{"mode":"openai","base_url":"http://127.0.0.1:12345/v1","api_key":"k","model":"my-model"}"#;
+        fs::write(&host.provider_path, custom).unwrap();
+        host.next_provider_check = Instant::now();
+        host.reload_provider_if_changed();
+        assert_eq!(host.model_provider.model, "my-model");
+        assert_eq!(host.model_provider.api_key, "k");
+        assert!(host.effective_model_ready(), "openai mode ready without local GGUF");
+        fs::write(&host.provider_path, r#"{"mode":"local_gguf","base_url":"","model":""}"#).unwrap();
+        host.next_provider_check = Instant::now();
+        host.reload_provider_if_changed();
+        assert!(!host.model_provider.is_openai());
+        assert!(!host.effective_model_ready(), "local_gguf without model file not ready");
+    }
+
+    #[tokio::test]
+    async fn session_file_hot_reloads_account_sync_without_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        assert!(host.supabase.is_none());
+
+        let path = host.account_path.clone();
+        write_session(&path, "rt-one", "at-one");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert!(host.supabase.is_some());
+        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-one"));
+
+        // Host persisting rotated access token with same refresh token is ignored.
+        write_session(&path, "rt-one", "at-updated");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-one"));
+
+        // External UI login with a new independent refresh token swaps session.
+        write_session(&path, "rt-two", "at-two");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-two"));
+        assert!(host.supabase.is_some());
+
+        fs::remove_file(&path).unwrap();
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert!(host.supabase.is_none());
+        assert!(host.account_refresh_token.is_none());
     }
 }

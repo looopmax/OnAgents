@@ -1,6 +1,6 @@
 # OnAgents 本机 Host
 
-这里是 [Linux 进程适配器](src/linux)。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、Linux 文件权限、局域网发现和 llama.cpp 工作进程。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。可选的[设备发现](../../docs/devices.md)短时收发局域网组播，未配对设备没有远程调用权限。
+这里是桌面进程适配器（[Linux 与 macOS](src/desktop)）。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、受约束文件读取、局域网发现和 llama.cpp 工作进程（macOS 默认构建未开启推理特性）。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。可选的[设备发现](../../docs/devices.md)短时收发局域网组播，未配对设备没有远程调用权限。
 
 ## 多 Host 互联
 
@@ -17,6 +17,23 @@ CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 ```
 
 输出在 `dist/OnAgents-0.6.0-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
+
+## macOS 桌面构建与自动拉起
+
+在 macOS 上可直接编译本机 Host 并与客户端组成应用包（`onagents-host` 放入 `OnAgents.app/Contents/MacOS/`，客户端启动时自动探测并拉起）：
+
+```bash
+FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
+```
+
+需要兼容仓库锁定的 `lucide_icons 0.257.0` 的 Flutter（如 3.41；3.44 起 `IconData` 改为 final class 与该版本不兼容）。默认构建不编译 llama.cpp 推理组件；如需在 Apple Silicon 本机真实推理，用 `HOST_FEATURES=inference FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release`（arm64 llama.cpp 已从源码启用，模型固定 `Qwen3-1.7B-Q4_K_M.gguf` 并校验 SHA-256 后放进数据目录即 Ready）。同时本机 Host 已内置协调器任务自动执行器（`src/desktop/coordinator.rs`）：数据目录存在 `supabase-account.json` 时会自动上线认领分派给本机群成员的任务步骤并用本地 Harness 执行回传。若要让本机 Host 接入 Supabase 账号自动配对，将 `tool/supabase_login.py` 生成的 0600 会话写入 Host 数据目录的 `supabase-account.json`：沙盒 App 数据目录为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`，非沙盒直跑为 `$HOME/.local/share/onagents/`。
+
+## 模型提供方配置（OpenAI 兼容协议）
+
+Host 支持两种模型提供方，由数据目录下的 `model-provider.json`（0600，客户端设置页原子写入）决定并每秒热加载：
+
+- `mode: "openai"`：统一使用 OpenAI `/chat/completions` 协议调用配置的 `base_url`、`model`，请求头 `Authorization: Bearer <api_key>`（`api_key` 为空则不发送 Bearer 头，但就绪判定要求非空配置）。字段还包括 `temperature`（默认 0.7）、`max_tokens`（默认 1024，并按 Harness 当前 `Mode` 上限截断）、`timeout_secs`（默认 180，限制 5–900）。Harness 传入的 ChatML prompt 会被解析成标准 `system` / `user` / `assistant` `messages`（去除 `<|im_start|>` 标签与 `/no_think` 标记）。就绪条件：`base_url`、`model`、`api_key` 三者非空；此时无需本地 GGUF 文件也视为模型 Ready（本机工作台与协调器任务共用此路径）。采用 SSE 流式请求（`stream: true`，附带 `stream_options: {"include_usage": true}`；若服务端因不支持 `stream_options` 返回 400 则自动去掉该字段重试一次）。字节级增量解析 SSE：完整行切分前保留残余字节，因此网络分片把 UTF-8 汉字或 JSON 从中间切断也能无损拼装；忽略 `: 注释` 保活帧与 `reasoning_content` 思考增量，遇到 `data: [DONE]` 结束，结束时对未满一行的尾帧做收尾解析。每个新增 `delta.content` 片段实时调用 Harness 的 `partial` 预览回调（本机工作台生成过程实时显示正文），完成后返回完整拼接正文。token 用量优先取流式末块 `usage`，缺失时按字符数保守估算并限制在合法范围。HTTP 非 2xx 错误会截断并脱敏正文。
+- `mode: "local_gguf"`：使用本地已验证的 `Qwen3-1.7B-Q4_K_M.gguf`（需 `--features inference` 构建）。
 
 ## 边界与恢复
 

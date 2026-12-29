@@ -1,4 +1,4 @@
-#![cfg(all(target_os = "linux", not(target_env = "ohos")))]
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 //! Exercise the same executable, framing and database used by the desktop.
 //! A fresh data directory keeps these tests independent of installed models.
 use onagents_core::wire;

@@ -1,14 +1,14 @@
 //! Desktop process entry point. Other platforms link onagents-runtime.
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
-mod linux;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod desktop;
 
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn main() -> std::io::Result<()> {
-    linux::run()
+    desktop::run()
 }
 
-#[cfg(not(all(target_os = "linux", not(target_env = "ohos"))))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn main() -> std::process::ExitCode {
-    eprintln!("此可执行文件只提供 Linux 进程适配。其他平台可嵌入 onagents-runtime。");
+    eprintln!("此可执行文件提供 Linux 与 macOS 进程适配。其他平台可嵌入 onagents-runtime。");
     std::process::ExitCode::FAILURE
 }

@@ -3,4 +3,4 @@ library;
 
 export 'src/native_stub.dart'
     if (dart.library.io) 'native.dart'
-    show localAvailable, localTransport;
+    show localAvailable, localTransport, ensureLocalHostStarted;

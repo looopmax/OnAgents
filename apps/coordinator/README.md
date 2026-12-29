@@ -1,0 +1,153 @@
+# OnAgents Global Coordinator (`apps/coordinator`)
+
+中心化全局群协调器：TypeScript 实现，运行于 **Supabase Edge Functions（Deno 托管运行时）**，所有共享状态持久化在 **Supabase Postgres**。设备上的 Rust Host 只负责执行 Harness（Agent Loop）与设备间 P2P 互联（UDP 打洞 + QUIC mTLS），不承担群状态的权威写入。
+
+## 架构与一致性模型
+
+- **单写入方**：客户端与 Host 用普通用户 JWT 直接通过 PostgREST SELECT 读取群数据，并订阅 Supabase Realtime（`group_events`、`tasks`、`groups`、`group_members`）。对 6 张群表（`groups`、`group_members`、`group_events`、`tasks`、`task_steps`、`artifacts`）的 INSERT/UPDATE/DELETE 在迁移 `20261229000400` 中被收回，所有写操作必须经本协调器。
+- **原子提交 RPC**：`CoordinatorService` 每次提交调用 Postgres `public.coordinator_commit(req jsonb)`（`security definer`，仅 `service_role` 可 EXECUTE）。该函数在一行 `groups ... for update` 行锁内依次完成：去重、版本/成员版本/发送者校验、全部 member/task/step/artifact 操作预校验、落库、`last_seq + 1` 分配与事件写入、`revision` 递增。任何预校验失败都在写入前返回 `{ok:false, code}`，不会半截提交。
+- **幂等与并发**：客户端每次命令携带 `command_id`（群内唯一约束）。重复提交相同内容返回 `deduplicated: true`；同 `command_id` 不同内容返回 409 `COMMAND_CONFLICT`。任务与步骤带 `epoch`、`revision`、`attempt` 围栏（fencing）。
+- **租约与故障重派**：任务级认领（`task.claim` 无 `step_id`）或步骤级租约（带 `step_id`，允许多台设备并行执行不同步骤）。执行方周期发送 `task.heartbeat`（不刷 `revision`、不写事件流）。租约过期后由 `coordinator_sweep_expired`（或 `action: "sweep"`，仅 service token）将任务重置回 `queued`、`epoch + 1` 并复制新 epoch 步骤、追加 `task.requeued` 事件；旧持有者的迟到提交只记录无正文的 `audit.stale_result_dropped` 审计事件，不覆盖成果。
+- **成果版本与验收**：`step.submit` 提交成果自动生成 `artifact` 新版本（`version = max+1`、`parent_version`），所有当前 epoch 步骤完成后任务进入 `awaiting_review`；仅用户可调用 `task.review`（`accept` 校验 `artifact_version` 与 `revision` 后转 `completed`，`request_changes` bump epoch 重开步骤）。成员被移除时，其名下未终结任务自动暂停并递增 `membership_version`。
+
+## 运行时与为什么代码里同时看到 Node / Bun / Deno
+
+- **托管环境固定是 Deno**：Supabase 云端托管 Edge Functions 只支持 Deno 运行时（Bun 不能作为 Supabase 托管运行时）。
+- **零外部依赖、只用标准 Web API**：`src/` 只依赖 `fetch`、`Request`、`Response` 和标准 TypeScript，运行时从 `Deno.env` 或 `process.env` 读取 `SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`（Edge Runtime 自动注入，无需手动配置 secret）。
+- **本地用 Node 25 测试、用 Bun 打包**：Node 25 原生支持 type-stripping 直接跑 `.ts` 单测（`npm test`）；本机若需单文件产物可用 `bun build src/index.ts --target=browser --minify`。代码行为与运行时无关。
+- **`verify_jwt = false`**：Supabase 网关默认 JWT 校验会拒绝新版非对称/ publishable key 体系的自定义校验路径，因此在 `supabase/config.jsonc` 中设为 `verify_jwt: false`，由 `src/http.ts` 在函数内部用 `fetch(${SUPABASE_URL}/auth/v1/user)` 校验每个用户 Bearer token；只有等于 `SUPABASE_SERVICE_ROLE_KEY` 的 token 才拥有 `sweep` 等系统权限。`coordinator_commit` / `coordinator_sweep_expired` 两个 RPC 本身也只授予 `service_role`。
+
+## 目录与同步
+
+源码在 `apps/coordinator/src/`（扁平相对导入 `./xxx.ts`）：
+
+- `types.ts`、`store.ts`（`GroupStore` 接口与 PostgREST/RPC 实现 `HttpGroupStore`）
+- `service.ts`（动作入口、重试循环、分页 `group.sync`）
+- `decide.ts` 分发到 `decide_common.ts`、`decide_group.ts`、`decide_dispatch.ts`、`decide_result.ts`、`decide_review.ts`
+- `http.ts`（CORS、`GET /health`、POST 鉴权）、`index.ts`（Deno.serve 入口）
+
+`supabase/functions/coordinator/` 是同步产物（**不要直接改**），修改 `src/` 后运行：
+
+```bash
+cd apps/coordinator
+npm test          # node --test tests/*.test.ts（8 个测试）
+npm run sync      # 复制 src/*.ts 到 supabase/functions/coordinator/
+```
+
+## 本地运行
+
+前置：Docker 运行中，已 `supabase start --yes`（本地 API `http://127.0.0.1:54321`）。
+
+```bash
+# 项目根目录执行（--no-verify-jwt 与 config.jsonc 对应；热重载挂载 supabase/functions）
+supabase functions serve coordinator --no-verify-jwt --yes
+# 函数地址：http://127.0.0.1:54321/functions/v1/coordinator
+# 健康检查：curl http://127.0.0.1:54321/functions/v1/coordinator/health
+```
+
+## 云端部署
+
+目标云端项目：`ayfuibribjgawvkhyxpj`（`https://ayfuibribjgawvkhyxpj.supabase.co`）。
+
+需要用户本人在本机登录 CLI（或提供 DB 连接串）执行：
+
+```bash
+supabase login
+# 一键：应用 0003/0004 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
+npm run deploy:cloud --workspace apps/coordinator 2>/dev/null || (cd apps/coordinator && npm run deploy:cloud)
+# 等价手动命令：
+supabase link --project-ref ayfuibribjgawvkhyxpj
+supabase db push --yes
+node apps/coordinator/scripts/sync-function.mjs
+supabase functions deploy coordinator --project-ref ayfuibribjgawvkhyxpj --no-verify-jwt
+# 云端地址：https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator
+```
+
+迁移清单（全部幂等）：
+
+1. `20261229000100_supabase_account_punch.sql`
+2. `20261229000200_agent_groups.sql`（+ 后续 group_events check 修复）
+3. `20261229000300_harden_table_grants.sql`：显式最小化表权限（`punch_signals` 不可 UPDATE 等）。本地与云端均已应用。
+4. `20261229000400_global_coordinator.sql`：协调器字段、`coordinator_commit` / `coordinator_sweep_expired` RPC、Realtime publication，以及群表单写入方 REVOKE。本地与云端均已应用并实测通过。注意：云端通过 MCP 分步应用时迁移版本号记录为自动时间戳（名称对应 `harden_table_grants`、`global_coordinator_schema`、`global_coordinator_commit_rpc`、`global_coordinator_sweep_rpc`），SQL 内容与本文件等价且幂等；若本地 `supabase db push` 提示 0003/0004 待应用，可执行 `supabase migration repair --status applied 20261229000300 20261229000400` 对齐记录。
+
+也可以在 Dashboard → SQL Editor 手动粘贴执行 `000300` 与 `000400` 两个 SQL 文件（内容完全幂等），再执行上面的 `supabase functions deploy` 命令。
+
+当前本机已完成 `supabase login`（CLI 凭证存储），并在 `~/.zshrc` 配置了全局环境变量 `SUPABASE_ACCESS_TOKEN`，后续更新代码直接运行：
+
+```bash
+cd apps/coordinator
+npm test && npm run sync
+SKIP_DB_PUSH=1 npm run deploy:cloud
+```
+
+## API 调用方式
+
+所有业务请求（除 `/health`）：
+
+- 方法：`POST`，路径为函数根路径 `/`
+- 头：`Authorization: Bearer <用户 access_token>`、`apikey: <sb_publishable_...>`、`Content-Type: application/json`
+- 通用字段：`action`、`group_id`、`command_id`（强烈建议每次写命令带唯一值）
+
+动作一览（`sender_kind` 为 `user` 或 `agent`；`agent` 发送需带 `device_id`（`sender_device_id`）且该设备活跃、`agents` 表中存在对应 `agent_key`、`group_members` 中该 Agent 活跃且 `host_device_id` 匹配）：
+
+| action | 调用方 | 关键参数 |
+|---|---|---|
+| `group.create` | user | `name`, `lead_agent_id?` |
+| `group.list` | user | 无 |
+| `group.sync` | user | `after_seq?`, `limit?`（返回事件、任务、成员与 `next_after_seq` / `has_more`） |
+| `group.members.update` | user | `ops: [{op: "upsert"|"remove", agent_id, host_device_id?, duty?}]` |
+| `message.send` | user/agent | `kind`（user 须 `user.*` 且非系统保留前缀；agent 须 `agent.*`）、`body`、`to?`、`reply_to?`、`task_id?` |
+| `task.create` | user | `task_id`, `goal`, `acceptance?`, `assignee_agent_id?`, `steps: [{step_id, assignee_agent_id, depends_on?}]`（校验 DAG 无环） |
+| `task.claim` | user/agent | `task_id`, `lease_ttl_ms?`, `step_id?`（不带为任务级认领并自动下发 `step.assign` 事件） |
+| `task.heartbeat` | user/agent | `task_id`, `lease_ttl_ms?`, `step_id?` |
+| `step.submit` | user/agent | `task_id`, `step_id`, `epoch`, `result`, `artifact: {artifact_id, title, content_hash, uri, ...}` |
+| `task.review` | user | `task_id`, `decision: "accept"|"request_changes"`, `artifact_version?`, `expected_revision?` |
+| `task.cancel` | user | `task_id`, `reason?` |
+| `task.pause` / `task.resume` | user | `task_id` |
+| `sweep` | service_role token | `limit?` |
+
+读取最新状态：可直接 PostgREST `GET /rest/v1/tasks?group_id=eq.<gid>`（带用户 JWT）或用 `group.sync` 游标拉事件。
+
+## 云端定时 sweep（租约超时重派）
+
+协调器不会在无请求时自动唤醒，需要定时触发 `sweep`（每 15–30 秒一次即可）。在 Supabase Dashboard → SQL Editor 用 **service_role**（可在 Project Settings → API Keys 查看，**不要写进客户端代码或本仓库**）配置 `pg_cron` + `pg_net`：
+
+```sql
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.schedule(
+  'coordinator-sweep',
+  '*/15 * * * *',
+  $$
+  select net.http_post(
+    url := 'https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer <SERVICE_ROLE_KEY>'),
+    body := '{"action":"sweep","limit":100}'::jsonb
+  );
+  $$
+);
+```
+
+若暂时不配置 Cron，也可直接定时在数据库执行 `select public.coordinator_sweep_expired(100);`（效果相同，但不经过 HTTP）。
+
+## 已实现边界与当前状态
+
+- 本地与云端 Supabase 均已应用全部迁移；云端 `coordinator` Edge Function 已处于 `ACTIVE`，地址 `https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator`。云端真实 E2E（完整任务/成果/验收流、迟到结果无正文审计、分页、单写入 403、跨设备租约互斥、`command_id` 并发去重）已通过。
+- **设备 Host 协调器自动执行循环已实现**（`apps/host/src/desktop/coordinator.rs`）：本机数据目录存在 `supabase-account.json` 时自动启用。Host 通过 `AccountSync` 内的单一会话持有者的 Bridge 请求访问协调器（共享 token 刷新，不另起并发会话），按以下流程工作：
+  - 自动从云端 `devices` 查到本机证书对应的 `device_id`（UUID），轮询 `group.list` / `group.sync` 找到 `host_device_id` 为本机成员名下的可执行步骤（依赖按后端语义接受 `submitted` / `completed`）。
+  - 在本机模型 Ready 且 Harness 排他计算槽空闲时调用 `task.claim` 认领步骤租约（失败按 15 秒冷却退避；超时重试复用同一 `command_id` 保证幂等）。
+  - 通过本地 Harness 的隔离执行通道（`begin_text` / `end_text`，与本地工作台、P2P 直连共享同一推理槽，不污染本机工作台历史）真实运行本地 GGUF 模型；期间每 20 秒同时续任务级与步骤级租约，避免跨步骤间隙被 `sweep` 误回收。
+  - 执行完成后 `step.submit` 回传真实正文到 `result.text` 并为任务成果递增 `version`（步骤全部提交后任务自动进入 `awaiting_review`）；提交网络重试使用同一个 `command_id`。
+  - 若任务被取消、暂停、`epoch` 变化、步骤持有者变更或步骤租约返回 `LEASE_LOST`，立即中止本地推理进程且不写入迟到结果；本地推理出错则不伪造成功，交由租约到期后由 `sweep` 重派新 epoch。
+- **云端已启用 SQL `pg_cron` 定时过期重派**：定时任务名 `onagents-coordinator-sweep`，每 15 秒直接在数据库内执行 `select public.coordinator_sweep_expired(100);`（`pg_cron 1.6.4`，纯 SQL、无需在 cron 中存 `service_role` secret，已确认 `job_run_details` 状态 `succeeded`）。如需停用：`select cron.unschedule('onagents-coordinator-sweep');`。因此上文 HTTP `pg_cron + pg_net` 方式属于备选方案，不需要与当前 SQL 任务重复配置。
+- **Apple Silicon（macOS arm64）本地推理已启用并实测**：构建时加 `HOST_FEATURES=inference`（`tool/build_macos.sh --release`），模型文件为 `Qwen3-1.7B-Q4_K_M.gguf`（约 1.107 GB，固定 SHA-256 `b139949c...` 校验后放入 Host 数据目录即变为 `READY`）。macOS 加载模型使用同目录临时硬链接固定已验证 inode（不依赖 Linux `/proc/self/fd`），模型推理仍在独立 `--inference-worker` 子进程执行。
+- 仍未覆盖的范围（如实说明）：
+  - 跨**不同账号用户**组群不支持（当前 RLS 与协调器均按同一 `user_id` 隔离，仅支持同一账号多设备多 Agent）。
+  - 任务验收仍由用户执行（Host 只把任务推进到 `awaiting_review`，最终 `task.review` `accept` 由客户端触发，Host 不自我批准）。
+  - 跨设备**源文件正文**仍留在各设备本地，协调器只存成果正文（步骤 `result` JSON 内）与成果版本元数据；原文件路径授权读取需走已有的 P2P QUIC mTLS 通道与文件 Grant（尚未接入协调器调度）。文件路径中填在 `artifact.uri` 的位置当前由客户端/协调器自行解释。
+
+## 模型接口配置（OpenAI 协议）
+
+协调器任务本身不关心模型类型：Host 端执行器通过 Harness 执行步骤，因此只要在 UI「模型设置」页配置并保存 OpenAI 兼容接口（`model-provider.json`），协调器步骤就会用该 OpenAI 接口生成结果，不需要本地 GGUF。详见 `apps/host/README.md` 的「模型提供方配置」。
+
+补充：Host 的 OpenAI 调用与设置页「测试接口连接」均使用 `stream: true` SSE 流式请求并组装完整正文后回传 `step.submit`。

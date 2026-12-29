@@ -149,6 +149,8 @@ impl Links {
         self.mesh.flights.retain(|id, _| {
             routes.route(id).is_some() && routes.route(id) == self.mesh.routes.route(id)
         });
+        self.punch_endpoints
+            .retain(|key, _| routes.route(key).is_some());
         self.mesh.routes = routes;
         if self.book.role() == HostRole::Participant {
             self.configure()?;

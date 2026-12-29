@@ -8,6 +8,20 @@
 
 从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。在[跨设备协作](lib/collaboration)里选定开放的智能体，收发留言、查看请求、允许本机处理和确认回传。普通目录不会授予执行或文件权限。详见[直连投递](../../docs/delivery.md)。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
 
+## macOS 桌面体验
+
+macOS 客户端保持原版本机工作台界面（`LocalPage`）与组件体系，本机 `onagents-host` 作为独立后台进程由客户端启动时一起拉起；**协调器只是服务端应用**（`apps/coordinator` + Supabase Edge Function + Postgres），客户端内不提供协调器面板或直接调用协调器 API。
+
+- 一键构建签名包（自动把 `onagents-host` 复制到 `OnAgents.app/Contents/MacOS/` 并用沙盒 entitlements 重新 ad-hoc 签名）：
+
+  ```bash
+  FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release   # 去掉 --release 则打 Debug 包
+  ```
+
+- 客户端只连本地 Harness Unix socket（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
+- 左侧菜单在原「本地模型」下方新增「模型接口设置」项，打开本机 Host 的模型提供方设置页（OpenAI `/chat/completions` SSE 流式接口或本地 GGUF），保存到数据目录 `model-provider.json`（0600 原子写入），本机 Host 每秒热加载，无需重启进程。
+- 若要让本机 Host 后台与线上协调器服务端同步和自动领任务执行，用 `tool/supabase_login.py` 在每台机器独立生成 0600 的 `supabase-account.json` 放入本机 Host 数据目录（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
+
 ## Android 内测
 
 打开应用时，Flutter 工作台通过 Binder 连接独立的 `:harness` 服务进程。只有服务加载 JNI、调用共享的 Rust Harness 并持有工作区写锁。界面卡住或崩溃时，已经交给服务的操作可以独立完成。正常退到后台释放写锁，用户手动停止后在同一服务进程内保持停止。模型推理、文件授权、附近发现和多 Host 联网尚未接入。
@@ -23,7 +37,7 @@ flutter build apk --release --split-per-abi --no-pub
 
 ## 生产入口和依赖
 
-[main.dart](lib/main.dart) 只装配正式工作台。Linux 缺少相邻的服务程序，或平台还没有接入传输时，显示「本机服务不可用」。应用没有模拟执行器或 WSS 演示依赖。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
+[main.dart](lib/main.dart) 只装配正式工作台。Linux / macOS 缺少相邻的 `onagents-host` 且未开线上协调器模式时，显示「本机服务不可用」（该页提供「连接线上协调器」入口）。应用没有模拟执行器或 WSS 演示依赖。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
 
 - [client_sdk](../../packages/client_sdk/lib) 是纯 Dart 包，负责协议、连接策略、命令与会话状态。测试可注入传输。
 - [platform](../../packages/platform/lib) 负责系统选择器、导出、定位相邻服务、Unix 套接字和移动原生通道。

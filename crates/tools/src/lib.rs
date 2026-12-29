@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 use serde::{Deserialize, Serialize};
 
-#[cfg(all(feature = "linux-files", target_os = "linux", not(target_env = "ohos")))]
+#[cfg(all(feature = "linux-files", any(target_os = "linux", target_os = "macos")))]
 pub mod linux;
 
 pub const MAX_FILES: usize = 3;

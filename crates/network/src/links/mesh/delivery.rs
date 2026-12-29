@@ -35,20 +35,43 @@ impl Links {
             else {
                 break;
             };
-            if q.answer.is_closed() {
-                continue;
-            }
-            if matches!(q.request.action, Some(Action::Exchange(_))) {
-                if self.authenticated(&q) && self.mesh.waiting.len() < WAITING {
-                    self.mesh.waiting.push((Instant::now(), q));
-                } else {
-                    let _ = q.answer.send(self.denied());
+            self.accept_query(q);
+        }
+        let mut punched_queries = Vec::new();
+        for server in &mut self.punch_servers {
+            while punched_queries.len() < WAITING {
+                match server.requests.try_recv() {
+                    Ok(q) => punched_queries.push(q),
+                    Err(_) => break,
                 }
-            } else {
-                let response =
-                    self.membership(q.session, q.identity.as_deref(), q.request, *q.remote.ip());
-                let _ = q.answer.send(response);
             }
+            if punched_queries.len() >= WAITING {
+                break;
+            }
+        }
+        for q in punched_queries {
+            #[cfg(test)]
+            {
+                self.punched_received += 1;
+            }
+            self.accept_query(q);
+        }
+    }
+
+    fn accept_query(&mut self, q: Query) {
+        if q.answer.is_closed() {
+            return;
+        }
+        if matches!(q.request.action, Some(Action::Exchange(_))) {
+            if self.authenticated(&q) && self.mesh.waiting.len() < WAITING {
+                self.mesh.waiting.push((Instant::now(), q));
+            } else {
+                let _ = q.answer.send(self.denied());
+            }
+        } else {
+            let response =
+                self.membership(q.session, q.identity.as_deref(), q.request, *q.remote.ip());
+            let _ = q.answer.send(response);
         }
     }
 
@@ -156,9 +179,21 @@ impl Links {
 
     fn start_flight(&mut self, peer: &str, id: &str) -> Result<(), String> {
         let route = self.mesh.routes.route(peer).ok_or(INVALID)?;
-        let remote = self.remote(&route.endpoint)?;
         let packet = self.mailbox.packet(id).ok_or(INVALID)?;
-        let mut client = Client::default();
+        let punched = if fingerprint(&route.certificate) == peer {
+            self.punch_endpoints.get(peer)
+        } else {
+            None
+        };
+        let mut client = if let Some((_, endpoint)) = punched {
+            Client::with_endpoint(endpoint.clone())
+        } else {
+            Client::default()
+        };
+        let remote = match punched {
+            Some((remote, _)) => *remote,
+            None => self.remote(&route.endpoint)?,
+        };
         client.request(
             remote,
             &route.certificate,

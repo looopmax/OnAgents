@@ -15,7 +15,7 @@ class MainFlutterWindow: NSWindow {
     guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
     guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
       let code = errno
-      close(fd)
+      Darwin.close(fd)
       if code == EWOULDBLOCK { return false }
       throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
     }

@@ -77,6 +77,14 @@ impl Server {
     pub fn bind(addr: SocketAddrV4, config: ServerConfig) -> Result<Self, String> {
         let endpoint = Endpoint::server(config, addr.into())
             .map_err(|_| "无法在当前局域网开启 Host 连接。")?;
+        Self::from_endpoint(endpoint, false)
+    }
+
+    pub fn from_endpoint(endpoint: Endpoint, allow_public: bool) -> Result<Self, String> {
+        let loopback = endpoint
+            .local_addr()
+            .map(|a| a.ip().is_loopback())
+            .unwrap_or(false);
         let (sender, requests) = mpsc::channel(64);
         let socket = endpoint.clone();
         let listener = tokio::spawn(async move {
@@ -88,7 +96,7 @@ impl Server {
                     incoming.refuse();
                     continue;
                 };
-                if !super::allowed(*remote.ip(), addr.ip().is_loopback()) {
+                if !allow_public && !super::allowed(*remote.ip(), loopback) {
                     incoming.refuse();
                     continue;
                 }
@@ -143,9 +151,16 @@ pub struct Client {
     endpoint: Option<Endpoint>,
     connection: Option<Connection>,
     task: Option<JoinHandle<ResultFrame>>,
+    shared_endpoint: bool,
 }
 
 impl Client {
+    pub fn with_endpoint(endpoint: Endpoint) -> Self {
+        let mut client = Self::default();
+        client.endpoint = Some(endpoint);
+        client.shared_endpoint = true;
+        client
+    }
     pub fn busy(&self) -> bool {
         self.task.is_some()
     }
@@ -215,8 +230,10 @@ impl Drop for Client {
         if let Some(task) = self.task.take() {
             task.abort()
         }
-        if let Some(endpoint) = &self.endpoint {
-            endpoint.close(0u32.into(), b"stopped");
+        if !self.shared_endpoint {
+            if let Some(endpoint) = &self.endpoint {
+                endpoint.close(0u32.into(), b"stopped");
+            }
         }
     }
 }

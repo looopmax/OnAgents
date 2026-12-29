@@ -9,7 +9,6 @@ use rustix::fs::{openat, Mode, OFlags, CWD};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
-use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -68,8 +67,9 @@ pub fn read_approved(sources: &[Source]) -> Result<Vec<String>, String> {
                 return Err(CHANGED.into());
             }
             let mut bytes = Vec::with_capacity(source.size as usize);
-            File::open(format!("/proc/self/fd/{}", fd.as_raw_fd()))
-                .and_then(|f| f.take(source.size + 1).read_to_end(&mut bytes))
+            (&fd)
+                .take(source.size + 1)
+                .read_to_end(&mut bytes)
                 .map_err(|_| "无法读取已授权的资料。")?;
             if bytes.len() as u64 != source.size || &snapshot(&source.path, &fd)? != source {
                 return Err(CHANGED.into());
@@ -122,10 +122,11 @@ fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// O_PATH does not grant read access or open a device/FIFO. O_NOFOLLOW
-/// and per-component directory descriptors reject all symlink traversal.
+/// Open nonblocking with NOFOLLOW and per-component directory descriptors
+/// to reject symlink traversal without relying on Linux-only O_PATH or /proc.
+/// Snapshot checks is_file() before any byte is read.
 fn pin(path: &str) -> Result<File, String> {
-    let flags = OFlags::PATH | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOFOLLOW;
     let mut dir = openat(CWD, "/", flags | OFlags::DIRECTORY, Mode::empty())
         .map_err(|_| "无法打开根目录。")?;
     let mut parts = path.split('/').skip(1).peekable();
@@ -170,9 +171,10 @@ mod tests {
 
     #[test]
     fn reads_approved_utf8_in_order_and_rejects_changed_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = dir.path().join("a.md");
-        let b = dir.path().join("b.txt");
+        let dir_holder = tempfile::tempdir().unwrap();
+        let dir = fs::canonicalize(dir_holder.path()).unwrap();
+        let a = dir.join("a.md");
+        let b = dir.join("b.txt");
         fs::write(&a, "你好").unwrap();
         fs::write(&b, "second").unwrap();
         let approved = inspect(&[
@@ -187,9 +189,10 @@ mod tests {
 
     #[test]
     fn rejects_symlinks_duplicates_and_invalid_utf8() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("target.txt");
-        let link = dir.path().join("link.txt");
+        let dir_holder = tempfile::tempdir().unwrap();
+        let dir = fs::canonicalize(dir_holder.path()).unwrap();
+        let target = dir.join("target.txt");
+        let link = dir.join("link.txt");
         fs::write(&target, [0xff, 0xfe]).unwrap();
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(inspect(&[link.to_string_lossy().into_owned()]).is_err());
@@ -211,8 +214,9 @@ mod tests {
 
     #[test]
     fn rejects_empty_binary_oversize_and_parent_links() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = dir.path().join("a.md");
+        let dir_holder = tempfile::tempdir().unwrap();
+        let dir = fs::canonicalize(dir_holder.path()).unwrap();
+        let a = dir.join("a.md");
         let paths = [a.to_string_lossy().into_owned()];
         fs::write(&a, []).unwrap();
         assert!(inspect(&paths).is_err());
@@ -221,11 +225,11 @@ mod tests {
         fs::write(&a, vec![b' '; MAX_TOTAL_BYTES as usize + 1]).unwrap();
         assert!(inspect(&paths).is_err());
         fs::write(&a, b"hello").unwrap();
-        let b = dir.path().join("b.md");
+        let b = dir.join("b.md");
         fs::hard_link(&a, &b).unwrap();
         assert!(inspect(&[paths[0].clone(), b.to_string_lossy().into_owned()]).is_err());
-        let link = dir.path().join("sub");
-        std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+        let link = dir.join("sub");
+        std::os::unix::fs::symlink(dir.as_path(), &link).unwrap();
         assert!(inspect(&[link.join("a.md").to_string_lossy().into_owned()]).is_err());
     }
 }

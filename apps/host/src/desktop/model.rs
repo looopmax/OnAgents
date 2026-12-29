@@ -71,7 +71,12 @@ fn compatible() -> bool {
         && std::is_x86_feature_detected!("f16c")
         && std::is_x86_feature_detected!("sse4.2")
 }
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn compatible() -> bool {
+    true
+}
+
+#[cfg(not(any(target_arch = "x86_64", all(target_os = "macos", target_arch = "aarch64"))))]
 fn compatible() -> bool {
     false
 }
@@ -105,6 +110,7 @@ pub fn status(dir: &Path) -> Model {
     info
 }
 
+#[cfg(target_os = "linux")]
 fn linux_kib(file: &str, name: &str) -> Option<u64> {
     fs::read_to_string(file).ok()?.lines().find_map(|s| {
         let mut fields = s.split_ascii_whitespace();
@@ -117,7 +123,19 @@ fn linux_kib(file: &str, name: &str) -> Option<u64> {
 }
 pub fn resources(dir: &Path, info: &mut Model) {
     info.disk_mib = (fs2::available_space(dir).unwrap_or(0) / MIB).min(u32::MAX.into()) as u32;
+    #[cfg(target_os = "linux")]
     let mut available = linux_kib("/proc/meminfo", "MemAvailable:").unwrap_or(0) * 1024;
+    #[cfg(target_os = "macos")]
+    let available = unsafe {
+        let pages = libc::sysconf(libc::_SC_PHYS_PAGES);
+        let page_size = libc::sysconf(libc::_SC_PAGESIZE);
+        if pages > 0 && page_size > 0 {
+            ((pages as u64) * (page_size as u64)) / 2
+        } else {
+            0
+        }
+    };
+    #[cfg(target_os = "linux")]
     let cgroup = |name: &str| -> Option<u64> {
         fs::read_to_string(format!("/sys/fs/cgroup/memory.{name}"))
             .ok()?
@@ -125,6 +143,7 @@ pub fn resources(dir: &Path, info: &mut Model) {
             .parse()
             .ok()
     };
+    #[cfg(target_os = "linux")]
     if let (Some(limit), Some(current)) = (cgroup("max"), cgroup("current")) {
         let inactive = linux_kib("/sys/fs/cgroup/memory.stat", "inactive_file").unwrap_or(0);
         available = available.min(limit.saturating_sub(current.saturating_sub(inactive)));

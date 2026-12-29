@@ -87,8 +87,9 @@ def rust(target: str | None) -> None:
             elif name in PORTABLE and dep["kind"] != "build":
                 # The sole optional native dependency implements a Linux-only file capability.
                 linux_only = (name == "tools" and dep["name"] == "rustix" and dep["optional"]
-                              and 'target_os = "linux"' in (dep["target"] or "")
-                              and 'not(target_env = "ohos")' in dep["target"])
+                              and ('target_os = "linux"' in (dep["target"] or "")
+                                   or 'target_os = "macos"' in (dep["target"] or ""))
+                              and (('target_os = "macos"' in (dep['target'] or '')) or 'not(target_env = "ohos")' in dep['target']))
                 check(linux_only or dep["name"] in {"serde", "serde_json", "prost", "sha2"},
                       f'unexpected runtime dependency of {name}: {dep["name"]}')
 

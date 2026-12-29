@@ -1,0 +1,107 @@
+//! Local Host model provider configuration. Stored as 0600 JSON in the Host
+//! data dir and hot-reloaded without restarting Host.
+
+use serde::{Deserialize, Serialize};
+use std::{fs, path::Path};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ModelProviderConfig {
+    #[serde(default = "default_mode")]
+    pub mode: String,
+    #[serde(default = "default_base_url")]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default = "default_model")]
+    pub model: String,
+    #[serde(default = "default_temperature")]
+    pub temperature: f32,
+    #[serde(default = "default_max_tokens")]
+    pub max_tokens: u32,
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+fn default_mode() -> String { "openai".into() }
+fn default_base_url() -> String { "https://api.openai.com/v1".into() }
+fn default_model() -> String { "gpt-4o-mini".into() }
+fn default_temperature() -> f32 { 0.7 }
+fn default_max_tokens() -> u32 { 1024 }
+fn default_timeout_secs() -> u64 { 180 }
+
+impl Default for ModelProviderConfig {
+    fn default() -> Self {
+        Self {
+            mode: default_mode(),
+            base_url: default_base_url(),
+            api_key: String::new(),
+            model: default_model(),
+            temperature: default_temperature(),
+            max_tokens: default_max_tokens(),
+            timeout_secs: default_timeout_secs(),
+        }
+    }
+}
+
+impl ModelProviderConfig {
+    pub fn load(path: &Path) -> Self {
+        fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn is_openai(&self) -> bool { self.mode == "openai" }
+
+    pub fn is_openai_ready(&self) -> bool {
+        self.is_openai()
+            && !self.base_url.trim().is_empty()
+            && !self.model.trim().is_empty()
+            && !self.api_key.trim().is_empty()
+            && self.temperature.is_finite()
+            && self.max_tokens > 0
+    }
+
+    pub fn chat_url(&self) -> String {
+        let b = self.base_url.trim().trim_end_matches('/');
+        if b.ends_with("/chat/completions") {
+            return b.to_owned();
+        }
+        // If only scheme://host[:port] given, default to /v1/chat/completions.
+        let after_scheme = b.split_once("://").map(|(_, rest)| rest).unwrap_or(b);
+        if !after_scheme.contains('/') {
+            format!("{b}/v1/chat/completions")
+        } else {
+            format!("{b}/chat/completions")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_url_variants() {
+        let mut c = ModelProviderConfig::default();
+        c.base_url = "https://api.openai.com/v1/".into();
+        assert_eq!(c.chat_url(), "https://api.openai.com/v1/chat/completions");
+        c.base_url = "http://127.0.0.1:11434/v1".into();
+        assert_eq!(c.chat_url(), "http://127.0.0.1:11434/v1/chat/completions");
+        c.base_url = "https://api.deepseek.com".into();
+        assert_eq!(c.chat_url(), "https://api.deepseek.com/v1/chat/completions");
+        c.base_url = "http://localhost:8000/custom/chat/completions".into();
+        assert_eq!(c.chat_url(), "http://localhost:8000/custom/chat/completions");
+    }
+
+    #[test]
+    fn partial_json_loads_defaults_and_readiness() {
+        let cfg: ModelProviderConfig = serde_json::from_str(r#"{"base_url":"http://127.0.0.1:9/v1","api_key":"k"}"#).unwrap();
+        assert_eq!(cfg.model, "gpt-4o-mini");
+        assert_eq!(cfg.timeout_secs, 180);
+        assert!(cfg.is_openai_ready());
+        assert!(!ModelProviderConfig::default().is_openai_ready(), "default blank api_key not ready");
+        assert!(!ModelProviderConfig { model: " ".into(), ..Default::default() }.is_openai_ready());
+        assert!(!ModelProviderConfig { mode: "local_gguf".into(), ..Default::default() }.is_openai_ready());
+    }
+}

@@ -2,6 +2,7 @@
 //! local embedding can publish an agent or authorize use of the model.
 mod control;
 mod mesh;
+mod punch;
 mod reconcile;
 pub use onagents_cluster::mailbox::Reservation;
 mod tls;
@@ -141,6 +142,10 @@ pub struct Links {
     offer: Option<Offer>,
     joining: Option<Joining>,
     server: Option<Server>,
+    punch_servers: Vec<Server>,
+    punch_endpoints: BTreeMap<String, (SocketAddrV4, quinn::Endpoint)>,
+    #[cfg(test)]
+    punched_received: usize,
     client: Client,
     live: BTreeMap<String, Report>,
     last_sync: Option<Instant>,
@@ -196,6 +201,10 @@ impl Links {
             offer: None,
             joining: None,
             server: None,
+            punch_servers: Vec::new(),
+            punch_endpoints: BTreeMap::new(),
+            #[cfg(test)]
+            punched_received: 0,
             client: Client::default(),
             live: BTreeMap::new(),
             last_sync: None,
@@ -272,17 +281,13 @@ impl Links {
         }
     }
 
-    fn configure(&mut self) -> Result<(), String> {
-        if !self.needs_listener() {
-            self.server = None;
-            return Ok(());
-        }
-        let config = if self.book.role() == HostRole::Manager {
+    fn server_config(&self) -> Result<quinn::ServerConfig, String> {
+        if self.book.role() == HostRole::Manager {
             self.key.server(
                 &self.book,
                 self.offer.is_some(),
                 self.offer.as_ref().and_then(|o| o.candidate.as_ref()),
-            )?
+            )
         } else {
             let manager = &self
                 .book
@@ -298,8 +303,24 @@ impl Links {
                         .map(|(_, r)| r.certificate.as_slice()),
                 ),
                 false,
-            )?
-        };
+            )
+        }
+    }
+
+    fn configure(&mut self) -> Result<(), String> {
+        if !self.needs_listener() {
+            self.server = None;
+            if let Ok(config) = self.server_config() {
+                for server in &self.punch_servers {
+                    server.configure(config.clone());
+                }
+            }
+            return Ok(());
+        }
+        let config = self.server_config()?;
+        for server in &self.punch_servers {
+            server.configure(config.clone());
+        }
         if let Some(server) = &self.server {
             server.configure(config)
         } else {
@@ -451,6 +472,8 @@ impl Links {
 
     fn reset_connection(&mut self) {
         self.client = Client::default();
+        self.punch_servers.clear();
+        self.punch_endpoints.clear();
         self.last_sync = None;
         self.directory.clear();
         self.mesh = mesh::Mesh::default();

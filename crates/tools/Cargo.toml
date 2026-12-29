@@ -11,7 +11,7 @@ serde.workspace = true
 [features]
 linux-files = ["dep:rustix"]
 
-[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
+[target.'cfg(all(any(target_os = "linux", target_os = "macos"), not(target_env = "ohos")))'.dependencies]
 rustix = { version = "1", features = ["fs"], optional = true }
 
 [dev-dependencies]

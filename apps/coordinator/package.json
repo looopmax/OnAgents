@@ -1,0 +1,10 @@
+{
+  "name": "@onagents/coordinator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "sync": "node scripts/sync-function.mjs",
+    "deploy:cloud": "bash scripts/deploy-cloud.sh"
+  }
+}

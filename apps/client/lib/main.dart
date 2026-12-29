@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -6,7 +8,10 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'local/page.dart';
 
-void main() => runApp(OnAgents(transport: applicationTransport()));
+Future<void> main() async {
+  unawaited(ensureLocalHostStarted());
+  runApp(OnAgents(transport: applicationTransport()));
+}
 
 class OnAgents extends StatelessWidget {
   const OnAgents({super.key, required this.transport});
@@ -47,7 +52,7 @@ class _Unavailable extends StatelessWidget {
                 Text('本机服务不可用', style: type(22, weight: FontWeight.w600)),
                 const SizedBox(height: 10),
                 Text(
-                  '请在 Linux 设备上使用完整安装包，或在 Android 上使用本机工作台。当前平台尚未接入本机服务。',
+                  '请在 Linux 或 macOS 设备上使用包含相邻 onagents-host 的桌面包，或在 Android 上使用本机工作台。',
                   textAlign: TextAlign.center,
                   style: type(14, color: subtle, height: 1.6),
                 ),

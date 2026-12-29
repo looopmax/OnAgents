@@ -434,3 +434,4 @@ async fn a_full_space_converges_and_only_the_revoked_member_loses_access() {
     assert!(!hosts[0].book.full());
 }
 mod delivery;
+mod punched;

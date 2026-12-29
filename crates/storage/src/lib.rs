@@ -10,6 +10,7 @@ mod sessions;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod team_tests;
 mod teams;
+pub mod workspaces;
 use onagents_core::wire::*;
 use onagents_memory::Memory;
 use onagents_scheduler::{interrupt, Journal, Record, Repository};
@@ -19,6 +20,7 @@ use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
+pub use workspaces::{AgentWorkspaceInfo, AgentWorkspaces, DEFAULT_AGENT};
 const HISTORY: u32 = 40;
 const DB: &str = "无法读取或保存本机数据，请检查磁盘和文件权限。";
 

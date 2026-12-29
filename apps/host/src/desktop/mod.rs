@@ -1,6 +1,8 @@
 //! Linux process boundary. Only authenticated local peers can send frames.
+mod coordinator;
 mod engine;
 mod model;
+mod provider;
 mod service;
 
 use fs2::FileExt;

@@ -1,5 +1,8 @@
 //! Optional Host transport. Discovery is untrusted and never grants membership.
+pub mod account;
 pub mod links;
+pub mod punch;
+pub mod sync;
 use onagents_core::wire::{DeviceProfile, DiscoveryView, NearbyDevice};
 use serde::{Deserialize, Serialize};
 use socket2::{Domain, Socket, Type};

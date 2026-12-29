@@ -113,7 +113,7 @@ impl Links {
         }
     }
 
-    fn participating(&self) -> bool {
+    pub(in crate::links) fn participating(&self) -> bool {
         self.retirement.is_none()
             && !self.directory_only
             && !self.book.paused

@@ -1,0 +1,1436 @@
+//! Supabase account session persistence, REST helpers, and auto-pair planning.
+
+use onagents_core::wire::HostRole;
+use serde::{Deserialize, Serialize};
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::{
+    collections::BTreeSet,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SessionFile {
+    pub supabase_url: String,
+    pub anon_key: String,
+    pub refresh_token: String,
+    pub access_token: String,
+    pub expires_at: i64,
+    pub user_id: String,
+}
+
+impl SessionFile {
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let meta =
+            fs::symlink_metadata(path).map_err(|_| "无法读取会话文件元数据。".to_string())?;
+        if !meta.file_type().is_file() {
+            return Err("会话路径不是普通文件。".into());
+        }
+        #[cfg(unix)]
+        {
+            if meta.permissions().mode() & 0o077 != 0 {
+                return Err("会话文件权限不安全，必须为 0600。".into());
+            }
+        }
+        let raw = fs::read(path).map_err(|_| "读取会话文件失败。".to_string())?;
+        let session: Self =
+            serde_json::from_slice(&raw).map_err(|_| "会话文件格式无效。".to_string())?;
+        if session.supabase_url.trim().is_empty()
+            || session.anon_key.trim().is_empty()
+            || session.refresh_token.trim().is_empty()
+            || session.user_id.trim().is_empty()
+        {
+            return Err("会话文件缺少必要字段。".into());
+        }
+        Ok(session)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let parent = match path.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p,
+            _ => return Err("会话文件目录无效。".into()),
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            let existed = parent.exists();
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(parent)
+                .map_err(|_| "创建会话目录失败。".to_string())?;
+            if !existed {
+                fs::set_permissions(parent, fs::Permissions::from_mode(0o700))
+                    .map_err(|_| "设置会话目录权限失败。".to_string())?;
+            }
+        }
+        #[cfg(not(unix))]
+        fs::create_dir_all(parent).map_err(|_| "创建会话目录失败。".to_string())?;
+
+        let mut rand = [0u8; 8];
+        getrandom::getrandom(&mut rand).map_err(|_| "生成临时文件名失败。".to_string())?;
+        let mut suffix = String::with_capacity(16);
+        for b in rand {
+            suffix.push_str(&format!("{b:02x}"));
+        }
+        let tmp: PathBuf = parent.join(format!(".session-{}-{suffix}.tmp", std::process::id()));
+
+        let result = (|| -> Result<(), String> {
+            #[cfg(unix)]
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&tmp)
+                .map_err(|_| "创建会话临时文件失败。".to_string())?;
+            #[cfg(not(unix))]
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp)
+                .map_err(|_| "创建会话临时文件失败。".to_string())?;
+
+            let bytes = serde_json::to_vec(self).map_err(|_| "序列化会话失败。".to_string())?;
+            file.write_all(&bytes)
+                .and_then(|_| file.sync_all())
+                .map_err(|_| "写入会话临时文件失败。".to_string())?;
+            #[cfg(unix)]
+            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))
+                .map_err(|_| "设置会话文件权限失败。".to_string())?;
+            fs::rename(&tmp, path).map_err(|_| "替换会话文件失败。".to_string())?;
+            #[cfg(unix)]
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+                .map_err(|_| "设置会话文件权限失败。".to_string())?;
+            if let Ok(dir) = fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+            Ok(())
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
+    }
+}
+
+#[derive(Clone)]
+pub struct SupabaseClient {
+    http: reqwest::Client,
+    base_url: String,
+    anon_key: String,
+}
+
+#[derive(Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    refresh_token: String,
+    expires_in: i64,
+    user: TokenUser,
+}
+
+#[derive(Deserialize)]
+struct TokenUser {
+    id: String,
+}
+
+fn url_encode(value: &str) -> String {
+    let mut out = String::new();
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn is_hex_64(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl SupabaseClient {
+    pub fn new(supabase_url: &str, anon_key: &str) -> Result<Self, String> {
+        let base_url = supabase_url.trim().trim_end_matches('/').to_string();
+        if base_url.is_empty() || anon_key.trim().is_empty() {
+            return Err("Supabase 地址或匿名密钥为空。".into());
+        }
+        if base_url.starts_with("https://") {
+            // Allowed.
+        } else if let Some(rest) = base_url.strip_prefix("http://") {
+            let authority = rest.split('/').next().unwrap_or("");
+            let host = if authority.starts_with('[') {
+                authority.split(']').next().unwrap_or("").to_string() + "]"
+            } else {
+                authority.split(':').next().unwrap_or("").to_string()
+            };
+            if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]") {
+                return Err("Supabase 地址必须使用 HTTPS（本机回环测试除外）。".into());
+            }
+        } else {
+            return Err("Supabase 地址必须使用 HTTPS。".into());
+        }
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .build()
+            .map_err(|_| "无法初始化 HTTP 客户端。".to_string())?;
+        Ok(Self {
+            http,
+            base_url,
+            anon_key: anon_key.to_string(),
+        })
+    }
+
+    async fn parse_token_response(&self, resp: reqwest::Response) -> Result<TokenResponse, String> {
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(Self::status_error(status.as_u16(), resp).await);
+        }
+        let parsed: TokenResponse = resp
+            .json()
+            .await
+            .map_err(|_| "解析登录响应失败。".to_string())?;
+        if parsed.access_token.is_empty()
+            || parsed.refresh_token.is_empty()
+            || parsed.user.id.is_empty()
+        {
+            return Err("登录响应缺少令牌或用户标识。".into());
+        }
+        Ok(parsed)
+    }
+
+    async fn status_error(status: u16, resp: reqwest::Response) -> String {
+        let text = resp.text().await.unwrap_or_default();
+        let snippet: String = text.chars().take(200).collect();
+        format!("Supabase 请求失败：HTTP {status} {snippet}")
+    }
+
+    pub async fn refresh(&self, session: &mut SessionFile, path: &Path) -> Result<(), String> {
+        if session.refresh_token.is_empty() {
+            return Err("缺少刷新令牌。".into());
+        }
+        let resp = self
+            .http
+            .post(format!(
+                "{}/auth/v1/token?grant_type=refresh_token",
+                self.base_url
+            ))
+            .header("apikey", &self.anon_key)
+            .json(&serde_json::json!({"refresh_token": session.refresh_token}))
+            .send()
+            .await
+            .map_err(|_| "刷新令牌网络请求失败。".to_string())?;
+        let token = self.parse_token_response(resp).await?;
+        session.access_token = token.access_token;
+        session.refresh_token = token.refresh_token;
+        session.expires_at = now_unix() + token.expires_in;
+        session.user_id = token.user.id;
+        session.save(path)
+    }
+
+    pub async fn access_token(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<String, String> {
+        if !session.access_token.is_empty() && session.expires_at - now_unix() > 60 {
+            return Ok(session.access_token.clone());
+        }
+        self.refresh(session, path).await?;
+        Ok(session.access_token.clone())
+    }
+
+    pub async fn login_password(&self, email: &str, password: &str) -> Result<SessionFile, String> {
+        let resp = self
+            .http
+            .post(format!(
+                "{}/auth/v1/token?grant_type=password",
+                self.base_url
+            ))
+            .header("apikey", &self.anon_key)
+            .json(&serde_json::json!({"email": email, "password": password}))
+            .send()
+            .await
+            .map_err(|_| "密码登录网络请求失败。".to_string())?;
+        let token = self.parse_token_response(resp).await?;
+        Ok(SessionFile {
+            supabase_url: self.base_url.clone(),
+            anon_key: self.anon_key.clone(),
+            refresh_token: token.refresh_token,
+            access_token: token.access_token,
+            expires_at: now_unix() + token.expires_in,
+            user_id: token.user.id,
+        })
+    }
+
+    async fn rest(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        prefer: Option<&str>,
+        body: Option<&serde_json::Value>,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<reqwest::Response, String> {
+        let token = self.access_token(session, path).await?;
+        let mut req = self
+            .http
+            .request(method, url)
+            .header("apikey", &self.anon_key)
+            .header("Authorization", format!("Bearer {token}"));
+        if let Some(p) = prefer {
+            req = req.header("Prefer", p);
+        }
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|_| "Supabase 数据请求网络失败。".to_string())?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(Self::status_error(status.as_u16(), resp).await);
+        }
+        Ok(resp)
+    }
+
+    pub async fn upsert_device(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        device: &DeviceRow,
+    ) -> Result<(), String> {
+        self.access_token(session, path).await?;
+        if session.user_id.is_empty() {
+            return Err("会话缺少用户标识。".into());
+        }
+        let mut row = device.clone();
+        row.user_id = session.user_id.clone();
+        let body = serde_json::to_value(&row).map_err(|_| "序列化设备信息失败。".to_string())?;
+        self.rest(
+            reqwest::Method::POST,
+            &format!(
+                "{}/rest/v1/devices?on_conflict=user_id,cert_sha256",
+                self.base_url
+            ),
+            Some("resolution=merge-duplicates,return=minimal"),
+            Some(&body),
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Authenticated JSON call to any path under base_url (REST or Edge
+    /// Functions). Returns HTTP status and parsed JSON even on 4xx/409 so the
+    /// caller can handle coordinator conflicts explicitly.
+    pub async fn bridge_request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+        session: &mut SessionFile,
+        session_path: &Path,
+    ) -> Result<serde_json::Value, String> {
+        if !path.starts_with('/') || path.starts_with("//") {
+            return Err("非法的 Supabase 路径。".into());
+        }
+        let token = self.access_token(session, session_path).await?;
+        let m = match method.to_ascii_uppercase().as_str() {
+            "POST" => reqwest::Method::POST,
+            "DELETE" => reqwest::Method::DELETE,
+            "PATCH" => reqwest::Method::PATCH,
+            _ => reqwest::Method::GET,
+        };
+        let mut req = self
+            .http
+            .request(m, format!("{}{}", self.base_url, path))
+            .header("apikey", &self.anon_key)
+            .header("Authorization", format!("Bearer {token}"));
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let resp = req
+            .send()
+            .await
+            .map_err(|_| "Supabase Bridge 网络请求失败。".to_string())?;
+        let status = resp.status().as_u16();
+        let text = resp
+            .text()
+            .await
+            .map_err(|_| "读取 Bridge 响应失败。".to_string())?;
+        let data = if text.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({"raw": text}))
+        };
+        Ok(serde_json::json!({"http_status": status, "data": data}))
+    }
+
+    pub async fn list_devices(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<Vec<DeviceRow>, String> {
+        let resp = self
+            .rest(
+                reqwest::Method::GET,
+                &format!(
+                    "{}/rest/v1/devices?revoked_at=is.null&select=*",
+                    self.base_url
+                ),
+                None,
+                None,
+                session,
+                path,
+            )
+            .await?;
+        resp.json()
+            .await
+            .map_err(|_| "解析设备列表失败。".to_string())
+    }
+
+    pub async fn publish_invite(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        invite: &InviteRow,
+    ) -> Result<(), String> {
+        self.access_token(session, path).await?;
+        if session.user_id.is_empty() {
+            return Err("会话缺少用户标识。".into());
+        }
+        let mut row = invite.clone();
+        row.user_id = session.user_id.clone();
+        let body = serde_json::to_value(&row).map_err(|_| "序列化邀请失败。".to_string())?;
+        self.rest(
+            reqwest::Method::POST,
+            &format!("{}/rest/v1/pairing_invites", self.base_url),
+            Some("return=minimal"),
+            Some(&body),
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_invites(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<Vec<InviteRow>, String> {
+        let resp = self
+            .rest(
+                reqwest::Method::GET,
+                &format!(
+                    "{}/rest/v1/pairing_invites?consumed_at=is.null&select=*",
+                    self.base_url
+                ),
+                None,
+                None,
+                session,
+                path,
+            )
+            .await?;
+        resp.json()
+            .await
+            .map_err(|_| "解析邀请列表失败。".to_string())
+    }
+
+    pub async fn consume_invite(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        invite_id: &str,
+    ) -> Result<(), String> {
+        if invite_id.is_empty() {
+            return Err("邀请标识为空。".into());
+        }
+        self.rest(
+            reqwest::Method::PATCH,
+            &format!(
+                "{}/rest/v1/pairing_invites?id=eq.{}",
+                self.base_url,
+                url_encode(invite_id)
+            ),
+            Some("return=minimal"),
+            Some(&serde_json::json!({"consumed_at": now_unix()})),
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn upsert_agent(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        agent: &AgentRow,
+    ) -> Result<(), String> {
+        self.access_token(session, path).await?;
+        if session.user_id.is_empty() {
+            return Err("会话缺少用户标识。".into());
+        }
+        let mut row = agent.clone();
+        row.user_id = session.user_id.clone();
+        let body = serde_json::to_value(&row).map_err(|_| "序列化 Agent 归属失败。".to_string())?;
+        self.rest(
+            reqwest::Method::POST,
+            &format!(
+                "{}/rest/v1/agents?on_conflict=device_id,agent_key",
+                self.base_url
+            ),
+            Some("resolution=merge-duplicates,return=minimal"),
+            Some(&body),
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_agents(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<Vec<AgentRow>, String> {
+        let resp = self
+            .rest(
+                reqwest::Method::GET,
+                &format!("{}/rest/v1/agents?select=*", self.base_url),
+                None,
+                None,
+                session,
+                path,
+            )
+            .await?;
+        resp.json()
+            .await
+            .map_err(|_| "解析 Agent 列表失败。".to_string())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn send_signal(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        from_cert: &str,
+        to_cert: &str,
+        kind: &str,
+        body: serde_json::Value,
+        ttl_secs: i64,
+    ) -> Result<(), String> {
+        let kind_len = kind.chars().count();
+        if !(1..=32).contains(&kind_len) || !is_hex_64(from_cert) || !is_hex_64(to_cert) {
+            return Err("信令参数无效。".into());
+        }
+        self.access_token(session, path).await?;
+        if session.user_id.is_empty() {
+            return Err("会话缺少用户标识。".into());
+        }
+        let row = SignalRow {
+            id: 0,
+            user_id: session.user_id.clone(),
+            from_cert: from_cert.to_string(),
+            to_cert: to_cert.to_string(),
+            kind: kind.to_string(),
+            body,
+            created_at: 0,
+            expires_at: now_unix() + ttl_secs,
+        };
+        self.rest(
+            reqwest::Method::POST,
+            &format!("{}/rest/v1/punch_signals", self.base_url),
+            Some("return=minimal"),
+            Some(&serde_json::to_value(&row).map_err(|_| "序列化信令失败。".to_string())?),
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn poll_signals(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        to_cert: &str,
+    ) -> Result<Vec<SignalRow>, String> {
+        if !is_hex_64(to_cert) {
+            return Err("信令接收方证书指纹无效。".into());
+        }
+        let resp = self
+            .rest(
+                reqwest::Method::GET,
+                &format!(
+                    "{}/rest/v1/punch_signals?to_cert=eq.{}&expires_at=gt.{}&order=id.asc&select=*",
+                    self.base_url,
+                    to_cert,
+                    now_unix()
+                ),
+                None,
+                None,
+                session,
+                path,
+            )
+            .await?;
+        resp.json()
+            .await
+            .map_err(|_| "解析信令列表失败。".to_string())
+    }
+
+    pub async fn delete_signals(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        ids: &[i64],
+    ) -> Result<(), String> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        if ids.iter().any(|id| *id <= 0) {
+            return Err("信令标识必须为正整数。".into());
+        }
+        let list = ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        self.rest(
+            reqwest::Method::DELETE,
+            &format!(
+                "{}/rest/v1/punch_signals?id=in.({list})",
+                self.base_url
+            ),
+            Some("return=minimal"),
+            None,
+            session,
+            path,
+        )
+        .await?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct DeviceRow {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_id: String,
+    #[serde(default)]
+    pub cert_sha256: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub endpoints: Vec<String>,
+    #[serde(default)]
+    pub space_id: String,
+    #[serde(default)]
+    pub last_seen_at: i64,
+    #[serde(default)]
+    pub revoked_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created_at: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct InviteRow {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_id: String,
+    #[serde(default)]
+    pub manager_host_id: String,
+    #[serde(default)]
+    pub space_id: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub expires_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumed_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct AgentRow {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_id: String,
+    #[serde(default)]
+    pub device_id: String,
+    #[serde(default)]
+    pub agent_key: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created_at: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SignalRow {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub id: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub user_id: String,
+    #[serde(default)]
+    pub from_cert: String,
+    #[serde(default)]
+    pub to_cert: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub body: serde_json::Value,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created_at: i64,
+    #[serde(default)]
+    pub expires_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PairAction {
+    CreateInvite,
+    Join(String),
+    Confirm(String),
+}
+
+/// Inputs for deterministic auto-pair planning. `needs_invite` should be computed by the
+/// caller (e.g. `has_unlinked_peer`: another unrevoked device of this account has a
+/// different or empty `space_id`). The caller is responsible for applying cooldown/backoff
+/// after a failed `Links::control` Confirm attempt so polling does not spam Confirm.
+#[derive(Clone, Copy)]
+pub struct PairContext<'a> {
+    pub role: HostRole,
+    pub paused: bool,
+    pub joining_in_progress: bool,
+    pub offer_waiting_for_peer: bool,
+    pub local_host_id: &'a str,
+    pub auto_join: bool,
+    pub auto_invite: bool,
+    pub needs_invite: bool,
+    pub pending_candidate_id: Option<&'a str>,
+    pub owned_certs: &'a BTreeSet<String>,
+    pub available_invites: &'a [InviteRow],
+    pub now_epoch: i64,
+}
+
+pub fn plan_auto_pair(ctx: &PairContext<'_>) -> Option<PairAction> {
+    if ctx.paused || ctx.role == HostRole::Participant {
+        return None;
+    }
+    if ctx.role == HostRole::Manager && !ctx.joining_in_progress {
+        if let Some(id) = ctx.pending_candidate_id {
+            if !id.is_empty() && id != ctx.local_host_id && ctx.owned_certs.contains(id) {
+                return Some(PairAction::Confirm(id.to_string()));
+            }
+        }
+        if !ctx.offer_waiting_for_peer
+            && ctx.auto_invite
+            && ctx.needs_invite
+            && ctx.pending_candidate_id.is_none()
+        {
+            return Some(PairAction::CreateInvite);
+        }
+    }
+    if ctx.role == HostRole::Standalone && !ctx.joining_in_progress && ctx.auto_join {
+        let best = ctx
+            .available_invites
+            .iter()
+            .filter(|inv| {
+                inv.expires_at > ctx.now_epoch
+                    && inv.manager_host_id != ctx.local_host_id
+                    && !inv.code.is_empty()
+            })
+            .max_by(|a, b| {
+                a.created_at
+                    .cmp(&b.created_at)
+                    .then_with(|| b.id.cmp(&a.id))
+            });
+        if let Some(inv) = best {
+            return Some(PairAction::Join(inv.code.clone()));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc, Mutex,
+        },
+        thread,
+    };
+
+    #[derive(Clone, Debug)]
+    struct Recorded {
+        method: String,
+        path: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    }
+
+    impl Recorded {
+        fn header(&self, name: &str) -> Option<&str> {
+            self.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+        }
+        fn json(&self) -> serde_json::Value {
+            serde_json::from_slice(&self.body).unwrap()
+        }
+    }
+
+    struct MockServer {
+        url: String,
+        requests: Arc<Mutex<Vec<Recorded>>>,
+        stop: Arc<AtomicBool>,
+        handle: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Drop for MockServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(h) = self.handle.take() {
+                let _ = h.join();
+            }
+        }
+    }
+
+    fn start_mock<F>(handler: F) -> MockServer
+    where
+        F: Fn(&Recorded) -> (u16, String) + Send + Sync + 'static,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let url = format!("http://{addr}");
+        let requests: Arc<Mutex<Vec<Recorded>>> = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let reqs_t = Arc::clone(&requests);
+        let stop_t = Arc::clone(&stop);
+        let handler = Arc::new(handler);
+        let handle = thread::spawn(move || {
+            while !stop_t.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        stream.set_read_timeout(Some(Duration::from_secs(3))).ok();
+                        stream.set_write_timeout(Some(Duration::from_secs(3))).ok();
+                        let mut buf = Vec::new();
+                        let mut tmp = [0u8; 4096];
+                        let header_end = loop {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break pos + 4;
+                            }
+                            match stream.read(&mut tmp) {
+                                Ok(0) | Err(_) => break 0,
+                                Ok(n) => {
+                                    buf.extend_from_slice(&tmp[..n]);
+                                    if buf.len() > 262144 {
+                                        break 0;
+                                    }
+                                }
+                            }
+                        };
+                        if header_end == 0 {
+                            continue;
+                        }
+                        let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+                        let mut lines = head.lines();
+                        let req_line = lines.next().unwrap_or("");
+                        let mut parts = req_line.split_whitespace();
+                        let method = parts.next().unwrap_or("").to_string();
+                        let path = parts.next().unwrap_or("").to_string();
+                        let mut headers = Vec::new();
+                        let mut content_len = 0usize;
+                        for line in lines {
+                            if let Some((k, v)) = line.split_once(':') {
+                                let k = k.trim().to_string();
+                                let v = v.trim().to_string();
+                                if k.eq_ignore_ascii_case("content-length") {
+                                    content_len = v.parse().unwrap_or(0);
+                                }
+                                headers.push((k, v));
+                            }
+                        }
+                        while buf.len() < header_end + content_len {
+                            match stream.read(&mut tmp) {
+                                Ok(0) | Err(_) => break,
+                                Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                            }
+                        }
+                        let rec = Recorded {
+                            method,
+                            path,
+                            headers,
+                            body: buf
+                                [header_end..header_end + content_len.min(buf.len() - header_end)]
+                                .to_vec(),
+                        };
+                        let (status, resp_body) = handler(&rec);
+                        reqs_t.lock().unwrap().push(rec);
+                        let reason = match status {
+                            200 => "OK",
+                            201 => "Created",
+                            204 => "No Content",
+                            401 => "Unauthorized",
+                            403 => "Forbidden",
+                            _ => "Status",
+                        };
+                        let resp = format!(
+                            "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                            resp_body.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(3));
+                    }
+                    Err(_) => thread::sleep(Duration::from_millis(5)),
+                }
+            }
+        });
+        MockServer {
+            url,
+            requests,
+            stop,
+            handle: Some(handle),
+        }
+    }
+
+    fn sample_session(url: &str) -> SessionFile {
+        SessionFile {
+            supabase_url: url.to_string(),
+            anon_key: "anon-public".into(),
+            refresh_token: "refresh-secret-1".into(),
+            access_token: "access-secret-1".into(),
+            expires_at: now_unix() + 3600,
+            user_id: "user-1".into(),
+        }
+    }
+
+    fn token_json(access: &str, refresh: &str, uid: &str) -> String {
+        serde_json::json!({
+            "access_token": access,
+            "refresh_token": refresh,
+            "expires_in": 3600,
+            "user": {"id": uid}
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn agent_rows_post_and_list_with_ownership_fields() {
+        let device_id = "11111111-2222-4333-8444-555555555555";
+        let server = start_mock(|rec| {
+            if rec.method == "GET" {
+                (
+                    200,
+                    serde_json::json!([{
+                        "id": "a-1",
+                        "user_id": "user-1",
+                        "device_id": "11111111-2222-4333-8444-555555555555",
+                        "agent_key": "primary",
+                        "name": "写作助手",
+                        "workspace_id": "writer-dir"
+                    }])
+                    .to_string(),
+                )
+            } else {
+                (201, String::new())
+            }
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.json");
+        let mut session = sample_session(&server.url);
+        let row = AgentRow {
+            device_id: device_id.into(),
+            agent_key: "primary".into(),
+            name: "写作助手".into(),
+            workspace_id: "writer-dir".into(),
+            ..Default::default()
+        };
+        client
+            .upsert_agent(&mut session, &path, &row)
+            .await
+            .unwrap();
+        let listed = client.list_agents(&mut session, &path).await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].workspace_id, "writer-dir");
+        assert_eq!(listed[0].device_id, device_id);
+        let recorded = server.requests.lock().unwrap();
+        let post = recorded.iter().find(|r| r.method == "POST").unwrap();
+        assert!(post.path.contains("on_conflict=device_id,agent_key"));
+        assert_eq!(post.json()["user_id"], "user-1");
+        assert_eq!(post.json()["device_id"], device_id);
+    }
+
+    #[test]
+    fn session_save_load_permissions_and_temp_safety() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("nested");
+        let path = sub.join("session.json");
+        let s = sample_session("https://sb.example.com");
+        s.save(&path).unwrap();
+        assert_eq!(SessionFile::load(&path).unwrap(), s);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(SessionFile::load(&path).is_err());
+            s.save(&path).unwrap();
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+
+        fs::write(sub.join(".session-stale.tmp"), b"garbage").unwrap();
+        let mut s2 = s.clone();
+        s2.access_token.clear();
+        s2.save(&path).unwrap();
+        let loaded = SessionFile::load(&path).unwrap();
+        assert_eq!(loaded.access_token, "");
+        assert_eq!(loaded.refresh_token, s.refresh_token);
+        let leftovers: Vec<_> = fs::read_dir(&sub)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with(".session-"))
+            .collect();
+        assert_eq!(leftovers, vec![".session-stale.tmp".to_string()]);
+
+        assert!(SessionFile::load(&sub).is_err());
+    }
+
+    #[test]
+    fn client_url_validation() {
+        assert!(SupabaseClient::new("http://example.com", "k").is_err());
+        assert!(SupabaseClient::new("http://192.168.1.5:8000", "k").is_err());
+        assert!(SupabaseClient::new("ftp://127.0.0.1", "k").is_err());
+        assert!(SupabaseClient::new("https://example.com/", "k").is_ok());
+        assert!(SupabaseClient::new("http://127.0.0.1:54321", "k").is_ok());
+        assert!(SupabaseClient::new("http://localhost:54321", "k").is_ok());
+        assert!(SupabaseClient::new("http://[::1]:54321", "k").is_ok());
+        assert!(SupabaseClient::new("https://example.com", "").is_err());
+    }
+
+    #[tokio::test]
+    async fn access_token_cached_and_refresh_rotation_persists() {
+        let server = start_mock(|rec| {
+            if rec.path.contains("grant_type=refresh_token") {
+                (200, token_json("access-new", "refresh-rotated", "user-42"))
+            } else {
+                (404, "{}".into())
+            }
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let mut s = sample_session(&server.url);
+        s.save(&path).unwrap();
+
+        let cached = client.access_token(&mut s, &path).await.unwrap();
+        assert_eq!(cached, "access-secret-1");
+        assert_eq!(server.requests.lock().unwrap().len(), 0);
+
+        s.expires_at = now_unix() + 30;
+        let fresh = client.access_token(&mut s, &path).await.unwrap();
+        assert_eq!(fresh, "access-new");
+        assert_eq!(s.refresh_token, "refresh-rotated");
+        assert_eq!(s.user_id, "user-42");
+        assert!(s.expires_at > now_unix() + 3500);
+
+        let on_disk = SessionFile::load(&path).unwrap();
+        assert_eq!(on_disk.refresh_token, "refresh-rotated");
+        assert_eq!(on_disk.access_token, "access-new");
+        assert_eq!(on_disk.user_id, "user-42");
+
+        let reqs = server.requests.lock().unwrap();
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(reqs[0].method, "POST");
+        assert_eq!(reqs[0].path, "/auth/v1/token?grant_type=refresh_token");
+        assert_eq!(reqs[0].header("apikey"), Some("anon-public"));
+        assert_eq!(reqs[0].json()["refresh_token"], "refresh-secret-1");
+    }
+
+    #[tokio::test]
+    async fn login_password_grant_and_user_id() {
+        let server = start_mock(|rec| {
+            if rec.path == "/auth/v1/token?grant_type=password" {
+                (200, token_json("at-login", "rt-login", "user-77"))
+            } else {
+                (400, "{}".into())
+            }
+        });
+        let client = SupabaseClient::new(&format!("{}/", server.url), "anon-public").unwrap();
+        let s = client
+            .login_password("alice@example.com", "pw-123")
+            .await
+            .unwrap();
+        assert_eq!(s.user_id, "user-77");
+        assert_eq!(s.access_token, "at-login");
+        assert_eq!(s.refresh_token, "rt-login");
+        assert_eq!(s.supabase_url, server.url);
+        assert_eq!(s.anon_key, "anon-public");
+        let reqs = server.requests.lock().unwrap();
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(reqs[0].json()["email"], "alice@example.com");
+        assert_eq!(reqs[0].json()["password"], "pw-123");
+    }
+
+    #[tokio::test]
+    async fn upsert_device_headers_and_body_shape() {
+        let server = start_mock(|r| {
+            if r.method == "GET" {
+                (200, "[]".into())
+            } else {
+                (201, String::new())
+            }
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let mut s = sample_session(&server.url);
+        s.save(&path).unwrap();
+        let dev = DeviceRow {
+            id: String::new(),
+            user_id: String::new(),
+            cert_sha256: "ab".repeat(32),
+            name: "Desk".into(),
+            platform: "macos".into(),
+            endpoints: vec!["192.168.1.2:1".into()],
+            space_id: "space-1".into(),
+            last_seen_at: 12345,
+            revoked_at: None,
+            created_at: 0,
+        };
+        client.upsert_device(&mut s, &path, &dev).await.unwrap();
+        {
+            let reqs = server.requests.lock().unwrap();
+            assert_eq!(reqs.len(), 1);
+            let r = &reqs[0];
+            assert_eq!(r.method, "POST");
+            assert!(r.path.contains("/rest/v1/devices"));
+            assert!(r.path.contains("on_conflict=user_id,cert_sha256"));
+            assert_eq!(r.header("apikey"), Some("anon-public"));
+            assert_eq!(r.header("Authorization"), Some("Bearer access-secret-1"));
+            assert_eq!(
+                r.header("Prefer"),
+                Some("resolution=merge-duplicates,return=minimal")
+            );
+            let body = r.json();
+            assert_eq!(body["user_id"], "user-1");
+            assert_eq!(body["last_seen_at"], 12345);
+            assert!(body.get("id").is_none());
+            assert!(body.get("created_at").is_none());
+        }
+        let listed = client.list_devices(&mut s, &path).await.unwrap();
+        assert!(listed.is_empty() || listed[0].cert_sha256 == dev.cert_sha256);
+    }
+
+    #[tokio::test]
+    async fn invites_and_signals_endpoints() {
+        let server = start_mock(|rec| match (rec.method.as_str(), rec.path.as_str()) {
+            ("POST", p) if p.starts_with("/rest/v1/pairing_invites") => (201, String::new()),
+            ("GET", p) if p.starts_with("/rest/v1/pairing_invites") => {
+                (200, "[{\"id\":\"inv-1\",\"code\":\"c1\"}]".into())
+            }
+            ("PATCH", p) if p.starts_with("/rest/v1/pairing_invites") => (200, String::new()),
+            ("POST", p) if p.starts_with("/rest/v1/punch_signals") => (201, String::new()),
+            ("GET", p) if p.starts_with("/rest/v1/punch_signals") => (
+                200,
+                format!(
+                    "[{{\"id\":3,\"kind\":\"punch\",\"body\":{{}},\"expires_at\":{}}}]",
+                    now_unix() + 60
+                ),
+            ),
+            ("DELETE", p) if p.starts_with("/rest/v1/punch_signals") => (204, String::new()),
+            _ => (404, "{}".into()),
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let mut s = sample_session(&server.url);
+
+        let inv = InviteRow {
+            id: String::new(),
+            user_id: String::new(),
+            manager_host_id: "m".repeat(64),
+            space_id: "space-9".into(),
+            code: "123456".into(),
+            expires_at: now_unix() + 600,
+            consumed_at: None,
+            created_at: 0,
+        };
+        client.publish_invite(&mut s, &path, &inv).await.unwrap();
+        let invites = client.list_invites(&mut s, &path).await.unwrap();
+        assert_eq!(invites.len(), 1);
+        client.consume_invite(&mut s, &path, "inv-1").await.unwrap();
+
+        assert!(client
+            .send_signal(
+                &mut s,
+                &path,
+                "bad",
+                &"b".repeat(64),
+                "punch",
+                serde_json::json!({}),
+                30
+            )
+            .await
+            .is_err());
+        assert!(client
+            .send_signal(
+                &mut s,
+                &path,
+                &"a".repeat(64),
+                &"b".repeat(64),
+                "",
+                serde_json::json!({}),
+                30
+            )
+            .await
+            .is_err());
+
+        let from = "a".repeat(64);
+        let to = "b".repeat(64);
+        client
+            .send_signal(
+                &mut s,
+                &path,
+                &from,
+                &to,
+                "punch",
+                serde_json::json!({"x":1}),
+                30,
+            )
+            .await
+            .unwrap();
+        let sigs = client.poll_signals(&mut s, &path, &to).await.unwrap();
+        assert_eq!(sigs.len(), 1);
+        assert_eq!(sigs[0].id, 3);
+
+        let before = server.requests.lock().unwrap().len();
+        client.delete_signals(&mut s, &path, &[]).await.unwrap();
+        assert!(client.delete_signals(&mut s, &path, &[0]).await.is_err());
+        assert!(client.delete_signals(&mut s, &path, &[-2]).await.is_err());
+        assert_eq!(server.requests.lock().unwrap().len(), before);
+        client.delete_signals(&mut s, &path, &[3, 7]).await.unwrap();
+
+        let reqs = server.requests.lock().unwrap();
+        let pub_inv = reqs
+            .iter()
+            .find(|r| r.method == "POST" && r.path.starts_with("/rest/v1/pairing_invites"))
+            .unwrap();
+        assert_eq!(pub_inv.header("Prefer"), Some("return=minimal"));
+        assert_eq!(pub_inv.json()["user_id"], "user-1");
+        assert!(pub_inv.json().get("consumed_at").is_none());
+
+        let patch = reqs.iter().find(|r| r.method == "PATCH").unwrap();
+        assert!(patch.path.contains("id=eq.inv-1"));
+        assert!(patch.json()["consumed_at"].as_i64().unwrap() > 0);
+
+        let post_sig = reqs
+            .iter()
+            .find(|r| r.method == "POST" && r.path.starts_with("/rest/v1/punch_signals"))
+            .unwrap();
+        assert_eq!(post_sig.json()["from_cert"], from);
+        assert_eq!(post_sig.json()["user_id"], "user-1");
+        assert!(post_sig.json().get("id").is_none());
+
+        let get_sig = reqs
+            .iter()
+            .find(|r| r.method == "GET" && r.path.starts_with("/rest/v1/punch_signals"))
+            .unwrap();
+        assert!(get_sig.path.contains(&format!("to_cert=eq.{to}")));
+        assert!(get_sig.path.contains("expires_at=gt."));
+        assert!(get_sig.path.contains("order=id.asc"));
+
+        let del = reqs.iter().find(|r| r.method == "DELETE").unwrap();
+        assert!(del.path.contains("id=in.(3,7)"));
+        assert_eq!(del.header("Prefer"), Some("return=minimal"));
+    }
+
+    #[tokio::test]
+    async fn errors_redact_tokens_and_refresh_failure_preserves_file() {
+        let server = start_mock(|rec| {
+            if rec.path.contains("grant_type=refresh_token") {
+                (401, "{\"message\":\"bad refresh\"}".into())
+            } else {
+                (403, "{\"message\":\"rls denied\"}".into())
+            }
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let mut s = sample_session(&server.url);
+        s.save(&path).unwrap();
+
+        s.expires_at = now_unix() - 5;
+        let err = client.access_token(&mut s, &path).await.unwrap_err();
+        assert!(err.contains("401"), "{err}");
+        assert!(!err.contains("refresh-secret-1"));
+        assert!(!err.contains("access-secret-1"));
+        assert_eq!(
+            SessionFile::load(&path).unwrap().refresh_token,
+            "refresh-secret-1"
+        );
+
+        s.expires_at = now_unix() + 3600;
+        let dev = DeviceRow {
+            cert_sha256: "ab".repeat(32),
+            name: "Desk".into(),
+            platform: "macos".into(),
+            ..Default::default()
+        };
+        let err = client.upsert_device(&mut s, &path, &dev).await.unwrap_err();
+        assert!(err.contains("403"), "{err}");
+        assert!(!err.contains("access-secret-1"));
+        assert!(!err.contains("anon-public"));
+    }
+
+    fn invite(id: &str, mgr: &str, code: &str, created: i64, expires: i64) -> InviteRow {
+        InviteRow {
+            id: id.into(),
+            user_id: String::new(),
+            manager_host_id: mgr.into(),
+            space_id: "sp".into(),
+            code: code.into(),
+            expires_at: expires,
+            consumed_at: None,
+            created_at: created,
+        }
+    }
+
+    #[test]
+    fn planner_rules_and_priorities() {
+        let local = "self-host";
+        let now = 10_000;
+        let owned: BTreeSet<String> = ["owned-cert".to_string(), "peer2".to_string()]
+            .into_iter()
+            .collect();
+        let empty_owned = BTreeSet::new();
+        let invites = vec![
+            invite("i1", "mgrA", "code-old", 100, now + 100),
+            invite("i2", "mgrB", "code-new", 200, now + 100),
+            invite("i3", local, "code-self", 300, now + 100),
+            invite("i4", "mgrC", "code-expired", 400, now - 1),
+            invite("i5", "mgrD", "", 500, now + 100),
+        ];
+
+        let base = PairContext {
+            role: HostRole::Standalone,
+            paused: false,
+            joining_in_progress: false,
+            offer_waiting_for_peer: false,
+            local_host_id: local,
+            auto_join: true,
+            auto_invite: false,
+            needs_invite: false,
+            pending_candidate_id: None,
+            owned_certs: &owned,
+            available_invites: &invites,
+            now_epoch: now,
+        };
+        assert_eq!(
+            plan_auto_pair(&base),
+            Some(PairAction::Join("code-new".into()))
+        );
+
+        let mut c = base;
+        c.paused = true;
+        assert_eq!(plan_auto_pair(&c), None);
+        c.paused = false;
+        c.role = HostRole::Participant;
+        c.pending_candidate_id = Some("owned-cert");
+        c.auto_invite = true;
+        c.needs_invite = true;
+        assert_eq!(plan_auto_pair(&c), None);
+
+        c = base;
+        c.joining_in_progress = true;
+        assert_eq!(plan_auto_pair(&c), None);
+
+        c = base;
+        c.role = HostRole::Manager;
+        c.auto_join = false;
+        c.auto_invite = true;
+        c.needs_invite = true;
+        assert_eq!(plan_auto_pair(&c), Some(PairAction::CreateInvite));
+
+        let mgr = c;
+        c.needs_invite = false;
+        assert_eq!(plan_auto_pair(&c), None);
+        c = mgr;
+        c.auto_invite = false;
+        assert_eq!(plan_auto_pair(&c), None);
+        c = mgr;
+        c.offer_waiting_for_peer = true;
+        assert_eq!(plan_auto_pair(&c), None);
+        c = mgr;
+        c.joining_in_progress = true;
+        assert_eq!(plan_auto_pair(&c), None);
+
+        c = mgr;
+        c.pending_candidate_id = Some("owned-cert");
+        assert_eq!(
+            plan_auto_pair(&c),
+            Some(PairAction::Confirm("owned-cert".into()))
+        );
+        c.pending_candidate_id = Some("stranger-cert");
+        assert_eq!(plan_auto_pair(&c), None);
+        c.pending_candidate_id = Some("owned-cert");
+        c.owned_certs = &empty_owned;
+        assert_eq!(plan_auto_pair(&c), None);
+        c = mgr;
+        c.pending_candidate_id = Some(local);
+        assert_eq!(plan_auto_pair(&c), None);
+
+        let tie = vec![
+            invite("b", "mgrA", "code-b", 200, now + 50),
+            invite("a", "mgrA", "code-a", 200, now + 50),
+        ];
+        let mut tie_ctx = base;
+        tie_ctx.available_invites = &tie;
+        assert_eq!(
+            plan_auto_pair(&tie_ctx),
+            Some(PairAction::Join("code-a".into()))
+        );
+    }
+}

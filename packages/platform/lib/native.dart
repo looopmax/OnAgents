@@ -7,7 +7,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 String get _host =>
     '${File(Platform.resolvedExecutable).parent.path}/onagents-host';
 
-bool get localAvailable => Platform.isLinux && File(_host).existsSync();
+bool get localAvailable =>
+    (Platform.isLinux || Platform.isMacOS) && File(_host).existsSync();
 
 LocalTransport localTransport() {
   final home = Platform.environment['HOME'];
@@ -41,7 +42,8 @@ class NativeTransport extends BinaryTransport {
       socket = await Socket.connect(endpoint, 0, timeout: timeout);
     } on SocketException catch (e) {
       // Linux ENOENT and ECONNREFUSED (including a stale socket after a crash).
-      if (Platform.isLinux && const {2, 111}.contains(e.osError?.errorCode)) {
+      if ((Platform.isLinux || Platform.isMacOS) &&
+          const {2, 61, 111}.contains(e.osError?.errorCode)) {
         throw const HarnessUnavailable();
       }
       rethrow;
@@ -69,4 +71,22 @@ class NativeTransport extends BinaryTransport {
       socket.destroy();
     }
   }
+}
+
+Future<void> ensureLocalHostStarted() async {
+  if (!localAvailable) return;
+  final home = Platform.environment['HOME'];
+  final socketPath = home != null && home.startsWith('/') ? '$home/.local/share/onagents/host.sock' : '';
+  if (socketPath.isNotEmpty) {
+    try {
+      final s = await Socket.connect(
+        InternetAddress(socketPath, type: InternetAddressType.unix),
+        0,
+        timeout: const Duration(milliseconds: 800),
+      );
+      s.destroy();
+      return;
+    } catch (_) {}
+  }
+  await Process.start(_host, const [], mode: ProcessStartMode.detached);
 }
