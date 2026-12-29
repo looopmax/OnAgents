@@ -1,6 +1,6 @@
 //! Same-account discovery is independent of space membership. No route,
 //! credentials, model settings, or instructions cross this boundary.
-use crate::account::{AgentRow, DeviceRow};
+use crate::{AgentRow, DeviceRow};
 use onagents_core::{
     device::{valid_name, valid_profile},
     wire::{AccountAgent, AccountDevice, AccountDirectory, ChatAgent},
@@ -48,7 +48,7 @@ fn managed(row: &AgentRow) -> bool {
         && row.workspace_id == row.agent_key
 }
 
-pub(crate) fn changed_profiles(
+pub fn changed_profiles(
     desired: &[PublishedProfile],
     current: &[AgentRow],
     owner: &str,
@@ -100,7 +100,7 @@ fn usable_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
-pub(crate) fn active_device(row: &DeviceRow, owner: &str) -> bool {
+pub fn active_device(row: &DeviceRow, owner: &str) -> bool {
     !owner.is_empty()
         && row.user_id == owner
         && usable_id(&row.id)
@@ -110,7 +110,7 @@ pub(crate) fn active_device(row: &DeviceRow, owner: &str) -> bool {
 }
 
 #[derive(Default)]
-pub(crate) struct Roster {
+pub struct Roster {
     local: String,
     peers: Vec<(AccountDevice, i64)>,
     // Cloud row id -> opaque local profile key, never exposed in the UI.

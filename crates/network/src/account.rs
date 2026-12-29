@@ -1,6 +1,7 @@
 //! Supabase account session persistence, REST helpers, and auto-pair planning.
 
 use onagents_core::wire::HostRole;
+pub use onagents_mail::{AgentRow, DeviceRow};
 use serde::{Deserialize, Serialize};
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -749,30 +750,6 @@ impl SupabaseClient {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct DeviceRow {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub id: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub user_id: String,
-    #[serde(default)]
-    pub cert_sha256: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub platform: String,
-    #[serde(default)]
-    pub endpoints: Vec<String>,
-    #[serde(default)]
-    pub space_id: String,
-    #[serde(default)]
-    pub last_seen_at: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revoked_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub created_at: i64,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct InviteRow {
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -789,24 +766,6 @@ pub struct InviteRow {
     pub expires_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub consumed_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub created_at: i64,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct AgentRow {
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub id: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub user_id: String,
-    #[serde(default)]
-    pub device_id: String,
-    #[serde(default)]
-    pub agent_key: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub workspace_id: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub created_at: i64,
 }

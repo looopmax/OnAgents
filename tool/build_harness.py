@@ -29,7 +29,7 @@ def prepare(stage: Path, with_hosts: bool = False) -> str:
     manifest = (ROOT / "Cargo.toml").read_text()
     workspace = tomllib.loads(manifest)["workspace"]
     version = workspace["package"]["version"]
-    members = {f"crates/{name}" for name in PORTABLE | {"storage", "mobile"}}
+    members = {f"crates/{name}" for name in PORTABLE | {"storage", "mobile", "mail"}}
     members.add("tests/embedded")
     if with_hosts:
         members.add("crates/network")
@@ -86,7 +86,7 @@ def main() -> None:
         version = prepare(stage, args.with_hosts)
         # Keep the compiler output outside the source tree and the archive.
         env = {**os.environ, "CARGO_TARGET_DIR": str(Path(tmp) / "target")}
-        packages = ["bridge", "cluster", "embedded", "mobile", "storage"]
+        packages = ["bridge", "cluster", "embedded", "mail", "mobile", "storage"]
         if args.with_hosts:
             packages.append("network")
         flags = [arg for pkg in packages for arg in ("-p", f"onagents-{pkg}")]

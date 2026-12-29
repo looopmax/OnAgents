@@ -19,8 +19,9 @@ RUST = {
     "runtime": {"core", "models", "scheduler", "tools"},
     "bridge": {"core", "runtime"},
     "cluster": {"core"},
-    "network": {"core", "cluster"},
-    "mobile": {"bridge", "core", "runtime", "storage", "tools"},
+    "mail": {"core", "cluster"},
+    "network": {"core", "cluster", "mail"},
+    "mobile": {"bridge", "core", "mail", "runtime", "storage", "tools"},
     "storage": {"core", "cluster", "memory", "scheduler"},
     "host": {"bridge", "core", "models", "network", "runtime", "storage", "tools"},
 }
@@ -106,6 +107,11 @@ def rust(target: str | None) -> None:
         and name.removeprefix("onagents-") not in PORTABLE
     }
     check(not blocked, f"Harness links {sorted(blocked)}")
+    mail = cargo("tree", "--edges", "normal", "--prefix", "none", "-p", "onagents-mail", *args)
+    imported = {line.split()[0] for line in mail.splitlines() if line.strip()}
+    denied = imported & (forbidden | {"onagents-host", "onagents-network", "onagents-storage",
+                                      "onagents-runtime", "onagents-bridge", "onagents-mobile"})
+    check(not denied, f"Account mail links {sorted(denied)}")
     # The mobile adapter may own SQLite, never the desktop executor, LAN
     # stack, or the desktop-only file capability.
     mobile = cargo("tree", "--edges", "normal", "--prefix", "none", "-p", "onagents-mobile", *args)

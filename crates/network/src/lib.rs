@@ -1,8 +1,7 @@
 //! Optional Host transport. Discovery is untrusted and never grants membership.
 pub mod account;
 pub mod direct;
-pub mod directory;
-pub mod envelope;
+pub use onagents_mail::{directory, envelope};
 pub mod links;
 pub mod punch;
 pub mod sync;

@@ -10,7 +10,7 @@ if [[ $# == 0 ]]; then
 fi
 
 for triple in "$@"; do
-  printf 'Building embeddable Harness and v3 bridge for %s\n' "$triple"
+  printf 'Building embeddable Harness with v3 bridge and account mail for %s\n' "$triple"
   python3 tool/check_architecture.py --rust-only --target "$triple"
-  cargo build --locked --lib -p onagents-runtime -p onagents-bridge -p onagents-cluster --target "$triple"
+  cargo build --locked --lib -p onagents-runtime -p onagents-bridge -p onagents-cluster -p onagents-mail --target "$triple"
 done

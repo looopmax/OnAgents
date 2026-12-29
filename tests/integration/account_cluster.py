@@ -47,7 +47,8 @@ def main():
                 path = fx.sign_in(home, account)
                 sessions[name] = json.loads(path.read_text())
             child = subprocess.Popen(
-                [binary], env={**os.environ, "HOME": str(home),
+                [os.environ.get("ONAGENTS_TEST_PEER_HOST", binary) if name == "B" else binary],
+                env={**os.environ, "HOME": str(home),
                                "XDG_DATA_HOME": str(home / ".local/share"),
                                "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"},
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
