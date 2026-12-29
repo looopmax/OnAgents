@@ -1,29 +1,16 @@
 # 基于 Supabase 的账号体系与跨 NAT Host 直连
 
-本文档说明如何在不自建后端服务器的前提下，用免费的 Supabase（Auth + Postgres/PostgREST）实现中心化账号、设备与 Agent 目录，并让同一账号下的不同 Host 通过 UDP 打洞（NAT hole punching）直连。
+OnAgents 使用 Supabase 处理 GitHub 登录、账号目录、中继和部分工作区同步。用托管项目可以免去自建服务器。两台桌面 Host 在局域网也可以直接配对和投递。登录与账号同步依赖联网，具体操作见[工作台说明](workspace.md)。
 
 ## 1. 角色分工与架构边界
 
-- **Supabase 只做控制面**：用户登录与令牌刷新（GoTrue）、设备目录与 Agent 归属、配对邀请票据、打洞候选地址与信令交换。
-- **Host 之间直连数据面**：空间成员资格与证书信任完全沿用本地 `Links` 协议（`book` 绑定、证书指纹 pinning、候选设备密钥持有证明 `ConfirmHost`）。业务消息与推理内容不经过 Supabase，Supabase 也拿不到任何 Host 的 TLS 私钥。
-- **局域网优先**：同一局域网内仍走原有局域网监听地址直连；只有跨 NAT 场景才在已验证空间路由上挂载打洞后的 UDP socket，且打洞后的 socket 同时复用为双向 QUIC mTLS 传输。
-- **不使用 Tailscale 等第三方组网服务**，也不要求用户拥有自己的公网服务器。公共 STUN 服务（默认 Google、Cloudflare、小米）仅用于发现本机公网映射地址，可在配置中替换。
-
-```text
-        Supabase（免费档）
-  Auth + devices / agents / invites / punch_signals
-        │  HTTPS REST / 刷新令牌（仅控制面）
-   ┌────┴──────────────┐
-Host A（本账号设备）      Host B（本账号设备）
-   │  ① Supabase 交换候选地址与配对码
-   │  ② UDP STUN Binding 互相打洞
-   └───③ 复用打洞 socket 的 QUIC mTLS 直连（证书 pinning）───┘
-```
-
-数据模型：
+- **登录和目录**　客户端完成授权。每台设备单独持有会话，登记设备、在线状态和公开的 Agent 信息。配对票据与打洞信令由 Supabase 提供。TLS 私钥、模型密钥与工具授权保留在设备上。
+- **桌面直连**　附近发现和手工配对沿用本机成员信任记录、证书指纹与密钥持有证明。同一局域网可用 QUIC 双向认证直连，跨网打洞受到 NAT 和防火墙限制。默认使用协调器提供的公网地址信息，第三方 STUN 可以选配。
+- **工作台私聊、群组和目标**　当前经同账号加密信封送达执行设备。服务器可见路由、时间、长度等元数据。群顺序和目标分工由建群设备管理。此通道与第 7 节的云端任务协调器各有独立的状态和调度规则。
+- **历史与记忆**　部分桌面任务记录、会话和记忆以 JSON 同步到云端，云协调器也可保存步骤和成果。行级策略限制账号访问，云端服务仍可读取这部分正文。具体数据范围见[第 8 节](#8-单-edge-function-加密信封中继与会话增量同步)和[本机存储边界](workspace.md#账号与数据边界)。
 
 - `User`（`auth.users`）→ 多个 `Device`（`public.devices`，以 `cert_sha256` 即 `host_id` 区分）→ 多个 `Agent`（`public.agents`，以 `device_id + agent_key` 归属到具体设备）。
-- 每个 Agent 拥有独立工作目录：存储层 `onagents_storage::AgentWorkspaces`（`crates/storage/src/workspaces.rs`）将保留名 `default` 映射为原有的 `<root>/workspace.sqlite3`（旧空间无缝兼容），其余合法 id 映射为 `<root>/agents/<id>/workspace.sqlite3`（目录权限 0700、独占写租约、拒绝路径穿越）。Linux Host 主存储已通过 `workspaces.default_path()` 打开，额外独立 Agent 工作区使用同一存储 API 打开对应 Sqlite。
+- 存储层的 `AgentWorkspaces` 支持为独立任务分配工作目录。设备的默认工作区使用 `<root>/workspace.sqlite3`，额外工作区使用 `<root>/agents/<id>/workspace.sqlite3`，目录权限为 `0700` 并持有独占写锁。该接口与工作台群内的消息隔离是不同机制。
 
 ## 2. 免费额度说明
 
@@ -71,17 +58,6 @@ Supabase Free 套餐面向个人/原型场景免费。关键配额与对应设�
 
    > 边界说明：未应用 `0004` 时，数据库只提供表结构与 RLS 隔离，单写入顺序需由调用方自律。应用 `0004` 后由数据库行锁 + `coordinator_commit` + 表级 REVOKE 从机制上保证单写入点；但跨设备源文件读取/Grant 授权与 Host Harness 自动接单执行仍属运行时后续接入工作（见第 7 节）。
 
-## 7. 中心化全局群协调器（Supabase Edge Function）
-
-群协调器实现为独立 TypeScript 服务，代码位于 `apps/coordinator/`（详细接口、curl 示例、测试与部署说明见 `apps/coordinator/README.md`）：
-
-- **定位**：中心化全局服务，托管于 Supabase Edge Functions（Deno 运行时）；共享群状态全部持久化在 Supabase Postgres，读取走 PostgREST / Realtime，写入走 Edge Function → `coordinator_commit` 单事务提交。
-- **设备 Host 的角色**：只执行本地 Harness（Agent Loop）与设备间 P2P 互联（第 5 节的打洞 + QUIC mTLS），原文件与工作目录保留在设备本地。
-- **动作能力**：建群/查群/增量同步（`group.create` / `group.list` / `group.sync`）、成员增删与 `membership_version`（`group.members.update`）、消息与因果回复（`message.send`）、任务创建与步骤 DAG 校验（`task.create`）、任务/步骤级租约认领与心跳（`task.claim` / `task.heartbeat`）、成果版本提交（`step.submit`）、用户验收或退回（`task.review`）、取消/暂停/恢复（`task.cancel` / `task.pause` / `task.resume`）、超时租约重派（`sweep` / `coordinator_sweep_expired`）以及无正文的迟到结果审计（`audit.stale_result_dropped`）。
-- **本地运行与验证**：本地函数服务 `http://127.0.0.1:54321/functions/v1/coordinator`（`supabase functions serve coordinator --no-verify-jwt`），已通过 8 个 Node 单元测试、真实 Edge Runtime 端到端流程与并发认领/幂等测试。
-- **云端已部署上线**：云端项目 `ayfuibribjgawvkhyxpj` 的 `0003` / `0004` 迁移已生效，Edge Function 已通过官方 CLI（`supabase functions deploy coordinator --project-ref ayfuibribjgawvkhyxpj --no-verify-jwt`）部署标准源码并处于 `ACTIVE` 状态，地址为 `https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator`（`/health` 正常）。云端真实端到端联调（跨设备任务认领/心跳/成果 v1 v2/验收、取消后迟到结果无正文审计、分页、`group_events` 直写 403、`command_id` 并发去重、跨设备任务租约互斥、SQL 超时租约重派）全部通过，测试群与测试设备已清理为零。本机已在 `~/.zshrc` 配置 `SUPABASE_ACCESS_TOKEN` 并完成 `supabase login`，后续修改代码后执行 `(cd apps/coordinator && SKIP_DB_PUSH=1 npm run deploy:cloud)` 即可重新发布。
-- **Host 自动执行与超时重派已闭环**：macOS arm64 本地推理与 Host 协调器执行器（`apps/host/src/desktop/coordinator.rs`）已实现，Host 在有 `supabase-account.json` 时自动认领本机群成员的任务步骤并在本地 Harness 执行、续租和回传成果；云端已配置 SQL `pg_cron` 任务 `onagents-coordinator-sweep` 每 15 秒执行 `coordinator_sweep_expired`（纯 SQL 不存 secret）。已在客户端关闭期间实测两步任务自动执行至 `awaiting_review`、重开客户端验收为 `completed` 以及取消后不写入迟到结果。
-
 ## 4. 配置 GitHub 登录
 
 OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<项目编号>.supabase.co/auth/v1/callback`。在 Supabase Auth 的 GitHub 提供商中填写 Client ID 和 Client Secret。应用端不持有 GitHub 密钥。
@@ -92,6 +68,8 @@ OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<�
 - Android 可选择 `dev.looopmax.onagents://auth/callback`，由单例 Activity 接收，交给客户端登录模块。
 
 默认模式下，手机浏览器会回到手机自己的 `127.0.0.1:53682`。客户端只在本次授权期间监听这个地址，收到响应、取消或超时都会关闭监听。浏览器中的「返回 OnAgents」只唤回窗口，不传授权码。PKCE 验证信息只保存在内存中，客户端进程被回收时需重新授权。
+
+若浏览器在 GitHub 授权后拦截本机跳转，保持当前登录等待状态，使用[手动返回](workspace.md#浏览器无法返回时)。只有本次登录的完整回调地址才可用于兑换，输入内容不会写入日志或发给 Harness。
 
 如需支持 Android 授权途中进程被回收后通过原生回跳恢复，请先登记自定义地址并用下方 `--verify-returns` 核对实际返回路径。验证通过后，构建 APK 时追加 `--dart-define=onagents_android_loopback=false`。登录页不提供配置入口。
 
@@ -123,7 +101,6 @@ python3 tool/supabase_login.py --check
 取消时客户端会关闭浏览器回调监听。若本地写入已经开始，先等待它结束并清除已写入的会话。若服务端在取消后才返回会话，或验证信息清理、首次写入失败，客户端使用原项目和这次签发的访问令牌请求 `logout?scope=local`。重试登录或其他设备的会话不受影响。网络中断时无法保证服务端已撤销。若本地清理也失败，工作台保持锁定，直到用户重试退出成功。
 
 本地 Supabase 用独立开发 OAuth App。将 `SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID` 和 `SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET` 交给 Supabase CLI 再执行 `supabase start`。开发 OAuth App 的回调指向 `http://127.0.0.1:54321/auth/v1/callback`。移动设备须使用能访问的 HTTPS 开发项目，不能用设备自身回环地址连接电脑。
-
 
 ## 5. 启动与验证
 
@@ -165,9 +142,19 @@ cargo test --locked -p onagents-network
 - **NAT 非端口保留（外部端口与内网端口不同）**：无第三方 STUN 时默认只上报 `公网IP:本地端口`；端口保留型 NAT 可直接命中，端口重排型 NAT 单地址端口互探可能猜不中。对端真实映射地址一旦收到对端探测包，会通过 peer-reflexive 学习（`punch.rs` 中高优先级 `learned` 队列不受候选上限挤占，主动重传探测）快速收敛；端口完全不保留且无法首轮互达时需显式配置 `stun_servers` 或走中继/协调器队列兜底。
 - **运营商/企业防火墙拦截非 47719 端口 UDP**：打洞使用临时 UDP 端口，若网络仅放行固定端口出站则无法建立。局域网原有监听端口规则不变。
 - **已建立连接的 IP 迁移**：QUIC 配置禁用了连接迁移（`migration(false)`），Wi-Fi 切换到蜂窝网后需重新触发打洞；旧连接在 12 秒空闲超时后自动回收。
-- **本次交付的验证范围**：SQL/RLS 已在本地 PostgreSQL 16 独立临时实例及真实 Supabase 云端项目（跨用户隔离、`anon` 拒绝）实测通过；早期版本曾验证云端账号密码登录（`sb_publishable_...` key，0600 会话写入）及带用户 token 的 `devices` 增删查；Rust 侧 token 刷新、邀请/信令 REST 通过本地有状态 HTTP mock 服务测试；自动配对与 UDP 打洞后的 QUIC mTLS 数据投递、野证书拒绝均通过本机真实 socket 测试。GitHub 授权须单独验证。尚未在两台跨公网真实 NAT 的 Host 上联调端到端打洞。
+- **早期版本验证**　历史记录包括 PostgreSQL 16 与云端用户隔离检查、旧版登录和设备操作、本机 REST 信令联测和真实套接字双向认证。当前版本使用 GitHub 授权。两台跨公网设备的打洞和真实 GitHub 双端登录仍待实测。
 - **本机代理提示**：macOS 系统代理若指向未运行的本地代理（如 `127.0.0.1:7890`），Python `urllib` 会自动读取该代理导致 `Connection refused`（`curl` 默认不走系统代理所以正常）。可关闭系统代理，或运行登录脚本时禁用代理 opener。
 
+## 7. 中心化全局群协调器（Supabase Edge Function）
+
+群协调器实现为独立 TypeScript 服务，代码位于 `apps/coordinator/`（详细接口、curl 示例、测试与部署说明见 `apps/coordinator/README.md`）：
+
+- **云端任务协调器**　云端群任务表和租约操作由 Supabase Edge Function 管理。客户端通过行级策略读取本账号的数据。当前工作台的私聊、群消息与目标均复用其信封中继，由设备侧持有会话和调度状态。
+- **设备 Host**　在本机执行 Agent，负责持久化、消息校验和协作调度。桌面可另行接入云端协调器，认领与续租云端任务步骤。原始文件留在所属设备，交给其他成员的文本摘录会离开设备。
+- **动作能力**：建群/查群/增量同步（`group.create` / `group.list` / `group.sync`）、成员增删与 `membership_version`（`group.members.update`）、消息与因果回复（`message.send`）、任务创建与步骤 DAG 校验（`task.create`）、任务/步骤级租约认领与心跳（`task.claim` / `task.heartbeat`）、成果版本提交（`step.submit`）、用户验收或退回（`task.review`）、取消/暂停/恢复（`task.cancel` / `task.pause` / `task.resume`）、超时租约重派（`sweep` / `coordinator_sweep_expired`）以及无正文的迟到结果审计（`audit.stale_result_dropped`）。
+- **本地运行与验证**　`supabase functions serve coordinator --no-verify-jwt` 在本机启动协调器，函数自行向 Auth 核验会话。Node.js 24 的 31 项服务测试与 PostgreSQL 17 的权限验证已通过，部署前按[服务端检查步骤](../apps/coordinator/README.md#github-会话验证)复验。
+- **历史云端联调**　早期版本已部署协调器并实测任务认领、心跳、成果提交和验收、迟到结果处理、分页、去重和超时重派。当前仓库的服务版本、验证结果及部署前提见[发布验收](release.md)。
+- **历史执行记录**　macOS arm64 本地推理与 Host 协调器执行器（`apps/host/src/desktop/coordinator.rs`）已实现，Host 在有 `supabase-account.json` 时自动认领本机群成员的任务步骤并在本地 Harness 执行、续租和回传成果；云端已配置 SQL `pg_cron` 任务 `onagents-coordinator-sweep` 每 15 秒执行 `coordinator_sweep_expired`（纯 SQL 不存 secret）。已在客户端关闭期间实测两步任务自动执行至 `awaiting_review`、重开客户端验收为 `completed` 以及取消后不写入迟到结果。
 
 ## 8. 单 Edge Function 加密信封中继与会话增量同步
 
@@ -219,7 +206,7 @@ cargo test --locked -p onagents-network
 - Host 主循环 `Host::tick` 驱动 `BridgeSyncRunner`（与 `CoordinatorRunner` 相同模式，所有 HTTP 经 `AccountSync` 单一会话持有者的 `bridge()` 转发，不另开 token 刷新者）：
   - **session 上传**：每 1 秒检查本地 `sync_dirty`（纯本地查询，空闲 0 网络请求）；有脏数据才调用 `session.push`，成功后按代次 ack；失败或超时退避 30 秒，不刷接口。账号上线瞬间立即触发一轮。
   - **session 拉取**：每 15 秒用 PostgREST GET 直接读 `agent_session_events`（`id > cursor`）与 `agent_sessions` 写入本地镜像，**0 次 Edge Function 调用**。
-  - **加密信封收发**：发送由 Host 内部调用 `queue_relay_send(to_device_id, kind, payload)`（封装 `relay.push`，每次真实发送 1 次函数调用）；收件通过 PostgREST GET `relay_envelopes`（空闲 20 秒、近 60 秒内有信封活动时 4 秒自适应间隔），解密后入 `inbox()`，游标持久化到 `relay-cursor.json` 跨重启不重复拉取。尚未为 Flutter UI 新增中继面板（保持原版 `LocalPage` 工作台边界），调用入口保留在 Host Rust 层供后续接入。
+  - **加密信封收发**　发送使用 `relay.push`。桌面端通过 PostgREST 收件并保存游标。私聊和群组在正式工作台按会话呈现，用户无需操作中继队列。
 
 ### 8.5 降低协调器调用频率
 
@@ -237,7 +224,6 @@ cargo test --locked -p onagents-network
 
 - **首次配对**保留 `Links` 对局域网邀请地址的检查。同账号跨网设备可通过第 9.2 节的信令和打洞流程发起配对，仍需在不同公网实测。
 - **对称型 NAT 无 UDP 中继**：对称 NAT 下裸 UDP 打洞本身不可保证，且 Edge Function 不支持 UDP socket，无法做 TURN；此类网络下跨设备协作通过协调器任务队列（HTTPS）与上述加密信封通道兜底。
-
 
 ## 9. 跨公网配对与跨设备会话接续
 
@@ -264,12 +250,12 @@ cargo test --locked -p onagents-network
 - 客户端侧栏「跨设备会话」页（`apps/client/lib/settings/remote_sessions_page.dart`，平台层客户端在 `packages/platform/lib/src/remote_sessions.dart`）：每 5 秒只读本机 Host 镜像库刷新（0 云端调用），展示本机同步计数、远端会话列表与同步下来的每轮正文。
 - **跨设备接续执行闭环**：在 B 设备选中 A 的会话输入接续内容 → B Host `send_continuation` 查出 `origin_device_id` 并发送 X25519+AES-256-GCM 加密的 `kind="session-continue"` 信封（B 的本地 session 拉取自动加速到 3 秒间隔、持续 60 秒）→ A Host 拉取解密后校验本会话 `latest_task` 可接续且 revision 匹配 → 以 `Operation::Start` + `continue_from` 调用本机 Harness 正常会话管线（进入同一 session 历史、写入本地 SQLite，不绕开审批）→ 本地 dirty 触发自动 `session.push` → B 拉取到新增轮次。确定性 `command_id`（由信封 ID 哈希派生）配合 SQLite `receipts` 表实现持久化幂等，重放信封不会重复执行。
 
-### 9.4 本轮验证结果与线上发布状态（如实记录）
+### 9.4 跨公网接续的历史验证与当前发布状态
 
 - 单测/集成测试：Rust `onagents-storage` 16、`onagents-network` 56（含跨公网不可路由邀请地址走打洞完成配对与 Exchange 投递测试，连续 10 轮全绿）、`onagents-host` 默认与 `--features inference` 各 29 单测 + 5 IPC 测试全过；协调器 TS **28/28**；Flutter `platform` 全过、`client` **68/68** 全过，analyze 0 issues；`check_architecture.py --rust-only` 通过。
 - RLS 全链实机：隔离真实 PostgreSQL 上完整跑 `0001–0006` 迁移，`tool/test_supabase_rls.py` 全部通过（含 `authenticated` 直写群表拒绝、0005 三表只读不可写、`revoked_at` 不可被 `authenticated` 清除/更新已撤销行、`coordinator_sweep_expired` 步骤租约回收）。本机为跑该脚本通过 Homebrew 安装了 `postgresql@17` 二进制，未启动常驻数据库服务。
 - **双真实 Host 进程端到端实测（全部在本地 Docker Supabase，不依赖公网）**：两个独立 `HOME` 启动两个 `onagents-host` 进程（本地 OpenAI SSE 流式桩模型），实测自动上线获得两个不同 `device_id`、自动注册 2 个 Agent、自动上传 2 个真实 `relay_pubkey`；A 跑完并 ACCEPT 第 1 轮 → A 自动上传 → B 本地镜像库拉到该会话及 4 条事件 → B 通过 `sync.sock` 发 `send_continuation` 走加密信封 → A 解密并在本机真实执行第 2 轮接续 → 第 2 轮 OpenAI 请求 `messages` 角色为 `['system','user','assistant','user']` 且全部 `stream: true` → A 自动回传 → B 拉到全部 7 条事件，断言全部通过。测试结束后进程、临时目录、本地数据库测试用户及测试行全部清理归零（已复查）。
-- **云端发布边界**：云端项目 `ayfuibribjgawvkhyxpj` 已应用 `0005` 迁移并包含 `net.whoami`/`relay.*`/`session.*` 的 `coordinator` 函数；**`0006` 迁移与后续更新（含 `STEP_CONFLICT` 重试、分页、幂等收紧）的 `coordinator` 函数因自动安全审查要求明确线上发布授权而暂未部署**。上线命令已备好（`apps/coordinator/scripts/deploy-cloud.sh`，`SUPABASE_DB_URL` 走 psql 分支会按顺序应用 0003–0006 后 sync + deploy），待用户明确确认后执行即可。
+- **云端发布边界**　上一次云端记录包含 `0005` 和支持 `net.whoami`、`relay.*`、`session.*` 的函数。本地 PostgreSQL 17 已验证到 `0007`。当前环境缺少线上数据库和项目管理凭据，`0006`、`0007` 与对应函数尚待部署和复核。步骤见[协调器部署说明](../apps/coordinator/README.md#github-会话验证)。
 
 ## 同账号群组投递
 
