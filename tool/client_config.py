@@ -1,4 +1,4 @@
-"""Validate the only two public values allowed in a Flutter login build."""
+"""Validate public login configuration and read the shared client build number."""
 
 import argparse
 import json
@@ -7,6 +7,14 @@ import re
 from urllib.parse import urlsplit
 
 from supabase_login import project
+
+
+def client_version() -> tuple[str, int]:
+    text = (Path(__file__).resolve().parents[1] / "apps/client/pubspec.yaml").read_text(encoding="utf-8")
+    match = re.search(r"^version:\s+(\d+\.\d+\.\d+)\+(\d+)$", text, re.M)
+    if not match:
+        raise ValueError("Expected X.Y.Z+N in the client pubspec.")
+    return match[1], int(match[2])
 
 
 def validate_config(path: Path) -> Path:

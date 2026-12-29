@@ -61,6 +61,7 @@ done
 python3 tool/check_architecture.py
 python3 tool/test_architecture.py
 python3 tool/test_supabase_login.py
+python3 tool/test_android_signing.py
 python3 tool/test_ohos_build.py
 case "$(uname -s)" in
   Linux|Darwin) python3 tool/test_macos_build.py ;;

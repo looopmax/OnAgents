@@ -5,6 +5,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// An ordinary local build stays installable with the development key.
+// Distribution builds leave Gradle unsigned. The isolated signing step
+// verifies the pinned certificate without sharing keys with build plugins.
+val androidPackageMode = providers.environmentVariable("ONAGENTS_ANDROID_PACKAGE")
+    .orElse("preview").get()
+require(androidPackageMode == "preview" || androidPackageMode == "unsigned") {
+    "ONAGENTS_ANDROID_PACKAGE must be preview or unsigned"
+}
+
 android {
     namespace = "dev.looopmax.onagents"
     compileSdk = flutter.compileSdkVersion
@@ -35,8 +44,11 @@ android {
 
     buildTypes {
         release {
-            // Development packages are for local evaluation only, never Play Store distribution.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (androidPackageMode == "preview") {
+                signingConfigs.getByName("debug")
+            } else {
+                null
+            }
         }
     }
 }

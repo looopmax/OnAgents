@@ -8,18 +8,34 @@ ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/28.2.13676358"}
 bin=${NDK_BIN:-"$ndk/toolchains/llvm/prebuilt/$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64/bin"}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# The distribution signer inspects all unsigned inputs before using a key,
+# then repeats these checks on the actual signed outputs.
+unsigned=0
+if [[ ${1:-} == --unsigned ]]; then unsigned=1; shift; fi
+apk_dir=${ONAGENTS_APK_DIR:-apps/client/build/app/outputs/flutter-apk}
 if [[ $# == 0 ]]; then set -- armeabi-v7a arm64-v8a x86_64; fi
 for arch in "$@"; do
   case "$arch" in armeabi-v7a|arm64-v8a|x86_64) ;; *) echo "Unknown ABI: $arch" >&2; exit 2 ;; esac
-  apk="apps/client/build/app/outputs/flutter-apk/app-$arch-release.apk"
+  apk="$apk_dir/app-$arch-release.apk"
   echo "Checking $apk"
-  "$tools/apksigner" verify "$apk"
+  if ((unsigned)); then
+    if "$tools/apksigner" verify "$apk" &>"$tmp/already"; then
+      echo "Expected an unsigned APK. Build with ONAGENTS_ANDROID_PACKAGE=unsigned." >&2
+      exit 1
+    fi
+  else
+    "$tools/apksigner" verify "$apk"
+  fi
   "$tools/zipalign" -c -P 16 4 "$apk"
   "$tools/aapt" dump badging "$apk" >"$tmp/info"
   grep -q "^package: name='dev.looopmax.onagents'" "$tmp/info"
   grep -q "^launchable-activity: name='dev.looopmax.onagents.MainActivity'" "$tmp/info"
   grep -q "^native-code: '$arch'$" "$tmp/info"
   "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml >"$tmp/manifest"
+  if grep -Eq 'android:(debuggable|testOnly|usesCleartextTraffic)\(.*\)=\(type 0x12\)0x[1-9a-f]' "$tmp/manifest"; then
+    echo 'Debugging, test-only installation and cleartext HTTP are forbidden.' >&2
+    exit 1
+  fi
   # Compiled Android enums for singleTask and documentLaunchMode=never.
   grep -Eq 'android:launchMode\(.*\)=\(type 0x10\)0x2$' "$tmp/manifest"
   grep -Eq 'android:documentLaunchMode\(.*\)=\(type 0x10\)0x3$' "$tmp/manifest"
@@ -68,5 +84,5 @@ for arch in "$@"; do
   for symbol in enter exchange leave restart; do
     grep -q " T Java_dev_looopmax_onagents_NativeHarness_${symbol}$" "$tmp/exports"
   done
-  echo "PASS  $arch signature, manifest, GitHub callback, JNI exports, ELF and ZIP alignment"
+  echo "PASS  $arch manifest, GitHub callback, JNI exports, ELF and ZIP alignment"
 done

@@ -60,4 +60,4 @@ flutter analyze --no-pub
 flutter test --no-pub
 ```
 
-Android release 构建使用开发签名，仅供内测。Linux 完整包需要额外装配 Host。
+Android 的普通 release 构建使用开发签名，仅供内测。正式构建使用[独立签名流程](../../docs/release.md#android-签名和升级)。Linux 完整包需要额外装配 Host。
