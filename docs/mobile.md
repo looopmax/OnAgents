@@ -99,7 +99,7 @@ flutter pub get --enforce-lockfile
 flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
 
-在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，本机 Harness 状态可以在登录前查看。默认由 `MainActivity` 接收浏览器回跳。要复现本轮内测包，在上述命令中增加 `--dart-define=onagents_android_loopback=true`，用同一手机上的回环地址接收回跳。两种模式的移动凭据都由客户端管理，不通过 Binder 传给服务。
+在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，本机 Harness 状态可以在登录前查看。默认用同一手机的回环地址接收浏览器回跳，与内测包一致。确认项目已登记并允许原生回跳后，可在上述命令中增加 `--dart-define=onagents_android_loopback=false`，由 `MainActivity` 接收授权响应。两种模式的移动凭据都由客户端管理，不通过 Binder 传给服务。
 
 [Gradle](../apps/client/android/app/build.gradle.kts) 在 `preBuild` 前调用 [构建脚本](../tool/build_android.py)。Cargo 从锁文件构建 Rust 和随包 SQLite，NDK 将静态库与 JNI 链接成各 ABI 对应的 `libonagents_mobile.so`。不需要预先复制二进制。输出在 `apps/client/build/app/outputs/flutter-apk/`。单架构示例为 `flutter build apk --release --target-platform android-arm64`。当前 release 构建使用开发签名，只供内部测试。
 

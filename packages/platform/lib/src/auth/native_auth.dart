@@ -243,7 +243,12 @@ ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">è¿
 
 class AndroidAuth extends NativeAuth {
   AndroidAuth({
-    bool loopback = const bool.fromEnvironment('onagents_android_loopback'),
+    // The production project accepts the desktop loopback URI. Opt into app
+    // links only after the custom return URI is registered and verified.
+    bool loopback = const bool.fromEnvironment(
+      'onagents_android_loopback',
+      defaultValue: true,
+    ),
     int port = 53682,
   }) : _browser = loopback
            ? _LoopbackBrowser(_launch, android: true, port: port)
@@ -309,10 +314,13 @@ class AndroidAuth extends NativeAuth {
     if (browser != null) return browser.authorize(url);
     final pending = _callback = Completer<Uri>();
     try {
-      await _launch(url);
+      // Listen for cancellation even while Android is opening the browser.
+      unawaited(
+        _launch(url).catchError((Object _) {
+          if (!pending.isCompleted) pending.completeError(AuthProblem.browser);
+        }),
+      );
       return await pending.future;
-    } on PlatformException {
-      throw AuthProblem.browser;
     } finally {
       if (_callback == pending) _callback = null;
     }

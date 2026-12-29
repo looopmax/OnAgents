@@ -36,7 +36,7 @@ flutter pub get --enforce-lockfile
 flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
 
-默认构建需要先在 Supabase 登记 `dev.looopmax.onagents://auth/callback`。如果项目暂时只登记了桌面的回环地址，构建 APK 时追加 `--dart-define=onagents_android_loopback=true`。内测包采用这个选项，浏览器完成授权后在同一台手机上返回客户端。两者都只显示 GitHub 登录。详见[回调模式与限制](../../docs/supabase-account.md#4-配置-github-登录)。
+默认构建在手机上用 `http://127.0.0.1:53682/auth/callback` 接收浏览器回跳。授权期间保留应用，返回页点「返回 OnAgents」。如需使用原生回跳，先登记并验证 `dev.looopmax.onagents://auth/callback`，再在构建时追加 `--dart-define=onagents_android_loopback=false`。两种方式都只显示 GitHub 登录。详见[回调模式与限制](../../docs/supabase-account.md#4-配置-github-登录)。
 
 ## 生产入口和依赖
 

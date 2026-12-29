@@ -84,6 +84,29 @@ void main() {
   });
 
   testWidgets(
+    'cancelled login with pending cleanup offers logout before retry',
+    (tester) async {
+      final auth = FakeAuth(signedIn: false);
+      await tester.pumpWidget(
+        OnAgents(transport: MemoryLink(fixture(null)), auth: auth),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('使用 GitHub 登录'));
+      auth.login!.completeError(AuthProblem.cleanup);
+      await tester.pumpAndSettle();
+      expect(find.text('退出未完成'), findsOneWidget);
+      expect(find.text('使用 GitHub 登录'), findsNothing);
+      expect(find.byType(WorkspacePage, skipOffstage: false), findsNothing);
+      await tester.tap(find.text('重试退出登录'));
+      await tester.pumpAndSettle();
+      expect(auth.logouts, 1);
+      expect(find.text('使用 GitHub 登录'), findsOneWidget);
+      expect(find.textContaining('请重试退出登录'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'failed logout hides private routes until local cleanup succeeds',
     (tester) async {
       final auth = _LogoutFailure();

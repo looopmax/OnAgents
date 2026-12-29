@@ -39,6 +39,7 @@ class MemoryAuth extends NativeAuth {
   bool failPendingCleanup = false;
   bool failRemoval = false;
   Future<void> Function()? beforeWrite;
+  Future<void> Function()? beforeCancel;
   ({Json pending, Uri callback})? recovered;
   var opened = Completer<Uri>();
   var result = Completer<Uri>();
@@ -51,6 +52,7 @@ class MemoryAuth extends NativeAuth {
 
   @override
   Future<void> cancel() async {
+    await beforeCancel?.call();
     if (opened.isCompleted && !result.isCompleted) {
       result.completeError(AuthProblem.cancelled);
     }
@@ -275,6 +277,67 @@ void main() {
     expect(platform.stored?['user_id'], 'one');
   });
 
+  test(
+    'cancel during the final write rolls back before the next login',
+    () async {
+      final auth = login();
+      final writing = Completer<void>();
+      final releaseWrite = Completer<void>();
+      final releaseClose = Completer<void>();
+      platform.beforeWrite = () async {
+        writing.complete();
+        await releaseWrite.future;
+      };
+      platform.result.complete(platform.redirect.replace(query: 'code=first'));
+      final result = expectLater(auth.signIn(), throwsA(AuthProblem.cancelled));
+      await writing.future;
+      platform.beforeCancel = () => releaseClose.future;
+      final cancel = auth.cancel();
+      final repeat = auth.cancel();
+      releaseWrite.complete();
+      await Future<void>.delayed(Duration.zero);
+      releaseClose.complete();
+      await Future.wait([cancel, repeat, result]);
+      expect(platform.stored, isNull);
+      expect(auth.account, isNull);
+      expect(await auth.restore(), isFalse);
+      platform
+        ..beforeWrite = null
+        ..beforeCancel = null
+        ..opened = Completer<Uri>()
+        ..result = Completer<Uri>();
+      platform.result.complete(platform.redirect.replace(query: 'code=second'));
+      await auth.signIn();
+      expect(auth.account?.id, 'one');
+    },
+  );
+
+  test(
+    'failed rollback requests revocation and exposes a cleanup retry',
+    () async {
+      final auth = login();
+      final writing = Completer<void>();
+      final release = Completer<void>();
+      platform.failRemoval = true;
+      platform.beforeWrite = () async {
+        writing.complete();
+        await release.future;
+      };
+      platform.result.complete(platform.redirect.replace(query: 'code=first'));
+      final result = expectLater(auth.signIn(), throwsA(AuthProblem.cleanup));
+      await writing.future;
+      final cancel = auth.cancel();
+      release.complete();
+      await Future.wait([cancel, result]);
+      expect(auth.account, isNull);
+      expect(calls.last.url.path, '/auth/v1/logout');
+      expect(calls.last.url.queryParameters, {'scope': 'local'});
+      platform.failRemoval = false;
+      await auth.signOut();
+      expect(platform.stored, isNull);
+    },
+  );
+
   test('cancelling while exchanging ignores late responses', () async {
     final entered = Completer<void>();
     final response = Completer<http.Response>();
@@ -288,11 +351,21 @@ void main() {
     platform.result.complete(platform.redirect.replace(query: 'code=test'));
     await entered.future;
     await auth.cancel();
+    // A slow token endpoint must not hold the login page until timeout.
+    await result.timeout(const Duration(seconds: 1));
+    platform
+      ..opened = Completer<Uri>()
+      ..result = Completer<Uri>();
+    platform.result.complete(platform.redirect.replace(query: 'code=second'));
+    handler = (_) async =>
+        http.Response.bytes(utf8.encode(jsonEncode(token(id: 'second'))), 200);
+    await auth.signIn();
     response.complete(
       http.Response.bytes(utf8.encode(jsonEncode(token())), 200),
     );
-    await result;
-    expect(platform.stored, isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(platform.stored?['user_id'], 'second');
+    expect(auth.account?.id, 'second');
   });
 
   test(
@@ -384,6 +457,60 @@ void main() {
     },
   );
 
+  test('two devices share an account but not a session or logout', () async {
+    final second = MemoryAuth();
+    final devices = [platform, second];
+    final accounts = [login(), login(native: second)];
+    final active = <String>{};
+    handler = (request) async {
+      if (request.url.path == '/auth/v1/token') {
+        final body = jsonDecode(request.body) as Json;
+        final device = body['auth_code'];
+        final id = 'device-$device';
+        active.add('Bearer $id');
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              ...token(),
+              'access_token': id,
+              'refresh_token': 'refresh-$id',
+            }),
+          ),
+          200,
+        );
+      }
+      final bearer = request.headers['Authorization'];
+      if (!active.contains(bearer)) return http.Response('{}', 401);
+      if (request.url.path == '/auth/v1/user') {
+        return http.Response.bytes(utf8.encode(jsonEncode(user())), 200);
+      }
+      if (request.url.path == '/auth/v1/logout' &&
+          request.url.queryParameters['scope'] == 'local') {
+        active.remove(bearer);
+        return http.Response('', 204);
+      }
+      return http.Response('{}', 400);
+    };
+    for (var i = 0; i < devices.length; i++) {
+      final device = devices[i];
+      device.result.complete(device.redirect.replace(query: 'code=$i'));
+      await accounts[i].signIn();
+    }
+    expect(accounts.first.account?.id, 'one');
+    expect(accounts.last.account?.id, 'one');
+    expect(
+      platform.stored!['refresh_token'],
+      isNot(second.stored!['refresh_token']),
+    );
+    await accounts.first.signOut();
+    expect(active, {'Bearer device-1'});
+    expect(await login().restore(), isFalse);
+    final restored = login(native: second);
+    expect(await restored.restore(), isTrue);
+    expect(restored.account?.id, 'one');
+    expect(calls.last.headers['Authorization'], 'Bearer device-1');
+  });
+
   test(
     'failed local removal still requests logout and allows cleanup retry',
     () async {
@@ -467,6 +594,15 @@ void main() {
     });
     tearDown(() {
       messenger.setMockMethodCallHandler(AndroidAuth.channel, null);
+    });
+
+    test('Android defaults to the verified device-local GitHub return', () {
+      final native = AndroidAuth();
+      addTearDown(native.dispose);
+      expect(
+        native.redirect.toString(),
+        'http://127.0.0.1:53682/auth/callback',
+      );
     });
 
     test(

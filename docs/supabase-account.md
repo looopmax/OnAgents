@@ -75,10 +75,12 @@ OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<�
 
 在 Auth 的 URL Configuration 增加下面两个精确地址，保留原返回地址和 Site URL。
 
-- 桌面使用 `http://127.0.0.1:53682/auth/callback`，仅监听本机 IPv4 回环接口。
-- Android 默认使用 `dev.looopmax.onagents://auth/callback`，由单例 Activity 接收，交给客户端登录模块。
+- 桌面和 Android 默认使用 `http://127.0.0.1:53682/auth/callback`，仅监听发起登录的设备自身的 IPv4 回环接口。
+- Android 可选择 `dev.looopmax.onagents://auth/callback`，由单例 Activity 接收，交给客户端登录模块。
 
-如果 Android 的自定义地址还未登记，而桌面地址已经可用，内测 APK 可在构建时追加 `--dart-define=onagents_android_loopback=true`。浏览器将返回手机自己的 `127.0.0.1:53682`，不连接电脑。客户端只在本次授权期间监听这个地址，收到响应、取消或超时都会关闭监听。浏览器中的「返回 OnAgents」只唤回窗口，不传授权码。这个模式的 PKCE 验证信息只保存在内存中，客户端进程被回收时需重新授权。两种模式由构建时选择，登录页不提供配置入口。
+默认模式下，手机浏览器会回到手机自己的 `127.0.0.1:53682`。客户端只在本次授权期间监听这个地址，收到响应、取消或超时都会关闭监听。浏览器中的「返回 OnAgents」只唤回窗口，不传授权码。PKCE 验证信息只保存在内存中，客户端进程被回收时需重新授权。
+
+如需支持 Android 授权途中进程被回收后通过原生回跳恢复，请先登记自定义地址并用下方 `--verify-returns` 核对实际返回路径。验证通过后，构建 APK 时追加 `--dart-define=onagents_android_loopback=false`。登录页不提供配置入口。
 
 确认已有账号能通过 GitHub 登录，再关闭 Email 提供商。保留项目的全局注册开关，以便首次通过 GitHub 建立账号。关闭 Email 不会自动撤销历史会话。旧版未标注提供商的会话文件不能恢复，需在每台设备用 GitHub 重新登录。
 

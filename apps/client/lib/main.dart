@@ -91,7 +91,9 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       problem = error is AuthProblem ? error : AuthProblem.unavailable;
-      phase = LoginPhase.ready;
+      phase = error == AuthProblem.cleanup
+          ? LoginPhase.signOutFailed
+          : LoginPhase.ready;
     });
   }
 
@@ -120,7 +122,10 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   }
 
   Future<void> _signOut() async {
-    setState(() => phase = LoginPhase.signingOut);
+    setState(() {
+      problem = null;
+      phase = LoginPhase.signingOut;
+    });
     try {
       await auth.signOut();
       if (mounted) setState(() => phase = LoginPhase.ready);

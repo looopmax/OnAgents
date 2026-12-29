@@ -213,6 +213,7 @@ class LoginPage extends StatelessWidget {
     AuthProblem.network => '无法验证登录状态，请检查网络连接。',
     AuthProblem.expired => '登录已过期，请再次使用 GitHub 登录。',
     AuthProblem.storage => '无法更新本机登录状态，请检查设备存储和权限。',
+    AuthProblem.cleanup => '请重试退出登录，以清除本机登录状态。',
     AuthProblem.invalid => '无法确认本次授权，请重新登录。',
     AuthProblem.cancelled => '',
   };

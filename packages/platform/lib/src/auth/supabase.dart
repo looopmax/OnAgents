@@ -18,6 +18,7 @@ enum AuthProblem implements Exception {
   expired,
   invalid,
   storage,
+  cleanup,
 }
 
 typedef Json = Map<String, dynamic>;

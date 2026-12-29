@@ -20,6 +20,18 @@ abstract interface class GitHubAuth {
   void dispose();
 }
 
+// Cancellation can interrupt browser/network waits. Once a write has started
+// its owner must finish or roll it back before another attempt can start.
+class _SignInAttempt {
+  final cancelled = Completer<void>();
+  final finished = Completer<void>();
+
+  Future<T> waitFor<T>(Future<T> operation) => Future.any<T>([
+    operation,
+    cancelled.future.then<T>((_) => throw AuthProblem.cancelled),
+  ]);
+}
+
 /// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
 /// even while the UI is closed. Only the mobile client rotates its own tokens.
 class GitHubLogin implements GitHubAuth {
@@ -46,17 +58,32 @@ class GitHubLogin implements GitHubAuth {
   AuthSession? _session;
   Timer? _timer;
   Future<void>? _writing;
+  _SignInAttempt? _attempt;
 
   void _check(int epoch) {
     if (_epoch != epoch) throw AuthProblem.cancelled;
   }
 
-  Future<void> _store(AuthSession value, int epoch) async {
+  Future<void> _store(
+    AuthSession value,
+    int epoch, [
+    _SignInAttempt? attempt,
+  ]) async {
     _check(epoch);
     final writing = _writing = platform.save(value.forDisk(_api!.project));
     try {
       await writing;
-      _check(epoch);
+      if (attempt?.cancelled.isCompleted == true) {
+        try {
+          await platform.save(null);
+        } catch (_) {
+          await _revoke(value);
+          throw AuthProblem.cleanup;
+        }
+        throw AuthProblem.cancelled;
+      }
+      // Publish in the same turn as the final cancellation check.
+      _accept(value, epoch);
     } finally {
       if (identical(_writing, writing)) _writing = null;
     }
@@ -100,7 +127,6 @@ class GitHubLogin implements GitHubAuth {
           verifier,
         );
         await _store(session, epoch);
-        _accept(session, epoch);
       } else {
         final session = AuthSession.fromDisk(stored!, api.project);
         await _validate(session, epoch);
@@ -120,12 +146,12 @@ class GitHubLogin implements GitHubAuth {
     if (_busy || _session != null) throw AuthProblem.cancelled;
     _busy = true;
     final epoch = ++_epoch;
+    final attempt = _attempt = _SignInAttempt();
     try {
       final api = _api = SupabaseAuth(await loadProject(), _client);
       _check(epoch);
-      final session = await _authorize(api, epoch);
-      await _store(session, epoch);
-      _accept(session, epoch);
+      final session = await _authorize(api, epoch, attempt);
+      await _store(session, epoch, attempt);
     } on TimeoutException {
       throw AuthProblem.timeout;
     } on AuthProblem {
@@ -134,12 +160,18 @@ class GitHubLogin implements GitHubAuth {
       throw AuthProblem.storage;
     } finally {
       _busy = false;
+      _attempt = null;
+      attempt.finished.complete();
     }
   }
 
   // Clean up the one-use verifier before publishing or persisting a session.
   // Otherwise a failed cleanup would show the login page with a live account.
-  Future<AuthSession> _authorize(SupabaseAuth api, int epoch) async {
+  Future<AuthSession> _authorize(
+    SupabaseAuth api,
+    int epoch,
+    _SignInAttempt attempt,
+  ) async {
     final verifier = newVerifier();
     try {
       await platform.remember({
@@ -148,11 +180,15 @@ class GitHubLogin implements GitHubAuth {
         'created': unixTime,
       });
       _check(epoch);
-      final uri = await platform
-          .authorize(api.authorization(platform.redirect, verifier))
-          .timeout(timeout);
+      final uri = await attempt.waitFor(
+        platform
+            .authorize(api.authorization(platform.redirect, verifier))
+            .timeout(timeout),
+      );
       _check(epoch);
-      return await api.exchange(platform.redirect, uri, verifier);
+      return await attempt.waitFor(
+        api.exchange(platform.redirect, uri, verifier),
+      );
     } finally {
       try {
         await platform.cancel();
@@ -164,14 +200,13 @@ class GitHubLogin implements GitHubAuth {
 
   @override
   Future<void> cancel() async {
-    if (!_busy || _session != null) return;
-    _epoch++;
-    await platform.cancel();
-    final writing = _writing;
-    if (writing != null) {
-      await writing;
-      await platform.save(null);
+    final attempt = _attempt;
+    if (attempt == null || _session != null) return;
+    if (!attempt.cancelled.isCompleted) {
+      _epoch++;
+      attempt.cancelled.complete();
     }
+    await attempt.finished.future;
   }
 
   Future<void> _validate(AuthSession session, int epoch) async {
@@ -191,7 +226,6 @@ class GitHubLogin implements GitHubAuth {
     } else if (session.expires <= unixTime + 60) {
       session = await api.refresh(session);
       await _store(session, epoch);
-      _accept(session, epoch);
       return;
     }
     await api.verify(session);
@@ -246,13 +280,15 @@ class GitHubLogin implements GitHubAuth {
     } finally {
       // Revoke this device's session even if local cleanup needs a retry.
       // Being offline must neither block local logout nor hide a disk error.
-      if (old != null) {
-        try {
-          await _api!.logout(old);
-        } on AuthProblem {
-          // Local removal is authoritative when offline.
-        }
-      }
+      if (old != null) await _revoke(old);
+    }
+  }
+
+  Future<void> _revoke(AuthSession session) async {
+    try {
+      await _api!.logout(session);
+    } on AuthProblem {
+      // Local removal is authoritative when offline.
     }
   }
 
@@ -260,7 +296,7 @@ class GitHubLogin implements GitHubAuth {
   void dispose() {
     _epoch++;
     _timer?.cancel();
-    unawaited(platform.cancel());
+    unawaited(cancel());
     platform.dispose();
     _client.close();
     unawaited(_events.close());
