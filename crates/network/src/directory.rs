@@ -119,6 +119,13 @@ pub(crate) struct Roster {
 }
 
 impl Roster {
+    pub fn local_id(&self, agent_key: &str) -> Option<&str> {
+        self.local_keys
+            .iter()
+            .find(|(_, k)| k.as_str() == agent_key)
+            .map(|(id, _)| id.as_str())
+    }
+
     pub fn local_key(&self, agent_id: &str) -> Option<&str> {
         self.local_keys.get(agent_id).map(String::as_str)
     }

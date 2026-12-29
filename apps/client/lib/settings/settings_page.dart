@@ -662,18 +662,20 @@ class _SettingsPageState extends State<SettingsPage> {
               const SettingsRow('暂无智能体', '返回工作台，在 Agents 旁点击加号添加。'),
             for (final agent in state.book.agents) _agent(agent),
           ]),
-          SettingsBlock('本机群组', [
+          SettingsBlock('群组', [
             if (state.book.groups.isEmpty)
               const SettingsRow('暂无群组', '从工作台的 Groups 创建群组。'),
             for (final group in state.book.groups)
               SettingsRow(
                 group.name,
-                '负责人 · ${state.findAgent(group.lead)?.member.name ?? ''}',
+                '${state.groupOrigin(group)} · 负责人 ${state.findAgent(group.lead)?.member.name ?? '已离线'}',
                 value: '${group.agentIds.length} 位成员',
-                action: () {
-                  Navigator.pop(context);
-                  widget.manageGroup(group);
-                },
+                action: !state.mayEditGroup(group)
+                    ? null
+                    : () {
+                        Navigator.pop(context);
+                        widget.manageGroup(group);
+                      },
               ),
           ]),
         ];
@@ -701,9 +703,10 @@ class _SettingsPageState extends State<SettingsPage> {
       case SettingsSection.sync:
         return [
           const SettingsBlock('资料去向', [
-            SettingsRow('私聊和草稿', '按账户和会话分别保存在本机，登录其他设备不会复制历史。', value: '仅本机'),
-            SettingsRow('本机群组', '群内成员可以看到该群的近期对话，无法读取私聊。', value: '仅本机'),
-            SettingsRow('跨设备协作', '在已关联的设备之间传送。未确认的请求不会执行。', value: '设备直连'),
+            SettingsRow('草稿和本机对话', '按账户和会话分别保存在当前设备。', value: '仅本机'),
+            SettingsRow('远端私聊', '消息发送给所选智能体的设备，执行端保留最近八轮问答。', value: '加密中继'),
+            SettingsRow('跨设备群组', '参与设备接收加入后的群消息。私聊记录不进入群聊上下文。', value: '加密中继'),
+            SettingsRow('手工配对', '向已关联的设备提交请求。由对方确认执行和回传。', value: '设备直连'),
           ]),
         ];
       case SettingsSection.storage:

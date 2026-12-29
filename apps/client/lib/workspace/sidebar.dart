@@ -444,11 +444,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       key: ValueKey('group-${group.id}'),
                       label: group.name,
                       id: 'group/${group.id}',
-                      icon: GroupIcon(
-                        ['ideas', 'reading', 'weekly'][group.id.codeUnitAt(0) %
-                            3],
-                        size: 27,
-                      ),
+                      icon: GroupIcon(state.groupIcon(group), size: 27),
                       selected:
                           widget.remote == null &&
                           state.selected == 'group/${group.id}',

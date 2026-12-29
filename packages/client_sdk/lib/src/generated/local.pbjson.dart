@@ -274,13 +274,15 @@ const ChatState$json = {
     {'1': 'REPLY_FAILED', '2': 2},
     {'1': 'REPLY_STOPPED', '2': 3},
     {'1': 'REMOTE_PENDING', '2': 4},
+    {'1': 'PUBLISHING', '2': 5},
   ],
 };
 
 /// Descriptor for `ChatState`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List chatStateDescriptor = $convert.base64Decode(
     'CglDaGF0U3RhdGUSCgoGUE9TVEVEEAASDgoKR0VORVJBVElORxABEhAKDFJFUExZX0ZBSUxFRB'
-    'ACEhEKDVJFUExZX1NUT1BQRUQQAxISCg5SRU1PVEVfUEVORElORxAE');
+    'ACEhEKDVJFUExZX1NUT1BQRUQQAxISCg5SRU1PVEVfUEVORElORxAEEg4KClBVQkxJU0hJTkcQ'
+    'BQ==');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -1356,6 +1358,16 @@ const ChatGroup$json = {
     {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
     {'1': 'agent_ids', '3': 4, '4': 3, '5': 9, '10': 'agentIds'},
     {'1': 'lead', '3': 5, '4': 1, '5': 9, '10': 'lead'},
+    {'1': 'home_device_id', '3': 6, '4': 1, '5': 9, '10': 'homeDeviceId'},
+    {'1': 'archived', '3': 7, '4': 1, '5': 8, '10': 'archived'},
+    {
+      '1': 'participants',
+      '3': 8,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountAgent',
+      '10': 'participants'
+    },
   ],
 };
 
@@ -1363,7 +1375,9 @@ const ChatGroup$json = {
 final $typed_data.Uint8List chatGroupDescriptor = $convert.base64Decode(
     'CglDaGF0R3JvdXASDgoCaWQYASABKAlSAmlkEhoKCHJldmlzaW9uGAIgASgNUghyZXZpc2lvbh'
     'ISCgRuYW1lGAMgASgJUgRuYW1lEhsKCWFnZW50X2lkcxgEIAMoCVIIYWdlbnRJZHMSEgoEbGVh'
-    'ZBgFIAEoCVIEbGVhZA==');
+    'ZBgFIAEoCVIEbGVhZBIkCg5ob21lX2RldmljZV9pZBgGIAEoCVIMaG9tZURldmljZUlkEhoKCG'
+    'FyY2hpdmVkGAcgASgIUghhcmNoaXZlZBJDCgxwYXJ0aWNpcGFudHMYCCADKAsyHy5vbmFnZW50'
+    'cy5sb2NhbC52My5BY2NvdW50QWdlbnRSDHBhcnRpY2lwYW50cw==');
 
 @$core.Deprecated('Use chatPreferencesDescriptor instead')
 const ChatPreferences$json = {

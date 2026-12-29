@@ -58,8 +58,78 @@ class WorkspaceController extends ChangeNotifier {
       book.agents.where((a) => selected == 'agent/${a.id}').firstOrNull;
   ChatGroup? get group =>
       book.groups.where((g) => selected == 'group/${g.id}').firstOrNull;
-  ChatAgent? findAgent(String id) =>
-      book.agents.where((a) => a.id == id).firstOrNull;
+  ChatAgent _member(AccountAgent profile) => ChatAgent(
+    id: 'remote/${profile.id}',
+    member: Member(name: profile.name, avatar: profile.avatar),
+    role: memberDeviceLabel('remote/${profile.id}'),
+    style: 'auto',
+  );
+
+  AccountDevice? _source(String id) => accountDevices
+      .where((d) => d.agents.any((a) => 'remote/${a.id}' == id))
+      .firstOrNull;
+
+  List<ChatAgent> get groupCandidates => [
+    ...book.agents,
+    for (final remote in accountDevices) ...remote.agents.map(_member),
+  ];
+
+  ChatAgent? findAgent(String id) {
+    if (!id.startsWith('remote/')) {
+      return book.agents.where((a) => a.id == id).firstOrNull;
+    }
+    final profile =
+        _source(id)?.agents.where((a) => 'remote/${a.id}' == id).firstOrNull ??
+        group?.participants.where((a) => 'remote/${a.id}' == id).firstOrNull;
+    return profile == null ? null : _member(profile);
+  }
+
+  String memberDeviceLabel(String id) {
+    if (!id.startsWith('remote/')) return '本机';
+    final source = _source(id);
+    if (source == null) return '已移除的设备';
+    final duplicate =
+        source.name == '本机' ||
+        accountDevices.any((d) => d.id != source.id && d.name == source.name);
+    if (!duplicate) return source.name;
+    final suffix = source.id.length > 6 ? source.id.substring(0, 6) : source.id;
+    return '${source.name} · $suffix';
+  }
+
+  bool memberOnline(String id) =>
+      online && (!id.startsWith('remote/') || (_source(id)?.online ?? false));
+  bool get isGroupGuest =>
+      group != null &&
+      group!.homeDeviceId.isNotEmpty &&
+      group!.homeDeviceId != localDeviceId;
+  bool mayEditGroup(ChatGroup value) =>
+      !value.archived &&
+      (value.homeDeviceId.isEmpty || value.homeDeviceId == localDeviceId);
+  bool get canEditGroup => group != null && mayEditGroup(group!);
+  String groupIcon(ChatGroup value) => const [
+    'ideas',
+    'reading',
+    'weekly',
+  ][value.id.isEmpty ? 0 : value.id.codeUnitAt(0) % 3];
+  String groupOrigin(ChatGroup value) {
+    if (value.archived) return '已归档';
+    if (value.homeDeviceId.isEmpty) return '本机群组';
+    final count = {
+      value.homeDeviceId,
+      ...value.participants.map((p) => p.deviceId),
+    }.length;
+    if (count < 2) return '本机群组';
+    return '$count 台设备';
+  }
+
+  bool get canPostGroup =>
+      group != null &&
+      !group!.archived &&
+      online &&
+      (!isGroupGuest ||
+          accountDevices.any((d) => d.id == group!.homeDeviceId && d.online));
+  bool get canCreateGroup =>
+      book.agents.isNotEmpty || accountDevices.any((d) => d.agents.isNotEmpty);
   String get device => session.view?.device.name.isNotEmpty == true
       ? session.view!.device.name
       : '本机';
@@ -148,16 +218,29 @@ class WorkspaceController extends ChangeNotifier {
     try {
       final next = await client.read('');
       if (_disposed || !online || generation != _generation) return;
+      final groupsChanged = !listEquals(book.groups, next.groups);
+      if (groupsChanged) {
+        book.groups
+          ..clear()
+          ..addAll(next.groups);
+      }
       final unreadChanged = !mapEquals(book.unread, next.unread);
       if (unreadChanged) {
         book.unread
           ..clear()
           ..addAll(next.unread);
       }
-      if (unreadChanged ||
+      if (groupsChanged ||
+          unreadChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);
         _notify();
+      }
+      if (selected.startsWith('group/') &&
+          (groupsChanged ||
+              (next.unread[selected] ?? 0) > 0 ||
+              book.messages.any((m) => m.state == ChatState.PUBLISHING))) {
+        await _updateReply();
       }
     } catch (_) {
       // A stale directory is never proof of connectivity.
@@ -355,6 +438,10 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<bool> send(String text, {String target = ''}) async {
     if (isRemote && !remoteOnline) return false;
+    if (group != null &&
+        (!canPostGroup || (target.isNotEmpty && !memberOnline(target)))) {
+      return false;
+    }
     final thread = selected;
     final last = _retries[thread];
     final id = last != null && last.text == text && last.target == target

@@ -624,7 +624,7 @@ impl Host {
         }
         let mut messages = self.bridge_sync.take_inbox().into_iter();
         while let Some(msg) = messages.next() {
-            if msg.kind == onagents_storage::CHAT_KIND {
+            if onagents_storage::account_message(&msg.kind) {
                 if let Err(reason) = self.receive_chat(&msg) {
                     self.bridge_sync.last_error = reason;
                     self.retry_inbox_at = Instant::now() + Duration::from_secs(1);
@@ -782,7 +782,7 @@ impl Host {
                     .and_then(|x| x.as_str())
                     .unwrap_or("");
                 let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
-                if kind == onagents_storage::CHAT_KIND {
+                if onagents_storage::account_message(kind) {
                     return Err("请使用会话接口向智能体发送消息。".into());
                 }
                 let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
@@ -799,7 +799,7 @@ impl Host {
                     .bridge_sync
                     .inbox()
                     .into_iter()
-                    .filter(|m| m.kind != onagents_storage::CHAT_KIND)
+                    .filter(|m| !onagents_storage::account_message(&m.kind))
                     .rev()
                     .take(50)
                     .map(|m| {
@@ -1108,38 +1108,27 @@ impl Host {
             self.cancel_run().await;
         } else if !handled {
             let available = self.running.is_none() && self.installing.is_none();
+            let directory = if op.thread.starts_with("group/")
+                && matches!(
+                    op.action(),
+                    ConversationAction::SaveGroup | ConversationAction::SendChat
+                ) {
+                self.next_chat_check = Instant::now();
+                self.group_directory()?
+            } else {
+                Default::default()
+            };
             let job = self
                 .chats
                 .as_mut()
                 .map_err(|e| e.clone())?
-                .apply(op, id, digest, available)?;
+                .apply_with_directory(op, id, digest, available, &directory)?;
             if op.action() == ConversationAction::SaveAgent {
                 self.refresh_catalog();
                 self.abort_retired().await;
             }
             if let Some(job) = job {
-                let provider = self.chat_provider(&job.agent);
-                let env = self.provider_conditions(&Command::default(), &provider);
-                let activity = format!("chat-{}", job.sequence);
-                match self
-                    .harness
-                    .begin_chat(&activity, &job.agent, &job.history, &job.text, env)
-                {
-                    Ok(run) => self.launch_with_provider(
-                        Worker::Conversation {
-                            job: Box::new(job),
-                            ticket: run.ticket,
-                        },
-                        run.call,
-                        run.remaining,
-                        provider,
-                    ),
-                    Err(error) => self
-                        .chats
-                        .as_mut()
-                        .map_err(|e| e.clone())?
-                        .finish(&job, Err(error))?,
-                }
+                self.launch_workbench_chat(job)?;
             }
         }
         let mut view = self

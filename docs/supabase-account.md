@@ -267,3 +267,9 @@ cargo test --locked -p onagents-network
 - RLS 全链实机：隔离真实 PostgreSQL 上完整跑 `0001–0006` 迁移，`tool/test_supabase_rls.py` 全部通过（含 `authenticated` 直写群表拒绝、0005 三表只读不可写、`revoked_at` 不可被 `authenticated` 清除/更新已撤销行、`coordinator_sweep_expired` 步骤租约回收）。本机为跑该脚本通过 Homebrew 安装了 `postgresql@17` 二进制，未启动常驻数据库服务。
 - **双真实 Host 进程端到端实测（全部在本地 Docker Supabase，不依赖公网）**：两个独立 `HOME` 启动两个 `onagents-host` 进程（本地 OpenAI SSE 流式桩模型），实测自动上线获得两个不同 `device_id`、自动注册 2 个 Agent、自动上传 2 个真实 `relay_pubkey`；A 跑完并 ACCEPT 第 1 轮 → A 自动上传 → B 本地镜像库拉到该会话及 4 条事件 → B 通过 `sync.sock` 发 `send_continuation` 走加密信封 → A 解密并在本机真实执行第 2 轮接续 → 第 2 轮 OpenAI 请求 `messages` 角色为 `['system','user','assistant','user']` 且全部 `stream: true` → A 自动回传 → B 拉到全部 7 条事件，断言全部通过。测试结束后进程、临时目录、本地数据库测试用户及测试行全部清理归零（已复查）。
 - **云端发布边界**：云端项目 `ayfuibribjgawvkhyxpj` 已应用 `0005` 迁移并包含 `net.whoami`/`relay.*`/`session.*` 的 `coordinator` 函数；**`0006` 迁移与后续更新（含 `STEP_CONFLICT` 重试、分页、幂等收紧）的 `coordinator` 函数因自动安全审查要求明确线上发布授权而暂未部署**。上线命令已备好（`apps/coordinator/scripts/deploy-cloud.sh`，`SUPABASE_DB_URL` 走 psql 分支会按顺序应用 0003–0006 后 sync + deploy），待用户明确确认后执行即可。
+
+## 同账号群组投递
+
+与私聊相同，`agent-group-v1` 通过加密中继传输，并在接收时核对账号、签名、发送设备指纹及路由。建群设备为每台参与设备分别编号。对端在本地写入连续的消息后才返回已收序号，建群设备收到应用层确认后才清理该段待投递记录。乱序消息先暂存，缺失部分重发后按序应用。
+
+参与设备可以发言，不能修改成员名单。建群设备按当前成员、群版本和公开目标 ID 检查请求。新增成员会重新标记可用于群内推理的上下文起点。移除成员后不再把新群消息投递给该设备。已经交付的历史仍由原设备保存。离线时无法远程擦除其记录。

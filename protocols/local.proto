@@ -405,8 +405,11 @@ message ChatGroup {
   string id = 1;
   uint32 revision = 2;
   string name = 3;
-  repeated string agent_ids = 4;
+  repeated string agent_ids = 4; // Local id or remote/<account-agent-id>.
   string lead = 5;
+  string home_device_id = 6; // Empty until the group spans account devices.
+  bool archived = 7; // Removed member devices retain a read-only transcript.
+  repeated AccountAgent participants = 8; // Aligned with agent_ids for shared groups.
 }
 message ChatPreferences {
   string display_name = 1;
@@ -433,6 +436,7 @@ enum ChatState {
   REPLY_FAILED = 2;
   REPLY_STOPPED = 3;
   REMOTE_PENDING = 4;
+  PUBLISHING = 5; // Awaiting acceptance from the group home.
 }
 message ChatMessage {
   uint32 sequence = 1;

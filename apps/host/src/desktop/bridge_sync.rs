@@ -272,7 +272,7 @@ impl BridgeSyncRunner {
     pub fn has_account_messages(&self) -> bool {
         self.inbox
             .iter()
-            .any(|m| m.kind == onagents_storage::CHAT_KIND)
+            .any(|m| onagents_storage::account_message(&m.kind))
     }
 
     pub fn retry_inbox(&mut self, messages: impl Iterator<Item = RelayMessage>) {

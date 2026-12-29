@@ -1,0 +1,382 @@
+//! Shared groups have one ordering authority, the Host where the group was
+//! created. Each participating Host projects public IDs onto its own catalog.
+//! An existing private transcript predating a share is never published.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+mod delivery;
+mod posts;
+use delivery::{announce, publish, Event, Frame, Post};
+
+pub const GROUP_KIND: &str = "agent-group-v1";
+const OFFLINE: &str = "设备暂时离线，请等待重新连接。";
+const PENDING: &str = "群里还有回复正在生成，请稍后再试。";
+const GONE: &str = "这台设备已退出群组，之前的记录仍可查看。";
+
+#[derive(Default)]
+pub struct GroupDirectory {
+    pub local: String,
+    pub members: BTreeMap<String, AccountAgent>,
+    pub online: BTreeSet<String>,
+}
+
+impl GroupDirectory {
+    fn id_for(&self, public: &AccountAgent) -> String {
+        if public.device_id == self.local {
+            if let Some((id, _)) = self
+                .members
+                .iter()
+                .find(|(_, p)| p.id == public.id && p.device_id == self.local)
+            {
+                return id.clone();
+            }
+        }
+        format!("remote/{}", public.id)
+    }
+}
+
+pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS group_home(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,shared_since INTEGER NOT NULL,published INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread));
+        CREATE TABLE IF NOT EXISTS group_stream(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,peer TEXT NOT NULL,sent INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread,peer));
+        CREATE TABLE IF NOT EXISTS group_delivery(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,peer TEXT NOT NULL,position INTEGER NOT NULL,
+            payload BLOB NOT NULL,retry INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread,peer,position));
+        CREATE INDEX IF NOT EXISTS group_pending ON group_delivery(owner,retry);
+        CREATE TABLE IF NOT EXISTS group_received(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,home TEXT NOT NULL,seen INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread));
+        CREATE TABLE IF NOT EXISTS group_buffer(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,home TEXT NOT NULL,position INTEGER NOT NULL,payload BLOB NOT NULL,
+            PRIMARY KEY(owner,thread,home,position));
+        CREATE TABLE IF NOT EXISTS group_post(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,home TEXT NOT NULL,request TEXT NOT NULL,seq INTEGER NOT NULL,
+            expires INTEGER NOT NULL,PRIMARY KEY(owner,request));
+        CREATE TABLE IF NOT EXISTS group_command(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,peer TEXT NOT NULL,request TEXT NOT NULL,body BLOB NOT NULL,
+            expires INTEGER NOT NULL,accepted INTEGER,PRIMARY KEY(owner,peer,request));
+        CREATE INDEX IF NOT EXISTS group_request ON group_command(owner,accepted);"
+    ).map_err(db)?;
+    // A prior process may have exited between reserving a local reply and
+    // completing it. The local recovery code has now made it terminal.
+    let pending = conn
+        .prepare(
+            "SELECT owner,thread FROM group_home WHERE EXISTS(
+        SELECT 1 FROM chat_messages m WHERE m.owner=group_home.owner
+        AND m.thread=group_home.thread AND m.seq>published)",
+        )
+        .map_err(db)?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(db)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db)?;
+    let tx = conn.unchecked_transaction().map_err(db)?;
+    for (owner, thread) in pending {
+        publish(&tx, &owner, &thread)?;
+    }
+    tx.commit().map_err(db)
+}
+
+fn valid_members(g: &ChatGroup) -> bool {
+    key(&g.id)
+        && valid_name(&g.name)
+        && (1..=16).contains(&g.agent_ids.len())
+        && g.agent_ids.contains(&g.lead)
+        && g.agent_ids.iter().collect::<HashSet<_>>().len() == g.agent_ids.len()
+}
+
+fn peers(g: &ChatGroup) -> BTreeSet<String> {
+    g.participants
+        .iter()
+        .filter(|a| a.device_id != g.home_device_id)
+        .map(|a| a.device_id.clone())
+        .collect()
+}
+
+fn public_id<'a>(g: &'a ChatGroup, id: &str) -> Result<&'a str, String> {
+    if id.is_empty() {
+        return Ok("");
+    }
+    g.agent_ids
+        .iter()
+        .zip(&g.participants)
+        .find(|(member, _)| member.as_str() == id)
+        .map(|(_, a)| a.id.as_str())
+        .ok_or_else(|| "选择的智能体不在这个群里。".into())
+}
+
+fn member_id<'a>(g: &'a ChatGroup, id: &str) -> Result<&'a str, String> {
+    if id.is_empty() {
+        return Ok("");
+    }
+    g.agent_ids
+        .iter()
+        .zip(&g.participants)
+        .find(|(_, a)| a.id == id)
+        .map(|(member, _)| member.as_str())
+        .ok_or_else(|| INVALID.into())
+}
+
+fn busy(conn: &Connection, owner: &str, thread: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE owner=? AND thread=? AND state IN (1,4))",
+        params![owner, thread],
+        |r| r.get(0),
+    )
+    .map_err(db)
+}
+
+pub(super) fn save(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+    ctx: &GroupDirectory,
+) -> Result<(), String> {
+    let owner = &cmd.owner;
+    let thread = &cmd.thread;
+    let mut group = cmd.group.clone().ok_or(INVALID)?;
+    if !valid_members(&group) || *thread != format!("group/{}", group.id) {
+        return Err("请输入群名并选择成员和负责人。".into());
+    }
+    let before = group.revision;
+    let previous = if before > 0 {
+        record::<ChatGroup>(conn, owner, thread)?
+    } else {
+        ChatGroup::default()
+    };
+    if previous.archived
+        || (!previous.home_device_id.is_empty() && previous.home_device_id != ctx.local)
+    {
+        return Err("只能在建群设备上修改群组。".into());
+    }
+    if busy(conn, owner, thread)? {
+        return Err(PENDING.into());
+    }
+    let shared = !previous.home_device_id.is_empty()
+        || group.agent_ids.iter().any(|id| id.starts_with("remote/"));
+    // Never trust participant metadata supplied over IPC.
+    group.archived = false;
+    group.home_device_id.clear();
+    group.participants.clear();
+    if shared {
+        if !key(&ctx.local) {
+            return Err("请等待同账号设备同步完成。".into());
+        }
+        group.home_device_id = ctx.local.clone();
+    }
+    for id in &group.agent_ids {
+        if !id.starts_with("remote/") {
+            if !key(id) {
+                return Err(INVALID.into());
+            }
+            let _: ChatAgent = record(conn, owner, &format!("agent/{id}"))?;
+        }
+        if shared {
+            let profile = ctx
+                .members
+                .get(id)
+                .ok_or("有成员尚未完成设备登记，请刷新后重试。")?;
+            if !key(&profile.id)
+                || !key(&profile.device_id)
+                || !valid_name(&profile.name)
+                || profile.avatar > 4
+                || ctx.id_for(profile) != *id
+            {
+                return Err(INVALID.into());
+            }
+            group.participants.push(profile.clone());
+        }
+    }
+    group.revision = before.checked_add(1).ok_or(INVALID)?;
+    put(conn, owner, thread, before, group.encode_to_vec())?;
+    if shared {
+        let cutoff: u32 = conn
+            .query_row(
+                "SELECT coalesce(max(seq),0) FROM chat_messages WHERE owner=? AND thread=?",
+                params![owner, thread],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        // Renaming a group leaves its context intact, but a new member
+        // must never receive a pre-invite prompt.
+        let newly_invited = group.participants.iter().any(|p| {
+            !previous
+                .participants
+                .iter()
+                .any(|old| old.id == p.id && old.device_id == p.device_id)
+        });
+        conn.execute(
+            "INSERT INTO group_home VALUES(?1,?2,?3,?3)
+            ON CONFLICT(owner,thread) DO UPDATE SET shared_since=excluded.shared_since WHERE ?4",
+            params![owner, thread, cutoff, newly_invited],
+        )
+        .map_err(db)?;
+        let recipients = peers(&group);
+        for peer in peers(&previous).difference(&recipients) {
+            announce(conn, owner, thread, peer, Event::Removed(true))?;
+        }
+        let mut public = group.clone();
+        public.lead = public_id(&group, &group.lead)?.into();
+        public.agent_ids = public.participants.iter().map(|p| p.id.clone()).collect();
+        for peer in &recipients {
+            announce(conn, owner, thread, peer, Event::Welcome(public.clone()))?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn restrict_history(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    history: &mut Vec<ChatMessage>,
+) -> Result<(), String> {
+    if thread.starts_with("group/") {
+        if let Some(since) = conn
+            .query_row(
+                "SELECT shared_since FROM group_home WHERE owner=? AND thread=?",
+                params![owner, thread],
+                |r| r.get::<_, u32>(0),
+            )
+            .optional()
+            .map_err(db)?
+        {
+            history.retain(|m| m.sequence > since && m.state() == ChatState::Posted);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn publish_if_shared(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+) -> Result<(), String> {
+    if thread.starts_with("group/") {
+        publish(conn, owner, thread)?;
+    }
+    Ok(())
+}
+
+pub(super) fn local_submit(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+    id: &str,
+    inference: bool,
+    ctx: &GroupDirectory,
+) -> Result<Option<ChatJob>, String> {
+    let group = record::<ChatGroup>(conn, &cmd.owner, &cmd.thread)?;
+    if group.archived {
+        return Err(GONE.into());
+    }
+    if group.home_device_id.is_empty() {
+        return queue(conn, cmd, inference);
+    }
+    if group.home_device_id != ctx.local {
+        return posts::forward(conn, cmd, id, ctx, &group);
+    }
+    let job = submit_at_home(conn, cmd, id, inference, ctx, &group)?;
+    publish(conn, &cmd.owner, &cmd.thread)?;
+    Ok(job)
+}
+
+fn submit_at_home(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+    id: &str,
+    inference: bool,
+    ctx: &GroupDirectory,
+    group: &ChatGroup,
+) -> Result<Option<ChatJob>, String> {
+    if !cmd.target.is_empty() && !group.agent_ids.contains(&cmd.target) {
+        return Err("选择的智能体不在这个群里。".into());
+    }
+    if !cmd.target.is_empty() && busy(conn, &cmd.owner, &cmd.thread)? {
+        return Err(PENDING.into());
+    }
+    if cmd.target.starts_with("remote/") {
+        let profile = ctx.members.get(&cmd.target).ok_or(OFFLINE)?;
+        let pin = group
+            .participants
+            .iter()
+            .find(|p| p.id == profile.id)
+            .ok_or(INVALID)?;
+        if pin.device_id != profile.device_id || !ctx.online.contains(&profile.device_id) {
+            return Err(OFFLINE.into());
+        }
+        remote::send_turn(conn, cmd, id, profile)?;
+        return Ok(None);
+    }
+    queue(conn, cmd, inference)
+}
+
+impl ConversationStore {
+    pub fn receive_group(
+        &mut self,
+        owner: &str,
+        ctx: &GroupDirectory,
+        peer: &str,
+        raw: &[u8],
+    ) -> Result<bool, String> {
+        if !key(owner)
+            || !key(peer)
+            || !key(&ctx.local)
+            || ctx.local == peer
+            || raw.len() > 128 * 1024
+        {
+            return Ok(false);
+        }
+        let Ok(frame) = Frame::decode(raw) else {
+            return Ok(false);
+        };
+        if !key(&frame.group) || frame.position > i64::MAX as u64 {
+            return Ok(false);
+        }
+        let thread = format!("group/{}", frame.group);
+        let tx = self.conn.transaction().map_err(db)?;
+        let result = match frame.event {
+            Some(Event::Post(post)) if frame.position == 0 => {
+                posts::receive(&tx, owner, &thread, peer, ctx, post)
+            }
+            Some(Event::Rejected(request)) if frame.position == 0 => {
+                posts::reject(&tx, owner, &thread, peer, &request)
+            }
+            Some(Event::Ack(true)) if frame.position > 0 => {
+                delivery::confirm(&tx, owner, &thread, peer, frame.position)
+            }
+            Some(Event::Welcome(_) | Event::Message(_) | Event::Removed(true))
+                if frame.position > 0 =>
+            {
+                delivery::receive(&tx, owner, &thread, peer, ctx, raw, frame.position)
+            }
+            _ => return Ok(false),
+        };
+        match result {
+            Ok(()) => {
+                tx.commit().map_err(db)?;
+                Ok(true)
+            }
+            Err(reason) if reason == DB => Err(reason),
+            Err(_) => Ok(false),
+        }
+    }
+
+    pub fn poll_groups(
+        &mut self,
+        owner: &str,
+        ctx: &GroupDirectory,
+        can_infer: bool,
+    ) -> Result<Option<ChatJob>, String> {
+        let tx = self.conn.transaction().map_err(db)?;
+        delivery::retry(&tx, owner, ctx)?;
+        let job = posts::poll(&tx, owner, ctx, can_infer)?;
+        tx.commit().map_err(db)?;
+        Ok(job)
+    }
+}
+
+#[cfg(test)]
+mod tests;

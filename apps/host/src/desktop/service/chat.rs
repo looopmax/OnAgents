@@ -2,7 +2,7 @@
 //! and history; no remote command has a path to a filesystem operation.
 use super::*;
 use onagents_network::directory::chat_key;
-use onagents_storage::IncomingChat;
+use onagents_storage::{GroupDirectory, IncomingChat};
 
 fn clock_seconds() -> u64 {
     std::time::SystemTime::now()
@@ -12,6 +12,75 @@ fn clock_seconds() -> u64 {
 }
 
 impl Host {
+    pub(super) fn group_directory(&self) -> Result<GroupDirectory, String> {
+        let (Some((_, owner)), Some(sync)) = (&self.account_user_key, &self.supabase) else {
+            return Ok(GroupDirectory::default());
+        };
+        let roster = sync.directory();
+        if !roster.ready {
+            return Ok(GroupDirectory::default());
+        }
+        let mut directory = GroupDirectory {
+            local: roster.local_device_id,
+            ..Default::default()
+        };
+        for d in roster.devices {
+            if d.online {
+                directory.online.insert(d.id.clone());
+            }
+            for p in d.agents {
+                directory.members.insert(format!("remote/{}", p.id), p);
+            }
+        }
+        for a in self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .view(owner, "", 0)?
+            .agents
+        {
+            if let (Some(id), Some(member)) = (sync.local_profile_id(&chat_key(&a.id)), a.member) {
+                directory.members.insert(
+                    a.id,
+                    AccountAgent {
+                        id: id.to_owned(),
+                        device_id: directory.local.clone(),
+                        name: member.name,
+                        avatar: member.avatar,
+                    },
+                );
+            }
+        }
+        Ok(directory)
+    }
+
+    pub(super) fn launch_workbench_chat(&mut self, job: ChatJob) -> Result<(), String> {
+        let provider = self.chat_provider(&job.agent);
+        let env = self.provider_conditions(&Command::default(), &provider);
+        let activity = format!("chat-{}", job.sequence);
+        match self
+            .harness
+            .begin_chat(&activity, &job.agent, &job.history, &job.text, env)
+        {
+            Ok(run) => self.launch_with_provider(
+                Worker::Conversation {
+                    job: Box::new(job),
+                    ticket: run.ticket,
+                },
+                run.call,
+                run.remaining,
+                provider,
+            ),
+            Err(error) => self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .finish(&job, Err(error))?,
+        }
+
+        Ok(())
+    }
+
     pub(super) fn chat_provider(&self, agent: &ChatAgent) -> ModelProviderConfig {
         let mut provider = self.model_provider.clone();
         match agent.backend() {
@@ -28,6 +97,17 @@ impl Host {
         id: &str,
         digest: &[u8; 32],
     ) -> Result<bool, String> {
+        if cmd.thread.starts_with("group/") && cmd.action() == ConversationAction::CancelReply {
+            let stopped = self.chats.as_mut().map_err(|e| e.clone())?.stop_remote(
+                &cmd.owner,
+                &cmd.thread,
+                cmd.pending,
+            )?;
+            if stopped {
+                self.next_chat_check = Instant::now();
+            }
+            return Ok(stopped);
+        }
         let Some(public_id) = cmd.thread.strip_prefix("remote/") else {
             return Ok(false);
         };
@@ -99,12 +179,20 @@ impl Host {
         let Some(body) = route.verify(&from.host_id, &msg.payload, clock_seconds()) else {
             return Ok(());
         };
-        let applied = self.chats.as_mut().map_err(|e| e.clone())?.receive_chat(
-            owner,
-            &roster.local_device_id,
-            &from.id,
-            &body,
-        )?;
+        let applied = if msg.kind == onagents_storage::GROUP_KIND {
+            let directory = self.group_directory()?;
+            self.chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_group(owner, &directory, &from.id, &body)?
+        } else {
+            self.chats.as_mut().map_err(|e| e.clone())?.receive_chat(
+                owner,
+                &roster.local_device_id,
+                &from.id,
+                &body,
+            )?
+        };
         if applied {
             self.next_chat_check = Instant::now();
         }
@@ -134,6 +222,7 @@ impl Host {
                 self.cancel_run().await;
             }
         }
+        let directory = self.group_directory()?;
         let (Some((_, owner)), Some(sync), Ok(store)) =
             (&self.account_user_key, &self.supabase, &mut self.chats)
         else {
@@ -143,6 +232,15 @@ impl Host {
             store.acknowledge_delivery(owner, &id)?;
         }
         let roster = sync.directory();
+        if roster.ready {
+            if let Some(job) = store.poll_groups(
+                owner,
+                &directory,
+                self.running.is_none() && self.installing.is_none(),
+            )? {
+                return self.launch_workbench_chat(job);
+            }
+        }
         let time = clock_seconds() as u32;
         for item in store.deliveries(owner, time)? {
             if roster.devices.iter().any(|d| d.id == item.peer)

@@ -56,16 +56,25 @@ class _ThreadPaneState extends State<ThreadPane> {
   }
 
   bool get _inference =>
-      !state.isRemote && (state.agent != null || target.isNotEmpty);
-  bool get _canSend =>
-      state.ready &&
-      (state.isRemote
-          ? state.remoteOnline && state.book.pending == 0
-          : !_inference ||
-                (state.book.pending == 0 &&
-                    state.session.supportsInference &&
-                    !state.session.working &&
-                    state.modelReady(_assigned?.backend)));
+      !state.isRemote &&
+      !state.isGroupGuest &&
+      (state.agent != null ||
+          (target.isNotEmpty && !target.startsWith('remote/')));
+
+  bool get _canSend {
+    if (!state.ready || state.generating) return false;
+    if (state.isRemote) return state.remoteOnline;
+    if (state.group != null &&
+        (!state.canPostGroup ||
+            (target.isNotEmpty && !state.memberOnline(target)))) {
+      return false;
+    }
+    return !_inference ||
+        (state.book.pending == 0 &&
+            state.session.supportsInference &&
+            !state.session.working &&
+            state.modelReady(_assigned?.backend));
+  }
 
   ChatAgent? get _assigned => state.agent ?? state.findAgent(target);
 
@@ -230,6 +239,7 @@ class _ThreadPaneState extends State<ThreadPane> {
     final me = m.author.isEmpty;
     final working = m.state == ChatState.GENERATING;
     final remotePending = m.state == ChatState.REMOTE_PENDING;
+    final publishing = m.state == ChatState.PUBLISHING;
     final failed = m.state == ChatState.REPLY_FAILED;
     final stopped = m.state == ChatState.REPLY_STOPPED;
     final content = working ? (partial.isEmpty ? '正在思考…' : partial) : m.text;
@@ -312,12 +322,18 @@ class _ThreadPaneState extends State<ThreadPane> {
                     ),
                   ),
                 ),
-                if (remotePending)
+                if (remotePending || publishing)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
-                    child: Text('远端设备正在处理', style: type(12, color: subtle)),
+                    child: Text(
+                      remotePending ? '远端设备正在处理' : '等待建群设备确认',
+                      style: type(12, color: subtle),
+                    ),
                   ),
-                if (failed && !state.isRemote)
+                if (failed &&
+                    !state.isRemote &&
+                    !state.isGroupGuest &&
+                    !m.author.startsWith('remote/'))
                   TextButton.icon(
                     onPressed: widget.models,
                     icon: const Icon(LucideIcons.cpu, size: 15),
@@ -385,13 +401,20 @@ class _ThreadPaneState extends State<ThreadPane> {
         _inference &&
         !state.generating &&
         (state.book.pending != 0 || state.session.working);
+    final groupUnavailable = group != null && !state.canPostGroup;
+    final memberUnavailable =
+        target.startsWith('remote/') && !state.memberOnline(target);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!tight &&
             (state.isRemote
-                ? !state.remoteOnline || state.book.pending != 0
-                : modelMissing || !state.online || busyElsewhere))
+                ? !state.remoteOnline || state.generating
+                : groupUnavailable ||
+                      memberUnavailable ||
+                      modelMissing ||
+                      !state.online ||
+                      busyElsewhere))
           Row(
             children: [
               Icon(
@@ -410,6 +433,12 @@ class _ThreadPaneState extends State<ThreadPane> {
                       ? !state.remoteOnline
                             ? '远端设备离线，草稿会保留'
                             : '远端设备正在处理消息…'
+                      : groupUnavailable
+                      ? group.archived
+                            ? '此群已归档，不能继续发送'
+                            : '建群设备离线，暂时不能发送'
+                      : memberUnavailable
+                      ? '所选成员离线，暂时不能 @'
                       : !state.online
                       ? '本机 Harness 未连接，草稿会暂存在窗口中'
                       : !state.session.supportsInference
@@ -497,7 +526,7 @@ class _ThreadPaneState extends State<ThreadPane> {
                                     PopupMenuItem(
                                       value: id,
                                       child: Text(
-                                        '@${state.findAgent(id)?.member.name}${id == group.lead ? ' · 负责人' : ''}',
+                                        '@${state.findAgent(id)?.member.name} · ${state.memberDeviceLabel(id)} · ${state.memberOnline(id) ? '在线' : '离线'}${id == group.lead ? ' · 负责人' : ''}',
                                       ),
                                     ),
                                 ],
@@ -513,7 +542,7 @@ class _ThreadPaneState extends State<ThreadPane> {
                                   child: Text(
                                     target.isEmpty
                                         ? '@ 指定成员'
-                                        : '@ ${_assigned?.member.name}',
+                                        : '@ ${_assigned?.member.name} · ${state.memberDeviceLabel(target)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: type(13, color: forest),
@@ -534,13 +563,11 @@ class _ThreadPaneState extends State<ThreadPane> {
                               ),
                               label: const Text('任务与记录'),
                             ),
-                          if (!compact) ...[
+                          if (!compact && !state.isRemote) ...[
                             const SizedBox(width: 14),
                             Flexible(
                               child: Text(
-                                state.isRemote
-                                    ? '远端私聊'
-                                    : direct != null
+                                direct != null
                                     ? '一对一私聊'
                                     : target.isEmpty
                                     ? '仅发送消息'
@@ -554,7 +581,7 @@ class _ThreadPaneState extends State<ThreadPane> {
                         ],
                       ),
                     ),
-                    if (state.generating)
+                    if (state.generating && !state.isGroupGuest)
                       IconButton.filled(
                         color: Colors.white,
                         onPressed: state.ready ? state.cancel : null,

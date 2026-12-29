@@ -471,6 +471,8 @@ class ChatState extends $pb.ProtobufEnum {
       ChatState._(3, _omitEnumNames ? '' : 'REPLY_STOPPED');
   static const ChatState REMOTE_PENDING =
       ChatState._(4, _omitEnumNames ? '' : 'REMOTE_PENDING');
+  static const ChatState PUBLISHING =
+      ChatState._(5, _omitEnumNames ? '' : 'PUBLISHING');
 
   static const $core.List<ChatState> values = <ChatState>[
     POSTED,
@@ -478,10 +480,11 @@ class ChatState extends $pb.ProtobufEnum {
     REPLY_FAILED,
     REPLY_STOPPED,
     REMOTE_PENDING,
+    PUBLISHING,
   ];
 
   static final $core.List<ChatState?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static ChatState? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

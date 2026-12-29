@@ -6,7 +6,9 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+pub mod groups;
 pub mod remote;
+use groups::GroupDirectory;
 
 const PAGE: usize = 16;
 const INVALID: &str = "会话内容已变更，请刷新后重试。";
@@ -95,47 +97,35 @@ fn put(
     Ok(())
 }
 
-fn save_profile(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String> {
+fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String> {
     let owner = &cmd.owner;
-    if cmd.action() == ConversationAction::SaveAgent {
-        let mut agent = cmd.agent.clone().ok_or(INVALID)?;
-        member(&agent)?;
-        if cmd.thread != format!("agent/{}", agent.id) {
-            return Err(INVALID.into());
-        }
-        let before = agent.revision;
-        agent.revision = before.checked_add(1).ok_or(INVALID)?;
-        put(
-            conn,
-            owner,
-            &format!("agent/{}", agent.id),
-            before,
-            agent.encode_to_vec(),
-        )
-    } else {
-        let mut group = cmd.group.clone().ok_or(INVALID)?;
-        if !key(&group.id)
-            || cmd.thread != format!("group/{}", group.id)
-            || !valid_name(&group.name)
-            || !(1..=16).contains(&group.agent_ids.len())
-            || !group.agent_ids.contains(&group.lead)
-            || group.agent_ids.iter().collect::<HashSet<_>>().len() != group.agent_ids.len()
-        {
-            return Err("请输入群名并选择成员和负责人。".into());
-        }
-        for id in &group.agent_ids {
-            let _: ChatAgent = record(conn, owner, &format!("agent/{id}"))?;
-        }
-        let before = group.revision;
-        group.revision = before.checked_add(1).ok_or(INVALID)?;
-        put(
-            conn,
-            owner,
-            &format!("group/{}", group.id),
-            before,
-            group.encode_to_vec(),
-        )
+    let mut agent = cmd.agent.clone().ok_or(INVALID)?;
+    member(&agent)?;
+    if cmd.thread != format!("agent/{}", agent.id) {
+        return Err(INVALID.into());
     }
+    let before = agent.revision;
+    agent.revision = before.checked_add(1).ok_or(INVALID)?;
+    put(
+        conn,
+        owner,
+        &format!("agent/{}", agent.id),
+        before,
+        agent.encode_to_vec(),
+    )
+}
+
+fn message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessage> {
+    Ok(ChatMessage {
+        sequence: r.get(0)?,
+        created: r.get(1)?,
+        author: r.get(2)?,
+        name: r.get(3)?,
+        avatar: r.get(4)?,
+        text: r.get(5)?,
+        state: r.get(6)?,
+        target: r.get(7)?,
+    })
 }
 
 fn read_messages(
@@ -151,18 +141,7 @@ fn read_messages(
         )
         .map_err(db)?;
     let mut rows = statement
-        .query_map(params![owner, thread, before, PAGE + 1], |r| {
-            Ok(ChatMessage {
-                sequence: r.get(0)?,
-                created: r.get(1)?,
-                author: r.get(2)?,
-                name: r.get(3)?,
-                avatar: r.get(4)?,
-                text: r.get(5)?,
-                state: r.get(6)?,
-                target: r.get(7)?,
-            })
-        })
+        .query_map(params![owner, thread, before, PAGE + 1], message_row)
         .map_err(db)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db)?;
@@ -215,7 +194,8 @@ fn queue(
         }
         Some(record(conn, owner, &format!("agent/{target}"))?)
     };
-    let (history, _) = read_messages(conn, owner, thread, 0)?;
+    let (mut history, _) = read_messages(conn, owner, thread, 0)?;
+    groups::restrict_history(conn, owner, thread, &mut history)?;
     conn.execute(
         "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
         params![owner, thread, now(), text, target],
@@ -273,6 +253,7 @@ impl ConversationStore {
             [INTERRUPTED],
         )
         .map_err(db)?;
+        groups::initialize(&conn)?;
         Ok(Self {
             conn,
             _lease: lease,
@@ -287,6 +268,17 @@ impl ConversationStore {
         id: &str,
         digest: &[u8; 32],
         inference: bool,
+    ) -> Result<Option<ChatJob>, String> {
+        self.apply_with_directory(cmd, id, digest, inference, &GroupDirectory::default())
+    }
+
+    pub fn apply_with_directory(
+        &mut self,
+        cmd: &ConversationCommand,
+        id: &str,
+        digest: &[u8; 32],
+        inference: bool,
+        directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
         if !key(&cmd.owner) || id.is_empty() || id.len() > 96 || cmd.thread.len() > 72 {
@@ -336,9 +328,8 @@ impl ConversationStore {
                     .map_err(db)?;
                 }
             }
-            ConversationAction::SaveAgent | ConversationAction::SaveGroup => {
-                save_profile(&tx, cmd)?
-            }
+            ConversationAction::SaveAgent => save_agent(&tx, cmd)?,
+            ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
             ConversationAction::SaveDraft => {
                 if !valid_text(&cmd.text, 1500)
                     || tx
@@ -351,6 +342,9 @@ impl ConversationStore {
                 {
                     return Err(INVALID.into());
                 }
+            }
+            ConversationAction::SendChat if cmd.thread.starts_with("group/") => {
+                job = groups::local_submit(&tx, cmd, id, inference, directory)?;
             }
             ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
             ConversationAction::SavePreferences => {
@@ -424,6 +418,7 @@ impl ConversationStore {
             )
             .map_err(db)?;
         }
+        groups::publish_if_shared(&tx, &job.owner, &job.thread)?;
         tx.commit().map_err(db)
     }
 

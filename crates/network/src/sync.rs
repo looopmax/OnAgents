@@ -303,6 +303,10 @@ impl AccountSync {
         self.roster.view(now_unix())
     }
 
+    pub fn local_profile_id(&self, agent_key: &str) -> Option<&str> {
+        self.roster.local_id(agent_key)
+    }
+
     pub fn local_profile_key(&self, agent_id: &str) -> Option<&str> {
         self.roster.local_key(agent_id)
     }

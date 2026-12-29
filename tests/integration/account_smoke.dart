@@ -245,6 +245,7 @@ Future<void> main(List<String> args) async {
       'restart lost private history',
     );
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
+    await sharedGroup(a, b, c, atA, atB, control);
     await control({'action': 'switch', 'other': true});
     var rejected = false;
     try {
@@ -268,6 +269,49 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  hot account switch invalidates old access and restores the right directory',
     );
+    final beforeCrash = await control({'action': 'inferences'});
+    await control({'action': 'hold'});
+    await a.send(remote, '重启时正在生成的消息', id: a.newId());
+    await until<bool>(
+      'model started before Host restart',
+      () async => await control({'action': 'inferences'}) == beforeCrash + 1
+          ? true
+          : null,
+    );
+    await control({'action': 'restart', 'host': 'B'});
+    await findAgent(b, '同名编辑');
+    final interrupted = await until<ConversationView>(
+      'interrupted remote reply',
+      () async {
+        final view = await a.read(remote);
+        return view.pending == 0 ? view : null;
+      },
+      seconds: 70,
+    );
+    check(
+      interrupted.messages.last.state == ChatState.REPLY_FAILED &&
+          await control({'action': 'inferences'}) == beforeCrash + 1,
+      'Host restart repeated or lost the in-flight remote turn',
+    );
+    await control({'action': 'release'});
+    await a.send(remote, '重启后继续处理的新消息', id: a.newId());
+    final recovered = await until<ConversationView>(
+      'new message after interrupted inference',
+      () async {
+        final view = await a.read(remote);
+        return view.pending == 0 && view.messages.length == 14 ? view : null;
+      },
+      seconds: 70,
+    );
+    check(
+      recovered.messages.last.state == ChatState.POSTED &&
+          recovered.messages.last.text == 'B · 第 ${beforeCrash + 2} 次回复' &&
+          await control({'action': 'inferences'}) == beforeCrash + 2,
+      'Host did not continue with a new remote turn after restart',
+    );
+    log(
+      'PASS  Host B restart failed the in-flight turn once and continued with the next message',
+    );
     check(
       await control({'action': 'revoke', 'device': atB.deviceId}) == true,
       'unknown device',
@@ -283,7 +327,7 @@ Future<void> main(List<String> args) async {
       rejected = true;
     }
     check(
-      rejected && (await a.read(remote)).messages.length == 10,
+      rejected && (await a.read(remote)).messages.length == 14,
       'revoked route sent or lost history',
     );
     log(
@@ -296,4 +340,139 @@ Future<void> main(List<String> args) async {
     await stderrPump.cancel();
     check(code == 0, 'cluster exited with $code');
   }
+}
+
+Future<void> sharedGroup(
+  ConversationClient a,
+  ConversationClient b,
+  ConversationClient c,
+  AccountAgent atA,
+  AccountAgent atB,
+  Future<dynamic> Function(Map<String, dynamic>) control,
+) async {
+  const thread = 'group/workshop';
+  final atBRoute = 'remote/${atB.id}';
+  final atARoute = 'remote/${atA.id}';
+  Future<ConversationView> saveGroup(
+    ConversationClient client,
+    List<String> ids,
+    int revision,
+  ) => client.request(
+    ConversationCommand(
+      action: ConversationAction.SAVE_GROUP,
+      thread: thread,
+      group: ChatGroup(
+        id: 'workshop',
+        revision: revision,
+        name: '协作小组',
+        agentIds: ids,
+        lead: ids.last,
+      ),
+    ),
+  );
+  Future<ConversationView> rows(ConversationClient client, int n) =>
+      until<ConversationView>('group transcript ($n messages)', () async {
+        if (!(await client.read('')).groups.any((g) => g.id == 'workshop')) {
+          return null;
+        }
+        final v = await client.read(thread);
+        if (v.messages.length != n ||
+            v.pending != 0 ||
+            v.messages.any((e) => e.state == ChatState.PUBLISHING)) {
+          return null;
+        }
+        return v;
+      }, seconds: 75);
+  final group = (await saveGroup(a, ['writer', atBRoute], 0)).groups.single;
+  check(
+    group.homeDeviceId == atA.deviceId &&
+        group.lead == atBRoute &&
+        group.participants.length == 2,
+    'wrong home',
+  );
+  final invite = (await rows(b, 0)).groups.single;
+  check(
+    invite.homeDeviceId == group.homeDeviceId &&
+        invite.agentIds.first == atARoute &&
+        invite.lead == 'writer',
+    'wrong device projection',
+  );
+  check((await c.read('')).groups.isEmpty, 'unrelated user saw an invitation');
+  var rejected = false;
+  try {
+    await saveGroup(b, ['writer'], 1);
+  } on ChatFailure {
+    rejected = true;
+  }
+  check(rejected, 'guest edited membership');
+  await a.send(thread, '群内项目代号为蓝鹭', id: a.newId());
+  await a.send(thread, '请分析项目', target: atBRoute, id: a.newId());
+  final both = await Future.wait([rows(a, 3), rows(b, 3)]);
+  final home = both.first;
+  final copy = both.last;
+  check(
+    home.messages.last.state == ChatState.POSTED &&
+        home.messages.last.author == atBRoute &&
+        copy.messages.last.author == 'writer' &&
+        copy.messages[1].target == 'writer' &&
+        home.messages.last.text == copy.messages.last.text &&
+        home.messages.last.text.contains('B ·'),
+    'remote group reply not mirrored',
+  );
+  final prompt = (await control({'action': 'texts'}) as List).join();
+  check(
+    prompt.contains('蓝鹭') && !prompt.contains('松果'),
+    'private and group context mixed',
+  );
+  log(
+    'PASS  A and B see the same group, B responded with group-only history, C sees no group',
+  );
+  await control({'action': 'configure', 'host': 'A'});
+  await a.draft(thread, '本机草稿');
+  await control({'action': 'replay', 'kind': 'agent-group-v1'});
+  final guestPost = b.newId();
+  final pending = await b.send(
+    thread,
+    'B 也可以提问',
+    target: atARoute,
+    id: guestPost,
+  );
+  check(
+    pending.messages.last.state == ChatState.PUBLISHING,
+    'member post missing pending status',
+  );
+  await b.send(thread, 'B 也可以提问', target: atARoute, id: guestPost);
+  final guests = await Future.wait([rows(a, 5), rows(b, 5)]);
+  check(
+    guests.first.draft == '本机草稿' &&
+        guests.first.messages.last.author == 'writer' &&
+        guests.last.messages.last.author == atARoute &&
+        guests.last.messages.last.text == 'A · 第 1 次回复' &&
+        await control({'action': 'inferences', 'host': 'A'}) == 1,
+    'guest post did not reach A exactly once',
+  );
+  check(
+    guests.first.messages.map((m) => m.text).join('|') ==
+        guests.last.messages.map((m) => m.text).join('|'),
+    'divergent group logs',
+  );
+  log(
+    'PASS  guest post and @A executed once, identical transcript on both devices, untouched home draft',
+  );
+  await saveGroup(a, ['writer'], 1);
+  await until<bool>(
+    'member removal',
+    () async => (await b.read(thread)).groups.single.archived ? true : null,
+  );
+  rejected = false;
+  try {
+    await b.send(thread, '移除后禁止发言', id: b.newId());
+  } on ChatFailure {
+    rejected = true;
+  }
+  check(
+    rejected && (await b.read(thread)).messages.length == 5,
+    'removed device wrote or lost history',
+  );
+  log('PASS  removed member has read-only history');
 }

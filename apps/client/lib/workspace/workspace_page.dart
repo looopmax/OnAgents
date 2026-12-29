@@ -111,14 +111,15 @@ class _WorkspacePageState extends State<WorkspacePage>
   Future<void> groupPanel({ChatGroup? group, ChatAgent? initial}) async {
     closeMenu();
     if (!await closeEditor() || !mounted) return;
-    if (state.book.agents.isEmpty) {
+    if (group != null && !state.canEditGroup) return;
+    if (group == null && !state.canCreateGroup) {
       final yes = await confirm(
         context,
-        '先添加一名智能体',
-        '你可以选择已有智能体创建群组，后续也能继续添加成员。',
-        '添加智能体',
+        '还没有可用成员',
+        '先在本机创建智能体，或确认同账号设备已经同步。',
+        '知道了',
       );
-      if (yes && mounted) await agentPanel();
+      if (yes && mounted) closeMenu();
       return;
     }
     final ok = await editGroup(context, state, group: group, initial: initial);
@@ -357,7 +358,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         : a != null
         ? '${a.role} · ${state.device}'
         : g != null
-        ? '${g.agentIds.length} 位智能体 · 本机群组'
+        ? '${g.agentIds.length} 位智能体 · ${state.groupOrigin(g)}'
         : '${state.device} · ${state.online
               ? '本机 Harness 已就绪'
               : state.session.connecting
@@ -383,7 +384,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               if (avatar != null)
                 Avatar(avatar, size: phone ? 35 : 40)
               else if (g != null)
-                const GroupIcon('reading', size: 38)
+                GroupIcon(state.groupIcon(g), size: 38)
               else if (!phone)
                 const Brand(size: 35),
               const SizedBox(width: 12),
@@ -414,8 +415,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                   onPressed: () => _openDevices(context),
                   icon: const Icon(LucideIcons.monitorSmartphone),
                 )
-              else if (state.isRemote)
-                const SizedBox(width: 34)
+              else if (state.isRemote && state.canCreateGroup)
+                IconButton(
+                  tooltip: '发起群聊',
+                  onPressed: () =>
+                      groupPanel(initial: state.findAgent(state.selected)),
+                  icon: const Icon(LucideIcons.users),
+                )
               else if (a != null) ...[
                 if (compact)
                   IconButton(
@@ -441,7 +447,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     color: showEditor ? accent : subtle,
                   ),
                 ),
-              ] else if (g != null)
+              ] else if (g != null && state.canEditGroup)
                 IconButton(
                   tooltip: '群组设置',
                   onPressed: () => groupPanel(group: g),

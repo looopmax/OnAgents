@@ -11,9 +11,82 @@ const EXPIRED: &str = "等待远端回复超时，请检查设备连接。";
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
-    Ask { text: String },
-    Reply { text: String, ok: bool },
+    Ask {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<SharedContext>,
+    },
+    Reply {
+        text: String,
+        ok: bool,
+        #[serde(default)]
+        interrupted: bool,
+    },
     Stop,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SharedContext {
+    id: String,
+    // Only public names and text. No local keys, model settings or instructions.
+    lines: Vec<(String, String)>,
+}
+
+impl SharedContext {
+    fn valid(&self) -> bool {
+        key(&self.id)
+            && self.lines.len() <= 16
+            && self
+                .lines
+                .iter()
+                .all(|(name, text)| (name.is_empty() || valid_name(name)) && valid_text(text, 3000))
+            && self
+                .lines
+                .iter()
+                .map(|(_, t)| t.chars().count())
+                .sum::<usize>()
+                <= 3000
+    }
+
+    fn collect(conn: &Connection, owner: &str, thread: &str) -> Result<Option<Self>, String> {
+        let Some(id) = thread.strip_prefix("group/") else {
+            return Ok(None);
+        };
+        let (mut history, _) = read_messages(conn, owner, thread, 0)?;
+        groups::restrict_history(conn, owner, thread, &mut history)?;
+        let mut budget = 3000;
+        let mut lines = Vec::new();
+        for message in history.into_iter().rev() {
+            if budget == 0 {
+                break;
+            }
+            let text = message.text.chars().take(budget).collect::<String>();
+            budget -= text.chars().count();
+            lines.push((message.name, text));
+        }
+        lines.reverse();
+        Ok(Some(Self {
+            id: id.into(),
+            lines,
+        }))
+    }
+
+    fn messages(self) -> Vec<ChatMessage> {
+        self.lines
+            .into_iter()
+            .map(|(name, text)| ChatMessage {
+                author: if name.is_empty() {
+                    String::new()
+                } else {
+                    "group-member".to_string()
+                },
+                name,
+                text,
+                ..Default::default()
+            })
+            .collect()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -43,6 +116,7 @@ pub struct IncomingChat {
     pub text: String,
     pub history: Vec<ChatMessage>,
     pub interrupted: bool,
+    pub group: Option<String>,
 }
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
@@ -59,6 +133,10 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
             owner TEXT NOT NULL,peer TEXT NOT NULL,request TEXT NOT NULL,agent TEXT NOT NULL,
             body TEXT NOT NULL,answer TEXT,state TEXT NOT NULL,expires INTEGER NOT NULL,
             PRIMARY KEY(owner,peer,request));
+         CREATE TABLE IF NOT EXISTS chat_shared_context(
+            owner TEXT NOT NULL,peer TEXT NOT NULL,request TEXT NOT NULL,context BLOB NOT NULL,
+            PRIMARY KEY(owner,peer,request),
+            FOREIGN KEY(owner,peer,request) REFERENCES chat_incoming(owner,peer,request) ON DELETE CASCADE);
          CREATE INDEX IF NOT EXISTS chat_job ON chat_incoming(owner,state);
          CREATE INDEX IF NOT EXISTS chat_history ON chat_incoming(owner,peer,agent,state);
          UPDATE chat_incoming SET state='interrupted' WHERE state='running';"
@@ -139,7 +217,14 @@ fn retire(
         conn.execute("UPDATE chat_threads SET unread=unread+1 WHERE owner=?1 AND thread=(SELECT thread FROM chat_messages WHERE seq=?2 AND owner=?1)",
             params![owner,seq]).map_err(db)?;
     }
-    Ok(())
+    let thread: String = conn
+        .query_row(
+            "SELECT thread FROM chat_messages WHERE owner=? AND seq=?",
+            params![owner, seq],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    groups::publish_if_shared(conn, owner, &thread)
 }
 
 impl ConversationStore {
@@ -315,15 +400,30 @@ impl ConversationStore {
         }
         let tx = self.conn.transaction().map_err(db)?;
         match message {
-            Action::Ask { text } => {
-                if text.trim().is_empty() || !valid_text(&text, 1500) {
+            Action::Ask { text, group } => {
+                if text.trim().is_empty()
+                    || !valid_text(&text, 1500)
+                    || group.as_ref().is_some_and(|g| !g.valid())
+                {
                     return Ok(false);
                 }
-                tx.execute("INSERT OR IGNORE INTO chat_incoming(owner,peer,request,agent,body,state,expires)
+                let accepted=tx.execute("INSERT OR IGNORE INTO chat_incoming(owner,peer,request,agent,body,state,expires)
                     VALUES(?,?,?,?,?,'queued',?)",
                     params![owner,peer,request,agent,text,now().saturating_add(DEADLINE)]).map_err(db)?;
+                if let (1, Some(context)) = (accepted, group) {
+                    let bytes = serde_json::to_vec(&context).map_err(|_| DB)?;
+                    tx.execute(
+                        "INSERT INTO chat_shared_context VALUES(?,?,?,?)",
+                        params![owner, peer, request, bytes],
+                    )
+                    .map_err(db)?;
+                }
             }
-            Action::Reply { text, ok } => {
+            Action::Reply {
+                text,
+                ok,
+                interrupted,
+            } => {
                 if text.len() > 32 * 1024 || text.contains('\0') {
                     return Ok(false);
                 }
@@ -332,6 +432,11 @@ impl ConversationStore {
                 if let Some(seq) = seq {
                     let (body, state) = if ok && !text.trim().is_empty() {
                         (text.as_str(), ChatState::Posted)
+                    } else if interrupted {
+                        (
+                            "远端服务已中断这次回复，请重新发送。",
+                            ChatState::ReplyFailed,
+                        )
                     } else {
                         (FAILED, ChatState::ReplyFailed)
                     };
@@ -342,14 +447,19 @@ impl ConversationStore {
                 // A reordered stop must also prevent a not-yet-seen request.
                 tx.execute(
                     "INSERT INTO chat_incoming(owner,peer,request,agent,body,state,expires)
-                    VALUES(?,?,?,?,'','cancelled',0)
-                    ON CONFLICT(owner,peer,request) DO UPDATE SET state='cancelled'
+                    VALUES(?,?,?,?,'','cancelled',?)
+                    ON CONFLICT(owner,peer,request) DO UPDATE SET state='cancelled',body=''
                     WHERE agent=excluded.agent AND state IN ('queued','running','interrupted')",
-                    params![owner, peer, request, agent],
+                    params![owner, peer, request, agent, now().saturating_add(DEADLINE)],
                 )
                 .map_err(db)?;
             }
         }
+        tx.execute("DELETE FROM chat_shared_context WHERE owner=? AND peer=? AND request=? AND EXISTS(
+            SELECT 1 FROM chat_incoming WHERE owner=?1 AND peer=?2 AND request=?3 AND state='cancelled')",
+            params![owner,peer,request]).map_err(db)?;
+        tx.execute("DELETE FROM chat_incoming WHERE owner=? AND expires<? AND state IN ('cancelled','failed','retired','shared')",
+            params![owner,now().saturating_sub(86400)]).map_err(db)?;
         tx.commit().map_err(db)?;
         Ok(true)
     }
@@ -376,6 +486,7 @@ impl ConversationStore {
                         interrupted: r.get::<_, String>(4)? == "interrupted"
                             || r.get::<_, u32>(5)? <= now(),
                         history: Vec::new(),
+                        group: None,
                     })
                 },
             )
@@ -384,20 +495,34 @@ impl ConversationStore {
         else {
             return Ok(None);
         };
-        let history=tx.prepare("SELECT body,answer FROM chat_incoming WHERE owner=? AND peer=? AND agent=? AND state='done' ORDER BY rowid DESC LIMIT 8").map_err(db)?
+        let shared = tx
+            .query_row(
+                "SELECT context FROM chat_shared_context WHERE owner=? AND peer=? AND request=?",
+                params![owner, job.peer, job.request],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(db)?;
+        if let Some(raw) = shared {
+            let context: SharedContext = serde_json::from_slice(&raw).map_err(|_| DB)?;
+            job.group = Some(context.id.clone());
+            job.history = context.messages();
+        } else {
+            let history=tx.prepare("SELECT body,answer FROM chat_incoming WHERE owner=? AND peer=? AND agent=? AND state='done' ORDER BY rowid DESC LIMIT 8").map_err(db)?
             .query_map(params![owner,job.peer,job.agent_id],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(db)?
             .collect::<rusqlite::Result<Vec<_>>>().map_err(db)?;
-        for (question, answer) in history.into_iter().rev() {
-            job.history.push(ChatMessage {
-                text: question,
-                ..Default::default()
-            });
-            job.history.push(ChatMessage {
-                author: job.agent_id.clone(),
-                name: "助手".into(),
-                text: answer,
-                ..Default::default()
-            });
+            for (question, answer) in history.into_iter().rev() {
+                job.history.push(ChatMessage {
+                    text: question,
+                    ..Default::default()
+                });
+                job.history.push(ChatMessage {
+                    author: job.agent_id.clone(),
+                    name: "助手".into(),
+                    text: answer,
+                    ..Default::default()
+                });
+            }
         }
         tx.execute(
             "UPDATE chat_incoming SET state='running' WHERE owner=? AND peer=? AND request=?",
@@ -417,8 +542,25 @@ impl ConversationStore {
             answer.filter(|s| !s.trim().is_empty() && s.len() <= 32 * 1024 && !s.contains('\0'));
         let tx = self.conn.transaction().map_err(db)?;
         let changed=tx.execute("UPDATE chat_incoming SET state=?,answer=? WHERE owner=? AND peer=? AND request=? AND state='running'",
-            params![if text.is_some(){"done"}else{"failed"},text,job.owner,job.peer,job.request]).map_err(db)?;
+            params![if job.group.is_some(){"shared"}else if text.is_some(){"done"}else{"failed"},text,job.owner,job.peer,job.request]).map_err(db)?;
         if changed == 1 {
+            // Retain exactly the eight most recent completed private turns.
+            // Keep short-lived deduplication receipts without older bodies.
+            tx.execute(
+                "UPDATE chat_incoming SET state='retired',body='',answer=NULL
+                WHERE owner=?1 AND peer=?2 AND agent=?3 AND state='done' AND rowid NOT IN
+                (SELECT rowid FROM chat_incoming WHERE owner=?1 AND peer=?2 AND agent=?3
+                AND state='done' ORDER BY rowid DESC LIMIT 8)",
+                params![job.owner, job.peer, job.agent_id],
+            )
+            .map_err(db)?;
+            tx.execute("UPDATE chat_incoming SET body='',answer=NULL WHERE owner=? AND peer=? AND request=?
+                AND state IN ('shared','failed')",params![job.owner,job.peer,job.request]).map_err(db)?;
+            tx.execute(
+                "DELETE FROM chat_shared_context WHERE owner=? AND peer=? AND request=?",
+                params![job.owner, job.peer, job.request],
+            )
+            .map_err(db)?;
             queue(
                 &tx,
                 &job.owner,
@@ -428,6 +570,7 @@ impl ConversationStore {
                 Action::Reply {
                     text: text.unwrap_or_default().into(),
                     ok: text.is_some(),
+                    interrupted: job.interrupted,
                 },
             )?;
         }
@@ -447,6 +590,7 @@ pub(super) fn send_turn(
     }
     let owner = &cmd.owner;
     let thread = &cmd.thread;
+    let group = SharedContext::collect(conn, owner, thread)?;
     if conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM chat_waiting WHERE owner=? AND thread=?)",
@@ -490,6 +634,7 @@ pub(super) fn send_turn(
         id,
         &agent.id,
         Action::Ask {
+            group,
             text: text.to_owned(),
         },
     )
@@ -614,6 +759,7 @@ mod tests {
                 Action::Reply {
                     text: "晚到的答复".into(),
                     ok: true,
+                    interrupted: false,
                 },
             )
             .unwrap();
@@ -656,7 +802,7 @@ mod tests {
         let failed = b.deliveries(OWNER, now()).unwrap().pop().unwrap();
         a.receive_chat(OWNER, "A", "B", &failed.body).unwrap();
         let view = a.view(OWNER, THREAD, 0).unwrap();
-        assert_eq!(view.messages.last().unwrap().text, FAILED);
+        assert!(view.messages.last().unwrap().text.contains("中断"));
         assert_eq!(view.pending, 0);
     }
 

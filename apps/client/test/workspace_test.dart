@@ -55,6 +55,7 @@ class _ChatLink extends MemoryLink {
   AccountDirectory directory = AccountDirectory(ready: true);
   final sent = <Command>[];
   String last = '';
+  String busyThread = '';
   bool failSend = false;
   Completer<Reply>? nextRead;
 
@@ -116,6 +117,7 @@ class _ChatLink extends MemoryLink {
       messages: messages[thread],
       draft: drafts[thread],
       preferences: prefs,
+      busyThread: busyThread,
       lastThread: last,
       accountDirectory: directory,
       remoteAgent: thread.startsWith('remote/')
@@ -243,13 +245,327 @@ void main() {
         'group/${link.groups.single.id}',
       );
       await _tap(t, find.text('@ 指定成员'));
-      await _tap(t, find.text('@小芽'));
+      await _tap(t, find.textContaining('@小芽'));
       await t.enterText(_input, '帮忙整理');
       await _tap(t, find.byTooltip('发送消息'));
       expect(link.sent.last.conversation.target, 'two');
       await _close(t);
     },
   );
+
+  testWidgets('remote private chat can create a group without local agents', (
+    t,
+  ) async {
+    final link = _ChatLink()..agents.clear();
+    link.snapshot.capabilities.inference = false;
+    link.directory = AccountDirectory(
+      localDeviceId: 'local-device-id',
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'remote-device-id',
+          hostId: 'remote-host',
+          name: '平板',
+          platform: 'Android',
+          online: true,
+          agents: [
+            AccountAgent(
+              id: 'remote-agent-id',
+              deviceId: 'remote-device-id',
+              name: '远程编辑',
+              avatar: 6,
+            ),
+          ],
+        ),
+        AccountDevice(
+          id: 'second-device-id',
+          hostId: 'second-host',
+          name: '台式机',
+          platform: 'Linux',
+          online: false,
+          agents: [
+            AccountAgent(
+              id: 'second-remote-agent-id',
+              deviceId: 'second-device-id',
+              name: '远程编辑',
+              avatar: 7,
+            ),
+          ],
+        ),
+      ],
+    );
+    await _start(t, link, size: const Size(320, 640));
+    await _tap(t, find.byTooltip('打开导航'));
+    await _tap(t, find.byKey(const ValueKey('account-agent-remote-agent-id')));
+    await _tap(t, find.byTooltip('发起群聊'));
+    expect(find.text('平板'), findsWidgets);
+    expect(find.text('台式机'), findsWidgets);
+    expect(find.text('远程编辑'), findsWidgets);
+    await _tap(
+      t,
+      find.byKey(
+        const ValueKey('group-candidate-remote/second-remote-agent-id'),
+      ),
+    );
+    await t.enterText(find.widgetWithText(TextField, '为这个群取个名字'), '跨设备小组');
+    final createButton = find.widgetWithText(FilledButton, '创建');
+    await t.drag(
+      find
+          .descendant(
+            of: find.byType(Dialog),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -320),
+    );
+    await t.pumpAndSettle();
+    await t.tap(createButton);
+    await t.pumpAndSettle();
+    expect(link.groups, hasLength(1));
+    expect(link.groups.single.agentIds, [
+      'remote/remote-agent-id',
+      'remote/second-remote-agent-id',
+    ]);
+    expect(link.groups.single.lead, 'remote/remote-agent-id');
+    expect(link.groups.single.homeDeviceId, 'local-device-id');
+
+    await t.enterText(_input, '请远程帮我整理');
+    await _tap(t, find.byTooltip('选择回复成员'));
+    await _tap(t, find.textContaining('@远程编辑 · 平板'));
+    await _tap(t, find.byTooltip('发送消息'));
+    expect(
+      link.sent.single.conversation.thread,
+      'group/${link.groups.single.id}',
+    );
+    expect(link.sent.single.conversation.target, 'remote/remote-agent-id');
+    expect(link.sent.single.conversation.text, '请远程帮我整理');
+    expect(find.text('配置所选模型后即可回复'), findsNothing);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets('group guests can post and mention remote members', (t) async {
+    final link = _ChatLink()
+      ..last = 'group/guest-group'
+      ..snapshot.capabilities.inference = false;
+    final profile = AccountAgent(
+      id: 'remote-agent-id',
+      deviceId: 'home-device-id',
+      name: '远程编辑',
+      avatar: 6,
+    );
+    link.directory = AccountDirectory(
+      localDeviceId: 'guest-device-id',
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'home-device-id',
+          hostId: 'home-host',
+          name: '主持设备',
+          platform: 'Linux',
+          online: true,
+          agents: [profile],
+        ),
+      ],
+    );
+    link.groups.add(
+      ChatGroup(
+        id: 'guest-group',
+        revision: 1,
+        name: '远程协作',
+        agentIds: ['remote/remote-agent-id'],
+        lead: 'remote/remote-agent-id',
+        homeDeviceId: 'home-device-id',
+        participants: [profile],
+      ),
+    );
+    link.messages['group/guest-group'] = [
+      ChatMessage(
+        sequence: 1,
+        name: '其他成员',
+        text: '消息正在同步',
+        state: ChatState.PUBLISHING,
+      ),
+    ];
+    await _start(t, link);
+    expect(find.byType(ThreadPane), findsOneWidget);
+    expect(find.text('等待建群设备确认'), findsOneWidget);
+    expect(find.byTooltip('群组设置'), findsNothing);
+
+    await t.enterText(_input, '继续整理');
+    await _tap(t, find.byTooltip('选择回复成员'));
+    await _tap(t, find.textContaining('@远程编辑'));
+    await _tap(t, find.byTooltip('发送消息'));
+    expect(link.sent.single.conversation.thread, 'group/guest-group');
+    expect(link.sent.single.conversation.target, 'remote/remote-agent-id');
+    expect(link.sent.single.conversation.text, '继续整理');
+    await _close(t);
+  });
+
+  testWidgets('offline remote group members cannot be @ mentioned', (t) async {
+    final link = _ChatLink()..last = 'group/offline-group';
+    link.directory = AccountDirectory(
+      localDeviceId: 'local-device-id',
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'offline-device-id',
+          hostId: 'offline-host',
+          name: '离线笔记本',
+          platform: 'Linux',
+          online: false,
+          agents: [
+            AccountAgent(
+              id: 'offline-agent-id',
+              deviceId: 'offline-device-id',
+              name: '离线成员',
+              avatar: 2,
+            ),
+          ],
+        ),
+      ],
+    );
+    link.groups.add(
+      ChatGroup(
+        id: 'offline-group',
+        revision: 1,
+        name: '离线测试群',
+        agentIds: ['remote/offline-agent-id'],
+        lead: 'remote/offline-agent-id',
+        homeDeviceId: 'local-device-id',
+      ),
+    );
+    await _start(t, link);
+    await t.enterText(_input, '等待远端');
+    await _tap(t, find.byTooltip('选择回复成员'));
+    await _tap(t, find.textContaining('@离线成员 · 离线笔记本 · 离线'));
+    expect(find.text('所选成员离线，暂时不能 @'), findsOneWidget);
+    expect(
+      t
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('发送消息'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(link.sent, isEmpty);
+    await _close(t);
+  });
+
+  testWidgets('archived groups cannot send and cannot edit settings', (
+    t,
+  ) async {
+    final link = _ChatLink()..last = 'group/archived-group';
+    link.directory = AccountDirectory(
+      localDeviceId: 'local-device-id',
+      ready: true,
+    );
+    link.groups.add(
+      ChatGroup(
+        id: 'archived-group',
+        revision: 2,
+        name: '已归档群',
+        agentIds: ['one'],
+        lead: 'one',
+        homeDeviceId: 'local-device-id',
+        archived: true,
+      ),
+    );
+    await _start(t, link);
+    expect(find.byTooltip('群组设置'), findsNothing);
+    expect(find.text('此群已归档，不能继续发送'), findsOneWidget);
+    await t.enterText(_input, '不应发送');
+    expect(
+      t
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('发送消息'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(link.sent, isEmpty);
+    await _close(t);
+  });
+
+  testWidgets('group editor caps membership at sixteen', (t) async {
+    final link = _ChatLink()..last = 'group/full-group';
+    final participants = [
+      for (var i = 0; i < 17; i++)
+        AccountAgent(
+          id: 'agent-$i',
+          deviceId: 'device-id',
+          name: '成员 $i',
+          avatar: i,
+        ),
+    ];
+    link.directory = AccountDirectory(
+      localDeviceId: 'local-device-id',
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'device-id',
+          hostId: 'host-id',
+          name: '同账号设备',
+          platform: 'Linux',
+          online: true,
+          agents: participants,
+        ),
+      ],
+    );
+    link.groups.add(
+      ChatGroup(
+        id: 'full-group',
+        revision: 1,
+        name: '满员群',
+        agentIds: [for (var i = 0; i < 16; i++) 'remote/agent-$i'],
+        lead: 'remote/agent-0',
+        homeDeviceId: 'local-device-id',
+      ),
+    );
+    await _start(t, link);
+    await _tap(t, find.byTooltip('群组设置'));
+    final seventeenth = find.byKey(
+      const ValueKey('group-candidate-remote/agent-16'),
+    );
+    expect(t.widget<CheckboxListTile>(seventeenth).onChanged, isNull);
+    expect(find.text('群组成员 · 最多 16 位'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('group editor can remove a revoked remote member', (t) async {
+    final link = _ChatLink()..last = 'group/stale-group';
+    link.directory = AccountDirectory(
+      localDeviceId: 'local-device-id',
+      ready: true,
+    );
+    link.groups.add(
+      ChatGroup(
+        id: 'stale-group',
+        revision: 2,
+        name: '旧设备群',
+        agentIds: ['one', 'remote/revoked-agent'],
+        lead: 'one',
+        homeDeviceId: 'local-device-id',
+      ),
+    );
+    await _start(t, link);
+    await _tap(t, find.byTooltip('群组设置'));
+    final stale = find.byKey(
+      const ValueKey('group-candidate-remote/revoked-agent'),
+    );
+    expect(stale, findsOneWidget);
+    expect(find.text('设备已撤销的成员'), findsOneWidget);
+    await _tap(t, stale);
+    await _tap(t, find.widgetWithText(FilledButton, '保存'));
+    expect(link.groups.last.agentIds, ['one']);
+    await _close(t);
+  });
 
   testWidgets(
     'device visibility follows live status and a missing pinned model cannot fall back',

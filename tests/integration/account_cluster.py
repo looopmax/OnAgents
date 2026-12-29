@@ -74,6 +74,9 @@ def main():
             if action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
+            elif action == "configure":
+                ai.configure(homes[request["host"]], request["host"])
+                result = True
             elif action == "hold":
                 ai.release.clear()
                 ai.hold_next = True

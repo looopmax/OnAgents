@@ -3702,6 +3702,9 @@ class ChatGroup extends $pb.GeneratedMessage {
     $core.String? name,
     $core.Iterable<$core.String>? agentIds,
     $core.String? lead,
+    $core.String? homeDeviceId,
+    $core.bool? archived,
+    $core.Iterable<AccountAgent>? participants,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -3709,6 +3712,9 @@ class ChatGroup extends $pb.GeneratedMessage {
     if (name != null) result.name = name;
     if (agentIds != null) result.agentIds.addAll(agentIds);
     if (lead != null) result.lead = lead;
+    if (homeDeviceId != null) result.homeDeviceId = homeDeviceId;
+    if (archived != null) result.archived = archived;
+    if (participants != null) result.participants.addAll(participants);
     return result;
   }
 
@@ -3731,6 +3737,10 @@ class ChatGroup extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'name')
     ..pPS(4, _omitFieldNames ? '' : 'agentIds')
     ..aOS(5, _omitFieldNames ? '' : 'lead')
+    ..aOS(6, _omitFieldNames ? '' : 'homeDeviceId')
+    ..aOB(7, _omitFieldNames ? '' : 'archived')
+    ..pPM<AccountAgent>(8, _omitFieldNames ? '' : 'participants',
+        subBuilder: AccountAgent.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3789,6 +3799,27 @@ class ChatGroup extends $pb.GeneratedMessage {
   $core.bool hasLead() => $_has(4);
   @$pb.TagNumber(5)
   void clearLead() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get homeDeviceId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set homeDeviceId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasHomeDeviceId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearHomeDeviceId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get archived => $_getBF(6);
+  @$pb.TagNumber(7)
+  set archived($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasArchived() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearArchived() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<AccountAgent> get participants => $_getList(7);
 }
 
 class ChatPreferences extends $pb.GeneratedMessage {
