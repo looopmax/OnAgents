@@ -16,6 +16,11 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  test('iOS routes through the same channel with client-side account sync', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(applicationTransport(), isA<MobileTransport>());
+  });
+
   test(
     'Android sends only the original v3 body and an explicit restart',
     () async {

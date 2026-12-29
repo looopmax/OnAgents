@@ -642,15 +642,19 @@ void main() {
     late Map<String, String> store;
     late Completer<Uri> opened;
     late String? callback;
+    late int closed;
 
     setUp(() {
       store = {};
       opened = Completer<Uri>();
       callback = null;
-      messenger.setMockMethodCallHandler(AndroidAuth.channel, (call) async {
+      closed = 0;
+      messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
         switch (call.method) {
           case 'open':
             opened.complete(Uri.parse(call.arguments as String));
+          case 'closeBrowser':
+            closed++;
           case 'save':
             final args = call.arguments as Map<Object?, Object?>;
             final name = args['name'] as String;
@@ -673,11 +677,60 @@ void main() {
       });
     });
     tearDown(() {
-      messenger.setMockMethodCallHandler(AndroidAuth.channel, null);
+      messenger.setMockMethodCallHandler(ChannelAuth.channel, null);
     });
 
+    for (final cancel in [false, true]) {
+      test(
+        'iOS Safari loopback keeps PKCE in memory and closes, cancel=$cancel',
+        () async {
+          final server = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          final port = server.port;
+          await server.close();
+          final native = ChannelAuth.ios(port: port);
+          final auth = login(native: native);
+          expect(await auth.restore(), isFalse);
+          final attempt = auth.signIn();
+          final done = cancel
+              ? expectLater(attempt, throwsA(AuthProblem.cancelled))
+              : attempt;
+          final launch = await opened.future;
+          expect(
+            launch.queryParameters['redirect_to'],
+            native.redirect.toString(),
+          );
+          expect(store, isEmpty);
+          if (cancel) {
+            const codec = StandardMethodCodec();
+            await messenger.handlePlatformMessage(
+              ChannelAuth.channel.name,
+              codec.encodeMethodCall(const MethodCall('browserClosed')),
+              (_) {},
+            );
+          } else {
+            final result = await http.get(
+              native.redirect.replace(query: 'code=approved'),
+            );
+            expect(result.statusCode, 200);
+            expect(result.body, isNot(contains('href=')));
+          }
+          await done;
+          expect(closed, 1);
+          expect(store.keys, cancel ? isEmpty : ['session']);
+          expect(auth.account != null, !cancel);
+          await (await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            port,
+          )).close();
+        },
+      );
+    }
+
     test('Android defaults to the verified device-local GitHub return', () {
-      final native = AndroidAuth();
+      final native = ChannelAuth.android();
       addTearDown(native.dispose);
       expect(
         native.redirect.toString(),
@@ -688,7 +741,7 @@ void main() {
     test(
       'app links recover only with the matching encrypted pending login',
       () async {
-        final native = AndroidAuth(loopback: false);
+        final native = ChannelAuth.android(loopback: false);
         final auth = login(native: native);
         callback = '${native.redirect}?code=unsolicited';
         expect(await auth.restore(), isFalse);
@@ -715,7 +768,7 @@ void main() {
           );
           final port = socket.port;
           await socket.close();
-          final native = AndroidAuth(loopback: true, port: port);
+          final native = ChannelAuth.android(loopback: true, port: port);
           final auth = login(native: native);
           // A pending deep link from another build cannot finish this flow.
           store['pending'] = jsonEncode({

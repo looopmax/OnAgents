@@ -7,7 +7,9 @@ import '../transport.dart';
 
 /// Flutter-only entry point. The headless Dart SDK keeps its VM transport.
 LocalTransport? applicationTransport() {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
     return MobileTransport();
   }
   return localAvailable ? localTransport() : null;

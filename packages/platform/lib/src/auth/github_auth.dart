@@ -12,7 +12,11 @@ import 'supabase.dart';
 
 abstract interface class GitHubAuth {
   factory GitHubAuth([LocalTransport? transport]) => GitHubLogin(
-    platform: Platform.isAndroid ? AndroidAuth() : DesktopAuth(),
+    platform: switch (Platform.operatingSystem) {
+      'android' => ChannelAuth.android(),
+      'ios' => ChannelAuth.ios(),
+      _ => DesktopAuth(),
+    },
     controller: transport is AccountTransport ? transport : null,
   );
 

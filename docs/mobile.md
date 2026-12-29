@@ -103,10 +103,31 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
-| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 用 Xcode 为设备和模拟器分别构建含 SQLite 的库。Swift 用私有 Application Support 目录，设置数据保护和备份策略。以可见场景计数管理首次进入及最后离开，在串行队列中完成收尾，验证锁屏、分屏、系统终止 |
+| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已接入单窗口场景、系统钥匙串和构建阶段。仍需用 Xcode 链接及安装，验证系统授权回调、锁屏、分屏、系统终止 |
 | HarmonyOS NEXT | ARM64 Rust 库和同一 C 接口 | 使用 HarmonyOS SDK 链接 SQLite 与原生模块，由 ArkTS 通过 N-API 转发字节。单例 UIAbility 处理 `onNewWant`，用 `onForeground`、`onBackground` 和 `onDestroy` 管理所有权。验证 HAP、文件锁、应用沙箱及 Flutter 引擎版本 |
 
 当前仅 Android 注册了生产通道。其他端在完成系统 SDK 链接、生命周期和设备验收前保持未启用。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
+
+### iOS 构建和验收
+
+iOS 使用 Flutter 3.41 的 `FlutterSceneDelegate`。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。退到后台只借用系统时间完成关闭，不保持网络常驻。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
+
+原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。使用系统 Safari 页面，关闭页面时同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
+
+在 macOS 安装 Xcode、Flutter 3.41、Rust 1.85 或以上和 `protoc`。构建配置只允许项目根地址及公开的发布密钥。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+config=$(python3 tool/client_config.py "$ONAGENTS_AUTH_CONFIG")
+cd apps/client
+flutter pub get --enforce-lockfile
+flutter build ios --simulator --debug --dart-define-from-file="$config"
+flutter build ios --release --no-codesign --dart-define-from-file="$config"
+```
+
+在 Xcode 的 RunnerTests 中验证单窗口声明和独立测试项的 Keychain 新建、替换、错误处理及清空。再使用签名的测试设备检查首次登录、取消、换号、恢复、退后台和切断网络后的行为。
+
+Linux 或 macOS 可运行 `tool/check_ios_bridge.sh`。该检查编译 Runner 实际使用的 [Swift 队列](../apps/client/ios/Runner/Harness.swift)及 [GitHub 地址检查](../apps/client/ios/Runner/GitHubURL.swift)，链接本机 Rust 与 SQLite，跑完停止、重启、恢复、失效回执和 URL 拒绝测试。对 UIKit 文件只作语法解析。真实 iOS 链接、安装和系统权限仍需上面的 Apple 环境。
 
 ## 构建和复验
 

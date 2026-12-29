@@ -241,8 +241,10 @@ ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">è¿
   }
 }
 
-class AndroidAuth extends NativeAuth {
-  AndroidAuth({
+/// System browser and secure storage are native. Credentials and a PKCE
+/// verifier never cross the Harness channel. Only Android owns app links.
+class ChannelAuth extends NativeAuth {
+  ChannelAuth.android({
     // The production project accepts the desktop loopback URI. Opt into app
     // links only after the custom return URI is registered and verified.
     bool loopback = const bool.fromEnvironment(
@@ -250,13 +252,28 @@ class AndroidAuth extends NativeAuth {
       defaultValue: true,
     ),
     int port = 53682,
-  }) : _browser = loopback
-           ? _LoopbackBrowser(_launch, android: true, port: port)
+  }) : this._(android: true, loopback: loopback, port: port);
+
+  ChannelAuth.ios({int port = 53682}) : this._(safari: true, port: port);
+
+  ChannelAuth._({
+    bool android = false,
+    bool safari = false,
+    bool loopback = true,
+    required int port,
+  }) : _appLinks = android,
+       _safari = safari,
+       _browser = loopback
+           ? _LoopbackBrowser(_launch, android: android, port: port)
            : null {
     channel.setMethodCallHandler((call) async {
-      if (call.method == 'callbackReady') await _deliver();
+      if (_appLinks && call.method == 'callbackReady') await _deliver();
+      if (_safari && call.method == 'browserClosed') await _browser?.cancel();
     });
   }
+
+  final bool _appLinks;
+  final bool _safari;
   static const channel = MethodChannel('dev.looopmax.onagents/github.v1');
   static final _appUri = Uri.parse('dev.looopmax.onagents://auth/callback');
   final _LoopbackBrowser? _browser;
@@ -286,7 +303,9 @@ class AndroidAuth extends NativeAuth {
   Future<void> remember(Json? value) async {
     // A loopback socket cannot survive process death. Keep its verifier in
     // memory only, and discard pending app links left from an earlier build.
-    if (_browser == null || value == null) await _save('pending', value);
+    if (_appLinks && (_browser == null || value == null)) {
+      await _save('pending', value);
+    }
   }
 
   Future<Uri?> _take() async {
@@ -296,6 +315,7 @@ class AndroidAuth extends NativeAuth {
 
   @override
   Future<({Json pending, Uri callback})?> recover() async {
+    if (!_appLinks) return null;
     final callback = await _take();
     final pending = await _read('pending');
     if (pending == null) return null;
@@ -336,6 +356,7 @@ class AndroidAuth extends NativeAuth {
   @override
   Future<void> cancel() async {
     await _browser?.cancel();
+    if (_safari) await channel.invokeMethod<void>('closeBrowser');
     final pending = _callback;
     if (pending != null && !pending.isCompleted) {
       pending.completeError(AuthProblem.cancelled);
@@ -343,5 +364,8 @@ class AndroidAuth extends NativeAuth {
   }
 
   @override
-  void dispose() => channel.setMethodCallHandler(null);
+  void dispose() {
+    channel.setMethodCallHandler(null);
+    unawaited(_browser?.cancel());
+  }
 }

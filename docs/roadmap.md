@@ -104,3 +104,7 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 ```
 
 第一条命令通过客户端传输、原生 C ABI 和两台桌面 Host 进行六项联测。第二条在 Linux 使用 Swift 6.1.2 读写真实工作区。第三条交叉编译 iOS 真机、模拟器与鸿蒙 ARM64 的 Rust 静态库，核对四个原生函数的调用和导出。后两条未运行 iOS 或鸿蒙应用。
+
+### iOS
+
+已增加 [Runner 和构建步骤](mobile.md#ios-构建和验收)。Linux 上 `tool/check_ios_bridge.sh` 以 Swift 6 测试生产队列、真实 SQLite、生命周期和登录 URL 约束。Flutter 通道测试覆盖 Safari 回调和手动取消。ARM64 真机、ARM64 和 x86_64 模拟器静态库通过了导出符号比对。Xcode 链接、RunnerTests、钥匙串权限、系统浏览器返回和设备签名尚待实测。
