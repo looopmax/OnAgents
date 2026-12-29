@@ -25,6 +25,7 @@ abstract interface class GitHubAuth {
 class _SignInAttempt {
   final cancelled = Completer<void>();
   final finished = Completer<void>();
+  Future<AuthSession>? exchange;
 
   Future<T> waitFor<T>(Future<T> operation) => Future.any<T>([
     operation,
@@ -77,7 +78,6 @@ class GitHubLogin implements GitHubAuth {
         try {
           await platform.save(null);
         } catch (_) {
-          await _revoke(value);
           throw AuthProblem.cleanup;
         }
         throw AuthProblem.cancelled;
@@ -126,7 +126,12 @@ class GitHubLogin implements GitHubAuth {
           recovery.callback,
           verifier,
         );
-        await _store(session, epoch);
+        try {
+          await _store(session, epoch);
+        } catch (_) {
+          unawaited(_revoke(api, session));
+          rethrow;
+        }
       } else {
         final session = AuthSession.fromDisk(stored!, api.project);
         await _validate(session, epoch);
@@ -150,8 +155,24 @@ class GitHubLogin implements GitHubAuth {
     try {
       final api = _api = SupabaseAuth(await loadProject(), _client);
       _check(epoch);
-      final session = await _authorize(api, epoch, attempt);
-      await _store(session, epoch, attempt);
+      try {
+        final session = await _authorize(api, epoch, attempt);
+        await _store(session, epoch, attempt);
+      } catch (error) {
+        // The server can issue a session even after cancellation. Keep the
+        // original exchange and project so a retry can never be signed out.
+        final exchange = attempt.exchange;
+        if (exchange != null) {
+          final revoke = _revoke(api, exchange);
+          if (error == AuthProblem.cleanup) {
+            // Local rollback failed, so the stored token might still be usable.
+            await revoke;
+          } else {
+            unawaited(revoke);
+          }
+        }
+        rethrow;
+      }
     } on TimeoutException {
       throw AuthProblem.timeout;
     } on AuthProblem {
@@ -186,9 +207,9 @@ class GitHubLogin implements GitHubAuth {
             .timeout(timeout),
       );
       _check(epoch);
-      return await attempt.waitFor(
-        api.exchange(platform.redirect, uri, verifier),
-      );
+      final exchange = api.exchange(platform.redirect, uri, verifier);
+      attempt.exchange = exchange;
+      return await attempt.waitFor(exchange);
     } finally {
       try {
         await platform.cancel();
@@ -266,6 +287,7 @@ class GitHubLogin implements GitHubAuth {
     _epoch++;
     _timer?.cancel();
     final old = _session;
+    final api = _api;
     _session = null;
     try {
       await _writing;
@@ -280,15 +302,15 @@ class GitHubLogin implements GitHubAuth {
     } finally {
       // Revoke this device's session even if local cleanup needs a retry.
       // Being offline must neither block local logout nor hide a disk error.
-      if (old != null) await _revoke(old);
+      if (old != null) await _revoke(api!, old);
     }
   }
 
-  Future<void> _revoke(AuthSession session) async {
+  Future<void> _revoke(SupabaseAuth api, FutureOr<AuthSession> issued) async {
     try {
-      await _api!.logout(session);
+      await api.logout(await issued);
     } on AuthProblem {
-      // Local removal is authoritative when offline.
+      // No usable grant, or the network is down. Local cleanup still applies.
     }
   }
 

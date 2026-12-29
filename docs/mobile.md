@@ -131,6 +131,8 @@ python3 tool/check_android_client.py --create-member
 
 在 Android 7.1 上还点击了「使用 GitHub 登录」，由系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。
 
+另用隔离测试包验证了 Android 7.1 和 Linux 的双端会话。测试包只向专用回环服务发起授权，使用同一个虚构 GitHub 身份。两端各自兑换一次性授权码，得到不同的会话。Linux 退出并重启后停留在登录页，Android 结束进程、重新启动后仍可从密钥库保护的存储恢复，向测试服务核验原会话并进入工作台。Android 随后退出，测试服务确认没有剩余会话。交付包仍要求 HTTPS 授权地址，不包含测试服务配置。真实 GitHub 同意授权和 ARM64 真机测试仍待完成。
+
 没有硬件加速时，Android 11 模拟器在启动阶段可能触发系统看门狗。此次使用单核和 `-qemu -icount shift=2,sleep=on` 启动模拟器，等待 `dumpsys user` 显示 `RUNNING_UNLOCKED` 后再安装。单独检查 `sys.boot_completed` 不能确认用户已解锁。
 
 ## 双进程回归

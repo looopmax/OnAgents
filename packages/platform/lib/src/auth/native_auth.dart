@@ -214,13 +214,13 @@ main{padding:2rem}header{font-size:22px;letter-spacing:-.6px;font-weight:700}
 b{display:inline-block;text-align:center;vertical-align:middle;
 width:34px;height:34px;line-height:34px;margin-right:10px;
 background:#183a33;border-radius:9px;color:#ffb35c}
-h1{margin:2rem 0 .5rem;font-size:clamp(23px,5vw,30px)}
+h1{margin:2rem 0 .5rem;font-size:23px;font-size:clamp(23px,5vw,30px)}
 p{margin:0;color:#536b61}
 a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.3rem;
 border-radius:10px;background:#183a33;color:white;text-decoration:none}
 </style>
 <main><header><b aria-hidden="true">✳</b>OnAgents</header>
-<h1>${denied ? 'GitHub 授权未完成' : '已收到 GitHub 授权结果'}</h1>
+<h1>${denied ? 'GitHub 授权未完成' : '已收到授权结果'}</h1>
 <p>${denied ? '请返回 OnAgents 重新登录。' : '请返回 OnAgents 查看登录状态。'}可以关闭此页面。</p>
 ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">返回 OnAgents</a>' : ''}
 </main></html>''';

@@ -90,11 +90,15 @@ void main() {
   late List<http.Request> calls;
   late Future<http.Response> Function(http.Request request) handler;
 
-  GitHubLogin login({NativeAuth? native, Duration? timeout}) {
+  GitHubLogin login({
+    NativeAuth? native,
+    Duration? timeout,
+    Future<AuthProject> Function()? loadProject,
+  }) {
     final auth = GitHubLogin(
       platform: native ?? platform,
       timeout: timeout ?? const Duration(minutes: 5),
-      loadProject: () async => project,
+      loadProject: loadProject ?? () async => project,
       client: MockClient((request) async {
         calls.add(request);
         return handler(request);
@@ -110,6 +114,14 @@ void main() {
     handler = (request) async =>
         http.Response.bytes(utf8.encode(jsonEncode(token())), 200);
   });
+
+  void expectLocalRevocation(String access) {
+    final logout = calls.where((r) => r.url.path == '/auth/v1/logout');
+    expect(logout, hasLength(1));
+    expect(logout.single.url.origin, project.origin.origin);
+    expect(logout.single.url.queryParameters, {'scope': 'local'});
+    expect(logout.single.headers['Authorization'], 'Bearer $access');
+  }
 
   test('rejects secret keys, untrusted origins and non-local plain HTTP', () {
     for (final url in [
@@ -261,7 +273,8 @@ void main() {
     await platform.opened.future;
     platform.result.complete(platform.redirect.replace(query: 'code=valid'));
     await expectLater(signingIn, throwsA(AuthProblem.storage));
-    expect(calls, hasLength(1));
+    await Future<void>.delayed(Duration.zero);
+    expectLocalRevocation('access');
     expect(auth.account, isNull);
     expect(platform.stored, isNull);
     platform
@@ -298,6 +311,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       releaseClose.complete();
       await Future.wait([cancel, repeat, result]);
+      expectLocalRevocation('access');
       expect(platform.stored, isNull);
       expect(auth.account, isNull);
       expect(await auth.restore(), isFalse);
@@ -330,22 +344,22 @@ void main() {
       release.complete();
       await Future.wait([cancel, result]);
       expect(auth.account, isNull);
-      expect(calls.last.url.path, '/auth/v1/logout');
-      expect(calls.last.url.queryParameters, {'scope': 'local'});
+      expectLocalRevocation('access');
       platform.failRemoval = false;
       await auth.signOut();
       expect(platform.stored, isNull);
     },
   );
 
-  test('cancelling while exchanging ignores late responses', () async {
+  test('a late exchange revokes only the abandoned session', () async {
     final entered = Completer<void>();
     final response = Completer<http.Response>();
     handler = (_) {
       entered.complete();
       return response.future;
     };
-    final auth = login();
+    var current = project;
+    final auth = login(loadProject: () async => current);
     final result = expectLater(auth.signIn(), throwsA(AuthProblem.cancelled));
     await platform.opened.future;
     platform.result.complete(platform.redirect.replace(query: 'code=test'));
@@ -353,20 +367,57 @@ void main() {
     await auth.cancel();
     // A slow token endpoint must not hold the login page until timeout.
     await result.timeout(const Duration(seconds: 1));
+    current = AuthProject('https://second.invalid', 'sb_publishable_second');
     platform
       ..opened = Completer<Uri>()
       ..result = Completer<Uri>();
     platform.result.complete(platform.redirect.replace(query: 'code=second'));
-    handler = (_) async =>
-        http.Response.bytes(utf8.encode(jsonEncode(token(id: 'second'))), 200);
+    handler = (request) async {
+      if (request.url.path == '/auth/v1/logout') return http.Response('', 204);
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({...token(id: 'second'), 'access_token': 'new'}),
+        ),
+        200,
+      );
+    };
     await auth.signIn();
     response.complete(
       http.Response.bytes(utf8.encode(jsonEncode(token())), 200),
     );
     await Future<void>.delayed(Duration.zero);
+    expectLocalRevocation('access');
+    expect(platform.stored?['supabase_url'], current.origin.origin);
+    expect(platform.stored?['access_token'], 'new');
     expect(platform.stored?['user_id'], 'second');
     expect(auth.account?.id, 'second');
   });
+
+  test(
+    'a failed session write revokes the unused grant without waiting for the network',
+    () async {
+      final stopped = Completer<http.Response>();
+      handler = (request) async {
+        if (request.url.path == '/auth/v1/logout') return stopped.future;
+        return http.Response.bytes(utf8.encode(jsonEncode(token())), 200);
+      };
+      final auth = login();
+      platform.beforeWrite = () async => throw AuthProblem.storage;
+      platform.result.complete(platform.redirect.replace(query: 'code=valid'));
+      try {
+        await expectLater(
+          auth.signIn().timeout(const Duration(seconds: 1)),
+          throwsA(AuthProblem.storage),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expectLocalRevocation('access');
+        expect(auth.account, isNull);
+        expect(platform.stored, isNull);
+      } finally {
+        stopped.complete(http.Response('{}', 503));
+      }
+    },
+  );
 
   test(
     'timeout cleans up browser flow and does not persist anything',
@@ -398,6 +449,35 @@ void main() {
     platform.recovered = (pending: pending, callback: callback);
     expect(await auth.restore(), isTrue);
     expect(calls.single.url.queryParameters['grant_type'], 'pkce');
+  });
+
+  test('a recovered authorization is revoked if it cannot be saved', () async {
+    platform.recovered = (
+      pending: {
+        'verifier': newVerifier(),
+        'origin': project.origin.origin,
+        'created': unixTime,
+      },
+      callback: platform.redirect.replace(query: 'code=return'),
+    );
+    platform.beforeWrite = () async => throw const FileSystemException();
+    final auth = login();
+    await expectLater(auth.restore(), throwsA(AuthProblem.storage));
+    await Future<void>.delayed(Duration.zero);
+    expectLocalRevocation('access');
+    expect(auth.account, isNull);
+    expect(platform.stored, isNull);
+  });
+
+  test('a rejected exchange does not request logout', () async {
+    final auth = login();
+    handler = (_) async => http.Response('{}', 400);
+    platform.result.complete(platform.redirect.replace(query: 'code=bad'));
+    await expectLater(auth.signIn(), throwsA(AuthProblem.invalid));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.single.url.path, '/auth/v1/token');
+    expect(auth.account, isNull);
+    expect(platform.stored, isNull);
   });
 
   test(

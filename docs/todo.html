@@ -1,0 +1,2022 @@
+<!doctype html>
+<html lang="zh-CN" data-edition="2026-12-29-70e0de3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>开发待办 · OnAgents</title>
+<style>
+:root {
+  --rail: 256px;
+  --brand: #143b33;
+  --ink: #172f29;
+  --sub: #60726b;
+  --line: #e3e9e6;
+  --green: #096349;
+  --tint: #edf5ef;
+  --muted: #f6f8f6;
+  --gold: #ffc275;
+  --edge: clamp(24px, 5.2vw, 92px);
+  font: 15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  color: var(--ink);
+  background: white;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box }
+body,h1,h2,h3,p,ul,ol { margin: 0 }
+button,input,select { color: inherit; font: inherit }
+button,select,summary,label,input[type=checkbox] { cursor: pointer }
+button { border: 0; background: none; padding: 0 }
+a { text-decoration: none; color: inherit }
+button,summary,select,a { -webkit-tap-highlight-color: transparent }
+:focus-visible { outline: 3px solid #e7964a; outline-offset: 3px }
+[hidden],html:not(.js) .interactive { display: none !important }
+svg.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; flex: none; vertical-align: middle }
+.counter,time,.ref,.id { font-variant-numeric: tabular-nums }
+.skip { position: absolute; top: -90px; left: 10px; padding: 10px; background: white; z-index: 100 }
+.skip:focus { top: 10px }
+.rail { width: var(--rail); position: fixed; inset: 0 auto 0 0; background: var(--brand); color: #f1f8f3; display: flex; flex-direction: column; z-index: 12 }
+.wordmark { display: flex; align-items: center; gap: 11px; font-size: 22px; line-height: 1; font-weight: 700; letter-spacing: -.85px }
+.mark { width: 32px; height: 32px; flex: none }
+.rail-title { display: flex; align-items: center; justify-content: space-between; padding: 30px 24px 26px }
+.rail nav { padding: 0 14px 22px; overflow: auto; flex: 1; scrollbar-width: thin; scrollbar-color: #426459 transparent }
+.rail nav h2 { display: flex; gap: 8px; padding: 0 12px; align-items: baseline; margin: 24px 0 7px; font-size: 12px; font-weight: 500; color: #a7beb4; letter-spacing: .45px }
+.rail nav h2 span { font-size: 11px; letter-spacing: .8px; font-weight: 700; color: #b6cbbf }
+.nav-link { min-height: 39px; padding: 8px 12px; display: flex; align-items: center; column-gap: 11px; font-size: 14px; border-radius: 8px; font-weight: 450; color: #e4efe9; margin-bottom: 2px }
+.nav-link .counter { margin-left: auto; color: #b2c9bf; font-size: 12px }
+.nav-link svg.icon { width: 17px; height: 17px; color: #bdd7cc }
+.nav-link:hover { background: #224a40 }
+.nav-link[aria-current=true] { background: #2e5549; color: white; font-weight: 600 }
+.nav-link[aria-current=true] svg.icon,.nav-link[aria-current=true] .counter { color: var(--gold) }
+.rail-foot { border-top: 1px solid #31564c; display: flex; align-items: center; gap: 10px; padding: 18px 24px; color: #c4dbd1; font-size: 12px }
+.rail-foot .icon { width: 17px }
+.rail-foot b { font-size: 13px; font-weight: 500; color: #f6faf8; display: block }
+main { margin-left: var(--rail); padding-inline: var(--edge) }
+.inner { max-width: 1180px; margin: 0 auto; min-width: 0 }
+.top { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 33px 0 25px }
+.title { display: flex; align-items: center; gap: 17px }
+h1 { font-size: clamp(26px,2.2vw,32px); line-height: 1.35; letter-spacing: -1px; font-weight: 700 }
+.title time { font-size: 13px; color: var(--sub); line-height: 1.25; border-left: 1px solid #d7dfd9; padding-left: 17px }
+.actions { display: flex; gap: 10px; align-items: center }
+.btn { display: inline-flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 15px; border: 1px solid #dce4de; border-radius: 9px; font-size: 14px; line-height: 1.55; font-weight: 550; background: #fff; min-height: 40px; white-space: nowrap }
+.btn:hover { background: var(--muted); border-color: #c4d2cb }
+.btn.primary { background: #145a45; color: white; border-color: #145a45 }
+.btn.primary:hover { background: #0d4838 }
+.btn .icon { width: 17px; height: 17px }
+.hero { background: #edf4e9; display: flex; align-items: stretch; position: relative; isolation: isolate; overflow: hidden; border-radius: 16px }
+.hero-copy { padding: 26px 28px 25px; width: 67%; max-width: 701px }
+.kicker { display: flex; gap: 7px; color: #376952; font-size: 12px; font-weight: 650; letter-spacing: .85px; align-items: center }
+.kicker .icon { width: 15px; height: 15px; stroke-width: 2 }
+.hero h2 { margin: 7px 0 8px; font-size: clamp(21px,1.76vw,28px); letter-spacing: -.6px; line-height: 1.5; font-weight: 700; color: #193f31 }
+.hero p { color: #4a685a; font-size: 14px; text-wrap: pretty }
+.landscape { position: absolute; height: 100%; width: 43%; top: 0; right: 0; z-index: -1; pointer-events: none; -webkit-mask-image: linear-gradient(to right,transparent,#000 38%); mask-image: linear-gradient(to right,transparent,#000 38%) }
+.milestone { margin-top: 19px; display: inline-flex; gap: 11px; align-items: center; font-size: 13px; font-weight: 600; color: #15583f; border-radius: 5px }
+.milestone .icon { width: 16px; transition: transform .18s }
+.milestone:hover .icon { transform: translateX(3px) }
+.milestone .counter { font-weight: 400; padding-left: 12px; border-left: 1px solid #b0c9ba; color: #4b695a; line-height: 1.2; font-size: 12px }
+.tools { position: sticky; top: 0; z-index: 5; background: #fff; padding-top: 24px }
+.controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.find { position: relative; display: flex; flex: 1; align-items: center; min-width: 190px }
+.find input,.choose select { border: 1px solid #dce4df; background: #fff; border-radius: 9px; width: 100%; height: 41px; line-height: 1.45; font-size: 14px }
+.find input { padding: 0 36px 0 40px }
+.find input::placeholder { color: #728079 }
+.find input[type=search]::-webkit-search-cancel-button { appearance: none }
+.find > svg { position: absolute; left: 13px; color: #73837b }
+.find kbd { position: absolute; right: 12px; color: #85938b; border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; font-size: 12px; line-height: 20px; pointer-events: none }
+.find:focus-within kbd,.find input:not(:placeholder-shown) ~ kbd { display: none }
+.find button { width: 34px; height: 36px; position: absolute; right: 3px; color: var(--sub) }
+.choose { position: relative; min-width: 128px }
+.choose select { cursor: pointer; appearance: none; padding: 0 37px 0 14px }
+.choose .icon { position: absolute; right: 12px; top: calc(50% - 8px); width: 16px; height: 16px; pointer-events: none }
+.find input:focus,.choose select:focus { outline: none; border-color: #2d8369; box-shadow: 0 0 0 3px #e6f2eb }
+.tabs { display: flex; gap: clamp(14px,2.05vw,33px); align-items: stretch; margin-top: 11px; min-width: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line) }
+.tabs::-webkit-scrollbar { display: none }
+.tabs button { display: inline-flex; padding: 12px 0 14px; gap: 7px; align-items: center; font-size: 14px; color: #5f716a; white-space: nowrap; border-bottom: 2px solid transparent }
+.tabs button:hover { color: var(--green) }
+.tabs button[aria-pressed=true] { color: var(--green); font-weight: 650; border-color: #13644c }
+.tabs .counter { background: #f2f5f3; color: #51665c; min-width: 21px; font-size: 12px; line-height: 19px; border-radius: 6px; padding-inline: 6px; font-weight: 550 }
+.tabs button[aria-pressed=true] .counter { color: #0b6446; background: #e1f1e6 }
+.tabs button:focus-visible { outline-offset: -3px }
+.context { font-size: 13px; display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: var(--muted); border-radius: 7px; gap: 12px; margin-top: 10px; color: #50615a }
+.link { color: var(--green); font-weight: 550; flex: none; font-size: 13px }
+.link:hover,.ref:hover { text-decoration: underline }
+#sections { padding-bottom: 20px }
+.module { margin: 28px 0 39px; scroll-margin-top: 145px }
+.section-head { display: flex; align-items: center; gap: 13px; padding-bottom: 16px; border-bottom: 1px solid var(--line) }
+.glyph { display: flex; align-items: center; justify-content: center; color: #1f684e; background: var(--tint); width: 39px; height: 39px; border-radius: 11px; flex: none }
+.glyph svg.icon { width: 21px; height: 21px }
+.section-title { min-width: 0; flex: 1 }
+.section-title h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.5; letter-spacing: -.35px; font-weight: 650 }
+.priority { padding: 1px 6px; font-size: 11px; line-height: 17px; font-weight: 650; border-radius: 5px; letter-spacing: .4px }
+.p0 { color: #9f3d29; background: #fdece5 }
+.p1 { color: #815316; background: #faf0d9 }
+.p2 { color: #355689; background: #eaf0f9 }
+.p3 { color: #655b76; background: #f0edf4 }
+.desc { color: var(--sub); font-size: 13px; margin-top: 3px; line-height: 1.65 }
+.section-numbers { flex: none; display: flex; align-items: center; color: #64736d; font-size: 12px; gap: 12px }
+progress { accent-color: #257958; width: 64px; height: 5px; border: none; border-radius: 6px; overflow: hidden; appearance: none; background: #e7ede9 }
+progress::-webkit-progress-bar { background: #e7ede9; border-radius: 6px }
+progress::-webkit-progress-value { background: #338161; border-radius: 6px }
+progress::-moz-progress-bar { background: #338161 }
+.task { display: grid; grid-template-columns: 38px minmax(0,1fr); border-bottom: 1px solid #e9eeeb; align-items: start }
+.task:hover { background: #fafcfa }
+.task:has(details[open]) { background: #f7faf7 }
+.task > label { display: grid; place-items: center; height: 56px; align-self: start; width: 36px }
+.task input { appearance: none; width: 18px; height: 18px; border: 1.5px solid #b7c7bf; background: #fff; border-radius: 5px; margin: 0; display: grid; place-items: center }
+.task input:hover { border-color: #147659; box-shadow: 0 0 0 3px #e1f1e9 }
+.task input:checked { border-color: var(--green); background: var(--green) }
+.task input:checked::before { content: ""; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg) }
+summary { display: flex; gap: 14px; align-items: center; list-style: none; padding: 13px 8px 13px 3px; min-height: 56px; font-weight: 500; line-height: 1.55; font-size: 15px; border-radius: 4px }
+summary::-webkit-details-marker { display: none }
+summary .topic { flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: balance }
+summary .icon { width: 16px; height: 16px; color: #6e8379; transition: transform .16s }
+details[open] summary .icon { transform: rotate(180deg) }
+.task:has(input:checked) .topic { color: #78847d; text-decoration: line-through; text-decoration-color: #b9c5bd }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 500; line-height: 1.8; flex: none; border-radius: 6px; padding: 1px 9px }
+.status::before { content: ""; width: 6px; height: 6px; background: currentColor; flex: none; border-radius: 50% }
+.task[data-view="open"] .status { background: #f1f4f2; color: #576962 }
+.task[data-view="verify"] .status { background: #edf2fb; color: #436495 }
+.task[data-view="hold"] .status { background: #fff2df; color: #98601f }
+.task[data-view="done"] .status { background: #e8f5ee; color: #186749 }
+.detail { padding: 0 25px 18px 3px; max-width: 850px; color: #415b50; font-size: 14px; line-height: 1.85; overflow-wrap: anywhere }
+.detail p+p { margin-top: 7px }
+.detail b { font-weight: 600; color: #204c3a; margin-right: 10px }
+.sources { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #63796d; margin-top: 10px }
+.id { font: 12px/1.5 ui-monospace,Consolas,monospace; letter-spacing: .4px }
+.ref { display: inline-flex; gap: 4px; align-items: center; color: #326953 }
+.ref .icon { width: 14px; height: 14px }
+.empty { text-align: center; padding-block: 60px }
+.empty h2 { font-size: 20px; margin-bottom: 8px }
+.empty p { color: var(--sub); margin-bottom: 15px }
+#toast { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: 25px; display: flex; align-items: center; gap: 22px; border-radius: 10px; padding: 14px 20px; background: #133e35; color: white; font-size: 14px; box-shadow: 0 8px 24px #132f281c; max-width: calc(100vw - 32px); width: max-content }
+#toast button { color: #ffcf84; font-weight: 650; white-space: nowrap }
+footer { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; padding: 0 0 42px; gap: 12px; color: #63756b; font-size: 12px }
+footer a { font-size: 13px }
+.mobile,.backdrop,#print-scope { display: none }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#list { outline: none }
+noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: var(--sub) }
+@media (max-width:1160px) {
+  :root { --edge: 32px; --rail: 232px }
+  .hero-copy { width: 70%; padding-inline: 22px }
+  .section-numbers progress { display: none }
+  .nav-link { font-size: 13px; padding-inline: 10px; gap: 9px }
+  .hero p { max-width: 400px }
+}
+@media (max-width:920px) {
+  :root { --rail: 250px; --edge: 26px }
+  .js .rail { display: none }
+  .js .rail.visible { display: flex; box-shadow: 0 0 0 100vmax #10262125 }
+  .js .backdrop.visible { display: block; position: fixed; inset: 0; background: #08271b59; z-index: 10 }
+  html:not(.js) .rail { position: static; width: 100%; max-height: 320px }
+  .js .mobile { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; flex: none }
+  .mobile .icon { width: 22px; height: 22px }
+  main { margin-left: 0 }
+  .top { padding: 19px 0 18px }
+  .title { gap: 12px }
+  .rail-title { padding: 20px 14px 20px 23px }
+  .hero h2 { font-size: 23px }
+  .hero-copy { width: 67% }
+  .tools { padding-top: 20px }
+  .section-numbers progress { display: block }
+  .tabs { gap: 22px }
+  body.browsing { overflow: hidden }
+}
+@media (max-width:660px) {
+  :root { --edge: 18px }
+  .top { padding: 16px 0 17px; gap: 5px }
+  .title { gap: 5px }
+  h1 { font-size: 22px }
+  .title time,.section-numbers progress,.find kbd { display: none }
+  .top #menu { margin-left: -7px }
+  .actions { gap: 6px }
+  .btn { font-size: 13px; gap: 5px; padding: 7px 10px; min-height: 37px; border-radius: 8px }
+  #print { width: 36px; padding: 0 }
+  #print span { display: none }
+  .hero { border-radius: 13px }
+  .hero-copy { width: 100%; padding: 19px 18px 20px }
+  .kicker { font-size: 11px }
+  .hero h2 { font-size: 20px; margin-top: 6px; margin-bottom: 7px; letter-spacing: -.45px; text-wrap: balance }
+  .hero p { font-size: 13px; line-height: 1.7; max-width: none }
+  .hero p span { display: block }
+  .milestone { margin-top: 17px; gap: 8px; font-size: 13px }
+  .milestone .counter { display: none }
+  .landscape {
+    height: clamp(76px,25vw,118px); width: 60%; top: auto; bottom: 0;
+    -webkit-mask-image: linear-gradient(to right,transparent 5%,black 48%),linear-gradient(to bottom,transparent,black 27%);
+    mask-image: linear-gradient(to right,transparent 5%,black 48%),linear-gradient(to bottom,transparent,black 27%);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
+  }
+  .controls { gap: 8px; flex-wrap: nowrap }
+  .find { min-width: 0 }
+  .find input { padding: 0 28px 0 33px; font-size: 14px }
+  .find > svg { width: 16px; left: 10px }
+  .choose { min-width: 102px; flex: none }
+  .choose select { padding: 0 25px 0 10px; font-size: 13px }
+  .choose .icon { right: 7px; width: 14px }
+  .tabs { margin-top: 8px; gap: 15px }
+  .tabs button { font-size: 13px; gap: 4px; padding: 10px 0 12px }
+  .tabs .counter { font-size: 11px; padding-inline: 4px; min-width: 16px }
+  .context { font-size: 12px; gap: 8px; padding: 8px }
+  .tools { padding-top: 15px }
+  .module { margin-block: 22px 32px; scroll-margin-top: 112px }
+  .section-head { display: grid; grid-template-columns: 31px minmax(0,1fr) auto; column-gap: 9px; row-gap: 7px; padding-bottom: 12px }
+  .section-title { display: contents }
+  .section-title h2 { font-size: 16px; gap: 7px }
+  .glyph { width: 31px; height: 31px; border-radius: 8px }
+  .glyph svg.icon { width: 18px; height: 18px }
+  .desc { text-wrap: balance; grid-row: 2; grid-column: 1/-1; margin-top: 0; font-size: 12px }
+  .section-numbers { font-size: 11px }
+  .task { grid-template-columns: 28px minmax(0,1fr) }
+  .task > label { height: 55px; width: 24px; justify-content: start }
+  .task input { width: 19px; height: 19px }
+  summary { padding: 13px 0; font-size: 14px; gap: 8px; min-height: 55px }
+  .status { font-size: 11px; padding: 1px 6px; gap: 4px; letter-spacing: -.15px }
+  .status::before { width: 5px; height: 5px }
+  summary .icon { width: 13px; height: 13px }
+  .detail { padding: 0 5px 16px 0; font-size: 13px; line-height: 1.8 }
+  .sources { gap: 8px }
+  .id { font-size: 11px }
+  #toast { font-size: 13px; padding: 12px 15px; gap: 12px }
+}
+@media (max-width:560px) {
+  .tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px 6px; padding-bottom: 7px }
+  .tabs button { justify-content: center; min-height: 34px; padding: 4px 0; border-radius: 7px; border: none }
+  .tabs button[aria-pressed=true] { background: var(--tint) }
+}
+@media (max-width:365px) {
+  :root { --edge: 14px }
+  .hero h2 { font-size: 18px }
+  .hero p { font-size: 12px }
+  .section-numbers .suffix { display: none }
+  .status::before { display: none }
+  .top #print { display: none }
+}
+@media screen and (max-height:930px) {
+  .rail-title { padding-block: 18px }
+  .rail nav { padding-bottom: 10px }
+  .rail nav h2 { margin-block: 16px 4px }
+  .nav-link { min-height: 36px; padding-block: 6px; margin-bottom: 1px }
+  .rail-foot { padding-block: 12px }
+}
+@media screen and (max-height:830px) and (min-width:921px) {
+  .rail-title { padding-block: 14px }
+  .rail nav { padding-bottom: 5px }
+  .rail nav h2 { margin-block: 11px 3px }
+  .nav-link { min-height: 33px; padding-block: 4px }
+  .rail-foot { padding-block: 9px }
+}
+@media screen and (max-width:920px) and (min-height:581px) {
+  .js .top { position: sticky; z-index: 6; top: 0; background: #fff }
+  .js .tools { top: var(--top-height,70px); padding-top: 2px }
+  .js .hero { margin-bottom: 14px }
+  .js #list { scroll-margin-top: var(--top-height,70px) }
+}
+@media (max-height:580px) { .tools { position: static } }
+@media (prefers-reduced-motion:reduce) { * { transition: none !important } }
+@media print {
+  @page { size: A4; margin: 15mm 14mm }
+  :root { font-size: 11pt; --edge: 0px }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact }
+  .rail,.tools,.interactive,.btn,.landscape,.sources a,summary .icon,.backdrop,#toast,.mobile,.skip { display: none !important }
+  main { margin: 0 }
+  .inner { max-width: none }
+  .top { padding: 0 0 4pt }
+  #print-scope { display: block; font-size: 10pt; color: var(--green); margin-bottom: 9pt }
+  footer > .link { display: none }
+  .title time { display: block }
+  .hero { background: none; border: 1px solid var(--line); border-radius: 8px }
+  .hero-copy { width: 100%; max-width: none; padding: 10pt }
+  .hero h2 { font-size: 14pt; margin: 3pt 0 }
+  .hero p,.desc,.detail { font-size: 9pt; line-height: 1.5 }
+  .section-head { break-after: avoid; padding-bottom: 7pt }
+  .section-title h2 { font-size: 13pt }
+  .module { margin: 16pt 0 8pt }
+  .task { break-inside: avoid; grid-template-columns: 22pt minmax(0,1fr) }
+  .task > label { height: 24pt; width: 20pt }
+  .task input { height: 11pt; width: 11pt; border-radius: 3px }
+  summary { font-size: 10.5pt; padding: 5pt 0; min-height: 24pt }
+  .detail { padding: 0 8pt 7pt 3px }
+  .detail p+p,.sources { margin-top: 3pt }
+  .id { font-size: 8pt }
+  #sections { padding: 0 }
+  footer { padding: 10pt 0; break-inside: avoid }
+}
+</style>
+</head>
+<body>
+<a href="#list" class="skip">跳至任务清单</a>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+<defs>
+<symbol id="mark" viewBox="0 0 36 36">
+  <path d="M18 3v7M3 18h7m8 15v-7m15-8h-7M7.4 7.4l5 5m0 11.2-5 5m21.2 0-5-5" stroke="#ffc673" stroke-width="5.6" stroke-linecap="round"/>
+  <circle cx="28" cy="8" r="3.2" fill="#ff8553"/>
+</symbol>
+<symbol id="i-all" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-auth" viewBox="0 0 24 24"><path d="M12 22c7-3 8-7 8-12V5l-8-3-8 3v5c0 5 1 9 8 12Z"/><path d="m8.5 12 2.5 2.5 4.8-5"/></symbol>
+<symbol id="i-host" viewBox="0 0 24 24"><path d="M11 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v1M7 21h4m-1-4v4"/><rect x="14" y="10" width="8" height="12" rx="1.8"/><path d="M18 19h.05"/></symbol>
+<symbol id="i-group" viewBox="0 0 24 24"><path d="M21 13a4 4 0 0 1-4 4h-6l-6 4v-4c-1.5 0-2-1-2-3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M7 10h.1m4.9 0h.1m4.9 0h.1" stroke-width="2.7"/></symbol>
+<symbol id="i-bound" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.6 16 4.6 16 0v-13M4 12c0 4.6 16 4.6 16 0"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 0 1 15-2l2 2m0-5v5h-5m4 6a8.5 8.5 0 0 1-15 2l-2-2m0 5v-5h5"/><path d="m10.5 9.5 4 2.5-4 2.5Z"/></symbol>
+<symbol id="i-mem" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+<symbol id="i-tool" viewBox="0 0 24 24"><path d="M21 5.6 17 10l-3-3 4.3-4.1a6 6 0 0 0-7.4 7.5l-8 8a2.1 2.1 0 0 0 3 3l8-8A6 6 0 0 0 21 5.6Z"/></symbol>
+<symbol id="i-model" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10m-4-17 8.6 4.6"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 10.5 7-4m0 11-7-4m10-5.5v8"/></symbol>
+<symbol id="i-ux" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M9 15h12"/></symbol>
+<symbol id="i-surface" viewBox="0 0 24 24"><path d="m10 4 1.9 5.8L18 12l-6.1 2.2L10 20l-2-5.8L2 12l6-2.2ZM19 2v5.5M16.25 4.75h5.5M19.5 17v5M17 19.5h5"/></symbol>
+<symbol id="i-plat" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 5h4M11 19h2"/></symbol>
+<symbol id="i-ship" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l10 10-9 9L3 12Z"/><circle cx="8" cy="8" r="1.7"/></symbol>
+<symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-3M17.5 12h.5"/><path d="M6 14h12v7H6z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4c6-5 8 4 15-1v11c-7 5-9-4-15 1"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
+<symbol id="i-local" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+</defs>
+</svg>
+<button class="backdrop interactive" tabindex="-1" aria-label="关闭导航" hidden></button>
+<aside class="rail" id="rail" aria-label="模块导航">
+  <div class="rail-title">
+    <div class="wordmark"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg>OnAgents</div>
+    <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
+  </div>
+  <nav aria-label="按模块筛选，数字为未完成项数">
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">108</span></a>
+<h2><span>P0</span>核心协作</h2>
+<a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">4</span></a>
+<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">9</span></a>
+<a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">11</span></a>
+<a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">5</span></a>
+<h2><span>P1</span>运行与网络</h2>
+<a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">8</span></a>
+<a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">8</span></a>
+<a class="nav-link" data-module="tool" href="#tool" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg><span>工具与授权</span><span class="counter">9</span></a>
+<a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">6</span></a>
+<a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">10</span></a>
+<h2><span>P2</span>体验与平台</h2>
+<a class="nav-link" data-module="ux" href="#ux" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg><span>聊天工作台</span><span class="counter">8</span></a>
+<a class="nav-link" data-module="surface" href="#surface" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-surface"/></svg><span>智能体自定义界面</span><span class="counter">10</span></a>
+<a class="nav-link" data-module="plat" href="#plat" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-plat"/></svg><span>六端适配</span><span class="counter">7</span></a>
+<h2><span>P3</span>发布保障</h2>
+<a class="nav-link" data-module="ship" href="#ship" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ship"/></svg><span>安全与发布</span><span class="counter">13</span></a>
+  </nav>
+  <div class="rail-foot"><svg aria-hidden="true" class="icon"><use href="#i-local"/></svg><div><b id="storage-title">离线清单</b><span id="storage-note">更换设备前请保存副本</span></div></div>
+</aside>
+<main>
+<div class="inner">
+  <header class="top">
+    <div class="title">
+      <button type="button" class="mobile interactive" id="menu" aria-controls="rail" aria-expanded="false" aria-label="打开模块导航"><svg aria-hidden="true" class="icon"><use href="#i-menu"/></svg></button>
+      <h1>开发待办</h1><time datetime="2026-12-29">2026 年 12 月 29 日</time>
+    </div>
+    <div class="actions interactive">
+      <button type="button" class="btn" id="print" title="打印当前筛选结果和验收条件" aria-label="打印当前清单"><svg aria-hidden="true" class="icon"><use href="#i-print"/></svg><span>打印</span></button>
+      <button type="button" class="btn primary" id="save" title="下载含全部条目与当前进度的离线 HTML"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>保存副本</button>
+    </div>
+  </header>
+  <p id="print-scope">OnAgents · 全部模块</p>
+  <section class="hero" aria-labelledby="goal">
+    <div class="hero-copy">
+      <div class="kicker"><svg aria-hidden="true" class="icon"><use href="#i-flag"/></svg>本轮目标</div>
+      <h2 id="goal">从 GitHub 登录到跨设备组群</h2>
+      <p>用同一账号连接两台设备，<span>让两位智能体在群里协作。</span></p>
+      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 29 项</span></button>
+    </div>
+    <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky"><stop stop-color="#edf4e9"/><stop offset="1" stop-color="#fff0d5"/></linearGradient>
+    <linearGradient id="mist"><stop stop-color="#edf4e9"/><stop offset=".3" stop-color="#edf4e9" stop-opacity="0"/></linearGradient>
+    <pattern id="seeds" width="11" height="9" patternUnits="userSpaceOnUse"><path d="M1 2h1M6 7h.5" stroke="#13372b" opacity=".08" stroke-width=".8"/></pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h466v202H0z"/>
+  <circle cx="331" cy="82" r="56" fill="#ff9c65"/>
+  <path fill="#fffdf2" opacity=".69" d="M120 74q32-7 59-6q24-20 54-3q40-4 72 9Zm222-22q20-9 39-8q15-14 38-3q25-1 47 11Z"/>
+  <path fill="none" stroke="#18493d" stroke-width="2.5" stroke-linecap="round" d="M204 38q7 0 9 6q3-8 10-8m16-10q5-1 8 5q2-6 8-6m-82 27q6-1 8 4q2-6 6-6"/>
+  <path fill="#b4d6c8" d="M0 109q66-12 140-8t157 7q77 3 169-14v108H0Z"/>
+  <path fill="#79b6ab" d="M0 126q142-22 309 2l32 74H0z"/>
+  <path fill="#f8eed0" d="m57 134 124-8 59 2-92 3zm99 14 91-8 49 5-45 1zm-133 9 90-10 39 5z"/>
+  <path fill="#a4ba79" d="M218 138Q331 76 466 81v121H181z"/>
+  <g fill="#174839"><path d="M347 108q-3-43 8-72q17 30 12 74Z"/><path d="M330 110q-2-31 6-51q12 24 7 54Z"/><path d="M440 89q1-36 10-53q11 23 6 56Z"/></g>
+  <path fill="#efe1bc" d="M385 102V66l24-17 26 18v33Z"/>
+  <path fill="#fff7df" d="M370 102V66h40v36z"/>
+  <path fill="#c55130" d="m364 68 13-18h46l17 18h-5l-13-13-10 13z"/>
+  <path fill="#15493d" d="M377 75h7v10h-7zm13 0h7v10h-7zm27 3h9v20h-9z"/>
+  <path fill="#fff7df" d="M285 125V92h39l16-9 17 10v29Z"/>
+  <path fill="#ffe8be" d="M325 122V94l16-17 16 17v29z"/>
+  <path fill="#c55433" d="m279 95 14-19h49l19 19h-6l-13-13-14 13Z"/>
+  <path fill="#214e3b" d="M291 101h8v11h-8zm15 0h7v11h-7zm32-10h6v5h-6zm-1 12h9v20h-9z"/>
+  <path fill="#437343" d="M128 166Q306 103 466 92v110H94Z"/>
+  <path fill="#226353" d="M0 146q96-29 187-8l186 64H0Z"/>
+  <path fill="#f8c775" d="M342 119q-104 24-59 34q63 12 136 49h-45q-34-19-111-43q-49-16 79-40Z"/>
+  <path fill="#15493c" d="M0 165q101-48 213 1l112 36H0zm323 37q53-62 143-75v75Z"/>
+  <path fill="#0f392f" d="M414 163q0-38 11-63q11 27 9 57zm27-5q-1-39 7-52q10 24 8 52z"/>
+  <path fill="url(#seeds)" d="M0 0h466v202H0z"/>
+  <path fill="url(#mist)" d="M0 0h466v202H0z"/>
+</svg>
+  </section>
+  <noscript><p>共 119 项，108 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <div id="list" tabindex="-1"></div>
+  <div class="tools interactive">
+    <div class="controls">
+      <div class="find"><svg aria-hidden="true" class="icon"><use href="#i-search"/></svg><input type="search" id="search" title="搜索任务、模块或验收条件" placeholder="搜索任务" autocomplete="off" spellcheck="false" aria-label="搜索任务、模块或验收条件"><kbd>/</kbd><button id="clear" type="button" aria-label="清除搜索" hidden><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="choose">
+        <select id="priority" aria-label="筛选优先级">
+          <option value="all">全部优先级</option>
+          <option value="P0">P0 核心协作</option>
+          <option value="P1">P1 运行与网络</option>
+          <option value="P2">P2 体验与平台</option>
+          <option value="P3">P3 发布保障</option>
+        </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
+      </div>
+    </div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">108</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">88</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">15</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">11</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">119</span></button></div>
+    <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
+    <span class="sr" id="report" aria-live="polite"></span>
+  </div>
+  <div id="sections">
+<section class="module" id="auth" data-priority="P0" aria-labelledby="heading-auth">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg></span>
+  <div class="section-title"><h2 id="heading-auth"><span class="module-name">GitHub 登录</span><span class="priority p0">P0</span></h2><p class="desc">核验真实授权、云端设置和双端会话。</p></div>
+  <div class="section-numbers"><span><span class="counter">5 / 9</span><span class="suffix"> 已完成</span></span><progress value="5" max="9" aria-label="GitHub 登录已完成"></progress></div>
+</header>
+<article class="task" data-id="AUTH-01" data-base="hold" data-view="hold" data-label="需本人">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-01"></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-01">用 GitHub 账号首次授权</span><span class="status">需本人</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 客户端已打开 GitHub 官方登录页，并验证取消与模拟拒绝回跳。真实授权需要账号本人确认。登录成功路径已用隔离的测试服务验证。</p><p><b>验收</b>点击「使用 GitHub 登录」，在浏览器同意授权并返回工作台。核对账号后重启应用，确认无需再次授权。</p>
+      <div class="sources"><span class="id">AUTH-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-02" data-base="hold" data-view="hold" data-label="需权限">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-02"></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-02">在 Supabase 关闭邮箱登录</span><span class="status">需权限</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>项目还允许邮箱登录。需要项目管理权限。云环境的 HTTP secret 名为 SUPABASE_ACCESS_TOKEN，域名限 api.supabase.com。不要将令牌写进待办或聊天。</p><p><b>验收</b>确认 GitHub 首次授权成功后关闭 Email。重新读取公开 Auth 设置，只有 GitHub 开启，原有 GitHub 账号和新用户都能进入。</p>
+      <div class="sources"><span class="id">AUTH-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-03" data-base="hold" data-view="hold" data-label="需权限">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-03"></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-03">登记并验证 Android 原生回调地址</span><span class="status">需权限</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>需要项目管理权限。当前默认包通过手机自己的回环地址返回，原生回跳是支持进程恢复的额外路径。</p><p><b>验收</b>在 Supabase 保留原有地址，添加 dev.looopmax.onagents://auth/callback。确认同意和拒绝都回到原应用，进程回收后仍可恢复有效授权。</p>
+      <div class="sources"><span class="id">AUTH-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-04" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-04"></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-04">用同一账号在两台真机登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 和 Android 模拟器已使用同一个测试账号联调。退出 Linux 后，Android 进程重启仍能恢复。线上双端还需分别授权。</p><p><b>验收</b>两台设备分别登录，同一用户拥有两份独立会话。退出 A 后，B 能继续使用、刷新、重启恢复，A 重开仍未登录。</p>
+      <div class="sources"><span class="id">AUTH-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-05" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-05" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-05">登录页只保留 GitHub 与本机 Harness 状态</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 发布包和 Android 模拟器已运行。应用内部管理项目配置与令牌。</p><p><b>验收</b>桌面和窄屏都没有邮箱、密码、配置、手动刷新或跳过入口。启动时能看到本机服务状态。</p>
+      <div class="sources"><span class="id">AUTH-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-06" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-06" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-06">验证 GitHub 授权跳转与拒绝后的返回</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已验证 PKCE S256 请求、回调地址、本机监听关闭和重试入口。</p><p><b>验收</b>线上项目将请求转到 GitHub 登录页。模拟拒绝授权后回到本机原窗口，不写入账号，可立即重试。</p>
+      <div class="sources"><span class="id">AUTH-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-07" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-07" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-07">处理取消、超时与迟到的授权结果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 实测在签发会话后、收到响应前取消，测试服务只撤销了被取消的会话。本机写入失败和快速重试也已通过回归测试。断网时无法确认服务端撤销结果。</p><p><b>验收</b>取消后及时结束等待。写入中的会话必须回滚，迟到的旧响应不能覆盖新账号，清理失败时只允许重试退出。</p>
+      <div class="sources"><span class="id">AUTH-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-08" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-08" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-08">恢复登录并在退出时清除本机会话</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 与 Android 已用隔离的测试服务验证重启、恢复与退出。24 项平台登录测试和 7 项界面测试通过，覆盖自动续期、离线退出与写入失败。</p><p><b>验收</b>隔离测试账号首次授权只兑换一次。重启可恢复，退出后关闭所有私有页面并移除会话，另一台测试设备不受影响。</p>
+      <div class="sources"><span class="id">AUTH-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-09" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-09" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-09">Android 默认使用本机回环地址</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>该地址已通过线上拒绝回跳验证。浏览器授权期间需保留客户端进程，若系统回收客户端就要重新发起登录。</p><p><b>验收</b>无需额外构建参数，授权期间只监听 127.0.0.1:53682。授权完成、取消或超时后释放端口。</p>
+      <div class="sources"><span class="id">AUTH-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="host" data-priority="P0" aria-labelledby="heading-host">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg></span>
+  <div class="section-title"><h2 id="heading-host"><span class="module-name">设备与 Host</span><span class="priority p0">P0</span></h2><p class="desc">设备间能互相发现、区分同名智能体，也能撤销访问。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 9</span><span class="suffix"> 已完成</span></span><progress value="0" max="9" aria-label="设备与 Host已完成"></progress></div>
+</header>
+<article class="task" data-id="HOST-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-01"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-01">统一账号、设备、Host 与智能体身份</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>设备改名和地址变化不改变成员身份。同名智能体仍能正确投递，移除后重建不会继承旧权限。</p>
+      <div class="sources"><span class="id">HOST-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-02"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-02">登录后自动发现同账号设备</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已有设备登记、局域网配对和信令能力，需要把这些能力接入统一的账号体验。</p><p><b>验收</b>两台设备分别登录，目录自动出现对方。配对与信任校验可在客户端完成，未知设备无法直接获得权限。</p>
+      <div class="sources"><span class="id">HOST-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-03"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-03">同步每台 Host 上开放的智能体</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>创建、改名、移除和取消开放后，其他端的设备树及时更新，未开放成员从不出现在远端目录。</p>
+      <div class="sources"><span class="id">HOST-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-04"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-04">从任意设备查看状态变化</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>区分在线、忙碌、休眠、离线和未配对。断网后状态按心跳过期，恢复时自动更新，不把缓存当成在线。</p>
+      <div class="sources"><span class="id">HOST-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-05"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-05">远程查看和编辑智能体设置</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>从设备树打开远端成员的设置。允许的改动写回所属 Host，版本冲突提示重新加载，权限不足时保持只读。</p>
+      <div class="sources"><span class="id">HOST-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-06"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-06">远程管理 Host 和模型</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>查看推理能力、默认模型与正在执行的任务。远程操作需要明确授权，禁止读取设备的密钥值。</p>
+      <div class="sources"><span class="id">HOST-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-07"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-07">支持只运行客户端的设备</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>为纯客户端建立独立配对身份和权限。无需本地推理或常驻服务也可查看远端成员、发消息和审批。</p>
+      <div class="sources"><span class="id">HOST-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-HOST-08"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-08">移除、挂失和撤销设备</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>撤销后断开连接，拒绝旧身份、离线队列和自动重连。其余设备仍可正常协作。</p>
+      <div class="sources"><span class="id">HOST-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-09" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-HOST-09"></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-09">用真实设备验证单例和独立运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Linux 已做进程故障测试，Android 已验证独立服务。仍需跨物理设备验证。</p><p><b>验收</b>重复打开只唤回现有窗口。退出或冻结界面时，已提交任务继续执行，重开可接回同一 Harness。</p>
+      <div class="sources"><span class="id">HOST-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="group" data-priority="P0" aria-labelledby="heading-group">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg></span>
+  <div class="section-title"><h2 id="heading-group"><span class="module-name">私聊与跨设备群组</span><span class="priority p0">P0</span></h2><p class="desc">先把跨设备对话接入正式工作台，再让群成员接力完成同一个目标。</p></div>
+  <div class="section-numbers"><span><span class="counter">1 / 12</span><span class="suffix"> 已完成</span></span><progress value="1" max="12" aria-label="私聊与跨设备群组已完成"></progress></div>
+</header>
+<article class="task" data-id="GROUP-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-01"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-01">把远端智能体接入统一私聊</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已有一对一留言和经批准的文本任务，正式私聊仍按本机存储。</p><p><b>验收</b>在 A 选中 B 上的成员直接进入会话。消息、审核和回复能回到同一个线程，离线后重连不重复投递。</p>
+      <div class="sources"><span class="id">GROUP-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-02"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-02">跨 Host 选择成员并建立群组</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>正式客户端目前只允许选择本机成员。</p><p><b>验收</b>从两个以上 Host 选择成员并指定负责人，各端显示同一群 ID、名称和成员归属。</p>
+      <div class="sources"><span class="id">GROUP-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-03"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-03">同步群成员与角色变更</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>增删成员、调整负责人和跨群复用后，各端成员版本一致。移除成员不会继续获得新消息或任务。</p>
+      <div class="sources"><span class="id">GROUP-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-04"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-04">同步群消息与未读位置</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>各端按同一事件序号显示消息、引用和回复。补齐缺失页时不乱序、不重复，能恢复上次阅读位置。</p>
+      <div class="sources"><span class="id">GROUP-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-05"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-05">让智能体互相提问、回复和请求协助</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>成员能定向联系同伴，回复关联到原问题。限制自动往返次数，私聊上下文不会进入群聊。</p>
+      <div class="sources"><span class="id">GROUP-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-06"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-06">让负责人拆解明确发起的任务</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用户发起任务后，负责人提出可审阅的步骤、执行成员和依赖。普通群消息不自动派工。</p>
+      <div class="sources"><span class="id">GROUP-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-07"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-07">在不同 Host 上并行执行</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>云端协调器和桌面 Host 已支持认领、续租及提交。还需接入正式客户端。</p><p><b>验收</b>无依赖的步骤可以同时运行，依赖步骤等前置结果提交后再开始。用户能看到当前执行者和设备。</p>
+      <div class="sources"><span class="id">GROUP-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-08"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-08">处理暂停、取消、换人和超时重派</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>失联、撤销或租约过期后，旧执行结果不能覆盖新结果。恢复时只继续允许的步骤，用户可查看原因。</p>
+      <div class="sources"><span class="id">GROUP-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-09" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-09"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-09">在群内修订、比较和验收成果</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>展示各版本差异。用户可要求修改或接受当前版本，过期版本无法验收，重复确认只产生一次记录。</p>
+      <div class="sources"><span class="id">GROUP-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-10" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-10"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-10">在另一台设备接续同一任务</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>关闭发起端窗口，从手机或第三台客户端查看进度并验收，再开原窗口只看到一份最终结果。</p>
+      <div class="sources"><span class="id">GROUP-10</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-11" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-11"></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-11">验证断网、崩溃与重复提交恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>切断连接、丢弃回执、重启执行端后重新同步。已确认消息不丢失，重复命令不触发第二次执行，迟到结果不能改写终态。</p>
+      <div class="sources"><span class="id">GROUP-11</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="GROUP-12" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-12" checked></label>
+  <details>
+    <summary><span class="topic" id="t-GROUP-12">部署云端群协调器与 Host 执行器</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>仓库已有云端联调记录。本次复查健康接口可用。正式工作台接入另列。</p><p><b>验收</b>服务能处理任务版本、步骤认领、心跳、超时重派、结果提交与验收。桌面 Host 可在用户关闭窗口后执行。</p>
+      <div class="sources"><span class="id">GROUP-12</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="bound" data-priority="P0" aria-labelledby="heading-bound">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg></span>
+  <div class="section-title"><h2 id="heading-bound"><span class="module-name">云端与本地数据边界</span><span class="priority p0">P0</span></h2><p class="desc">明确哪些内容能进入云端，哪些只能留在设备上，并测试服务中断。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 5</span><span class="suffix"> 已完成</span></span><progress value="0" max="5" aria-label="云端与本地数据边界已完成"></progress></div>
+</header>
+<article class="task" data-id="BOUND-01" data-base="hold" data-view="hold" data-label="待决策">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-01"></label>
+  <details>
+    <summary><span class="topic" id="t-BOUND-01">确定云端协调器允许保存的内容</span><span class="status">待决策</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>需要产品决策。当前云端协调器可保存群事件与成果内容，早期文档中还有只传信令的描述。</p><p><b>验收</b>明确群消息、步骤输入、成果正文、元数据和保留期限。把最终选择写入产品说明、协议和数据模型。</p>
+      <div class="sources"><span class="id">BOUND-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/connectivity.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="BOUND-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-02"></label>
+  <details>
+    <summary><span class="topic" id="t-BOUND-02">区分本地保存、P2P 投递和云端同步</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>形成数据清单，逐项标注来源、可见对象、传输方式与删除条件。抓取测试环境请求，确认本机专属数据没有离开设备。</p>
+      <div class="sources"><span class="id">BOUND-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/connectivity.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="BOUND-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-03"></label>
+  <details>
+    <summary><span class="topic" id="t-BOUND-03">定义 Supabase 暂时不可用时的操作</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>区分已登录会话、首次登录与重启核验。云端不可达时明确提示哪些功能暂停，恢复后安全补齐，避免误发指令。</p>
+      <div class="sources"><span class="id">BOUND-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/connectivity.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="BOUND-04" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-04"></label>
+  <details>
+    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
+      <div class="sources"><span class="id">BOUND-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/connectivity.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="BOUND-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-05"></label>
+  <details>
+    <summary><span class="topic" id="t-BOUND-05">统一架构文档与真实实现</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>逐项对齐固定 Host 协调、云端协调、局域网直连和公网打洞的实际能力。标清已实现、待接入和仅测试通过的范围。</p>
+      <div class="sources"><span class="id">BOUND-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/connectivity.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="run" data-priority="P1" aria-labelledby="heading-run">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg></span>
+  <div class="section-title"><h2 id="heading-run"><span class="module-name">Harness 与执行循环</span><span class="priority p1">P1</span></h2><p class="desc">多个智能体能持续执行，遇到失败可恢复，用户随时能停止。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 8</span><span class="suffix"> 已完成</span></span><progress value="0" max="8" aria-label="Harness 与执行循环已完成"></progress></div>
+</header>
+<article class="task" data-id="RUN-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-01"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-01">支持任务规划与中途调整</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>保存每一步的目标、输入、负责人和完成条件。新信息使计划无效时，先展示变化，再调整后续步骤。</p>
+      <div class="sources"><span class="id">RUN-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-02"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-02">让模型多轮调用工具</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>把工具返回结果送回本次会话，直到完成、需要审批或超出预算。复测工具超时、拒绝和无效结果。</p>
+      <div class="sources"><span class="id">RUN-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-03"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-03">给委派和交接保留完整记录</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>接收者能看到目标、允许的上下文和截止条件。发起者能收到明确的完成、失败或退回结果。</p>
+      <div class="sources"><span class="id">RUN-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-04"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-04">调度并发任务与模型资源</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>排队任务可见。并发不超过设备资源上限，高优先级任务可以插队，长任务不会让其他任务一直等待。</p>
+      <div class="sources"><span class="id">RUN-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-05"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-05">统一优先级、预算和超时</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>限制每次任务的时间、调用次数与费用。达到上限后暂停并说明原因，追加预算需要明确确认。</p>
+      <div class="sources"><span class="id">RUN-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-06"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-06">从最近有效检查点恢复</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>强制退出后重建执行状态，已确认的工具副作用不自动重做。无法判定是否完成时请用户确认。</p>
+      <div class="sources"><span class="id">RUN-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-RUN-07"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-07">让每位智能体使用独立工作目录</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>会话、临时文件、工具授权和执行记录按成员分开。换人时仅移交明确选择的内容。</p>
+      <div class="sources"><span class="id">RUN-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="RUN-08" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-RUN-08"></label>
+  <details>
+    <summary><span class="topic" id="t-RUN-08">验证后台连续运行与故障隔离</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>长任务期间分别关闭界面、终止推理进程、重启服务。任务状态可追查，单例写锁不会冲突。</p>
+      <div class="sources"><span class="id">RUN-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="mem" data-priority="P1" aria-labelledby="heading-mem">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg></span>
+  <div class="section-title"><h2 id="heading-mem"><span class="module-name">会话与记忆</span><span class="priority p1">P1</span></h2><p class="desc">让历史可追溯、可管理，同时保留私聊、群组和账号之间的边界。</p></div>
+  <div class="section-numbers"><span><span class="counter">1 / 9</span><span class="suffix"> 已完成</span></span><progress value="1" max="9" aria-label="会话与记忆已完成"></progress></div>
+</header>
+<article class="task" data-id="MEM-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-01"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-01">建立可追溯的长期记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>保存经确认的事实、出处、时间和适用范围。压缩后仍能回到原始消息核对内容。</p>
+      <div class="sources"><span class="id">MEM-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-02"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-02">按含义检索历史消息</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用与原文措辞不同的问题检索相关会话。检索结果附来源，仅返回当前身份有权阅读的记录。</p>
+      <div class="sources"><span class="id">MEM-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-03"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-03">自动提取和修正重要事实</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>识别偏好、决策和未完成事项。出现冲突时要求确认，不替换用户固定的记忆。</p>
+      <div class="sources"><span class="id">MEM-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-04"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-04">隔离每个智能体的记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>指定一位智能体记住一条事实，切换成员或账号后无法从未授权上下文中检索它。</p>
+      <div class="sources"><span class="id">MEM-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-05"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-05">设置群内共享记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>只有主动共享的资料进入群上下文。移除成员、撤销共享后，旧权限不再生效。</p>
+      <div class="sources"><span class="id">MEM-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-06"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-06">从其他会话主动引用内容</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>可以选消息、预览来源和可见范围，再发送到目标对话。后续修改和删除保留可识别状态。</p>
+      <div class="sources"><span class="id">MEM-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-07"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-07">跨设备接续会话</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>在另一台设备恢复已同步的对话位置和上下文。处理离线草稿冲突，确保私有记录不被自动上传。</p>
+      <div class="sources"><span class="id">MEM-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MEM-08"></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-08">查看、修改和删除记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用户能查看来源、纠正内容或删除。删除后摘要、检索索引和后续提示不再使用旧信息。</p>
+      <div class="sources"><span class="id">MEM-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MEM-09" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MEM-09" checked></label>
+  <details>
+    <summary><span class="topic" id="t-MEM-09">本地保存会话和压缩近期上下文</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>现有压缩是上下文选取机制，长期记忆和语义检索仍需开发。</p><p><b>验收</b>重启后原消息可读，按完整问答对保留近期内容，较早记录使用节选。私聊和群聊互不混用。</p>
+      <div class="sources"><span class="id">MEM-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="tool" data-priority="P1" aria-labelledby="heading-tool">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg></span>
+  <div class="section-title"><h2 id="heading-tool"><span class="module-name">工具与授权</span><span class="priority p1">P1</span></h2><p class="desc">工具必须声明用途和权限，跨设备读取由资料所在设备最终核验。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 9</span><span class="suffix"> 已完成</span></span><progress value="0" max="9" aria-label="工具与授权已完成"></progress></div>
+</header>
+<article class="task" data-id="TOOL-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-01"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-01">统一自研工具注册和调用协议</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>每个工具声明参数、返回类型、权限、超时和取消方式。未知工具和非法参数在执行前拒绝。</p>
+      <div class="sources"><span class="id">TOOL-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-02"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-02">限定文件读写范围</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用户选择目录和操作。越界路径、软链接绕过和已撤销授权不能访问，覆盖或删除前展示影响。</p>
+      <div class="sources"><span class="id">TOOL-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-03"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-03">支持受控的命令执行</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>展示命令、工作目录、超时和潜在修改。未获批准时不执行，取消后终止关联子进程。</p>
+      <div class="sources"><span class="id">TOOL-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-04"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-04">接入浏览器与网络工具</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>限制可访问的目标和允许的操作。外部内容不能自行触发写入、登录、发送或额外授权。</p>
+      <div class="sources"><span class="id">TOOL-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-05"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-05">隔离工具的执行环境</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>限制文件、网络、进程和资源范围。一个工具失败或卡住时不影响其他智能体与宿主。</p>
+      <div class="sources"><span class="id">TOOL-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-06"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-06">按成员和任务配置权限</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>支持单次、限时和指定范围授权。缩小权限后，尚未执行的旧请求也要重新校验。</p>
+      <div class="sources"><span class="id">TOOL-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-07"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-07">统一敏感操作审批</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>审批页明确发起者、目标资源、操作、接收方和有效期。重复批准只生效一次，拒绝后不继续执行。</p>
+      <div class="sources"><span class="id">TOOL-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-08"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-08">跨设备授权文件与工具</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>由资料所在 Host 校验原始身份和清单版本。断网期间的撤销在恢复后优先处理，只外发获准结果。</p>
+      <div class="sources"><span class="id">TOOL-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="TOOL-09" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-TOOL-09"></label>
+  <details>
+    <summary><span class="topic" id="t-TOOL-09">记录工具审计事件</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>可查看何人何时批准、执行了什么、结果和失败原因。默认不记录正文、访问令牌和完整私人路径。</p>
+      <div class="sources"><span class="id">TOOL-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/protocol.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="model" data-priority="P1" aria-labelledby="heading-model">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg></span>
+  <div class="section-title"><h2 id="heading-model"><span class="module-name">模型管理</span><span class="priority p1">P1</span></h2><p class="desc">让用户清楚每次推理在哪里运行、会向谁传输内容。</p></div>
+  <div class="section-numbers"><span><span class="counter">1 / 7</span><span class="suffix"> 已完成</span></span><progress value="1" max="7" aria-label="模型管理已完成"></progress></div>
+</header>
+<article class="task" data-id="MODEL-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-01"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-01">管理其他设备的模型</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>在客户端查看远端可用模型、加载状态和资源消耗。远程安装、切换与停止都校验权限。</p>
+      <div class="sources"><span class="id">MODEL-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-02"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-02">为不同智能体分别保存推理参数</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>调整温度、最大输出和上下文限制。展示模型支持范围，切换模型时不沿用不兼容参数。</p>
+      <div class="sources"><span class="id">MODEL-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-03"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-03">控制多模型并发与资源占用</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>显存或内存不足时可排队、卸载或取消。切换模型后，运行中的请求仍绑定原模型。</p>
+      <div class="sources"><span class="id">MODEL-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-04"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-04">明确模型不可用时的行为</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>模型缺失、接口限流或离线时显示原因和恢复选项。未经确认不把本机内容发送到外部服务。</p>
+      <div class="sources"><span class="id">MODEL-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-05"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-05">统计用量与费用</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>按成员、模型和任务显示输入及输出用量。缺少计价信息时标注未知，预算提醒不会重复扣费。</p>
+      <div class="sources"><span class="id">MODEL-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-06"></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-06">将接口密钥迁移到系统安全存储</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>现有配置迁移成功后删除旧明文。导出与日志只包含安全引用，删除接口时同步清理凭据。</p>
+      <div class="sources"><span class="id">MODEL-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="MODEL-07" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-07" checked></label>
+  <details>
+    <summary><span class="topic" id="t-MODEL-07">支持设备默认模型与成员单独选择</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>本机模型已实测推理，任意外部服务的实际连通性由所用接口决定。</p><p><b>验收</b>Linux 端可选择本地 GGUF 或兼容接口。成员可以跟随设备默认值，也可以固定已有后端。</p>
+      <div class="sources"><span class="id">MODEL-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="net" data-priority="P1" aria-labelledby="heading-net">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg></span>
+  <div class="section-title"><h2 id="heading-net"><span class="module-name">P2P 与跨网连接</span><span class="priority p1">P1</span></h2><p class="desc">局域网直连是当前基础，公网和移动网络要分开验证。</p></div>
+  <div class="section-numbers"><span><span class="counter">1 / 11</span><span class="suffix"> 已完成</span></span><progress value="1" max="11" aria-label="P2P 与跨网连接已完成"></progress></div>
+</header>
+<article class="task" data-id="NET-01" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-NET-01"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-01">多台实体设备在同一局域网直连</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已用三个独立 Linux Host 和隔离网络完成联测。</p><p><b>验收</b>至少两台物理机互相配对、核验身份、发起请求和回传结果，撤销后不能再连接。</p>
+      <div class="sources"><span class="id">NET-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-02" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-NET-02"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-02">在不同宽带网络验证公网打洞</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>STUN、UDP 打洞和 QUIC 已通过本机套接字测试，尚缺真实跨公网联调。</p><p><b>验收</b>两台真实 Host 分处不同 NAT，记录直连结果、耗时和失败原因。验证消息确实走认证后的直连通道。</p>
+      <div class="sources"><span class="id">NET-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-NET-03"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-03">处理 Wi-Fi 和移动网络切换</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>切换网络后识别旧连接失效，重新协商地址和身份。未确认的请求按原 ID 查询，避免二次执行。</p>
+      <div class="sources"><span class="id">NET-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-NET-04"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-04">在 Android 装配网络模块</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>接入配对、心跳、直连和重连。切到后台或系统回收后，回到前台能恢复可用的会话。</p>
+      <div class="sources"><span class="id">NET-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-NET-05"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-05">在 iOS 装配网络模块</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>处理本地网络许可、拒绝、挂起及恢复。恢复后先同步状态，未授权时不显示私有目录。</p>
+      <div class="sources"><span class="id">NET-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-NET-06"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-06">设备地址变化后自动重连</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>处理 DHCP 变更、路由器重启和设备休眠，优先尝试可信的局域网地址，重新验证对端身份。</p>
+      <div class="sources"><span class="id">NET-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-07" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-NET-07"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-07">验证长时间离线后的补齐</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>发送端与接收端分别离线后恢复。已确认消息不丢失，过期消息不重投，已撤销成员收不到新内容。</p>
+      <div class="sources"><span class="id">NET-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-NET-08"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-08">解释严格 NAT 和防火墙导致的失败</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>区分对方离线、UDP 被拦、打洞超时和证书失效。提供重试或回到同一局域网的明确建议。</p>
+      <div class="sources"><span class="id">NET-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-09" data-base="hold" data-view="hold" data-label="待决策">
+  <label><input type="checkbox" aria-labelledby="t-NET-09"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-09">决定是否支持可选加密中继</span><span class="status">待决策</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>产品决策。当前未提供中继，严格 NAT 下无法保证连接。</p><p><b>验收</b>记录是否采用中继、隐私影响、费用和默认开关。未决定前保持直连失败可见，不静默转发。</p>
+      <div class="sources"><span class="id">NET-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-10" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-NET-10"></label>
+  <details>
+    <summary><span class="topic" id="t-NET-10">验证长时间多设备运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>持续运行在线、休眠、重连与撤销测试，检查连接数、内存、耗电和队列积压是否持续增长。</p>
+      <div class="sources"><span class="id">NET-10</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="NET-11" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-NET-11" checked></label>
+  <details>
+    <summary><span class="topic" id="t-NET-11">局域网一对一文本投递与结果审核</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已验证断线重投、撤回、掉线恢复和失效身份拒绝。</p><p><b>验收</b>已配对 Host 之间可以直接留言或申请执行，接收者批准后运行，审核后回传结果。</p>
+      <div class="sources"><span class="id">NET-11</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="ux" data-priority="P2" aria-labelledby="heading-ux">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg></span>
+  <div class="section-title"><h2 id="heading-ux"><span class="module-name">聊天工作台</span><span class="priority p2">P2</span></h2><p class="desc">让对话、任务进度、结果和通知能在同一工作台中找到。</p></div>
+  <div class="section-numbers"><span><span class="counter">2 / 10</span><span class="suffix"> 已完成</span></span><progress value="2" max="10" aria-label="聊天工作台已完成"></progress></div>
+</header>
+<article class="task" data-id="UX-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-01"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-01">统一跨设备记录与会话入口</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>同一个成员或群只有一条时间线。桌面与手机切换设备时保留选中对象，明确显示同步范围和离线状态。</p>
+      <div class="sources"><span class="id">UX-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-02"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-02">展示群成员的实时工作状态</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>标明各成员空闲、忙碌、等待协助或离线。状态过期后不误报仍在执行。</p>
+      <div class="sources"><span class="id">UX-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-03"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-03">展示执行、工具调用与待授权状态</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>展示当前操作、目标资源、耗时和下一步操作。用户可以批准、拒绝或停止，无需阅读内部推理。</p>
+      <div class="sources"><span class="id">UX-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-04"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-04">在群对话中展示任务与成果</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>任务卡展示当前步骤、阻塞原因、执行成员和最终版本。可以直接修订、验收或跳回原消息。</p>
+      <div class="sources"><span class="id">UX-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-05"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-05">实现跨成员、群和消息的搜索</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>按关键词、设备、成员和时间定位消息。未授权内容不出现在结果或预览中。</p>
+      <div class="sources"><span class="id">UX-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-06"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-06">同步未读数与系统通知</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>跨端阅读后未读数收敛。尊重静音与系统权限，拒绝通知后仍能从应用内找到待处理事项。</p>
+      <div class="sources"><span class="id">UX-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-07"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-07">支持文件、图片和附件交互</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>发送前显示范围、目标及传输方式。失败可取消或重试，撤权内容不再允许访问。</p>
+      <div class="sources"><span class="id">UX-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-UX-08"></label>
+  <details>
+    <summary><span class="topic" id="t-UX-08">支持深色模式与无障碍外观</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>支持跟随系统、浅色和深色。验证大字体、键盘焦点、读屏顺序和状态对比度。</p>
+      <div class="sources"><span class="id">UX-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-09" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-UX-09" checked></label>
+  <details>
+    <summary><span class="topic" id="t-UX-09">左侧按设备列出智能体，单独展示群组</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已在 Linux 宽屏与窄屏验证。设备状态的跨端实时一致性另列。</p><p><b>验收</b>Agents 以设备分组并显示在线状态，Groups 进入本机群聊。底部保留账户和设置。</p>
+      <div class="sources"><span class="id">UX-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="UX-10" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-UX-10" checked></label>
+  <details>
+    <summary><span class="topic" id="t-UX-10">提供私聊、右侧成员设置与分层设置页</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>打开私聊后可在右侧调整成员，不丢失当前对话。全局设置中可管理账户、设备和模型，窄屏采用单列导航。</p>
+      <div class="sources"><span class="id">UX-10</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="surface" data-priority="P2" aria-labelledby="heading-surface">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-surface"/></svg></span>
+  <div class="section-title"><h2 id="heading-surface"><span class="module-name">智能体自定义界面</span><span class="priority p2">P2</span></h2><p class="desc">使用受校验的声明式组件。智能体选择交互方式，客户端管理权限和执行。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 10</span><span class="suffix"> 已完成</span></span><progress value="0" max="10" aria-label="智能体自定义界面已完成"></progress></div>
+</header>
+<article class="task" data-id="SURFACE-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-01"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-01">在新工作台渲染动态表单</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>基础协议、渲染与校验已有实现，需要在统一会话中接入。</p><p><b>验收</b>按协议生成输入、选择和确认字段。校验必填项，拒绝未知字段和超出限制的配置。</p>
+      <div class="sources"><span class="id">SURFACE-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-02"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-02">提供方案选择卡片</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>支持单选、多选、可访问的选项说明与提交反馈。过期方案不能重复提交。</p>
+      <div class="sources"><span class="id">SURFACE-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-03"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-03">提供可追踪的审批卡片</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>展示授权对象、范围、操作和期限。按钮只能触发已登记请求，模型生成的普通按钮不能代替审批。</p>
+      <div class="sources"><span class="id">SURFACE-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-04"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-04">展示可恢复的任务进度</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>显示已完成步骤、当前阶段和等待原因。重启后从权威状态恢复，未知时长不显示虚假百分比。</p>
+      <div class="sources"><span class="id">SURFACE-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-05"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-05">支持结构化表格</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>长内容可以滚动或展开。限制行列和单元格大小，窄屏仍能辨认列名和数据来源。</p>
+      <div class="sources"><span class="id">SURFACE-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-06"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-06">支持图表与数据说明</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用受控图表展示趋势与对比。保留单位、来源和可读的数据表替代视图。</p>
+      <div class="sources"><span class="id">SURFACE-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-07"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-07">提供安全的文件预览</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>在获准的范围内只读展示附件。支持撤销和过期，不自动执行文件内的代码。</p>
+      <div class="sources"><span class="id">SURFACE-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-08" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-08"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-08">提供版本差异视图</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>能比较任意两个获准版本并定位修改。采纳、退回和继续编辑绑定明确的版本。</p>
+      <div class="sources"><span class="id">SURFACE-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-09" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-09"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-09">提供继续、重试、取消和采纳动作</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>每个动作绑定任务身份与版本。过期、重复和断线后的操作都必须核对当前状态。</p>
+      <div class="sources"><span class="id">SURFACE-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SURFACE-10" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SURFACE-10"></label>
+  <details>
+    <summary><span class="topic" id="t-SURFACE-10">允许组合受控的自定义面板</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>智能体可声明布局和组件组合。限制嵌套层数与数据量，非法内容回退为可读文本，不执行任意脚本。</p>
+      <div class="sources"><span class="id">SURFACE-10</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="plat" data-priority="P2" aria-labelledby="heading-plat">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-plat"/></svg></span>
+  <div class="section-title"><h2 id="heading-plat"><span class="module-name">六端适配</span><span class="priority p2">P2</span></h2><p class="desc">分别验证完整安装包、系统回跳和生命周期，记录设备与系统版本。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 7</span><span class="suffix"> 已完成</span></span><progress value="0" max="7" aria-label="六端适配已完成"></progress></div>
+</header>
+<article class="task" data-id="PLAT-01" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-01"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-01">Linux 桌面与长期运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>X11 上的单例、窗口冻结及独立推理已验证。Wayland 仍需实机复查。</p><p><b>验收</b>用发布包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
+      <div class="sources"><span class="id">PLAT-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-02" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-02"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-02">macOS 签名、沙箱与最新登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已有桌面 Host 和 Apple Silicon 本地推理记录。新登录流程需在 Mac 上实测。</p><p><b>验收</b>在已签名的应用中验证 GitHub 回跳、沙箱路径、自动启动、单例唤回与后台执行。</p>
+      <div class="sources"><span class="id">PLAT-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-03"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-03">Android 真机、推理、权限与网络</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>双进程与登录界面已在模拟器验证。提供的 APK 使用开发签名。</p><p><b>验收</b>在 ARM64 真机验证登录、独立服务、文件授权、模型推理、P2P、后台回收和重连。受系统限制时明确说明可用能力。</p>
+      <div class="sources"><span class="id">PLAT-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-04"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-04">Windows 接入桌面 Host 和安装包</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>补齐本机 IPC、自动启动、同一用户单例、GitHub 登录、模型推理、安装和升级，在 Windows 验证。</p>
+      <div class="sources"><span class="id">PLAT-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-05"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-05">iOS 与 iPadOS 接入客户端</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>完成原生桥接、GitHub 授权、远端 Host 管理、前后台切换和分屏。按系统限制保存状态并恢复，不依赖常驻进程。</p>
+      <div class="sources"><span class="id">PLAT-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-06"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-06">鸿蒙 NEXT 建立原生工程</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>确认兼容 Flutter 引擎与 ArkTS 插件，接入 Rust、HUKS 和回跳，使用签名 HAP 在真机验证输入、文件与网络。</p>
+      <div class="sources"><span class="id">PLAT-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="PLAT-07" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-07"></label>
+  <details>
+    <summary><span class="topic" id="t-PLAT-07">跨平台接续同一群任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>分别执行 Linux → Android → macOS 和 Windows → iOS → 鸿蒙。群与任务 ID、事件顺序、调用次数和验收版本一致。</p>
+      <div class="sources"><span class="id">PLAT-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="ship" data-priority="P3" aria-labelledby="heading-ship">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-ship"/></svg></span>
+  <div class="section-title"><h2 id="heading-ship"><span class="module-name">安全与发布</span><span class="priority p3">P3</span></h2><p class="desc">正式使用个人数据前，必须完成密钥与恢复验证。签名、升级和回滚需要逐端验收。</p></div>
+  <div class="section-numbers"><span><span class="counter">0 / 13</span><span class="suffix"> 已完成</span></span><progress value="0" max="13" aria-label="安全与发布已完成"></progress></div>
+</header>
+<article class="task" data-id="SHIP-01" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-01"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-01">建立持续集成检查</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>在 GitHub Actions 中验证格式、静态分析、协议一致性、依赖边界、单元测试及关键故障回归。</p>
+      <div class="sources"><span class="id">SHIP-01</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-02" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-02"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-02">自动构建六端安装包</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>每端输出版本、提交号、架构、校验值和构建记录。没有可用构建环境时明确标记缺失，不误报通过。</p>
+      <div class="sources"><span class="id">SHIP-02</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-03" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-03"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-03">使用正式发布签名</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>分离测试和发布凭据，验证安装包身份、签名及必要的公证流程。签名密钥不进入仓库或构建日志。</p>
+      <div class="sources"><span class="id">SHIP-03</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-04" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-04"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-04">实现可验证的客户端与 Host 升级</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>校验来源与版本兼容性。任务运行期间避免强制替换，失败后能安全恢复旧版本。</p>
+      <div class="sources"><span class="id">SHIP-04</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-05" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-05"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>用真实旧版本的合成工作区演练跨版本升级、中途断电和恢复。身份、会话、授权与结果版本保持一致。</p>
+      <div class="sources"><span class="id">SHIP-05</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-06" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-06"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-06">接入各平台系统密钥库</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>为登录凭据与设备私钥提供受保护的存储和迁移。密钥库不可用时安全失败，不把敏感信息写进普通日志。</p>
+      <div class="sources"><span class="id">SHIP-06</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-07" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-07"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-07">提供加密备份与恢复</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>从全新设备还原经授权的历史、成员和版本引用。错误凭据、损坏备份和撤销过的密钥不能导出内容。</p>
+      <div class="sources"><span class="id">SHIP-07</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-08" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-08"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-08">演练设备遗失、身份恢复与密钥轮换</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>丢失管理设备后，在新设备恢复空间并轮换密钥。旧设备无法继续读取历史或重新连接。</p>
+      <div class="sources"><span class="id">SHIP-08</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-09" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-09"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-09">统一脱敏诊断与故障导出</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>错误报告包含版本、阶段和可定位的原因，排除令牌、回调参数、私人路径和正文。导出前可预览。</p>
+      <div class="sources"><span class="id">SHIP-09</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-10" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-10"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-10">性能、内存、功耗与多设备压力测试</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>采集长会话、并发流式消息、多 Host 重连和移动端待机指标，记录设备、负载、峰值和回归阈值。</p>
+      <div class="sources"><span class="id">SHIP-10</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-11" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-11"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-11">同步产品、架构和开发文档</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>逐条对照当前实现、构建步骤和实际验收证据。区分已交付、仅原型、待决策及未测试的平台。</p>
+      <div class="sources"><span class="id">SHIP-11</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-12" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-12"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-12">组织个人协作试用</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>让目标用户独立完成组群、分工和结果验收。对比单会话流程的人工转交次数、完成率与事实错误。</p>
+      <div class="sources"><span class="id">SHIP-12</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="SHIP-13" data-base="open" data-view="open" data-label="待办">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-13"></label>
+  <details>
+    <summary><span class="topic" id="t-SHIP-13">审查并合并 work 到 main</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>验收</b>检查差异、回归测试、迁移和发布说明。审查通过后合并，核对远端分支与版本，不提前改变主分支。</p>
+      <div class="sources"><span class="id">SHIP-13</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/70e0de3a2637919f92a0cbfb4a23e5469c9fda55/docs/validation.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+  </div>
+  <div id="empty" class="empty" hidden>
+    <h2>没有符合条件的事项</h2>
+    <p>换个关键词，或清除筛选查看所有未完成事项。</p>
+    <button class="btn" id="clear-all" type="button">清除筛选</button>
+  </div>
+  <footer>
+    <span>清单基线 <a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/tree/70e0de3a2637919f92a0cbfb4a23e5469c9fda55">work · 70e0de3 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a>　勾选进度仅保存在本地。</span>
+    <a class="link" href="#list">回到清单顶部 ↑</a>
+  </footer>
+</div>
+</main>
+<div id="toast" role="status" class="interactive" hidden><span></span><button id="undo" type="button" hidden>撤销</button></div>
+<script>
+(() => {
+  'use strict';
+  // Clone the original, unfiltered document so an exported copy works offline.
+  const template = document.documentElement.cloneNode(true);
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const byId = id => document.getElementById(id);
+  const storageKey = 'onagents.todo.' + document.documentElement.dataset.edition;
+  const search = byId('search');
+  const priority = byId('priority');
+  const tabs = all('[data-state]');
+  const nav = all('.nav-link');
+  const small = window.matchMedia('(max-width: 920px)');
+  const modules = all('.module').map(node => ({
+    node, id: node.id, priority: node.dataset.priority,
+    title: $('.module-name', node).textContent,
+    count: $('.section-numbers .counter', node),
+    progress: $('progress', node),
+    link: nav.find(item => item.dataset.module === node.id)
+  }));
+  function clean(text) { return text.normalize('NFKC').toLowerCase().trim(); }
+  const items = modules.flatMap(group => group.tasks = all('.task', group.node).map(node => {
+    const title = $('.topic', node).textContent;
+    return {
+      node, group, title, id: node.dataset.id, box: $('input', node),
+      label: $('.status', node), initial: node.dataset.base,
+      text: clean([group.title, group.priority, title, $('.detail', node).textContent].join(' '))
+    };
+  }));
+  let chosen = 'all';
+  let state = 'pending';
+  let canSave = true;
+  let undoAction = null;
+  let timer;
+  let expandedBeforePrint = [];
+  const topBar = $('.top');
+  function adjustHeader() {
+    document.documentElement.style.setProperty('--top-height', topBar.offsetHeight + 'px');
+    search.placeholder = search.clientWidth < 282 ? '搜索任务' : '搜索任务、模块或验收条件';
+  }
+  if ('ResizeObserver' in window) {
+    const sizes = new ResizeObserver(adjustHeader);
+    sizes.observe(topBar);
+    sizes.observe(search);
+  } else window.addEventListener('resize', adjustHeader);
+  function showStorage() {
+    byId('storage-title').textContent = canSave ? '进度保存在本机' : '本次进度仅在当前页';
+    byId('storage-note').textContent = canSave ? '换设备时请保存副本' : '请使用「保存副本」';
+  }
+  function loadProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      for (const item of items) {
+        const v = saved?.[item.id];
+        item.box.checked = typeof v === 'boolean' ? v : item.box.defaultChecked;
+      }
+      localStorage.setItem(storageKey, JSON.stringify(progressMap()));
+    } catch { canSave = false; }
+    showStorage();
+  }
+  function progressMap() {
+    return Object.fromEntries(items.map(item => [item.id, item.box.checked]));
+  }
+  function persist() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(progressMap()));
+      canSave = true;
+    } catch { canSave = false; }
+    showStorage();
+  }
+  function toast(text, undo = null) {
+    clearTimeout(timer);
+    undoAction = undo;
+    const notice = byId('toast');
+    $('span', notice).textContent = text;
+    byId('undo').hidden = !undo;
+    notice.hidden = false;
+    timer = setTimeout(() => { notice.hidden = true; undoAction = null; }, undo ? 7500 : 3800);
+  }
+  function refresh() {
+    const words = clean(search.value).split(/\s+/).filter(Boolean);
+    const counts = {pending: 0, open: 0, verify: 0, hold: 0, done: 0, all: 0};
+    let shown = 0, remaining = 0, p0 = 0;
+    for (const group of modules) {
+      let completed = 0, visible = 0;
+      for (const item of group.tasks) {
+        const {box, node, initial} = item;
+        const view = box.checked ? 'done' : (initial === 'done' ? 'verify' : initial);
+        const status = box.checked ? '已完成' : (initial === 'done' ? '待验证' : node.dataset.label);
+        node.dataset.view = view;
+        item.label.textContent = status;
+        if (box.checked) completed++;
+        else {
+          remaining++;
+          if (group.priority === 'P0') p0++;
+        }
+        const match = (chosen === 'all' || chosen === group.id)
+          && (priority.value === 'all' || priority.value === group.priority)
+          && words.every(word => item.text.includes(word) || status.includes(word) || (view === 'hold' && '受阻'.includes(word)));
+        if (match) {
+          counts.all++;
+          counts[view]++;
+          if (!box.checked) counts.pending++;
+        }
+        node.hidden = !match || !(state === 'all' || state === view || (state === 'pending' && !box.checked));
+        if (!node.hidden) { visible++; shown++; }
+      }
+      group.node.hidden = !visible;
+      group.count.textContent = completed + ' / ' + group.tasks.length;
+      group.progress.value = completed;
+      $('.counter', group.link).textContent = group.tasks.length - completed;
+    }
+    $('.counter', nav[0]).textContent = remaining;
+    nav.forEach(link => link.setAttribute('aria-current', String(link.dataset.module === chosen)));
+    tabs.forEach(tab => {
+      tab.setAttribute('aria-pressed', String(tab.dataset.state === state));
+      $('.counter', tab).textContent = counts[tab.dataset.state];
+    });
+    $('#focus .counter').textContent = p0 ? '剩余 ' + p0 + ' 项' : '全部完成';
+    const active = modules.find(group => group.id === chosen);
+    $('.hero').hidden = Boolean(active);
+    const parts = [active?.title, priority.value === 'all' ? null : priority.selectedOptions[0].textContent,
+      words.length ? '搜索结果' : null].filter(Boolean);
+    $('.context').hidden = parts.length === 0;
+    byId('context-label').textContent = [...parts, shown + ' 项'].join('  ·  ');
+    const stateLabel = tabs.find(tab => tab.dataset.state === state).firstChild.textContent;
+    byId('print-scope').textContent = ['OnAgents', ...parts, stateLabel + ' ' + shown + ' 项'].join('  ·  ');
+    byId('report').textContent = '当前显示 ' + shown + ' 项';
+    byId('clear').hidden = !search.value;
+    byId('empty').hidden = shown !== 0;
+    const complete = state === 'pending' && !counts.pending && counts.all > 0;
+    $('#empty h2').textContent = complete ? '这个范围内的事项都完成了' : '没有符合条件的事项';
+    $('#empty p').textContent = complete ? '切到「已完成」即可查看或重新打开。' : '换个关键词，或清除筛选查看所有未完成事项。';
+    byId('clear-all').dataset.complete = String(complete);
+    byId('clear-all').textContent = complete ? '查看已完成' : '清除筛选';
+  }
+  function scrollToList() {
+    byId('list').scrollIntoView({block:'start'});
+  }
+  function reset(group = 'all', level = 'all') {
+    chosen = group;
+    priority.value = level;
+    search.value = '';
+    const target = items.filter(item => (chosen === 'all' || item.group.id === chosen)
+      && (level === 'all' || item.group.priority === level));
+    state = target.some(i => !i.box.checked) ? 'pending' : 'all';
+    refresh();
+    $('.tabs').scrollLeft = 0;
+    scrollToList();
+  }
+  function toggleMenu(open, focus = true) {
+    const rail = byId('rail');
+    open = open && small.matches;
+    rail.classList.toggle('visible', open);
+    document.body.classList.toggle('browsing', open);
+    byId('menu').setAttribute('aria-expanded', String(open));
+    $('main').inert = open;
+    $('.backdrop').hidden = !open;
+    $('.backdrop').classList.toggle('visible', open);
+    if (focus && small.matches) (open ? byId('close-menu') : byId('menu')).focus({preventScroll: true});
+  }
+  function change(item) {
+    const before = !item.box.checked;
+    const keepFocus = document.activeElement === item.box;
+    persist();
+    refresh();
+    if (item.node.hidden && keepFocus) {
+      const i = items.indexOf(item);
+      const follow = items.slice(i+1).find(t => !t.node.hidden) || items.slice(0,i).reverse().find(t => !t.node.hidden);
+      (follow?.box || $('.tabs [aria-pressed="true"]')).focus({preventScroll:true});
+    }
+    toast((item.box.checked ? '已完成 · ' : '已重新打开 · ') + item.title, () => {
+      item.box.checked = before;
+      persist();
+      refresh();
+      toast('已撤销本次操作');
+    });
+  }
+  byId('menu').onclick = () => toggleMenu(true);
+  byId('close-menu').onclick = $('.backdrop').onclick = () => toggleMenu(false);
+  small.addEventListener('change', () => toggleMenu(false, false));
+  nav.forEach(link => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    toggleMenu(false);
+    reset(link.dataset.module);
+  }));
+  tabs.forEach(tab => tab.onclick = () => {
+    state = tab.dataset.state;
+    refresh();
+    if (byId('list').getBoundingClientRect().top < -1) scrollToList();
+  });
+  byId('focus').onclick = () => reset('all', 'P0');
+  byId('reset').onclick = () => reset();
+  byId('clear-all').onclick = () => {
+    if (byId('clear-all').dataset.complete === 'true') {
+      state = 'done';
+      refresh();
+    } else reset();
+  };
+  priority.onchange = () => {
+    chosen = 'all';
+    refresh();
+    if (byId('list').getBoundingClientRect().top < -1) scrollToList();
+  };
+  search.oninput = () => {
+    refresh();
+    if (byId('list').getBoundingClientRect().top < -1) scrollToList();
+  };
+  byId('clear').onclick = () => { search.value = ''; search.focus(); refresh(); };
+  items.forEach(item => item.box.onchange = () => change(item));
+  byId('undo').onclick = () => { if (undoAction) undoAction(); };
+  document.addEventListener('keydown', e => {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.body.classList.contains('browsing')) {
+      if (e.key === 'Escape') toggleMenu(false);
+      return;
+    }
+    if (e.key === '/' && e.target !== search && e.target.nodeName !== 'SELECT') {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
+    if (e.key === 'Escape' && document.activeElement === search) {
+      search.value = '';
+      refresh();
+    }
+  });
+  function saveCopy() {
+    const snapshot = template.cloneNode(true);
+    snapshot.dataset.edition = 'copy-' + Date.now() + '-' + Math.random().toString(36).slice(2,9);
+    all('.task', snapshot).forEach((row, i) => {
+      const item = items[i];
+      $('input', row).toggleAttribute('checked', item.box.checked);
+      row.dataset.view = item.node.dataset.view;
+      $('.status', row).textContent = item.label.textContent;
+    });
+    for (const selector of ['.section-numbers .counter','.nav-link .counter','#focus .counter']) {
+      const labels = all(selector);
+      all(selector, snapshot).forEach((label,i) => { label.textContent = labels[i].textContent; });
+    }
+    all('progress', snapshot).forEach((bar,i) => { bar.value = modules[i].progress.value; });
+    $('noscript', snapshot).textContent = '展开标题查看验收条件。启用 JavaScript 后可保存进度。';
+    const blob = new Blob(['<!doctype html>\n', snapshot.outerHTML],{type:'text/html;charset=utf-8'});
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'OnAgents-Todo-' + new Date().toISOString().slice(0,10) + '.html';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 5000);
+    toast('已生成离线副本，包含全部 ' + items.length + ' 项和当前勾选进度');
+  }
+  byId('save').onclick = saveCopy;
+  byId('print').onclick = () => window.print();
+  window.addEventListener('beforeprint', () => {
+    expandedBeforePrint = all('.task:not([hidden]) details:not([open])');
+    expandedBeforePrint.forEach(d => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => {
+    expandedBeforePrint.forEach(d => { d.open = false; });
+    expandedBeforePrint = [];
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== storageKey || !event.newValue) return;
+    let states;
+    try { states = JSON.parse(event.newValue); } catch { return; }
+    for (const item of items) {
+      if (typeof states?.[item.id] === 'boolean') item.box.checked = states[item.id];
+    }
+    refresh();
+    toast('已同步其他窗口的勾选进度');
+  });
+  loadProgress();
+  document.documentElement.classList.add('js');
+  adjustHeader();
+  const anchor = modules.find(group => '#' + group.id === location.hash);
+  if (anchor) reset(anchor.id);
+  else refresh();
+})();
+</script>
+</body>
+</html>
