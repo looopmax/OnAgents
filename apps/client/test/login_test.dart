@@ -19,6 +19,55 @@ class _LogoutFailure extends FakeAuth {
 }
 
 void main() {
+  testWidgets(
+    'manual return is masked, retryable and discarded when login ends',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final auth = FakeAuth(signedIn: false);
+      var submissions = 0;
+      auth.manualReturn = (value) {
+        submissions++;
+        return value == 'accepted';
+      };
+      await tester.pumpWidget(
+        OnAgents(transport: MemoryLink(fixture(null)), auth: auth),
+      );
+      await tester.pumpAndSettle();
+      final manual = find.text('浏览器无法返回？手动完成登录');
+      final input = find.byKey(const ValueKey('github-return'));
+      expect(manual, findsNothing);
+      await tester.tap(find.text('使用 GitHub 登录'));
+      await tester.pump();
+      expect(manual, findsOneWidget);
+      await tester.tap(manual);
+      await tester.pump();
+      final field = tester.widget<TextField>(input);
+      expect(field.obscureText, isTrue);
+      expect(field.autocorrect, isFalse);
+      await tester.enterText(input, 'invalid');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(field.controller!.text, isEmpty);
+      expect(find.textContaining('地址无效'), findsOneWidget);
+      await tester.enterText(input, 'accepted');
+      await tester.ensureVisible(find.text('继续登录'));
+      await tester.tap(find.text('继续登录'));
+      await tester.pump();
+      expect(input, findsNothing);
+      expect(submissions, 2);
+      expect(find.text('正在验证 GitHub 身份…'), findsOneWidget);
+      await tester.ensureVisible(find.text('取消登录'));
+      await tester.tap(find.text('取消登录'));
+      await tester.pumpAndSettle();
+      expect(manual, findsNothing);
+      expect(find.text('使用 GitHub 登录'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   for (final size in const [Size(320, 640), Size(1320, 860), Size(568, 320)]) {
     testWidgets('only GitHub entry and a real local status at $size', (
       tester,

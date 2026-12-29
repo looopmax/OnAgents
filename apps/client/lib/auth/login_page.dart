@@ -21,6 +21,7 @@ class LoginPage extends StatelessWidget {
     required this.problem,
     required this.onLogin,
     required this.onCancel,
+    this.onReturn,
     required this.onRetry,
   });
 
@@ -28,6 +29,7 @@ class LoginPage extends StatelessWidget {
   final LoginPhase phase;
   final AuthProblem? problem;
   final VoidCallback onLogin, onCancel, onRetry;
+  final bool Function(String)? onReturn;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -153,6 +155,7 @@ class LoginPage extends StatelessWidget {
             ),
           ),
         ),
+        if (waiting && onReturn != null) _ManualReturn(onReturn: onReturn!),
         if (waiting)
           Center(
             child: TextButton(onPressed: onCancel, child: const Text('取消登录')),
@@ -217,4 +220,95 @@ class LoginPage extends StatelessWidget {
     AuthProblem.invalid => '无法确认本次授权，请重新登录。',
     AuthProblem.cancelled => '',
   };
+}
+
+// Only offer this inside an outstanding browser attempt. A normal OAuth
+// return, cancellation or timeout removes the whole form and its controller.
+class _ManualReturn extends StatefulWidget {
+  const _ManualReturn({required this.onReturn});
+
+  final bool Function(String) onReturn;
+
+  @override
+  State<_ManualReturn> createState() => _ManualReturnState();
+}
+
+class _ManualReturnState extends State<_ManualReturn> {
+  final input = TextEditingController();
+  bool expanded = false;
+  bool invalid = false;
+  bool submitted = false;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (submitted) return;
+    final accepted = widget.onReturn(input.text);
+    input.clear();
+    setState(() {
+      invalid = !accepted;
+      submitted = accepted;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (submitted) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: Text('正在验证 GitHub 身份…', style: type(14, color: muted)),
+      );
+    }
+    if (!expanded) {
+      return Center(
+        child: TextButton(
+          onPressed: () => setState(() => expanded = true),
+          child: const Text('浏览器无法返回？手动完成登录'),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('手动完成登录', style: type(16, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            '复制浏览器被拦截页面的完整地址，只粘贴到下方。地址含有一次性授权码，请勿分享。',
+            style: type(14, color: muted),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('github-return'),
+            controller: input,
+            autofocus: true,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            keyboardType: TextInputType.visiblePassword,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (invalid) setState(() => invalid = false);
+            },
+            decoration: InputDecoration(
+              hintText: '粘贴返回地址',
+              border: const OutlineInputBorder(),
+              isDense: true,
+              errorMaxLines: 3,
+              errorText: invalid ? '地址无效。请复制本次授权后被拦截页面的完整地址。' : null,
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(onPressed: _submit, child: const Text('继续登录')),
+        ],
+      ),
+    );
+  }
 }

@@ -162,6 +162,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         phase: phase,
         problem: problem,
         onLogin: _login,
+        onReturn: phase == LoginPhase.authorizing ? auth.manualReturn : null,
         onCancel: () => auth.cancel().catchError(_failed),
         onRetry: phase == LoginPhase.signOutFailed
             ? _signOut

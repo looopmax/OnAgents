@@ -27,6 +27,7 @@ abstract interface class GitHubAuth {
   GitHubAccount? get account;
   Future<bool> restore();
   Future<void> signIn();
+  bool Function(String)? get manualReturn;
   Future<void> cancel();
   Future<void> signOut();
   void resume();
@@ -175,6 +176,19 @@ class GitHubLogin implements GitHubAuth {
     } finally {
       _busy = false;
     }
+  }
+
+  @override
+  bool Function(String)? get manualReturn {
+    final attempt = _attempt;
+    final accept = platform.manualReturn;
+    if (attempt == null || accept == null) return null;
+    // A widget from a cancelled attempt must not consume a newer callback.
+    return (value) =>
+        identical(_attempt, attempt) &&
+        !attempt.cancelled.isCompleted &&
+        attempt.exchange == null &&
+        accept(value);
   }
 
   @override

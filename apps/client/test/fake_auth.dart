@@ -26,6 +26,9 @@ class FakeAuth implements GitHubAuth {
   }
 
   @override
+  bool Function(String)? manualReturn;
+
+  @override
   Future<void> cancel() async => login?.completeError(AuthProblem.cancelled);
   @override
   Future<void> signOut() async {
