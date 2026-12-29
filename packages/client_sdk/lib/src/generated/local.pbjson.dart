@@ -37,6 +37,7 @@ const Operation$json = {
     {'1': 'DISCOVER_DEVICES', '2': 16},
     {'1': 'END_DISCOVERY', '2': 17},
     {'1': 'MANAGE_HOSTS', '2': 18},
+    {'1': 'CONVERSATION', '2': 19},
   ],
 };
 
@@ -47,7 +48,7 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'QVBQUk9WRRAGEgsKB0RFQ0xJTkUQBxIKCgZSRVZJU0UQCBIKCgZBQ0NFUFQQCRIKCgZDQU5DRU'
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
-    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxAS');
+    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThAT');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -229,6 +230,57 @@ final $typed_data.Uint8List installStageDescriptor = $convert.base64Decode(
     'CgxJbnN0YWxsU3RhZ2USCwoHTUlTU0lORxAAEg8KC0RPV05MT0FESU5HEAESCwoHQ09QWUlORx'
     'ACEg0KCVZFUklGWUlORxADEgsKB1RFU1RJTkcQBBIJCgVSRUFEWRAF');
 
+@$core.Deprecated('Use conversationActionDescriptor instead')
+const ConversationAction$json = {
+  '1': 'ConversationAction',
+  '2': [
+    {'1': 'READ_CHAT', '2': 0},
+    {'1': 'SAVE_AGENT', '2': 1},
+    {'1': 'SAVE_GROUP', '2': 2},
+    {'1': 'SAVE_DRAFT', '2': 3},
+    {'1': 'SEND_CHAT', '2': 4},
+    {'1': 'SAVE_PREFERENCES', '2': 5},
+    {'1': 'CANCEL_REPLY', '2': 6},
+  ],
+};
+
+/// Descriptor for `ConversationAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode(
+    'ChJDb252ZXJzYXRpb25BY3Rpb24SDQoJUkVBRF9DSEFUEAASDgoKU0FWRV9BR0VOVBABEg4KCl'
+    'NBVkVfR1JPVVAQAhIOCgpTQVZFX0RSQUZUEAMSDQoJU0VORF9DSEFUEAQSFAoQU0FWRV9QUkVG'
+    'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAG');
+
+@$core.Deprecated('Use chatBackendDescriptor instead')
+const ChatBackend$json = {
+  '1': 'ChatBackend',
+  '2': [
+    {'1': 'DEVICE_DEFAULT', '2': 0},
+    {'1': 'DEVICE_GGUF', '2': 1},
+    {'1': 'DEVICE_API', '2': 2},
+  ],
+};
+
+/// Descriptor for `ChatBackend`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List chatBackendDescriptor = $convert.base64Decode(
+    'CgtDaGF0QmFja2VuZBISCg5ERVZJQ0VfREVGQVVMVBAAEg8KC0RFVklDRV9HR1VGEAESDgoKRE'
+    'VWSUNFX0FQSRAC');
+
+@$core.Deprecated('Use chatStateDescriptor instead')
+const ChatState$json = {
+  '1': 'ChatState',
+  '2': [
+    {'1': 'POSTED', '2': 0},
+    {'1': 'GENERATING', '2': 1},
+    {'1': 'REPLY_FAILED', '2': 2},
+    {'1': 'REPLY_STOPPED', '2': 3},
+  ],
+};
+
+/// Descriptor for `ChatState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List chatStateDescriptor = $convert.base64Decode(
+    'CglDaGF0U3RhdGUSCgoGUE9TVEVEEAASDgoKR0VORVJBVElORxABEhAKDFJFUExZX0ZBSUxFRB'
+    'ACEhEKDVJFUExZX1NUT1BQRUQQAw==');
+
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
   '1': 'Command',
@@ -291,6 +343,14 @@ const Command$json = {
       '6': '.onagents.local.v3.HostControl',
       '10': 'hosts'
     },
+    {
+      '1': 'conversation',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ConversationCommand',
+      '10': 'conversation'
+    },
   ],
 };
 
@@ -307,7 +367,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'KAhSDHJlcXVlc3RJbnB1dBIyCgh1aV9ldmVudBgOIAEoCzIXLm9uYWdlbnRzLnVpLnYxLlVpRX'
     'ZlbnRSB3VpRXZlbnQSIwoNY29udGludWVfZnJvbRgPIAEoDVIMY29udGludWVGcm9tEhsKCWRl'
     'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQSNAoFaG9zdHMYESABKAsyHi5vbmFnZW50cy5sb2NhbC'
-    '52My5Ib3N0Q29udHJvbFIFaG9zdHM=');
+    '52My5Ib3N0Q29udHJvbFIFaG9zdHMSSgoMY29udmVyc2F0aW9uGBIgASgLMiYub25hZ2VudHMu'
+    'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9u');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1068,6 +1129,7 @@ const HostCapabilities$json = {
     {'1': 'inference', '3': 1, '4': 1, '5': 8, '10': 'inference'},
     {'1': 'model_management', '3': 2, '4': 1, '5': 8, '10': 'modelManagement'},
     {'1': 'nearby_discovery', '3': 3, '4': 1, '5': 8, '10': 'nearbyDiscovery'},
+    {'1': 'conversations', '3': 4, '4': 1, '5': 8, '10': 'conversations'},
   ],
 };
 
@@ -1075,7 +1137,8 @@ const HostCapabilities$json = {
 final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'ChBIb3N0Q2FwYWJpbGl0aWVzEhwKCWluZmVyZW5jZRgBIAEoCFIJaW5mZXJlbmNlEikKEG1vZG'
     'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
-    'GAMgASgIUg9uZWFyYnlEaXNjb3Zlcnk=');
+    'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
+    'F0aW9ucw==');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -1172,6 +1235,16 @@ const Snapshot$json = {
       '6': '.onagents.local.v3.HostDirectory',
       '10': 'hosts'
     },
+    {
+      '1': 'local_model',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.Model',
+      '10': 'localModel'
+    },
+    {'1': 'api_ready', '3': 16, '4': 1, '5': 8, '10': 'apiReady'},
+    {'1': 'api_default', '3': 17, '4': 1, '5': 8, '10': 'apiDefault'},
   ],
   '3': [Snapshot_PendingByTeamEntry$json],
 };
@@ -1201,8 +1274,10 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'cnkSOAoGZGV2aWNlGAsgASgLMiAub25hZ2VudHMubG9jYWwudjMuRGV2aWNlUHJvZmlsZVIGZG'
     'V2aWNlEkcKDGNhcGFiaWxpdGllcxgNIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkhvc3RDYXBh'
     'YmlsaXRpZXNSDGNhcGFiaWxpdGllcxI2CgVob3N0cxgOIAEoCzIgLm9uYWdlbnRzLmxvY2FsLn'
-    'YzLkhvc3REaXJlY3RvcnlSBWhvc3RzGkAKElBlbmRpbmdCeVRlYW1FbnRyeRIQCgNrZXkYASAB'
-    'KA1SA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'YzLkhvc3REaXJlY3RvcnlSBWhvc3RzEjkKC2xvY2FsX21vZGVsGA8gASgLMhgub25hZ2VudHMu'
+    'bG9jYWwudjMuTW9kZWxSCmxvY2FsTW9kZWwSGwoJYXBpX3JlYWR5GBAgASgIUghhcGlSZWFkeR'
+    'IfCgthcGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYXVsdBpAChJQZW5kaW5nQnlUZWFtRW50cnkS'
+    'EAoDa2V5GAEgASgNUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {
@@ -1219,6 +1294,14 @@ const Reply$json = {
       '10': 'snapshot'
     },
     {'1': 'stopping', '3': 4, '4': 1, '5': 8, '10': 'stopping'},
+    {
+      '1': 'conversation',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ConversationView',
+      '10': 'conversation'
+    },
   ],
 };
 
@@ -1226,4 +1309,241 @@ const Reply$json = {
 final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'CgVSZXBseRIYCgd2ZXJzaW9uGAEgASgNUgd2ZXJzaW9uEhQKBWVycm9yGAIgASgJUgVlcnJvch'
     'I3CghzbmFwc2hvdBgDIAEoCzIbLm9uYWdlbnRzLmxvY2FsLnYzLlNuYXBzaG90UghzbmFwc2hv'
-    'dBIaCghzdG9wcGluZxgEIAEoCFIIc3RvcHBpbmc=');
+    'dBIaCghzdG9wcGluZxgEIAEoCFIIc3RvcHBpbmcSRwoMY29udmVyc2F0aW9uGAUgASgLMiMub2'
+    '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9u');
+
+@$core.Deprecated('Use chatAgentDescriptor instead')
+const ChatAgent$json = {
+  '1': 'ChatAgent',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {
+      '1': 'member',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.Member',
+      '10': 'member'
+    },
+    {'1': 'role', '3': 4, '4': 1, '5': 9, '10': 'role'},
+    {
+      '1': 'backend',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ChatBackend',
+      '10': 'backend'
+    },
+    {'1': 'style', '3': 6, '4': 1, '5': 9, '10': 'style'},
+  ],
+};
+
+/// Descriptor for `ChatAgent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatAgentDescriptor = $convert.base64Decode(
+    'CglDaGF0QWdlbnQSDgoCaWQYASABKAlSAmlkEhoKCHJldmlzaW9uGAIgASgNUghyZXZpc2lvbh'
+    'IxCgZtZW1iZXIYAyABKAsyGS5vbmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJlchISCgRy'
+    'b2xlGAQgASgJUgRyb2xlEjgKB2JhY2tlbmQYBSABKA4yHi5vbmFnZW50cy5sb2NhbC52My5DaG'
+    'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGU=');
+
+@$core.Deprecated('Use chatGroupDescriptor instead')
+const ChatGroup$json = {
+  '1': 'ChatGroup',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'agent_ids', '3': 4, '4': 3, '5': 9, '10': 'agentIds'},
+    {'1': 'lead', '3': 5, '4': 1, '5': 9, '10': 'lead'},
+  ],
+};
+
+/// Descriptor for `ChatGroup`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatGroupDescriptor = $convert.base64Decode(
+    'CglDaGF0R3JvdXASDgoCaWQYASABKAlSAmlkEhoKCHJldmlzaW9uGAIgASgNUghyZXZpc2lvbh'
+    'ISCgRuYW1lGAMgASgJUgRuYW1lEhsKCWFnZW50X2lkcxgEIAMoCVIIYWdlbnRJZHMSEgoEbGVh'
+    'ZBgFIAEoCVIEbGVhZA==');
+
+@$core.Deprecated('Use chatPreferencesDescriptor instead')
+const ChatPreferences$json = {
+  '1': 'ChatPreferences',
+  '2': [
+    {'1': 'display_name', '3': 1, '4': 1, '5': 9, '10': 'displayName'},
+    {'1': 'enter_newline', '3': 2, '4': 1, '5': 8, '10': 'enterNewline'},
+    {'1': 'compact', '3': 3, '4': 1, '5': 8, '10': 'compact'},
+    {'1': 'hide_badges', '3': 4, '4': 1, '5': 8, '10': 'hideBadges'},
+    {'1': 'large_text', '3': 5, '4': 1, '5': 8, '10': 'largeText'},
+  ],
+};
+
+/// Descriptor for `ChatPreferences`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatPreferencesDescriptor = $convert.base64Decode(
+    'Cg9DaGF0UHJlZmVyZW5jZXMSIQoMZGlzcGxheV9uYW1lGAEgASgJUgtkaXNwbGF5TmFtZRIjCg'
+    '1lbnRlcl9uZXdsaW5lGAIgASgIUgxlbnRlck5ld2xpbmUSGAoHY29tcGFjdBgDIAEoCFIHY29t'
+    'cGFjdBIfCgtoaWRlX2JhZGdlcxgEIAEoCFIKaGlkZUJhZGdlcxIdCgpsYXJnZV90ZXh0GAUgAS'
+    'gIUglsYXJnZVRleHQ=');
+
+@$core.Deprecated('Use conversationCommandDescriptor instead')
+const ConversationCommand$json = {
+  '1': 'ConversationCommand',
+  '2': [
+    {
+      '1': 'action',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ConversationAction',
+      '10': 'action'
+    },
+    {'1': 'owner', '3': 2, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'thread', '3': 3, '4': 1, '5': 9, '10': 'thread'},
+    {
+      '1': 'agent',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatAgent',
+      '10': 'agent'
+    },
+    {
+      '1': 'group',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatGroup',
+      '10': 'group'
+    },
+    {'1': 'text', '3': 6, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'target', '3': 7, '4': 1, '5': 9, '10': 'target'},
+    {'1': 'before', '3': 8, '4': 1, '5': 13, '10': 'before'},
+    {
+      '1': 'preferences',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatPreferences',
+      '10': 'preferences'
+    },
+    {'1': 'pending', '3': 10, '4': 1, '5': 13, '10': 'pending'},
+  ],
+};
+
+/// Descriptor for `ConversationCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decode(
+    'ChNDb252ZXJzYXRpb25Db21tYW5kEj0KBmFjdGlvbhgBIAEoDjIlLm9uYWdlbnRzLmxvY2FsLn'
+    'YzLkNvbnZlcnNhdGlvbkFjdGlvblIGYWN0aW9uEhQKBW93bmVyGAIgASgJUgVvd25lchIWCgZ0'
+    'aHJlYWQYAyABKAlSBnRocmVhZBIyCgVhZ2VudBgEIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLk'
+    'NoYXRBZ2VudFIFYWdlbnQSMgoFZ3JvdXAYBSABKAsyHC5vbmFnZW50cy5sb2NhbC52My5DaGF0'
+    'R3JvdXBSBWdyb3VwEhIKBHRleHQYBiABKAlSBHRleHQSFgoGdGFyZ2V0GAcgASgJUgZ0YXJnZX'
+    'QSFgoGYmVmb3JlGAggASgNUgZiZWZvcmUSRAoLcHJlZmVyZW5jZXMYCSABKAsyIi5vbmFnZW50'
+    'cy5sb2NhbC52My5DaGF0UHJlZmVyZW5jZXNSC3ByZWZlcmVuY2VzEhgKB3BlbmRpbmcYCiABKA'
+    '1SB3BlbmRpbmc=');
+
+@$core.Deprecated('Use chatMessageDescriptor instead')
+const ChatMessage$json = {
+  '1': 'ChatMessage',
+  '2': [
+    {'1': 'sequence', '3': 1, '4': 1, '5': 13, '10': 'sequence'},
+    {'1': 'created', '3': 2, '4': 1, '5': 13, '10': 'created'},
+    {'1': 'author', '3': 3, '4': 1, '5': 9, '10': 'author'},
+    {'1': 'name', '3': 4, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'avatar', '3': 5, '4': 1, '5': 13, '10': 'avatar'},
+    {'1': 'text', '3': 6, '4': 1, '5': 9, '10': 'text'},
+    {
+      '1': 'state',
+      '3': 7,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ChatState',
+      '10': 'state'
+    },
+    {'1': 'target', '3': 8, '4': 1, '5': 9, '10': 'target'},
+  ],
+};
+
+/// Descriptor for `ChatMessage`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatMessageDescriptor = $convert.base64Decode(
+    'CgtDaGF0TWVzc2FnZRIaCghzZXF1ZW5jZRgBIAEoDVIIc2VxdWVuY2USGAoHY3JlYXRlZBgCIA'
+    'EoDVIHY3JlYXRlZBIWCgZhdXRob3IYAyABKAlSBmF1dGhvchISCgRuYW1lGAQgASgJUgRuYW1l'
+    'EhYKBmF2YXRhchgFIAEoDVIGYXZhdGFyEhIKBHRleHQYBiABKAlSBHRleHQSMgoFc3RhdGUYBy'
+    'ABKA4yHC5vbmFnZW50cy5sb2NhbC52My5DaGF0U3RhdGVSBXN0YXRlEhYKBnRhcmdldBgIIAEo'
+    'CVIGdGFyZ2V0');
+
+@$core.Deprecated('Use conversationViewDescriptor instead')
+const ConversationView$json = {
+  '1': 'ConversationView',
+  '2': [
+    {
+      '1': 'agents',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatAgent',
+      '10': 'agents'
+    },
+    {
+      '1': 'groups',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatGroup',
+      '10': 'groups'
+    },
+    {'1': 'thread', '3': 3, '4': 1, '5': 9, '10': 'thread'},
+    {
+      '1': 'messages',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatMessage',
+      '10': 'messages'
+    },
+    {'1': 'draft', '3': 5, '4': 1, '5': 9, '10': 'draft'},
+    {'1': 'has_more', '3': 6, '4': 1, '5': 8, '10': 'hasMore'},
+    {
+      '1': 'preferences',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatPreferences',
+      '10': 'preferences'
+    },
+    {'1': 'busy_thread', '3': 8, '4': 1, '5': 9, '10': 'busyThread'},
+    {'1': 'pending', '3': 9, '4': 1, '5': 13, '10': 'pending'},
+    {'1': 'partial', '3': 10, '4': 1, '5': 9, '10': 'partial'},
+    {
+      '1': 'unread',
+      '3': 11,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ConversationView.UnreadEntry',
+      '10': 'unread'
+    },
+    {'1': 'last_thread', '3': 12, '4': 1, '5': 9, '10': 'lastThread'},
+  ],
+  '3': [ConversationView_UnreadEntry$json],
+};
+
+@$core.Deprecated('Use conversationViewDescriptor instead')
+const ConversationView_UnreadEntry$json = {
+  '1': 'UnreadEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'value', '3': 2, '4': 1, '5': 13, '10': 'value'},
+  ],
+  '7': {'7': true},
+};
+
+/// Descriptor for `ConversationView`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
+    'ChBDb252ZXJzYXRpb25WaWV3EjQKBmFnZW50cxgBIAMoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLk'
+    'NoYXRBZ2VudFIGYWdlbnRzEjQKBmdyb3VwcxgCIAMoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkNo'
+    'YXRHcm91cFIGZ3JvdXBzEhYKBnRocmVhZBgDIAEoCVIGdGhyZWFkEjoKCG1lc3NhZ2VzGAQgAy'
+    'gLMh4ub25hZ2VudHMubG9jYWwudjMuQ2hhdE1lc3NhZ2VSCG1lc3NhZ2VzEhQKBWRyYWZ0GAUg'
+    'ASgJUgVkcmFmdBIZCghoYXNfbW9yZRgGIAEoCFIHaGFzTW9yZRJECgtwcmVmZXJlbmNlcxgHIA'
+    'EoCzIiLm9uYWdlbnRzLmxvY2FsLnYzLkNoYXRQcmVmZXJlbmNlc1ILcHJlZmVyZW5jZXMSHwoL'
+    'YnVzeV90aHJlYWQYCCABKAlSCmJ1c3lUaHJlYWQSGAoHcGVuZGluZxgJIAEoDVIHcGVuZGluZx'
+    'IYCgdwYXJ0aWFsGAogASgJUgdwYXJ0aWFsEkcKBnVucmVhZBgLIAMoCzIvLm9uYWdlbnRzLmxv'
+    'Y2FsLnYzLkNvbnZlcnNhdGlvblZpZXcuVW5yZWFkRW50cnlSBnVucmVhZBIfCgtsYXN0X3Rocm'
+    'VhZBgMIAEoCVIKbGFzdFRocmVhZBo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tleRIU'
+    'CgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');

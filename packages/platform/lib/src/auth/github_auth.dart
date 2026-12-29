@@ -1,0 +1,304 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'native_auth.dart';
+import 'supabase.dart';
+
+abstract interface class GitHubAuth {
+  factory GitHubAuth() =>
+      GitHubLogin(platform: Platform.isAndroid ? AndroidAuth() : DesktopAuth());
+
+  Stream<AuthProblem> get invalidations;
+  GitHubAccount? get account;
+  Future<bool> restore();
+  Future<void> signIn();
+  Future<void> cancel();
+  Future<void> signOut();
+  void resume();
+  void dispose();
+}
+
+// Cancellation can interrupt browser/network waits. Once a write has started
+// its owner must finish or roll it back before another attempt can start.
+class _SignInAttempt {
+  final cancelled = Completer<void>();
+  final finished = Completer<void>();
+
+  Future<T> waitFor<T>(Future<T> operation) => Future.any<T>([
+    operation,
+    cancelled.future.then<T>((_) => throw AuthProblem.cancelled),
+  ]);
+}
+
+/// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
+/// even while the UI is closed. Only the mobile client rotates its own tokens.
+class GitHubLogin implements GitHubAuth {
+  GitHubLogin({
+    required this.platform,
+    this.loadProject = AuthProject.load,
+    http.Client? client,
+    this.timeout = const Duration(minutes: 5),
+  }) : _client = client ?? http.Client();
+
+  final NativeAuth platform;
+  final Future<AuthProject> Function() loadProject;
+  final Duration timeout;
+  final http.Client _client;
+  final _events = StreamController<AuthProblem>.broadcast();
+  @override
+  Stream<AuthProblem> get invalidations => _events.stream;
+  @override
+  GitHubAccount? get account => _session?.profile;
+
+  int _epoch = 0;
+  bool _busy = false;
+  SupabaseAuth? _api;
+  AuthSession? _session;
+  Timer? _timer;
+  Future<void>? _writing;
+  _SignInAttempt? _attempt;
+
+  void _check(int epoch) {
+    if (_epoch != epoch) throw AuthProblem.cancelled;
+  }
+
+  Future<void> _store(
+    AuthSession value,
+    int epoch, [
+    _SignInAttempt? attempt,
+  ]) async {
+    _check(epoch);
+    final writing = _writing = platform.save(value.forDisk(_api!.project));
+    try {
+      await writing;
+      if (attempt?.cancelled.isCompleted == true) {
+        try {
+          await platform.save(null);
+        } catch (_) {
+          await _revoke(value);
+          throw AuthProblem.cleanup;
+        }
+        throw AuthProblem.cancelled;
+      }
+      // Publish in the same turn as the final cancellation check.
+      _accept(value, epoch);
+    } finally {
+      if (identical(_writing, writing)) _writing = null;
+    }
+  }
+
+  void _accept(AuthSession session, int epoch) {
+    _check(epoch);
+    _session = session;
+    _timer?.cancel();
+    final early = platform.hostRefreshes ? 0 : 60;
+    final seconds = (session.expires - unixTime - early).clamp(1, 300);
+    _timer = Timer(Duration(seconds: seconds), resume);
+  }
+
+  @override
+  Future<bool> restore() async {
+    if (_busy) throw AuthProblem.cancelled;
+    _busy = true;
+    final epoch = ++_epoch;
+    try {
+      final recovery = await platform.recover();
+      final stored = await platform.read();
+      if (recovery == null && stored?['provider'] != 'github') return false;
+      final api = _api = SupabaseAuth(await loadProject(), _client);
+      _check(epoch);
+      if (recovery != null) {
+        final pending = recovery.pending;
+        final created = pending['created'];
+        final verifier = pending['verifier'];
+        if (pending['origin'] != api.project.origin.origin ||
+            created is! int ||
+            created > unixTime ||
+            unixTime - created > timeout.inSeconds ||
+            verifier is! String ||
+            !RegExp(r'^[A-Za-z0-9_-]{64}$').hasMatch(verifier)) {
+          throw AuthProblem.expired;
+        }
+        final session = await api.exchange(
+          platform.redirect,
+          recovery.callback,
+          verifier,
+        );
+        await _store(session, epoch);
+      } else {
+        final session = AuthSession.fromDisk(stored!, api.project);
+        await _validate(session, epoch);
+      }
+      return true;
+    } on AuthProblem {
+      rethrow;
+    } catch (_) {
+      throw AuthProblem.storage;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Future<void> signIn() async {
+    if (_busy || _session != null) throw AuthProblem.cancelled;
+    _busy = true;
+    final epoch = ++_epoch;
+    final attempt = _attempt = _SignInAttempt();
+    try {
+      final api = _api = SupabaseAuth(await loadProject(), _client);
+      _check(epoch);
+      final session = await _authorize(api, epoch, attempt);
+      await _store(session, epoch, attempt);
+    } on TimeoutException {
+      throw AuthProblem.timeout;
+    } on AuthProblem {
+      rethrow;
+    } catch (_) {
+      throw AuthProblem.storage;
+    } finally {
+      _busy = false;
+      _attempt = null;
+      attempt.finished.complete();
+    }
+  }
+
+  // Clean up the one-use verifier before publishing or persisting a session.
+  // Otherwise a failed cleanup would show the login page with a live account.
+  Future<AuthSession> _authorize(
+    SupabaseAuth api,
+    int epoch,
+    _SignInAttempt attempt,
+  ) async {
+    final verifier = newVerifier();
+    try {
+      await platform.remember({
+        'origin': api.project.origin.origin,
+        'verifier': verifier,
+        'created': unixTime,
+      });
+      _check(epoch);
+      final uri = await attempt.waitFor(
+        platform
+            .authorize(api.authorization(platform.redirect, verifier))
+            .timeout(timeout),
+      );
+      _check(epoch);
+      return await attempt.waitFor(
+        api.exchange(platform.redirect, uri, verifier),
+      );
+    } finally {
+      try {
+        await platform.cancel();
+      } finally {
+        await platform.remember(null);
+      }
+    }
+  }
+
+  @override
+  Future<void> cancel() async {
+    final attempt = _attempt;
+    if (attempt == null || _session != null) return;
+    if (!attempt.cancelled.isCompleted) {
+      _epoch++;
+      attempt.cancelled.complete();
+    }
+    await attempt.finished.future;
+  }
+
+  Future<void> _validate(AuthSession session, int epoch) async {
+    final api = _api!;
+    if (platform.hostRefreshes) {
+      // Give the separate Host time to start and rotate an expired session.
+      for (var n = 0; session.expires <= unixTime && n < 20; n++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        _check(epoch);
+        final current = await platform.read();
+        if (current == null) throw AuthProblem.expired;
+        final next = AuthSession.fromDisk(current, api.project);
+        if (next.id != session.id) throw AuthProblem.denied;
+        session = next;
+      }
+      if (session.expires <= unixTime) throw AuthProblem.expired;
+    } else if (session.expires <= unixTime + 60) {
+      session = await api.refresh(session);
+      await _store(session, epoch);
+      return;
+    }
+    await api.verify(session);
+    _accept(session, epoch);
+  }
+
+  @override
+  void resume() {
+    if (!_busy && _session != null) unawaited(_renew(_epoch));
+  }
+
+  Future<void> _renew(int epoch) async {
+    _busy = true;
+    try {
+      final stored = await platform.read();
+      _check(epoch);
+      if (stored == null) throw AuthProblem.expired;
+      final session = AuthSession.fromDisk(stored, _api!.project);
+      if (session.id != _session!.id) throw AuthProblem.denied;
+      await _validate(session, epoch);
+    } catch (error) {
+      if (_epoch != epoch) return;
+      _timer?.cancel();
+      if (error == AuthProblem.network && _session!.expires > unixTime) {
+        final retry = (_session!.expires - unixTime).clamp(1, 30);
+        _timer = Timer(Duration(seconds: retry), resume);
+        return;
+      }
+      _session = null;
+      _events.add(error is AuthProblem ? error : AuthProblem.storage);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    _epoch++;
+    _timer?.cancel();
+    final old = _session;
+    _session = null;
+    try {
+      await _writing;
+    } catch (_) {
+      // A failed rotation may leave the previous session on disk. Still
+      // attempt removal once the concurrent write has finished.
+    }
+    try {
+      await platform.save(null);
+    } catch (_) {
+      throw AuthProblem.storage;
+    } finally {
+      // Revoke this device's session even if local cleanup needs a retry.
+      // Being offline must neither block local logout nor hide a disk error.
+      if (old != null) await _revoke(old);
+    }
+  }
+
+  Future<void> _revoke(AuthSession session) async {
+    try {
+      await _api!.logout(session);
+    } on AuthProblem {
+      // Local removal is authoritative when offline.
+    }
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    _timer?.cancel();
+    unawaited(cancel());
+    platform.dispose();
+    _client.close();
+    unawaited(_events.close());
+  }
+}

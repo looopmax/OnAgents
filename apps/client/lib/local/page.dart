@@ -13,10 +13,11 @@ import 'task.dart';
 import 'team_form.dart';
 
 class LocalPage extends StatefulWidget {
-  const LocalPage({super.key, this.transport, this.session})
+  const LocalPage({super.key, this.transport, this.session, this.onSignOut})
     : assert((transport == null) != (session == null));
   final LocalTransport? transport;
   final LocalSession? session;
+  final VoidCallback? onSignOut;
   @override
   State<LocalPage> createState() => _LocalPageState();
 }
@@ -43,7 +44,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     session = widget.session ?? LocalSession(widget.transport!);
-    if (session.embedded) {
+    if (widget.session == null && session.embedded) {
       WidgetsBinding.instance.addObserver(this);
       final state = WidgetsBinding.instance.lifecycleState;
       if (state == AppLifecycleState.paused ||
@@ -72,7 +73,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    if (session.embedded) WidgetsBinding.instance.removeObserver(this);
+    if (widget.session == null && session.embedded) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     if (widget.session == null) session.dispose();
     super.dispose();
   }
@@ -457,6 +460,27 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                 ],
               ),
             ),
+            if (widget.onSignOut != null)
+              ListTile(
+                leading: const Icon(LucideIcons.github, color: navText),
+                title: Text('GitHub 账户', style: type(14, color: navText)),
+                trailing: IconButton(
+                  tooltip: '退出登录',
+                  icon: const Icon(LucideIcons.logOut, color: navText),
+                  onPressed: () async {
+                    closeMenu();
+                    if (await confirm(
+                          context,
+                          '退出登录？',
+                          '将退出这台设备上的账号，保留本机资料。',
+                          '退出',
+                        ) &&
+                        mounted) {
+                      widget.onSignOut!();
+                    }
+                  },
+                ),
+              ),
           ],
         ),
       ),
@@ -473,6 +497,12 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       ),
       child: Row(
         children: [
+          if (Navigator.of(context).canPop())
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(LucideIcons.arrowLeft),
+              tooltip: '返回会话',
+            ),
           if (compact)
             IconButton(
               onPressed: () => scaffold.currentState?.openDrawer(),

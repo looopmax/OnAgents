@@ -58,11 +58,15 @@ abstract class BinaryTransport implements LocalTransport {
     // An empty success must not be interpreted as a committed decision.
     if ([
               reply.hasSnapshot(),
+              reply.hasConversation(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
             1 ||
-        (reply.stopping && command.operation != Operation.STOP_HOST)) {
+        (reply.stopping && command.operation != Operation.STOP_HOST) ||
+        (reply.error.isEmpty &&
+            reply.hasConversation() !=
+                (command.operation == Operation.CONVERSATION))) {
       throw const FormatException('无法确认操作结果。');
     }
     return reply;

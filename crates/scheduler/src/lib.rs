@@ -85,6 +85,9 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
             return Err("客户端和本机服务版本不兼容。".into());
         }
         let op = Operation::try_from(cmd.operation).map_err(|_| "无法识别的操作。")?;
+        if op == Operation::Conversation || cmd.conversation.is_some() {
+            return Err("会话命令不能作为工作台任务执行。".into());
+        }
         if op == Operation::ManageHosts || cmd.hosts.is_some() {
             return Err("设备关联仅由本机网络宿主管理。".into());
         }

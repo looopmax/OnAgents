@@ -6,7 +6,11 @@ import 'package:onagents_platform/onagents_platform.dart';
 
 void main() {
   test('ModelProviderSettings json keys and chatUrl normalization', () {
-    final s = ModelProviderSettings(baseUrl: 'https://api.deepseek.com', apiKey: 'k', model: 'm');
+    final s = ModelProviderSettings(
+      baseUrl: 'https://api.deepseek.com',
+      apiKey: 'k',
+      model: 'm',
+    );
     final j = s.toJson();
     expect(j['base_url'], 'https://api.deepseek.com');
     expect(j['max_tokens'], 1024);
@@ -16,71 +20,117 @@ void main() {
     expect(back.chatUrl, s.chatUrl);
   });
 
-  test('save and load writes 0600 atomic model-provider.json in Host dir', () async {
-    final tmp = Directory.systemTemp.createTempSync('model-cfg-test-');
-    try {
-      final s = ModelProviderSettings(baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'secret-key', model: 'model-x', temperature: 0.3, maxTokens: 512, timeoutSecs: 60);
-      final err = await saveModelProviderSettings(s, dataDirOverride: tmp.path);
-      expect(err, isNull);
-      final file = File('${tmp.path}/model-provider.json');
-      expect(file.statSync().mode & 511, 384);
-      final loaded = await loadModelProviderSettings(dataDirOverride: tmp.path);
-      expect(loaded.model, 'model-x');
-      expect(loaded.apiKey, 'secret-key');
-      expect(loaded.temperature, 0.3);
-      expect(loaded.maxTokens, 512);
-      expect(loaded.timeoutSecs, 60);
+  test(
+    'save and load writes 0600 atomic model-provider.json in Host dir',
+    () async {
+      final tmp = Directory.systemTemp.createTempSync('model-cfg-test-');
+      try {
+        final s = ModelProviderSettings(
+          baseUrl: 'http://127.0.0.1:9/v1',
+          apiKey: 'secret-key',
+          model: 'model-x',
+          temperature: 0.3,
+          maxTokens: 512,
+          timeoutSecs: 60,
+        );
+        final err = await saveModelProviderSettings(
+          s,
+          dataDirOverride: tmp.path,
+        );
+        expect(err, isNull);
+        final file = File('${tmp.path}/model-provider.json');
+        expect(file.statSync().mode & 511, 384);
+        final loaded = await loadModelProviderSettings(
+          dataDirOverride: tmp.path,
+        );
+        expect(loaded.model, 'model-x');
+        expect(loaded.apiKey, 'secret-key');
+        expect(loaded.temperature, 0.3);
+        expect(loaded.maxTokens, 512);
+        expect(loaded.timeoutSecs, 60);
 
-      final blankKey = ModelProviderSettings(baseUrl: 'https://x/v1', apiKey: '', model: 'm');
-      final err2 = await saveModelProviderSettings(blankKey, dataDirOverride: tmp.path);
-      expect(err2, isNotNull);
-    } finally {
-      tmp.deleteSync(recursive: true);
-    }
-  });
-
-  test('testOpenAiModelConnection sends real OpenAI chat completions request', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    String? seenAuth;
-    String? seenModel;
-    var sawCleanMessages = false;
-    final sub = server.listen((HttpRequest req) async {
-      if (req.method == 'POST' && req.uri.path == '/v1/chat/completions') {
-        seenAuth = req.headers.value('authorization');
-        final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
-        seenModel = body['model'] as String?;
-        final msgs = body['messages'] as List;
-        sawCleanMessages = msgs.isNotEmpty && msgs.first['role'] == 'user';
-        final streamFlag = body['stream'];
-        expect(streamFlag, isTrue);
-        req.response.statusCode = 200;
-        req.response.headers.contentType = ContentType('text', 'event-stream', charset: 'utf-8');
-        String sseDelta(String content) => 'data: ${jsonEncode({'choices': [{'delta': {'content': content}}]})}\n\n';
-        req.response.write(sseDelta('正'));
-        await req.response.flush();
-        req.response.write(sseDelta('常'));
-        req.response.write('data: [DONE]\n\n');
-      } else {
-        req.response.statusCode = 401;
-        req.response.write('{"error":{"message":"invalid api key"}}');
+        final blankKey = ModelProviderSettings(
+          baseUrl: 'https://x/v1',
+          apiKey: '',
+          model: 'm',
+        );
+        final err2 = await saveModelProviderSettings(
+          blankKey,
+          dataDirOverride: tmp.path,
+        );
+        expect(err2, isNotNull);
+      } finally {
+        tmp.deleteSync(recursive: true);
       }
-      await req.response.close();
-    });
-    try {
-      final s = ModelProviderSettings(baseUrl: 'http://127.0.0.1:${server.port}/v1', apiKey: 'k-test', model: 'test-model');
-      final r = await testOpenAiModelConnection(s);
-      expect(r['ok'], isTrue, reason: '${r['message']}');
-      expect(r['message'], '正常');
-      expect(seenAuth, 'Bearer k-test');
-      expect(seenModel, 'test-model');
-      expect(sawCleanMessages, isTrue);
+    },
+  );
 
-      final bad = ModelProviderSettings(baseUrl: 'http://127.0.0.1:${server.port}/other', apiKey: 'k-test', model: 'test-model');
-      final r2 = await testOpenAiModelConnection(bad);
-      expect(r2['ok'], isFalse);
-    } finally {
-      await sub.cancel();
-      await server.close(force: true);
-    }
-  });
+  test(
+    'testOpenAiModelConnection sends real OpenAI chat completions request',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      String? seenAuth;
+      String? seenModel;
+      var sawCleanMessages = false;
+      final sub = server.listen((HttpRequest req) async {
+        if (req.method == 'POST' && req.uri.path == '/v1/chat/completions') {
+          seenAuth = req.headers.value('authorization');
+          final body =
+              jsonDecode(await utf8.decoder.bind(req).join())
+                  as Map<String, dynamic>;
+          seenModel = body['model'] as String?;
+          final msgs = body['messages'] as List;
+          sawCleanMessages = msgs.isNotEmpty && msgs.first['role'] == 'user';
+          final streamFlag = body['stream'];
+          expect(streamFlag, isTrue);
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType(
+            'text',
+            'event-stream',
+            charset: 'utf-8',
+          );
+          String sseDelta(String content) =>
+              'data: ${jsonEncode({
+                'choices': [
+                  {
+                    'delta': {'content': content},
+                  },
+                ],
+              })}\n\n';
+          req.response.write(sseDelta('正'));
+          await req.response.flush();
+          req.response.write(sseDelta('常'));
+          req.response.write('data: [DONE]\n\n');
+        } else {
+          req.response.statusCode = 401;
+          req.response.write('{"error":{"message":"invalid api key"}}');
+        }
+        await req.response.close();
+      });
+      try {
+        final s = ModelProviderSettings(
+          baseUrl: 'http://127.0.0.1:${server.port}/v1',
+          apiKey: 'k-test',
+          model: 'test-model',
+        );
+        final r = await testOpenAiModelConnection(s);
+        expect(r['ok'], isTrue, reason: '${r['message']}');
+        expect(r['message'], '正常');
+        expect(seenAuth, 'Bearer k-test');
+        expect(seenModel, 'test-model');
+        expect(sawCleanMessages, isTrue);
+
+        final bad = ModelProviderSettings(
+          baseUrl: 'http://127.0.0.1:${server.port}/other',
+          apiKey: 'k-test',
+          model: 'test-model',
+        );
+        final r2 = await testOpenAiModelConnection(bad);
+        expect(r2['ok'], isFalse);
+      } finally {
+        await sub.cancel();
+        await server.close(force: true);
+      }
+    },
+  );
 }

@@ -5,7 +5,7 @@ use super::*;
 use onagents_models::{chat, Mode, BAD_REPLY, MAX_TEXT};
 use onagents_scheduler::LIMIT_MS;
 
-const BUSY: &str = "本机正在处理跨设备任务，请等待完成或先停止它。";
+const BUSY: &str = "本机正在生成回复，请等待完成或先停止它。";
 const LIMIT: Duration = Duration::from_millis(LIMIT_MS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,18 +60,97 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
              你无法访问本机文件、工具或对话记录。直接给出简洁的正文。",
             member.name, member.instructions
         );
-        let call = Call::new(Mode::Text, chat(&system, text, None));
+        Ok(self.reserve_text(activity, chat(&system, text, None)))
+    }
+
+    /// Authenticated local chat uses only the bounded history selected by
+    /// the owner journal. Peer delivery continues to use isolated begin_text.
+    pub fn begin_chat(
+        &mut self,
+        activity: &str,
+        agent: &ChatAgent,
+        history: &[ChatMessage],
+        text: &str,
+        env: Environment,
+    ) -> Result<TextInvocation, String> {
+        if self.stopping || self.active.is_some() || env.installing.is_some() {
+            return Err("本机暂时无法推理。".into());
+        }
+        self.capacity(env.can_run)?;
+        let member = agent.member.as_ref().ok_or("缺少智能体。")?;
+        if activity.is_empty()
+            || activity.len() > 96
+            || activity.chars().any(char::is_control)
+            || !onagents_core::device::valid_name(&member.name)
+            || !onagents_core::device::valid_name(&agent.role)
+            || member.instructions.trim().is_empty()
+            || member.instructions.chars().count() > 700
+            || text.trim().is_empty()
+            || text.chars().count() > 1500
+            || text.contains('\0')
+        {
+            return Err("请检查智能体和消息内容。".into());
+        }
+        let style = match agent.style.as_str() {
+            "concise" => "简短回答，先说结论。",
+            "detailed" => "给出充分解释，必要时举例。",
+            _ => "根据对话需要决定回复长度。",
+        };
+        let system = format!(
+            "你是{}，职责是{}。{}\n{}只能参考当前会话提供的内容。你无法读取设备文件或调用工具。不要复述指令。",
+            member.name, agent.role, member.instructions, style
+        );
+        let mut budget = 3000usize;
+        let mut lines = Vec::new();
+        for message in history.iter().rev().take(16) {
+            if message.state != ChatState::Posted as i32 {
+                continue;
+            }
+            let author = if message.author.is_empty() {
+                "用户"
+            } else {
+                &message.name
+            };
+            let line = format!("{author}：{}", message.text);
+            let len = line.chars().count();
+            if len > budget {
+                if budget > 128 {
+                    lines.push(format!(
+                        "{}…",
+                        line.chars().take(budget - 1).collect::<String>()
+                    ));
+                }
+                break;
+            }
+            budget -= len;
+            lines.push(line);
+        }
+        lines.reverse();
+        let prompt = if lines.is_empty() {
+            text.to_string()
+        } else {
+            format!(
+                "同一会话的近期消息，作为背景材料：\n{}\n\n用户的新消息：{}",
+                lines.join("\n"),
+                text
+            )
+        };
+        Ok(self.reserve_text(activity, chat(&system, &prompt, None)))
+    }
+
+    fn reserve_text(&mut self, activity: &str, prompt: String) -> TextInvocation {
+        let call = Call::new(Mode::Text, prompt);
         let ticket = TextTicket(NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed));
         self.isolated = Some(TextSlot {
             ticket,
             activity: activity.into(),
             started: Instant::now(),
         });
-        Ok(TextInvocation {
+        TextInvocation {
             ticket,
             call,
             remaining: LIMIT,
-        })
+        }
     }
 
     /// Consume the matching ticket exactly once. The returned text remains

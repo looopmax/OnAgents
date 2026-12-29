@@ -2,9 +2,9 @@
 
 Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立的 `dev.looopmax.onagents:harness` 进程运行共享 Rust Harness，独占工作区写锁。两者使用同一应用 UID。进程隔离让服务可以在 UI 无响应时完成已接收的工作，两端仍共享应用沙箱。
 
-手机可以离线管理本机、成员和小组。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
+手机启动后展示[登录与本机 Harness 状态](screenshots/github-android.png)。登录与恢复会话需要联网。登录有效期间可以在本地管理设备、智能体和群组，保存聊天草稿。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
 
-| 工作区打开后 | 主动停止后 |
+| 历史版本的任务工作区 | 主动停止后 |
 | --- | --- |
 | <img src="screenshots/android-harness-042.png" alt="Android 本机工作台展示已保存的成员" width="264"> | <img src="screenshots/android-harness-stop-042.png" alt="手动停止后只能显式重启服务" width="264"> |
 
@@ -36,7 +36,7 @@ flowchart LR
 - [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。主线程只处理可见性、绑定和回执。串行 IPC 队列等待 [Binder 连接](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessBinding.kt)，跨引擎保持发送顺序。连接意外指向本地对象时拒绝调用。
 - [服务](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt)在[清单](../apps/client/android/app/src/main/AndroidManifest.xml)中设为非导出。只有[服务端](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessEndpoint.kt)加载 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。[IHarness.aidl](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl)传递最多 64 KiB 的命令。`exchange` 执行一次并返回长度。客户端用 `read` 每次拉取最多 48 KiB，整条回执不超过 1 MiB。每次读取都检查凭据和偏移，新命令或新凭据会使上一条回执失效。服务不会持锁等待 UI 消费数据。
 - [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
-- `Snapshot.capabilities` 声明推理、模型管理与附近发现三项集成。旧版 v3 桌面服务缺少此字段时保留原入口，嵌入端缺少时默认关闭。能力只控制展示。每个请求仍由 Harness 在事务内核验，缺少能力的请求不会占用额度或写入成功回执。
+- `Snapshot.capabilities` 声明推理、模型管理、附近发现与本机会话。旧版 v3 服务未声明 `conversations` 时保留原任务入口。能力只控制展示。每个请求仍由 Harness 核验，缺少能力的请求不会占用额度或写入成功回执。
 
 ## 生命周期与单例
 
@@ -93,10 +93,13 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 ```sh
 rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+config=$(python3 tool/client_config.py ~/.config/onagents/supabase.json)
 cd apps/client
 flutter pub get --enforce-lockfile
-flutter build apk --release --split-per-abi --no-pub
+flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
+
+在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，本机 Harness 状态可以在登录前查看。默认用同一手机的回环地址接收浏览器回跳，与内测包一致。确认项目已登记并允许原生回跳后，可在上述命令中增加 `--dart-define=onagents_android_loopback=false`，由 `MainActivity` 接收授权响应。两种模式的移动凭据都由客户端管理，不通过 Binder 传给服务。
 
 [Gradle](../apps/client/android/app/build.gradle.kts) 在 `preBuild` 前调用 [构建脚本](../tool/build_android.py)。Cargo 从锁文件构建 Rust 和随包 SQLite，NDK 将静态库与 JNI 链接成各 ABI 对应的 `libonagents_mobile.so`。不需要预先复制二进制。输出在 `apps/client/build/app/outputs/flutter-apk/`。单架构示例为 `flutter build apk --release --target-platform android-arm64`。当前 release 构建使用开发签名，只供内部测试。
 
@@ -109,10 +112,26 @@ flutter build apk --release --split-per-abi --no-pub
 ```sh
 export ANDROID_SERIAL=emulator-5554
 adb install -r apps/client/build/app/outputs/flutter-apk/app-x86_64-release.apk
+python3 tool/check_android_client.py --check-login
+```
+
+在未登录的模拟器上，`--check-login` 检查唯一登录入口、本机服务就绪状态、独立进程、回跳地址解析及前后台切换。脚本通过 Android 发送一次不含凭据的拒绝授权回跳，确认它不会绕过登录或创建第二个窗口。真实 GitHub 授权、Supabase 回跳白名单和用户身份校验仍须单独验收。
+
+以下工作台检查需要已用 GitHub 登录的测试账户。客户端冷启动后，脚本从左栏「任务与记录」进入原任务页面。
+
+```sh
 python3 tool/check_android_client.py --create-member
 ```
 
 [正式客户端检查](../tool/check_android_client.py)覆盖冷启动、重复打开后保留设备弹窗、保存、退到后台与恢复、停止、重建 Activity、显式重启、强制结束进程和重开。独立的 [Rust 嵌入检查](../tool/check_embedded_android.sh)可额外覆盖执行循环与授权，使用固定模型测试回复。
+
+### GitHub 登录页验证记录
+
+2026-12-29 在 [Android 7.1（API 25）](screenshots/github-android.png) 和 [Android 11（API 30）](screenshots/github-android-11.png) 两台 x86_64 模拟器上安装了使用本机回调的 release APK。两端都通过了 `--check-login`，确认只有 GitHub 登录入口、本机 Harness 在独立进程中就绪、回跳复用原 Activity，切换前后台后仍显示未登录状态。两台测试镜像都没有 root 权限，本次未检查内核锁表。
+
+在 Android 7.1 上还点击了「使用 GitHub 登录」，由系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。
+
+没有硬件加速时，Android 11 模拟器在启动阶段可能触发系统看门狗。此次使用单核和 `-qemu -icount shift=2,sleep=on` 启动模拟器，等待 `dumpsys user` 显示 `RUNNING_UNLOCKED` 后再安装。单独检查 `sys.boot_completed` 不能确认用户已解锁。
 
 ## 双进程回归
 

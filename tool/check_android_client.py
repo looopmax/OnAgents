@@ -1,7 +1,7 @@
 """Exercise the installed production APK on a selected, disposable Android emulator.
 
-Stops and relaunches the application. Pass --create-member to exercise a
-real save on an empty workspace. Never removes the app or clears its data.
+Stops and relaunches the application. Use --check-login before signing in.
+Workspace tests use an existing GitHub session. Never clears application data.
 """
 
 import argparse
@@ -18,6 +18,8 @@ COMPONENT = f"{PACKAGE}/.MainActivity"
 SERIAL = os.environ.get("ANDROID_SERIAL", "")
 LEASE = f"/data/data/{PACKAGE}/no_backup/workspace.sqlite3.writer"
 DUMP = f"/data/local/tmp/onagents-{secrets.token_hex(8)}.xml"
+LOGIN = "使用 GitHub 登录"
+READY = "本机 Harness · 已就绪"
 
 
 def require(condition, message):
@@ -31,7 +33,7 @@ def shell(command: str) -> str:
     ).strip()
 
 
-def screen(label: str) -> dict[str, str]:
+def screen(label: str, *alternatives: str) -> dict[str, str]:
     # Read the same accessible controls as a user. Do not add a test channel
     # or a privileged command to the production application.
     until = time.monotonic() + 90
@@ -44,9 +46,9 @@ def screen(label: str) -> dict[str, str]:
             (node.get("content-desc") or node.get("text") or "").strip(): node.get("bounds")
             for node in nodes if node.get("package") == PACKAGE
         }
-        if label in controls:
+        if any(item in controls for item in (label, *alternatives)):
             return controls
-    raise SystemExit(f"Expected a visible control: {label}")
+    raise SystemExit(f"Expected one of these visible controls: {(label, *alternatives)}")
 
 
 def tap(controls: dict[str, str], label: str) -> None:
@@ -55,7 +57,7 @@ def tap(controls: dict[str, str], label: str) -> None:
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
 
-def launch(recreate: bool = False, expected: str = "本机工作台") -> None:
+def launch(recreate: bool = False, expected: str | None = None) -> None:
     # NEW_TASK | CLEAR_TASK explicitly replaces the Activity and FlutterEngine.
     flags = "-f 0x10008000" if recreate else ""
     result = shell(f"am start -W {flags} -a android.intent.action.MAIN "
@@ -64,9 +66,49 @@ def launch(recreate: bool = False, expected: str = "本机工作台") -> None:
         # On a software-only emulator am may time out just before the first
         # frame. Require the actual UI instead of retrying the launch.
         print("Android launch wait timed out, checking the live workspace", flush=True)
-        screen(expected)
+        if expected:
+            screen(expected)
     else:
         require("Status: ok" in result, f"Launch failed: {result}")
+
+
+def open_tasks(expected: str = "停止本机服务") -> dict[str, str]:
+    """Cold starts now show the workspace, including on Activity recreation."""
+    controls = screen(expected, "打开导航", "任务与记录", LOGIN)
+    require(LOGIN not in controls, "Sign in with GitHub first or run --check-login")
+    if expected in controls:
+        return controls
+    if "任务与记录" not in controls:
+        tap(controls, "打开导航")
+        controls = screen("任务与记录")
+    tap(controls, "任务与记录")
+    return screen(expected)
+
+
+def check_login() -> None:
+    controls = screen(READY, "打开导航", "任务与记录")
+    require(READY in controls and LOGIN in controls, "Expected a signed-out GitHub login page")
+    require(not any(word in label for label in controls for word in
+                    ("邮箱", "密码", "验证码", "检查 GitHub", "Supabase", "刷新令牌")),
+            "The sign-in page exposed another login method or configuration")
+    client = identity()
+    service = harness_pid(client[0])
+    writer(client[0], True)
+    print("PASS  GitHub login and ready Harness in separate processes", client, service, flush=True)
+    # Resolve a public, non-secret denial URI through Android. Do not specify
+    # the Activity: a broken manifest filter must fail this check.
+    result = shell("am start -W -a android.intent.action.VIEW "
+                   "-c android.intent.category.BROWSABLE "
+                   f"-d '{PACKAGE}://auth/callback?error=access_denied' -p {PACKAGE}")
+    require("Status: ok" in result, "Android did not resolve the GitHub return URL")
+    require(LOGIN in screen(READY) and identity() == client,
+            "An unsolicited return signed the user in or replaced the Activity")
+    shell("input keyevent KEYCODE_HOME")
+    writer(client[0], False)
+    launch(expected=LOGIN)
+    require(LOGIN in screen(READY) and identity() == client, "Login was lost on resume")
+    writer(client[0], True)
+    print("PASS  GitHub return intent, singleton Activity and foreground recovery", flush=True)
 
 
 def identity() -> tuple[str, str]:
@@ -130,7 +172,7 @@ def isolation(client: tuple[str, str], device: str, has_member: bool) -> tuple[s
     require(harness_pid(pid) == service, "Killing the client also killed the Harness")
     writer(pid, True)
     launch()
-    controls = screen("停止本机服务")
+    controls = open_tasks()
     replacement = identity()
     require(replacement[0] != pid and harness_pid(replacement[0]) == service,
             "Cold UI failed to reconnect to the original service")
@@ -192,6 +234,8 @@ def conflict(client: tuple[str, str], device: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-login", action="store_true",
+                        help="Check GitHub login, callback routing and Harness before signing in")
     parser.add_argument("--create-member", action="store_true",
                         help="Save the default member only if the workspace is empty")
     parser.add_argument("--check-conflict", action="store_true",
@@ -199,6 +243,8 @@ def main() -> None:
     parser.add_argument("--check-isolation", action="store_true",
                         help="Stop the UI and service separately on a rooted AOSP emulator")
     args = parser.parse_args()
+    if args.check_login and (args.create_member or args.check_conflict or args.check_isolation):
+        parser.error("--check-login requires a signed-out emulator and cannot run workspace checks")
     require(SERIAL.startswith("emulator-") and shell("getprop ro.kernel.qemu") == "1",
             "Set ANDROID_SERIAL to a disposable Android emulator")
     require(shell(f"pm path {PACKAGE}").startswith("package:"), "Install the APK first")
@@ -210,7 +256,10 @@ def main() -> None:
     print("SQLite writer checks:", "enabled" if privileged else "skipped (non-root)")
     shell(f"am force-stop {PACKAGE}")
     launch()
-    initial = screen("停止本机服务")
+    if args.check_login:
+        check_login()
+        return
+    initial = open_tasks()
     device = profile(initial)
     client = identity()
     writer(client[0], True)
@@ -251,7 +300,7 @@ def main() -> None:
     require(identity() == client, "Activity unexpectedly replaced during manual stop")
     writer(client[0], False)
     launch(recreate=True)
-    stopped = screen("本机服务已停止")
+    stopped = open_tasks("本机服务已停止")
     require("创建成员" not in stopped and "成员已保存" not in stopped,
             "Do not infer the state of members while disconnected")
     new_client = identity()
@@ -266,7 +315,7 @@ def main() -> None:
 
     shell(f"am force-stop {PACKAGE}")
     launch()
-    cold = screen("停止本机服务")
+    cold = open_tasks()
     replacement = identity()
     require(replacement[0] != client[0], "Expected a new process after force-stop")
     require(profile(cold) == device, "Device identity changed across process death")

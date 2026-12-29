@@ -106,6 +106,7 @@ def check(bundle, home, use_bus):
     if model:
         data = home / "storage/onagents"
         data.mkdir(mode=0o700, parents=True)
+        (data / "model-provider.json").write_text('{"mode":"local_gguf"}', encoding="utf-8")
         destination = data / "Qwen3-1.7B-Q4_K_M.gguf"
         try:
             os.link(model, destination)

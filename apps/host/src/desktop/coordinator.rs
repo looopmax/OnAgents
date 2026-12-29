@@ -82,10 +82,17 @@ pub struct ActiveJob {
 }
 
 pub enum CoordAction {
-    StartLocal { key: String, member: Member, prompt: String },
-    AbortLocal { key: String },
+    StartLocal {
+        key: String,
+        member: Member,
+        prompt: String,
+    },
+    AbortLocal {
+        key: String,
+    },
 }
 
+#[derive(Default)]
 pub struct CoordinatorRunner {
     device_uuid: Option<String>,
     groups: HashMap<String, Value>,
@@ -97,23 +104,6 @@ pub struct CoordinatorRunner {
     active: Option<ActiveJob>,
     cooldowns: HashMap<String, Instant>,
     pub last_notice: String,
-}
-
-impl Default for CoordinatorRunner {
-    fn default() -> Self {
-        Self {
-            device_uuid: None,
-            groups: HashMap::new(),
-            last_list_groups: None,
-            last_sync: HashMap::new(),
-            group_versions: HashMap::new(),
-            sync_due_groups: std::collections::BTreeSet::new(),
-            pending: Vec::new(),
-            active: None,
-            cooldowns: HashMap::new(),
-            last_notice: String::new(),
-        }
-    }
 }
 
 impl CoordinatorRunner {
@@ -158,7 +148,11 @@ impl CoordinatorRunner {
     }
 
     pub fn record_sent(&mut self, tag: CallTag, rx: oneshot::Receiver<Result<Value, String>>) {
-        self.pending.push(PendingCall { tag, started: Instant::now(), rx });
+        self.pending.push(PendingCall {
+            tag,
+            started: Instant::now(),
+            rx,
+        });
     }
 
     pub fn send_out(&mut self, reqs: Vec<OutRequest>, account: Option<&AccountSync>) {
@@ -200,7 +194,10 @@ impl CoordinatorRunner {
                         if job.claim_attempts < 4 {
                             job.local_retry_at = Instant::now() + Duration::from_secs(3);
                         } else {
-                            self.cooldowns.insert(job.cand_key.clone(), Instant::now() + Duration::from_secs(30));
+                            self.cooldowns.insert(
+                                job.cand_key.clone(),
+                                Instant::now() + Duration::from_secs(30),
+                            );
                             self.active = None;
                         }
                     }
@@ -210,8 +207,14 @@ impl CoordinatorRunner {
                         if job.submit_attempts < 5 {
                             job.submit_retry_at = Instant::now() + Duration::from_secs(3);
                         } else {
-                            self.last_notice = format!("提交 {} 多次网络失败，释放本地状态等待租约回收。", job.step_id);
-                            self.cooldowns.insert(job.cand_key.clone(), Instant::now() + Duration::from_secs(90));
+                            self.last_notice = format!(
+                                "提交 {} 多次网络失败，释放本地状态等待租约回收。",
+                                job.step_id
+                            );
+                            self.cooldowns.insert(
+                                job.cand_key.clone(),
+                                Instant::now() + Duration::from_secs(90),
+                            );
                             self.active = None;
                         }
                     }
@@ -227,10 +230,14 @@ impl CoordinatorRunner {
             CallTag::FindDevice => {
                 if status == 200 {
                     if let Some(rows) = data.as_array() {
-                        if let Some(id) = rows.first().and_then(|r| r.get("id")).and_then(|x| x.as_str()) {
+                        if let Some(id) = rows
+                            .first()
+                            .and_then(|r| r.get("id"))
+                            .and_then(|x| x.as_str())
+                        {
                             self.device_uuid = Some(id.to_owned());
                             self.last_list_groups = None;
-            self.last_sync.clear();
+                            self.last_sync.clear();
                         }
                     }
                 }
@@ -298,7 +305,10 @@ impl CoordinatorRunner {
                             job.local_retry_at = Instant::now() - Duration::from_secs(1);
                             job.last_hb = Instant::now();
                         } else {
-                            self.cooldowns.insert(job.cand_key.clone(), Instant::now() + Duration::from_secs(15));
+                            self.cooldowns.insert(
+                                job.cand_key.clone(),
+                                Instant::now() + Duration::from_secs(15),
+                            );
                             self.active = None;
                         }
                     }
@@ -313,14 +323,14 @@ impl CoordinatorRunner {
                     if &job.key == key && job.stage == JobStage::Submitting {
                         // 200 means recorded or stale-audited by coordinator; 4xx means fenced out.
                         // Either way never resubmit the same result locally.
-                        self.cooldowns.insert(key.clone(), Instant::now() + Duration::from_secs(30));
+                        self.cooldowns
+                            .insert(key.clone(), Instant::now() + Duration::from_secs(30));
                         self.active = None;
                     }
                 }
             }
         }
     }
-
 }
 
 impl CoordinatorRunner {
@@ -395,9 +405,13 @@ impl CoordinatorRunner {
             let jkey = job.key.clone();
             match job.stage {
                 JobStage::Claiming => {
-                    let in_flight = self.pending.iter().any(|p| matches!(&p.tag, CallTag::Claim { key } if key == &jkey));
+                    let in_flight = self
+                        .pending
+                        .iter()
+                        .any(|p| matches!(&p.tag, CallTag::Claim { key } if key == &jkey));
                     if job.claim_attempts >= 4 && !in_flight {
-                        self.cooldowns.insert(job.cand_key.clone(), now + Duration::from_secs(30));
+                        self.cooldowns
+                            .insert(job.cand_key.clone(), now + Duration::from_secs(30));
                         self.active = None;
                     } else if !in_flight && now >= job.local_retry_at {
                         job.claim_attempts += 1;
@@ -413,16 +427,22 @@ impl CoordinatorRunner {
                                 "lease_seconds": LEASE_SECS,
                                 "command_id": job.claim_command_id,
                             }),
-                            CallTag::Claim { key: job.key.clone() },
+                            CallTag::Claim {
+                                key: job.key.clone(),
+                            },
                         ));
                     }
                 }
                 JobStage::AwaitingLocalStart => {
-                    if job.abort_requested || now.duration_since(job.claimed_at) > Duration::from_secs(100) {
-                        self.cooldowns.insert(job.cand_key.clone(), now + Duration::from_secs(20));
+                    if job.abort_requested
+                        || now.duration_since(job.claimed_at) > Duration::from_secs(100)
+                    {
+                        self.cooldowns
+                            .insert(job.cand_key.clone(), now + Duration::from_secs(20));
                         self.active = None;
                     } else {
-                        if now.duration_since(job.last_hb) >= Duration::from_secs(HB_INTERVAL_SECS) {
+                        if now.duration_since(job.last_hb) >= Duration::from_secs(HB_INTERVAL_SECS)
+                        {
                             job.last_hb = now;
                             reqs.push(fn_req(
                                 json!({
@@ -434,7 +454,9 @@ impl CoordinatorRunner {
                                     "agent_id": job.agent_id,
                                     "lease_seconds": LEASE_SECS,
                                 }),
-                                CallTag::TaskLeaseBeat { key: job.key.clone() },
+                                CallTag::TaskLeaseBeat {
+                                    key: job.key.clone(),
+                                },
                             ));
                         }
                         if model_ready && compute_free && now >= job.local_retry_at {
@@ -448,8 +470,12 @@ impl CoordinatorRunner {
                 }
                 JobStage::RunningLocal => {
                     if job.abort_requested {
-                        actions.push(CoordAction::AbortLocal { key: job.key.clone() });
-                    } else if now.duration_since(job.last_hb) >= Duration::from_secs(HB_INTERVAL_SECS) {
+                        actions.push(CoordAction::AbortLocal {
+                            key: job.key.clone(),
+                        });
+                    } else if now.duration_since(job.last_hb)
+                        >= Duration::from_secs(HB_INTERVAL_SECS)
+                    {
                         job.last_hb = now;
                         reqs.push(fn_req(
                             json!({
@@ -461,7 +487,9 @@ impl CoordinatorRunner {
                                 "agent_id": job.agent_id,
                                 "lease_seconds": LEASE_SECS,
                             }),
-                            CallTag::TaskLeaseBeat { key: job.key.clone() },
+                            CallTag::TaskLeaseBeat {
+                                key: job.key.clone(),
+                            },
                         ));
                         reqs.push(fn_req(
                             json!({
@@ -474,11 +502,17 @@ impl CoordinatorRunner {
                                 "agent_id": job.agent_id,
                                 "lease_seconds": LEASE_SECS,
                             }),
-                            CallTag::Heartbeat { key: job.key.clone() },
+                            CallTag::Heartbeat {
+                                key: job.key.clone(),
+                            },
                         ));
                     }
-                }                JobStage::Submitting => {
-                    let in_flight = self.pending.iter().any(|p| matches!(&p.tag, CallTag::Submit { key } if key == &jkey));
+                }
+                JobStage::Submitting => {
+                    let in_flight = self
+                        .pending
+                        .iter()
+                        .any(|p| matches!(&p.tag, CallTag::Submit { key } if key == &jkey));
                     if !in_flight && now >= job.submit_retry_at {
                         job.submit_attempts += 1;
                         job.submit_retry_at = now + Duration::from_secs(5);
@@ -510,8 +544,15 @@ impl CoordinatorRunner {
             }
         }
 
-        if self.active.is_none() && account_active && model_ready && compute_free && self.device_uuid.is_some() {
-            if let Some(mut job) = self.find_candidate(now, self.device_uuid.as_deref().unwrap_or("")) {
+        if self.active.is_none()
+            && account_active
+            && model_ready
+            && compute_free
+            && self.device_uuid.is_some()
+        {
+            if let Some(mut job) =
+                self.find_candidate(now, self.device_uuid.as_deref().unwrap_or(""))
+            {
                 job.claim_attempts = 1;
                 job.local_retry_at = now + Duration::from_secs(15);
                 reqs.push(fn_req(
@@ -525,7 +566,9 @@ impl CoordinatorRunner {
                         "lease_seconds": LEASE_SECS,
                         "command_id": job.claim_command_id,
                     }),
-                    CallTag::Claim { key: job.key.clone() },
+                    CallTag::Claim {
+                        key: job.key.clone(),
+                    },
                 ));
                 self.active = Some(job);
             }
@@ -553,7 +596,10 @@ impl CoordinatorRunner {
     pub fn local_aborted(&mut self, key: &str) {
         if let Some(job) = self.active.as_ref() {
             if job.key == key {
-                self.cooldowns.insert(job.cand_key.clone(), Instant::now() + Duration::from_secs(20));
+                self.cooldowns.insert(
+                    job.cand_key.clone(),
+                    Instant::now() + Duration::from_secs(20),
+                );
                 self.active = None;
             }
         }
@@ -570,13 +616,20 @@ impl CoordinatorRunner {
                         job.submit_retry_at = now - Duration::from_secs(1);
                     }
                     Ok(_) => {
-                        self.last_notice = format!("步骤 {} 模型返回空文本，等待租约过期重派。", job.step_id);
-                        self.cooldowns.insert(job.cand_key.clone(), now + Duration::from_secs(60));
+                        self.last_notice =
+                            format!("步骤 {} 模型返回空文本，等待租约过期重派。", job.step_id);
+                        self.cooldowns
+                            .insert(job.cand_key.clone(), now + Duration::from_secs(60));
                         self.active = None;
                     }
                     Err(e) => {
-                        self.last_notice = format!("步骤 {} 本地执行失败：{}（等待租约回收重派）", job.step_id, truncate(&e, 80));
-                        self.cooldowns.insert(job.cand_key.clone(), now + Duration::from_secs(60));
+                        self.last_notice = format!(
+                            "步骤 {} 本地执行失败：{}（等待租约回收重派）",
+                            job.step_id,
+                            truncate(&e, 80)
+                        );
+                        self.cooldowns
+                            .insert(job.cand_key.clone(), now + Duration::from_secs(60));
                         self.active = None;
                     }
                 }
@@ -591,12 +644,20 @@ impl CoordinatorRunner {
     fn check_active_fencing(&mut self) {
         let mut lost = false;
         if let Some(job) = self.active.as_ref() {
-            if matches!(job.stage, JobStage::AwaitingLocalStart | JobStage::RunningLocal) {
+            if matches!(
+                job.stage,
+                JobStage::AwaitingLocalStart | JobStage::RunningLocal
+            ) {
                 if let Some(snap) = self.groups.get(&job.group_id) {
                     let task = snap
                         .get("tasks")
                         .and_then(|t| t.as_array())
-                        .and_then(|arr| arr.iter().find(|t| t.get("task_id").and_then(|x| x.as_str()) == Some(job.task_id.as_str())));
+                        .and_then(|arr| {
+                            arr.iter().find(|t| {
+                                t.get("task_id").and_then(|x| x.as_str())
+                                    == Some(job.task_id.as_str())
+                            })
+                        });
                     match task {
                         None => lost = true,
                         Some(t) => {
@@ -607,16 +668,22 @@ impl CoordinatorRunner {
                             if t.get("epoch").and_then(|x| x.as_i64()) != Some(job.epoch) {
                                 lost = true;
                             }
-                            let step = latest_steps(snap.get("steps").and_then(|s| s.as_array()), job.epoch, &job.task_id)
-                                .get(job.step_id.as_str())
-                                .copied();
+                            let step = latest_steps(
+                                snap.get("steps").and_then(|s| s.as_array()),
+                                job.epoch,
+                                &job.task_id,
+                            )
+                            .get(job.step_id.as_str())
+                            .copied();
                             match step {
                                 None => lost = true,
                                 Some(s) => {
                                     if s.get("status").and_then(|x| x.as_str()) != Some("running") {
                                         lost = true;
                                     }
-                                    if let Some(owner) = s.get("claimed_by_device_id").and_then(|x| x.as_str()) {
+                                    if let Some(owner) =
+                                        s.get("claimed_by_device_id").and_then(|x| x.as_str())
+                                    {
                                         if !owner.is_empty() && owner != job.device_uuid {
                                             lost = true;
                                         }
@@ -639,35 +706,73 @@ impl CoordinatorRunner {
         let mut gids: Vec<String> = self.groups.keys().cloned().collect();
         gids.sort();
         for gid in gids {
-            let Some(snap) = self.groups.get(&gid) else { continue };
+            let Some(snap) = self.groups.get(&gid) else {
+                continue;
+            };
             let allowed: BTreeSet<String> = snap
                 .get("members")
                 .and_then(|m| m.as_array())
                 .into_iter()
                 .flatten()
-                .filter(|m| m.get("host_device_id").and_then(|x| x.as_str()) == Some(device_uuid) && m.get("left_at").map_or(true, |v| v.is_null()))
-                .filter_map(|m| m.get("agent_id").and_then(|x| x.as_str()).map(str::to_owned))
+                .filter(|m| {
+                    m.get("host_device_id").and_then(|x| x.as_str()) == Some(device_uuid)
+                        && m.get("left_at").is_none_or(|v| v.is_null())
+                })
+                .filter_map(|m| {
+                    m.get("agent_id")
+                        .and_then(|x| x.as_str())
+                        .map(str::to_owned)
+                })
                 .collect();
-            if allowed.is_empty() { continue; }
+            if allowed.is_empty() {
+                continue;
+            }
             let mut tasks: Vec<&Value> = snap
                 .get("tasks")
                 .and_then(|t| t.as_array())
                 .into_iter()
                 .flatten()
-                .filter(|t| matches!(t.get("status").and_then(|x| x.as_str()), Some("queued" | "running")))
+                .filter(|t| {
+                    matches!(
+                        t.get("status").and_then(|x| x.as_str()),
+                        Some("queued" | "running")
+                    )
+                })
                 .collect();
-            tasks.sort_by_key(|t| (t.get("created_at").and_then(|x| x.as_i64()).unwrap_or(0), t.get("task_id").and_then(|x| x.as_str()).unwrap_or("")));
+            tasks.sort_by_key(|t| {
+                (
+                    t.get("created_at").and_then(|x| x.as_i64()).unwrap_or(0),
+                    t.get("task_id").and_then(|x| x.as_str()).unwrap_or(""),
+                )
+            });
             for t in tasks {
-                let task_id = t.get("task_id").and_then(|x| x.as_str()).unwrap_or("").to_owned();
+                let task_id = t
+                    .get("task_id")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_owned();
                 let epoch = t.get("epoch").and_then(|x| x.as_i64()).unwrap_or(1);
-                let steps_map = latest_steps(snap.get("steps").and_then(|s| s.as_array()), epoch, &task_id);
+                let steps_map = latest_steps(
+                    snap.get("steps").and_then(|s| s.as_array()),
+                    epoch,
+                    &task_id,
+                );
                 for (sid, s) in &steps_map {
                     let key = format!("{gid}/{task_id}/{sid}/{epoch}");
-                    if self.cooldowns.get(&key).is_some_and(|until| *until > now) { continue; }
+                    if self.cooldowns.get(&key).is_some_and(|until| *until > now) {
+                        continue;
+                    }
                     let st = s.get("status").and_then(|x| x.as_str()).unwrap_or("");
-                    let agent_id = s.get("assignee_agent_id").and_then(|x| x.as_str()).unwrap_or("");
-                    if !matches!(st, "pending" | "assigned") || !allowed.contains(agent_id) { continue; }
-                    if !deps_satisfied(s, &steps_map) { continue; }
+                    let agent_id = s
+                        .get("assignee_agent_id")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("");
+                    if !matches!(st, "pending" | "assigned") || !allowed.contains(agent_id) {
+                        continue;
+                    }
+                    if !deps_satisfied(s, &steps_map) {
+                        continue;
+                    }
                     let goal = t.get("goal").and_then(|x| x.as_str()).unwrap_or("");
                     let accept = t.get("acceptance").and_then(|x| x.as_str()).unwrap_or("");
                     let prompt = build_prompt(goal, accept, sid, &steps_map);
@@ -707,7 +812,12 @@ impl CoordinatorRunner {
 }
 
 fn fn_req(body: Value, tag: CallTag) -> OutRequest {
-    OutRequest { method: "POST", path: FN_PATH.to_owned(), body: Some(body), tag }
+    OutRequest {
+        method: "POST",
+        path: FN_PATH.to_owned(),
+        body: Some(body),
+        tag,
+    }
 }
 
 fn hash_hex(input: &str, hex_chars: usize) -> String {
@@ -727,12 +837,19 @@ fn unique_seed(key: &str) -> String {
 }
 
 fn truncate(s: &str, max_chars: usize) -> String {
-    s.chars().filter(|c| !c.is_control() || *c == '\n').take(max_chars).collect()
+    s.chars()
+        .filter(|c| !c.is_control() || *c == '\n')
+        .take(max_chars)
+        .collect()
 }
 
 fn member_name(agent_id: &str) -> String {
     let clean = truncate(agent_id.trim(), 24);
-    if clean.is_empty() { "执行Agent".to_owned() } else { clean }
+    if clean.is_empty() {
+        "执行Agent".to_owned()
+    } else {
+        clean
+    }
 }
 
 fn latest_steps<'a>(
@@ -742,15 +859,25 @@ fn latest_steps<'a>(
 ) -> BTreeMap<String, &'a Value> {
     let mut out: BTreeMap<String, &'a Value> = BTreeMap::new();
     for s in steps.into_iter().flatten() {
-        if s.get("task_id").and_then(|x| x.as_str()) != Some(task_id) { continue; }
-        if s.get("epoch").and_then(|x| x.as_i64()) != Some(epoch) { continue; }
-        let sid = s.get("step_id").and_then(|x| x.as_str()).unwrap_or("").to_owned();
+        if s.get("task_id").and_then(|x| x.as_str()) != Some(task_id) {
+            continue;
+        }
+        if s.get("epoch").and_then(|x| x.as_i64()) != Some(epoch) {
+            continue;
+        }
+        let sid = s
+            .get("step_id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_owned();
         let attempt = s.get("attempt").and_then(|x| x.as_i64()).unwrap_or(1);
         let better = match out.get(&sid) {
             Some(prev) => attempt > prev.get("attempt").and_then(|x| x.as_i64()).unwrap_or(1),
             None => true,
         };
-        if better { out.insert(sid, s); }
+        if better {
+            out.insert(sid, s);
+        }
     }
     out
 }
@@ -758,9 +885,18 @@ fn latest_steps<'a>(
 fn deps_satisfied(s: &Value, all: &BTreeMap<String, &Value>) -> bool {
     s.get("depends_on")
         .and_then(|d| d.as_array())
-        .map(|deps| deps.iter().all(|dep| {
-            dep.as_str().is_some_and(|id| all.get(id).is_some_and(|ds| matches!(ds.get("status").and_then(|x| x.as_str()), Some("submitted" | "completed"))))
-        }))
+        .map(|deps| {
+            deps.iter().all(|dep| {
+                dep.as_str().is_some_and(|id| {
+                    all.get(id).is_some_and(|ds| {
+                        matches!(
+                            ds.get("status").and_then(|x| x.as_str()),
+                            Some("submitted" | "completed")
+                        )
+                    })
+                })
+            })
+        })
         .unwrap_or(true)
 }
 
@@ -781,7 +917,9 @@ fn build_prompt(goal: &str, accept: &str, step_id: &str, all: &BTreeMap<String, 
             }
         }
     }
-    if has_upstream { text.push_str(&upstream); }
+    if has_upstream {
+        text.push_str(&upstream);
+    }
     text.push_str("\n请只输出当前步骤可直接交付的正文结果，不要复述任务要求。");
     truncate(&text, 1350)
 }
@@ -799,18 +937,38 @@ mod tests {
 
     impl Sim {
         fn new() -> Self {
-            Self { runner: CoordinatorRunner::default(), txs: Vec::new(), now: Instant::now(), offset_ms: 0 }
+            Self {
+                runner: CoordinatorRunner::default(),
+                txs: Vec::new(),
+                now: Instant::now(),
+                offset_ms: 0,
+            }
         }
 
-        fn tick(&mut self, model_ready: bool, compute_free: bool) -> (Vec<CoordAction>, Vec<OutRequest>) {
+        fn tick(
+            &mut self,
+            model_ready: bool,
+            compute_free: bool,
+        ) -> (Vec<CoordAction>, Vec<OutRequest>) {
             self.now = Instant::now() + Duration::from_millis(self.offset_ms);
-            let (actions, reqs) = self.runner.compute_step(self.now, "a".repeat(64).as_str(), model_ready, compute_free, true);
+            let (actions, reqs) = self.runner.compute_step(
+                self.now,
+                "a".repeat(64).as_str(),
+                model_ready,
+                compute_free,
+                true,
+            );
             let mut emitted = Vec::new();
             for r in reqs {
                 let (tx, rx) = oneshot::channel();
                 self.runner.record_sent(r.tag.clone(), rx);
                 self.txs.push((r.tag.clone(), tx));
-                emitted.push(OutRequest { method: r.method, path: r.path, body: r.body, tag: r.tag });
+                emitted.push(OutRequest {
+                    method: r.method,
+                    path: r.path,
+                    body: r.body,
+                    tag: r.tag,
+                });
             }
             (actions, emitted)
         }
@@ -824,7 +982,9 @@ mod tests {
             }
         }
 
-        fn advance_secs(&mut self, secs: u64) { self.offset_ms += secs * 1000; }
+        fn advance_secs(&mut self, secs: u64) {
+            self.offset_ms += secs * 1000;
+        }
 
         fn start_running(&mut self) -> (String, ActiveJobInfo) {
             let (_, reqs) = self.tick(true, true);
@@ -840,17 +1000,33 @@ mod tests {
             self.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
 
             let (_, reqs) = self.tick(true, true);
-            assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")));
-            self.reply(&CallTag::SyncGroup("g1".into()), 200, snapshot("queued", 1, "pending"));
+            assert!(reqs
+                .iter()
+                .any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")));
+            self.reply(
+                &CallTag::SyncGroup("g1".into()),
+                200,
+                snapshot("queued", 1, "pending"),
+            );
 
             let (_, reqs) = self.tick(true, true);
-            let claim = reqs.iter().find(|r| matches!(r.tag, CallTag::Claim { .. })).expect("claim emitted");
+            let claim = reqs
+                .iter()
+                .find(|r| matches!(r.tag, CallTag::Claim { .. }))
+                .expect("claim emitted");
             let body = claim.body.as_ref().unwrap();
             assert_eq!(body["step_id"], "s1");
             assert_eq!(body["device_id"], "dev-uuid-1");
             assert_eq!(body["agent_id"], "agent-1");
-            let key = match &claim.tag { CallTag::Claim { key } => key.clone(), _ => unreachable!() };
-            self.reply(&CallTag::Claim { key: key.clone() }, 200, json!({"ok": true}));
+            let key = match &claim.tag {
+                CallTag::Claim { key } => key.clone(),
+                _ => unreachable!(),
+            };
+            self.reply(
+                &CallTag::Claim { key: key.clone() },
+                200,
+                json!({"ok": true}),
+            );
 
             let (actions, _) = self.tick(true, true);
             assert_eq!(actions.len(), 1);
@@ -859,14 +1035,20 @@ mod tests {
                 _ => panic!("expected StartLocal"),
             };
             assert!(prompt.contains("撰写周报摘要"), "prompt contains goal");
-            assert!(prompt.chars().count() <= 1500, "prompt within Harness limit");
+            assert!(
+                prompt.chars().count() <= 1500,
+                "prompt within Harness limit"
+            );
             self.runner.local_started(&key);
             assert_eq!(self.runner.active_stage(), Some(JobStage::RunningLocal));
             (key, ActiveJobInfo { prompt })
         }
     }
 
-    struct ActiveJobInfo { #[allow(dead_code)] prompt: String }
+    struct ActiveJobInfo {
+        #[allow(dead_code)]
+        prompt: String,
+    }
 
     fn snapshot(task_status: &str, epoch: i64, step_status: &str) -> Value {
         json!({
@@ -887,26 +1069,50 @@ mod tests {
         sim.advance_secs(25);
         let (actions, reqs) = sim.tick(true, false);
         assert!(actions.is_empty());
-        let hb = reqs.iter().find(|r| matches!(r.tag, CallTag::Heartbeat { .. })).expect("heartbeat emitted");
+        let hb = reqs
+            .iter()
+            .find(|r| matches!(r.tag, CallTag::Heartbeat { .. }))
+            .expect("heartbeat emitted");
         assert_eq!(hb.body.as_ref().unwrap()["lease_seconds"], 120);
 
         // Step completes locally with real model output -> step.submit emitted.
-        sim.runner.local_finished(&key, Ok("这是本地模型生成的周报正文内容。".into()));
+        sim.runner
+            .local_finished(&key, Ok("这是本地模型生成的周报正文内容。".into()));
         sim.advance_secs(30);
         let (_, reqs) = sim.tick(true, true);
-        let sub = reqs.iter().find(|r| matches!(r.tag, CallTag::Submit { .. })).expect("submit emitted");
-        let cid1 = sub.body.as_ref().unwrap()["command_id"].as_str().unwrap().to_owned();
-        assert_eq!(sub.body.as_ref().unwrap()["result"]["text"], "这是本地模型生成的周报正文内容。");
+        let sub = reqs
+            .iter()
+            .find(|r| matches!(r.tag, CallTag::Submit { .. }))
+            .expect("submit emitted");
+        let cid1 = sub.body.as_ref().unwrap()["command_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            sub.body.as_ref().unwrap()["result"]["text"],
+            "这是本地模型生成的周报正文内容。"
+        );
         assert_eq!(sub.body.as_ref().unwrap()["epoch"], 1);
 
         // Simulate transient network failure and retry after backoff with SAME command_id.
-        sim.runner.handle_bridge_error(&CallTag::Submit { key: key.clone() });
+        sim.runner
+            .handle_bridge_error(&CallTag::Submit { key: key.clone() });
         sim.advance_secs(4);
         let (_, reqs) = sim.tick(true, true);
-        let sub2 = reqs.iter().find(|r| matches!(r.tag, CallTag::Submit { .. })).expect("retry submit emitted");
-        assert_eq!(sub2.body.as_ref().unwrap()["command_id"].as_str().unwrap(), cid1);
+        let sub2 = reqs
+            .iter()
+            .find(|r| matches!(r.tag, CallTag::Submit { .. }))
+            .expect("retry submit emitted");
+        assert_eq!(
+            sub2.body.as_ref().unwrap()["command_id"].as_str().unwrap(),
+            cid1
+        );
 
-        sim.runner.handle_bridge_response(&CallTag::Submit { key: key.clone() }, 200, json!({"ok": true}));
+        sim.runner.handle_bridge_response(
+            &CallTag::Submit { key: key.clone() },
+            200,
+            json!({"ok": true}),
+        );
         assert_eq!(sim.runner.active_stage(), None);
     }
 
@@ -959,9 +1165,16 @@ mod tests {
         let mut sim = Sim::new();
         let (key, _) = sim.start_running();
 
-        sim.runner.handle_bridge_response(&CallTag::Heartbeat { key: key.clone() }, 409, json!({"code": "LEASE_LOST"}));
+        sim.runner.handle_bridge_response(
+            &CallTag::Heartbeat { key: key.clone() },
+            409,
+            json!({"code": "LEASE_LOST"}),
+        );
         let (actions, _) = sim.tick(true, false);
-        assert!(matches!(actions.as_slice(), [CoordAction::AbortLocal { .. }]));
+        assert!(matches!(
+            actions.as_slice(),
+            [CoordAction::AbortLocal { .. }]
+        ));
 
         // Fresh runner: claim 409 puts cooldown preventing hot-loop reclaims.
         let mut sim2 = Sim::new();
@@ -972,13 +1185,30 @@ mod tests {
         sim2.tick(true, true);
         sim2.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
         sim2.tick(true, true);
-        sim2.reply(&CallTag::SyncGroup("g1".into()), 200, snapshot("queued", 1, "pending"));
+        sim2.reply(
+            &CallTag::SyncGroup("g1".into()),
+            200,
+            snapshot("queued", 1, "pending"),
+        );
         let (_, reqs) = sim2.tick(true, true);
-        let claim = reqs.iter().find(|r| matches!(r.tag, CallTag::Claim { .. })).unwrap();
-        let ckey = match &claim.tag { CallTag::Claim { key } => key.clone(), _ => unreachable!() };
-        sim2.runner.handle_bridge_response(&CallTag::Claim { key: ckey }, 409, json!({"code": "NO_CLAIMABLE_STEP"}));
+        let claim = reqs
+            .iter()
+            .find(|r| matches!(r.tag, CallTag::Claim { .. }))
+            .unwrap();
+        let ckey = match &claim.tag {
+            CallTag::Claim { key } => key.clone(),
+            _ => unreachable!(),
+        };
+        sim2.runner.handle_bridge_response(
+            &CallTag::Claim { key: ckey },
+            409,
+            json!({"code": "NO_CLAIMABLE_STEP"}),
+        );
         let (_, reqs) = sim2.tick(true, true);
-        assert!(!reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })), "cooldown suppresses immediate re-claim");
+        assert!(
+            !reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })),
+            "cooldown suppresses immediate re-claim"
+        );
     }
 
     #[test]
@@ -991,7 +1221,8 @@ mod tests {
         sim.tick(true, true);
         let mut snap = snapshot("queued", 1, "pending");
         snap["members"][0]["host_device_id"] = json!("other-device");
-        sim.runner.handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap);
+        sim.runner
+            .handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap);
         let (_, reqs) = sim.tick(true, true);
         assert!(!reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })));
 
@@ -1003,16 +1234,23 @@ mod tests {
         s2["depends_on"] = json!([]);
         snap2["steps"][0]["depends_on"] = json!(["s0"]);
         snap2["steps"].as_array_mut().unwrap().push(s2);
-        sim.runner.handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap2.clone());
+        sim.runner
+            .handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap2.clone());
         let (_, reqs) = sim.tick(true, true);
         assert!(!reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })));
         // Once upstream s0 reaches 'submitted' (coordinator semantics), s1 becomes claimable.
         for row in snap2["steps"].as_array_mut().unwrap() {
-            if row["step_id"] == "s0" { row["status"] = json!("submitted"); }
+            if row["step_id"] == "s0" {
+                row["status"] = json!("submitted");
+            }
         }
-        sim.runner.handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap2);
+        sim.runner
+            .handle_bridge_response(&CallTag::SyncGroup("g1".into()), 200, snap2);
         sim.advance_secs(20);
         let (_, reqs) = sim.tick(true, true);
-        assert!(reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })), "submitted dependency satisfies deps");
+        assert!(
+            reqs.iter().any(|r| matches!(r.tag, CallTag::Claim { .. })),
+            "submitted dependency satisfies deps"
+        );
     }
 }

@@ -51,6 +51,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(17, _omitEnumNames ? '' : 'END_DISCOVERY');
   static const Operation MANAGE_HOSTS =
       Operation._(18, _omitEnumNames ? '' : 'MANAGE_HOSTS');
+  static const Operation CONVERSATION =
+      Operation._(19, _omitEnumNames ? '' : 'CONVERSATION');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -72,10 +74,11 @@ class Operation extends $pb.ProtobufEnum {
     DISCOVER_DEVICES,
     END_DISCOVERY,
     MANAGE_HOSTS,
+    CONVERSATION,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 18);
+      $pb.ProtobufEnum.$_initByValueList(values, 19);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -397,6 +400,89 @@ class InstallStage extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const InstallStage._(super.value, super.name);
+}
+
+/// Local account-scoped chat. No model keys, OAuth tokens, or filesystem
+/// capabilities are accepted here. Thread ids are stable across name edits.
+class ConversationAction extends $pb.ProtobufEnum {
+  static const ConversationAction READ_CHAT =
+      ConversationAction._(0, _omitEnumNames ? '' : 'READ_CHAT');
+  static const ConversationAction SAVE_AGENT =
+      ConversationAction._(1, _omitEnumNames ? '' : 'SAVE_AGENT');
+  static const ConversationAction SAVE_GROUP =
+      ConversationAction._(2, _omitEnumNames ? '' : 'SAVE_GROUP');
+  static const ConversationAction SAVE_DRAFT =
+      ConversationAction._(3, _omitEnumNames ? '' : 'SAVE_DRAFT');
+  static const ConversationAction SEND_CHAT =
+      ConversationAction._(4, _omitEnumNames ? '' : 'SEND_CHAT');
+  static const ConversationAction SAVE_PREFERENCES =
+      ConversationAction._(5, _omitEnumNames ? '' : 'SAVE_PREFERENCES');
+  static const ConversationAction CANCEL_REPLY =
+      ConversationAction._(6, _omitEnumNames ? '' : 'CANCEL_REPLY');
+
+  static const $core.List<ConversationAction> values = <ConversationAction>[
+    READ_CHAT,
+    SAVE_AGENT,
+    SAVE_GROUP,
+    SAVE_DRAFT,
+    SEND_CHAT,
+    SAVE_PREFERENCES,
+    CANCEL_REPLY,
+  ];
+
+  static final $core.List<ConversationAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
+  static ConversationAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ConversationAction._(super.value, super.name);
+}
+
+class ChatBackend extends $pb.ProtobufEnum {
+  static const ChatBackend DEVICE_DEFAULT =
+      ChatBackend._(0, _omitEnumNames ? '' : 'DEVICE_DEFAULT');
+  static const ChatBackend DEVICE_GGUF =
+      ChatBackend._(1, _omitEnumNames ? '' : 'DEVICE_GGUF');
+  static const ChatBackend DEVICE_API =
+      ChatBackend._(2, _omitEnumNames ? '' : 'DEVICE_API');
+
+  static const $core.List<ChatBackend> values = <ChatBackend>[
+    DEVICE_DEFAULT,
+    DEVICE_GGUF,
+    DEVICE_API,
+  ];
+
+  static final $core.List<ChatBackend?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static ChatBackend? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChatBackend._(super.value, super.name);
+}
+
+class ChatState extends $pb.ProtobufEnum {
+  static const ChatState POSTED =
+      ChatState._(0, _omitEnumNames ? '' : 'POSTED');
+  static const ChatState GENERATING =
+      ChatState._(1, _omitEnumNames ? '' : 'GENERATING');
+  static const ChatState REPLY_FAILED =
+      ChatState._(2, _omitEnumNames ? '' : 'REPLY_FAILED');
+  static const ChatState REPLY_STOPPED =
+      ChatState._(3, _omitEnumNames ? '' : 'REPLY_STOPPED');
+
+  static const $core.List<ChatState> values = <ChatState>[
+    POSTED,
+    GENERATING,
+    REPLY_FAILED,
+    REPLY_STOPPED,
+  ];
+
+  static final $core.List<ChatState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static ChatState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChatState._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =

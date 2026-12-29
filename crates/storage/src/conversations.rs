@@ -1,0 +1,671 @@
+//! Private, single-writer chat history. A user send and its pending reply are
+//! committed together. A crash interrupts pending replies, never replays them.
+use super::{db, lease, now, DB};
+use onagents_core::{device::valid_name, wire::*};
+use prost::Message;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::{collections::HashSet, fs::File, path::Path};
+
+const PAGE: usize = 16;
+const INVALID: &str = "会话内容已变更，请刷新后重试。";
+const INTERRUPTED: &str = "上次生成已中断，消息已保留。";
+
+pub struct ConversationStore {
+    conn: Connection,
+    _lease: Option<File>,
+}
+
+pub struct ChatJob {
+    pub owner: String,
+    pub thread: String,
+    pub sequence: u32,
+    pub agent: ChatAgent,
+    pub history: Vec<ChatMessage>,
+    pub text: String,
+}
+
+fn key(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn valid_text(s: &str, max: usize) -> bool {
+    !s.contains('\0') && s.chars().count() <= max
+}
+
+fn member(agent: &ChatAgent) -> Result<&Member, String> {
+    let m = agent.member.as_ref().ok_or(INVALID)?;
+    if !key(&agent.id)
+        || !valid_name(&m.name)
+        || m.avatar > 4
+        || m.instructions.trim().is_empty()
+        || !valid_text(&m.instructions, 700)
+        || !valid_name(&agent.role)
+        || !matches!(agent.style.as_str(), "auto" | "concise" | "detailed")
+        || ChatBackend::try_from(agent.backend).is_err()
+    {
+        return Err("请检查名称、职责、行为指令和模型选项。".into());
+    }
+    Ok(m)
+}
+
+fn record<T: Default + Message>(conn: &Connection, owner: &str, thread: &str) -> Result<T, String> {
+    let bytes: Vec<u8> = conn
+        .query_row(
+            "SELECT profile FROM chat_threads WHERE owner=?1 AND thread=?2",
+            params![owner, thread],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or(INVALID)?;
+    T::decode(&bytes[..]).map_err(|_| DB.into())
+}
+
+fn put(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    before: u32,
+    profile: Vec<u8>,
+) -> Result<(), String> {
+    if before == 0 {
+        let count: usize = conn.query_row(
+            "SELECT count(*) FROM chat_threads WHERE owner=? AND substr(thread,1,6)=substr(?,1,6)",
+            params![owner,thread], |r| r.get(0),
+        ).map_err(db)?;
+        if count >= 64 {
+            return Err("每个账户在本机最多可创建 64 个智能体和 64 个群组。".into());
+        }
+    }
+    let changed = if before == 0 {
+        conn.execute("INSERT OR IGNORE INTO chat_threads(owner,thread,profile,revision) VALUES(?,?,?,1)",
+            params![owner,thread,profile])
+    } else {
+        conn.execute("UPDATE chat_threads SET profile=?,revision=revision+1 WHERE owner=? AND thread=? AND revision=?",
+            params![profile,owner,thread,before])
+    }.map_err(db)?;
+    if changed != 1 {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+fn save_profile(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String> {
+    let owner = &cmd.owner;
+    if cmd.action() == ConversationAction::SaveAgent {
+        let mut agent = cmd.agent.clone().ok_or(INVALID)?;
+        member(&agent)?;
+        if cmd.thread != format!("agent/{}", agent.id) {
+            return Err(INVALID.into());
+        }
+        let before = agent.revision;
+        agent.revision = before.checked_add(1).ok_or(INVALID)?;
+        put(
+            conn,
+            owner,
+            &format!("agent/{}", agent.id),
+            before,
+            agent.encode_to_vec(),
+        )
+    } else {
+        let mut group = cmd.group.clone().ok_or(INVALID)?;
+        if !key(&group.id)
+            || cmd.thread != format!("group/{}", group.id)
+            || !valid_name(&group.name)
+            || !(1..=16).contains(&group.agent_ids.len())
+            || !group.agent_ids.contains(&group.lead)
+            || group.agent_ids.iter().collect::<HashSet<_>>().len() != group.agent_ids.len()
+        {
+            return Err("请输入群名并选择成员和负责人。".into());
+        }
+        for id in &group.agent_ids {
+            let _: ChatAgent = record(conn, owner, &format!("agent/{id}"))?;
+        }
+        let before = group.revision;
+        group.revision = before.checked_add(1).ok_or(INVALID)?;
+        put(
+            conn,
+            owner,
+            &format!("group/{}", group.id),
+            before,
+            group.encode_to_vec(),
+        )
+    }
+}
+
+fn read_messages(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    before: u32,
+) -> Result<(Vec<ChatMessage>, bool), String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT seq,created,author,name,avatar,body,state,target FROM chat_messages
+        WHERE owner=?1 AND thread=?2 AND (?3=0 OR seq<?3) ORDER BY seq DESC LIMIT ?4",
+        )
+        .map_err(db)?;
+    let mut rows = statement
+        .query_map(params![owner, thread, before, PAGE + 1], |r| {
+            Ok(ChatMessage {
+                sequence: r.get(0)?,
+                created: r.get(1)?,
+                author: r.get(2)?,
+                name: r.get(3)?,
+                avatar: r.get(4)?,
+                text: r.get(5)?,
+                state: r.get(6)?,
+                target: r.get(7)?,
+            })
+        })
+        .map_err(db)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db)?;
+    let more = rows.len() > PAGE;
+    rows.truncate(PAGE);
+    rows.reverse();
+    Ok((rows, more))
+}
+
+fn queue(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+    inference: bool,
+) -> Result<Option<ChatJob>, String> {
+    let owner = &cmd.owner;
+    let thread = &cmd.thread;
+    let text = cmd.text.trim();
+    if text.is_empty() || !valid_text(text, 1500) {
+        return Err("消息需包含 1 至 1500 个字符。".into());
+    }
+    let target = if let Some(id) = thread.strip_prefix("agent/") {
+        if !key(id) || (!cmd.target.is_empty() && id != cmd.target) {
+            return Err(INVALID.into());
+        }
+        id
+    } else if thread.starts_with("group/") {
+        let group: ChatGroup = record(conn, owner, thread)?;
+        if !cmd.target.is_empty() && !group.agent_ids.contains(&cmd.target) {
+            return Err("选择的智能体不在这个群里。".into());
+        }
+        &cmd.target
+    } else {
+        return Err(INVALID.into());
+    };
+    let agent: Option<ChatAgent> = if target.is_empty() {
+        None
+    } else {
+        if !inference {
+            return Err("当前设备暂时无法生成回复。".into());
+        }
+        let busy: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE state=1)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        if busy {
+            return Err("本机有一条回复正在生成，请稍候。".into());
+        }
+        Some(record(conn, owner, &format!("agent/{target}"))?)
+    };
+    let (history, _) = read_messages(conn, owner, thread, 0)?;
+    conn.execute(
+        "INSERT INTO chat_messages(owner,thread,created,body,target) VALUES(?,?,?,?,?)",
+        params![owner, thread, now(), text, target],
+    )
+    .map_err(db)?;
+    conn.execute(
+        "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
+        params![owner, thread],
+    )
+    .map_err(db)?;
+    let Some(agent) = agent else { return Ok(None) };
+    let m = member(&agent)?;
+    conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,state) VALUES(?,?,?,?,?,?,1)",
+        params![owner,thread,now(),agent.id,m.name,m.avatar]).map_err(db)?;
+    Ok(Some(ChatJob {
+        owner: owner.clone(),
+        thread: thread.clone(),
+        sequence: conn.last_insert_rowid().try_into().map_err(|_| DB)?,
+        agent,
+        history,
+        text: text.to_owned(),
+    }))
+}
+
+impl ConversationStore {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let (conn, lease) = lease::open(path)?;
+        #[cfg(unix)]
+        if lease.is_some() {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .map_err(|_| DB)?;
+        }
+        conn.execute_batch(
+            "PRAGMA synchronous=FULL;
+             CREATE TABLE IF NOT EXISTS chat_threads(
+                owner TEXT NOT NULL, thread TEXT NOT NULL, profile BLOB NOT NULL, revision INTEGER NOT NULL,
+                draft TEXT NOT NULL DEFAULT '', unread INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(owner,thread));
+             CREATE TABLE IF NOT EXISTS chat_messages(
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, thread TEXT NOT NULL,
+                created INTEGER NOT NULL, author TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+                avatar INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL DEFAULT '',
+                state INTEGER NOT NULL DEFAULT 0, target TEXT NOT NULL DEFAULT '');
+             CREATE INDEX IF NOT EXISTS chat_page ON chat_messages(owner,thread,seq);
+             CREATE UNIQUE INDEX IF NOT EXISTS one_reply ON chat_messages(state) WHERE state=1;
+             CREATE TABLE IF NOT EXISTS chat_prefs(owner TEXT PRIMARY KEY, data BLOB NOT NULL);
+             CREATE TABLE IF NOT EXISTS chat_selection(owner TEXT PRIMARY KEY, thread TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS chat_receipts(
+                owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
+        ).map_err(db)?;
+        conn.execute(
+            "UPDATE chat_messages SET state=2,body=? WHERE state=1",
+            [INTERRUPTED],
+        )
+        .map_err(db)?;
+        Ok(Self {
+            conn,
+            _lease: lease,
+        })
+    }
+
+    /// A replay never reserves another model call. Save the command receipt
+    /// in the same transaction as its effects.
+    pub fn apply(
+        &mut self,
+        cmd: &ConversationCommand,
+        id: &str,
+        digest: &[u8; 32],
+        inference: bool,
+    ) -> Result<Option<ChatJob>, String> {
+        let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
+        if !key(&cmd.owner) || id.is_empty() || id.len() > 96 || cmd.thread.len() > 72 {
+            return Err(INVALID.into());
+        }
+        let tx = self.conn.transaction().map_err(db)?;
+        let args = params![cmd.owner, id];
+        if action != ConversationAction::ReadChat {
+            let old: Option<Vec<u8>> = tx
+                .query_row(
+                    "SELECT digest FROM chat_receipts WHERE owner=? AND id=?",
+                    args,
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db)?;
+            if let Some(old) = old {
+                if old != digest {
+                    return Err(INVALID.into());
+                }
+                return Ok(None);
+            }
+        }
+        let mut job = None;
+        if !cmd.thread.is_empty()
+            && !matches!(
+                action,
+                ConversationAction::SaveAgent | ConversationAction::SaveGroup
+            )
+            && !tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM chat_threads WHERE owner=? AND thread=?)",
+                    params![cmd.owner, cmd.thread],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(db)?
+        {
+            return Err(INVALID.into());
+        }
+        match action {
+            ConversationAction::ReadChat => {
+                if cmd.before == 0 && !cmd.thread.is_empty() {
+                    tx.execute(
+                        "UPDATE chat_threads SET unread=0 WHERE owner=? AND thread=? AND unread>0",
+                        params![cmd.owner, cmd.thread],
+                    )
+                    .map_err(db)?;
+                }
+            }
+            ConversationAction::SaveAgent | ConversationAction::SaveGroup => {
+                save_profile(&tx, cmd)?
+            }
+            ConversationAction::SaveDraft => {
+                if !valid_text(&cmd.text, 1500)
+                    || tx
+                        .execute(
+                            "UPDATE chat_threads SET draft=? WHERE owner=? AND thread=?",
+                            params![cmd.text, cmd.owner, cmd.thread],
+                        )
+                        .map_err(db)?
+                        != 1
+                {
+                    return Err(INVALID.into());
+                }
+            }
+            ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
+            ConversationAction::SavePreferences => {
+                let prefs = cmd.preferences.as_ref().ok_or(INVALID)?;
+                if !prefs.display_name.is_empty() && !valid_name(&prefs.display_name) {
+                    return Err(INVALID.into());
+                }
+                tx.execute(
+                    "INSERT OR REPLACE INTO chat_prefs(owner,data) VALUES(?,?)",
+                    params![cmd.owner, prefs.encode_to_vec()],
+                )
+                .map_err(db)?;
+            }
+            ConversationAction::CancelReply => return Err("需由执行这条回复的服务停止。".into()),
+        }
+        if !cmd.thread.is_empty()
+            && cmd.before == 0
+            && matches!(
+                action,
+                ConversationAction::ReadChat
+                    | ConversationAction::SaveAgent
+                    | ConversationAction::SaveGroup
+            )
+        {
+            // Polling does not keep rewriting the same selection.
+            tx.execute(
+                "INSERT INTO chat_selection(owner,thread) VALUES(?,?)
+                 ON CONFLICT(owner) DO UPDATE SET thread=excluded.thread WHERE thread<>excluded.thread",
+                params![cmd.owner, cmd.thread],
+            ).map_err(db)?;
+        }
+        if action != ConversationAction::ReadChat {
+            tx.execute(
+                "INSERT INTO chat_receipts(owner,id,digest) VALUES(?,?,?)",
+                params![cmd.owner, id, digest],
+            )
+            .map_err(db)?;
+        }
+        tx.commit().map_err(db)?;
+        Ok(job)
+    }
+
+    pub fn finish(&mut self, job: &ChatJob, result: Result<String, String>) -> Result<(), String> {
+        let (text, state) = match result {
+            Ok(text) if text.len() <= 32 * 1024 && !text.trim().is_empty() => {
+                (text, ChatState::Posted)
+            }
+            _ => (
+                "本次回复未完成，请检查模型或网络后重试。".into(),
+                ChatState::ReplyFailed,
+            ),
+        };
+        self.resolve(job, &text, state)
+    }
+
+    pub fn cancel(&mut self, job: &ChatJob) -> Result<(), String> {
+        self.resolve(job, "已停止回复。", ChatState::ReplyStopped)
+    }
+
+    fn resolve(&mut self, job: &ChatJob, text: &str, state: ChatState) -> Result<(), String> {
+        let tx = self.conn.transaction().map_err(db)?;
+        let n=tx.execute("UPDATE chat_messages SET body=?,state=? WHERE owner=? AND thread=? AND seq=? AND state=1",
+            params![text,state as i32,job.owner,job.thread,job.sequence]).map_err(db)?;
+        if n != 1 {
+            return Err(INVALID.into());
+        }
+        if state != ChatState::ReplyStopped {
+            tx.execute(
+                "UPDATE chat_threads SET unread=unread+1 WHERE owner=? AND thread=?",
+                params![job.owner, job.thread],
+            )
+            .map_err(db)?;
+        }
+        tx.commit().map_err(db)
+    }
+
+    pub fn view(&self, owner: &str, thread: &str, before: u32) -> Result<ConversationView, String> {
+        let mut view = ConversationView {
+            thread: thread.into(),
+            last_thread: self
+                .conn
+                .query_row(
+                    "SELECT thread FROM chat_selection WHERE owner=?",
+                    [owner],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db)?
+                .unwrap_or_default(),
+            ..Default::default()
+        };
+        let mut stmt = self
+            .conn
+            .prepare("SELECT thread,profile,unread FROM chat_threads WHERE owner=? ORDER BY rowid")
+            .map_err(db)?;
+        let mut rows = stmt.query([owner]).map_err(db)?;
+        while let Some(r) = rows.next().map_err(db)? {
+            let id: String = r.get(0).map_err(db)?;
+            let profile: Vec<u8> = r.get(1).map_err(db)?;
+            if id.starts_with("agent/") {
+                view.agents
+                    .push(ChatAgent::decode(&profile[..]).map_err(|_| DB)?);
+            } else {
+                view.groups
+                    .push(ChatGroup::decode(&profile[..]).map_err(|_| DB)?);
+            }
+            let unread: u32 = r.get(2).map_err(db)?;
+            if unread > 0 {
+                view.unread.insert(id, unread);
+            }
+        }
+        if let Some((busy, pending)) = self
+            .conn
+            .query_row(
+                "SELECT thread,seq FROM chat_messages WHERE owner=? AND state=1",
+                [owner],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db)?
+        {
+            view.busy_thread = busy;
+            view.pending = pending;
+        }
+        if let Some(raw) = self
+            .conn
+            .query_row("SELECT data FROM chat_prefs WHERE owner=?", [owner], |r| {
+                r.get::<_, Vec<u8>>(0)
+            })
+            .optional()
+            .map_err(db)?
+        {
+            view.preferences = Some(ChatPreferences::decode(&raw[..]).map_err(|_| DB)?);
+        }
+        if !thread.is_empty() {
+            view.draft = self
+                .conn
+                .query_row(
+                    "SELECT draft FROM chat_threads WHERE owner=? AND thread=?",
+                    params![owner, thread],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db)?
+                .ok_or(INVALID)?;
+            (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
+        }
+        Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent(id: &str) -> ConversationCommand {
+        ConversationCommand {
+            owner: "user-a".into(),
+            action: ConversationAction::SaveAgent.into(),
+            thread: format!("agent/{id}"),
+            agent: Some(ChatAgent {
+                id: id.into(),
+                member: Some(Member {
+                    name: "阿墨".into(),
+                    instructions: "校对".into(),
+                    avatar: 1,
+                }),
+                role: "编辑".into(),
+                style: "auto".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+    fn send(thread: &str, text: &str) -> ConversationCommand {
+        ConversationCommand {
+            owner: "user-a".into(),
+            thread: thread.into(),
+            text: text.into(),
+            action: ConversationAction::SendChat.into(),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn selection_and_stop_are_scoped_and_stale_writes_cannot_create_ghost_threads() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        let mut mismatched = agent("one");
+        mismatched.thread = "agent/two".into();
+        assert!(db.apply(&mismatched, "a", &[1; 32], true).is_err());
+        assert!(db
+            .apply(&send("agent/", "orphan"), "b", &[2; 32], true)
+            .is_err());
+        assert!(db.view("user-a", "", 0).unwrap().agents.is_empty());
+        db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
+        db.apply(&agent("two"), "b", &[2; 32], false).unwrap();
+        let mut read = ConversationCommand {
+            owner: "user-a".into(),
+            thread: "agent/one".into(),
+            ..Default::default()
+        };
+        db.apply(&read, "select", &[0; 32], false).unwrap();
+        read.thread = "agent/two".into();
+        read.before = 1;
+        db.apply(&read, "earlier", &[0; 32], false).unwrap();
+        assert_eq!(db.view("user-a", "", 0).unwrap().last_thread, "agent/one");
+        assert!(db.view("user-b", "", 0).unwrap().last_thread.is_empty());
+        let job = db
+            .apply(&send("agent/one", "hello"), "post", &[3; 32], true)
+            .unwrap()
+            .unwrap();
+        db.cancel(&job).unwrap();
+        assert!(db.finish(&job, Ok("late".into())).is_err());
+        let page = db.view("user-a", "agent/one", 0).unwrap();
+        assert_eq!(page.messages[1].state(), ChatState::ReplyStopped);
+        assert!(page.unread.is_empty());
+        assert_eq!(page.pending, 0);
+    }
+
+    #[test]
+    fn same_name_does_not_mix_drafts_replies_or_accounts() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
+        db.apply(&agent("two"), "b", &[2; 32], false).unwrap();
+        let mut draft = send("agent/two", "先放在这里");
+        draft.action = ConversationAction::SaveDraft.into();
+        db.apply(&draft, "c", &[3; 32], false).unwrap();
+        let msg = send("agent/one", "第一轮");
+        let job = db.apply(&msg, "d", &[4; 32], true).unwrap().unwrap();
+        assert!(db.apply(&msg, "d", &[4; 32], true).unwrap().is_none());
+        assert!(db.apply(&msg, "d", &[5; 32], true).is_err());
+        assert!(db.apply(&msg, "busy", &[6; 32], true).is_err());
+        db.finish(&job, Ok("回复".into())).unwrap();
+        assert!(db.finish(&job, Ok("迟到".into())).is_err());
+        let second = db
+            .apply(&send("agent/one", "第二轮"), "f", &[7; 32], true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.history.len(), 2);
+        assert_eq!(second.history[1].text, "回复");
+        db.finish(&second, Ok("第二轮回复".into())).unwrap();
+        let other = db.view("user-a", "agent/two", 0).unwrap();
+        assert!(other.messages.is_empty());
+        assert_eq!(other.draft, "先放在这里");
+        assert!(db.view("user-b", "agent/one", 0).is_err());
+        assert!(db.view("user-b", "", 0).unwrap().agents.is_empty());
+        assert!(db.apply(&agent("one"), "stale", &[8; 32], false).is_err());
+        let mut edit = agent("one");
+        edit.agent.as_mut().unwrap().revision = 1;
+        edit.agent.as_mut().unwrap().member.as_mut().unwrap().name = "新名字".into();
+        db.apply(&edit, "edit", &[9; 32], true).unwrap();
+        assert_eq!(
+            db.view("user-a", "agent/one", 0).unwrap().messages[1].name,
+            "阿墨"
+        );
+    }
+
+    #[test]
+    fn group_notes_never_infer_and_history_is_paged_and_scoped() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
+        db.apply(&agent("two"), "b", &[2; 32], false).unwrap();
+        let group = ConversationCommand {
+            action: ConversationAction::SaveGroup.into(),
+            owner: "user-a".into(),
+            thread: "group/g".into(),
+            group: Some(ChatGroup {
+                name: "编辑部".into(),
+                id: "g".into(),
+                lead: "one".into(),
+                agent_ids: vec!["one".into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        db.apply(&group, "c", &[3; 32], false).unwrap();
+        let mut msg = send("group/g", "仅记录");
+        for i in 0..21 {
+            assert!(db
+                .apply(&msg, &format!("post-{i}"), &[i; 32], false)
+                .unwrap()
+                .is_none());
+        }
+        let newest = db.view("user-a", "group/g", 0).unwrap();
+        assert_eq!(newest.messages.len(), PAGE);
+        assert!(newest.has_more);
+        let older = db
+            .view("user-a", "group/g", newest.messages[0].sequence)
+            .unwrap();
+        assert_eq!(older.messages.len(), 21 - PAGE);
+        assert!(!older.has_more);
+        msg.target = "two".into();
+        assert!(db.apply(&msg, "bad", &[32; 32], true).is_err());
+        msg.target = "one".into();
+        assert!(db.apply(&msg, "unavailable", &[33; 32], false).is_err());
+        let job = db.apply(&msg, "run", &[34; 32], true).unwrap().unwrap();
+        assert_eq!(job.agent.id, "one");
+        assert!(db
+            .view("user-a", "agent/one", 0)
+            .unwrap()
+            .messages
+            .is_empty());
+    }
+
+    #[test]
+    fn reopening_interrupts_pending_reply_without_replaying_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("conversations.sqlite3");
+        let mut store = ConversationStore::open(&path).unwrap();
+        assert!(ConversationStore::open(&path).is_err());
+        store.apply(&agent("one"), "a", &[1; 32], true).unwrap();
+        let msg = send("agent/one", "未完成");
+        let job = store.apply(&msg, "send", &[2; 32], true).unwrap().unwrap();
+        drop(store);
+        let mut store = ConversationStore::open(&path).unwrap();
+        let view = store.view("user-a", "agent/one", 0).unwrap();
+        assert_eq!(view.messages[1].state(), ChatState::ReplyFailed);
+        assert!(store.apply(&msg, "send", &[2; 32], true).unwrap().is_none());
+        assert!(store.finish(&job, Ok("旧结果".into())).is_err());
+        assert_eq!(view.pending, 0);
+    }
+}

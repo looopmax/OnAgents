@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import 'fake_auth.dart';
+
 import 'local_test.dart' show MemoryLink, fixture;
 
 void main() {
@@ -18,7 +20,7 @@ void main() {
     tester,
   ) async {
     final link = MemoryLink(fixture(null));
-    await tester.pumpWidget(OnAgents(transport: link));
+    await tester.pumpWidget(OnAgents(transport: link, auth: FakeAuth()));
     await tester.pumpAndSettle();
     expect(link.requests.map((c) => c.operation), [Operation.SYNC]);
     expect(link.starts, 0);

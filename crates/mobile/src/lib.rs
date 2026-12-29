@@ -12,7 +12,7 @@ use onagents_core::{
     PROTOCOL_VERSION,
 };
 use onagents_runtime::{Action, Environment, Harness};
-use onagents_storage::Sqlite;
+use onagents_storage::{ConversationStore, Sqlite};
 use onagents_tools::NoFiles;
 use std::path::{Path, PathBuf};
 
@@ -35,6 +35,7 @@ struct Mobile {
     visible: bool,
     stopped: bool,
     harness: Option<Local>,
+    chats: Option<ConversationStore>,
 }
 
 impl Mobile {
@@ -74,6 +75,7 @@ impl Mobile {
     }
 
     fn close(&mut self) -> Result<(), Error> {
+        self.chats = None;
         if let Some(mut session) = self.harness.take() {
             session.shutdown().map_err(|_| Error::Storage)?;
         }
@@ -94,7 +96,24 @@ impl Mobile {
             return Err(Error::Stopped);
         }
         let harness = self.harness.as_mut().ok_or(Error::Storage)?;
-        let reply = dispatch(harness, body).unwrap_or_else(error_reply);
+        let reply = (|| {
+            let request = Request::decode(body)?;
+            if let Some((op, digest)) = request.conversation()? {
+                if self.chats.is_none() {
+                    let dir = self.directory.as_ref().ok_or("缺少工作区。")?;
+                    self.chats = Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);
+                }
+                let chats = self.chats.as_mut().ok_or("无法访问会话。")?;
+                chats.apply(op, &request.command().command_id, digest, false)?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    conversation: Some(chats.view(&op.owner, &op.thread, op.before)?),
+                    ..Default::default()
+                });
+            }
+            dispatch(harness, &request)
+        })()
+        .unwrap_or_else(error_reply);
         if reply.stopping {
             // Only an accepted STOP_HOST is sticky. Closing the Activity or
             // losing visibility releases the writer without setting this bit.
@@ -113,8 +132,7 @@ fn open(directory: &Path) -> Result<Local, Error> {
     Ok(Harness::new(storage, NoFiles))
 }
 
-fn dispatch(harness: &mut Local, body: &[u8]) -> Result<Reply, String> {
-    let request = Request::decode(body)?;
+fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
     let environment = Environment::embedded(Err("此设备未接入本机推理。".into()));
     let work = request.submit(harness, environment)?;
     let mut reply = Reply {
@@ -124,7 +142,10 @@ fn dispatch(harness: &mut Local, body: &[u8]) -> Result<Reply, String> {
     match work.action {
         Action::None | Action::Cancel => {
             let mut snapshot = harness.snapshot(work.selected, work.offset, None)?;
-            snapshot.capabilities = Some(HostCapabilities::default());
+            snapshot.capabilities = Some(HostCapabilities {
+                conversations: true,
+                ..Default::default()
+            });
             reply.snapshot = Some(snapshot);
         }
         Action::Stop => reply.stopping = true,

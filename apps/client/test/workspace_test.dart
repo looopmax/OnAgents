@@ -1,0 +1,311 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents/main.dart';
+import 'package:onagents/settings/model_settings_page.dart';
+import 'package:onagents/settings/settings_page.dart';
+import 'package:onagents/workspace/agent_editor.dart';
+import 'package:onagents/workspace/thread.dart';
+import 'package:onagents/workspace/workspace_page.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+
+import 'fake_auth.dart';
+import 'local_test.dart' show MemoryLink, fixture;
+
+// Never load the developer's model provider or credentials in widget tests.
+class _EmptyConfig extends Fake implements File {
+  @override
+  Future<bool> exists() async => false;
+}
+
+final class _PrivateFiles extends IOOverrides {
+  @override
+  File createFile(String path) => path.endsWith('model-provider.json')
+      ? _EmptyConfig()
+      : super.createFile(path);
+}
+
+ChatAgent _agent(String id, String name) => ChatAgent(
+  id: id,
+  revision: 1,
+  member: Member(name: name, instructions: '整理对话'),
+  role: '编辑',
+  style: 'auto',
+);
+
+class _ChatLink extends MemoryLink {
+  _ChatLink() : super(fixture(null)) {
+    snapshot
+      ..device = DeviceProfile(name: '书房', platform: 'Linux')
+      ..capabilities = HostCapabilities(
+        inference: true,
+        modelManagement: true,
+        conversations: true,
+      )
+      ..localModel = snapshot.model.deepCopy();
+  }
+
+  final agents = [_agent('one', '阿墨'), _agent('two', '小芽')];
+  final groups = <ChatGroup>[];
+  final drafts = <String, String>{};
+  final messages = <String, List<ChatMessage>>{};
+  ChatPreferences prefs = ChatPreferences();
+  final sent = <Command>[];
+  String last = '';
+  bool failSend = false;
+  Completer<Reply>? nextRead;
+
+  @override
+  Future<Reply> request(Command c) async {
+    if (c.operation != Operation.CONVERSATION) return super.request(c);
+    final cmd = c.conversation;
+    final thread = cmd.thread;
+    expect(cmd.owner, 'test-user');
+    expect(c.commandId, hasLength(32));
+    expect(c.hasHosts(), isFalse);
+    switch (cmd.action) {
+      case ConversationAction.READ_CHAT:
+        if (nextRead != null) {
+          final delayed = nextRead!;
+          nextRead = null;
+          return delayed.future;
+        }
+        if (thread.isNotEmpty) last = thread;
+      case ConversationAction.SAVE_AGENT:
+        final a = cmd.agent.deepCopy()..revision = cmd.agent.revision + 1;
+        expect(thread, 'agent/${a.id}');
+        final existing = agents.indexWhere((item) => item.id == a.id);
+        if (existing < 0) {
+          agents.add(a);
+        } else {
+          agents[existing] = a;
+        }
+      case ConversationAction.SAVE_GROUP:
+        groups.add(cmd.group.deepCopy()..revision = 1);
+      case ConversationAction.SAVE_DRAFT:
+        drafts[thread] = cmd.text;
+      case ConversationAction.SAVE_PREFERENCES:
+        prefs = cmd.preferences.deepCopy();
+      case ConversationAction.SEND_CHAT:
+        sent.add(c.deepCopy());
+        if (failSend) throw const HarnessUnavailable();
+        drafts.remove(thread);
+        final rows = messages.putIfAbsent(thread, () => []);
+        rows.add(
+          ChatMessage(
+            text: cmd.text,
+            sequence: rows.length + 1,
+            target: cmd.target,
+          ),
+        );
+      default:
+        throw StateError('unexpected operation');
+    }
+    return reply(thread);
+  }
+
+  Reply reply(String thread) => Reply(
+    version: protocolVersion,
+    conversation: ConversationView(
+      thread: thread,
+      agents: agents,
+      groups: groups,
+      messages: messages[thread],
+      draft: drafts[thread],
+      preferences: prefs,
+      lastThread: last,
+    ).deepCopy(),
+  );
+}
+
+final _input = find.byKey(const ValueKey('message-input'));
+final _settings = find.byKey(const ValueKey('settings'));
+
+Future<void> _start(
+  WidgetTester t,
+  _ChatLink link, {
+  Size size = const Size(1320, 860),
+  FakeAuth? auth,
+}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(OnAgents(transport: link, auth: auth ?? FakeAuth()));
+  await t.pumpAndSettle();
+  expect(find.byType(WorkspacePage), findsOneWidget);
+}
+
+Future<void> _tap(WidgetTester t, Finder finder) async {
+  await t.pump();
+  await t.ensureVisible(finder);
+  await t.tap(finder);
+  await t.pumpAndSettle();
+}
+
+Future<void> _close(WidgetTester t) => t.pumpWidget(const SizedBox.shrink());
+
+void main() {
+  testWidgets(
+    'new user can add an agent, edit it in the right panel, and preserve drafts',
+    (t) async {
+      final link = _ChatLink()..agents.clear();
+      await _start(t, link);
+      await _tap(t, find.byTooltip('添加智能体'));
+      await _tap(t, find.text('保存'));
+      expect(find.text('请填写名称、职责和行为指令。'), findsOneWidget);
+      final fields = find.descendant(
+        of: find.byType(AgentEditor),
+        matching: find.byType(TextField),
+      );
+      await t.enterText(fields.at(0), '小风');
+      await t.enterText(fields.at(1), '编辑');
+      await t.enterText(fields.at(2), '写一句开场白。');
+      await _tap(t, find.text('保存'));
+      expect(link.agents.single.member.name, '小风');
+      expect(find.byType(AgentEditor), findsNothing);
+      await t.enterText(_input, '先记下想法');
+      await _tap(t, find.byTooltip('智能体设置'));
+      expect(t.getTopLeft(find.byType(AgentEditor)).dx, greaterThan(900));
+      await t.enterText(fields.first, '策划');
+      await _tap(t, find.byTooltip('关闭侧栏'));
+      expect(find.text('放弃未保存的修改？'), findsOneWidget);
+      await _tap(t, find.byTooltip('关闭'));
+      await _tap(t, find.text('保存'));
+      expect(link.agents.single.role, '策划');
+      expect(link.agents.single.revision, 2);
+      expect(t.widget<TextField>(_input).controller!.text, '先记下想法');
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'restore last selection, isolate drafts, retain failed send ID and ignore stale reads',
+    (t) async {
+      final link = _ChatLink()..last = 'agent/two';
+      await _start(t, link);
+      expect(find.text('这是你和小芽的私聊。'), findsOneWidget);
+      await t.enterText(_input, '未发的草稿');
+      await _tap(t, find.byKey(const ValueKey('agent-one')));
+      expect(link.drafts['agent/two'], '未发的草稿');
+      expect(t.widget<TextField>(_input).controller!.text, isEmpty);
+      await t.enterText(_input, '私聊');
+      final send = find.byTooltip('发送消息');
+      expect(t.getCenter(send).dx, greaterThan(1150));
+      link.failSend = true;
+      await _tap(t, send);
+      expect(t.widget<TextField>(_input).controller!.text, '私聊');
+      link.failSend = false;
+      await _tap(t, send);
+      expect(link.sent, hasLength(2));
+      expect(link.sent.first.commandId, link.sent.last.commandId);
+      expect(link.sent.last.conversation.thread, 'agent/one');
+      expect(t.widget<TextField>(_input).controller!.text, isEmpty);
+      final stale = link.nextRead = Completer<Reply>();
+      await t.tap(find.byKey(const ValueKey('agent-two')));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('agent-one')));
+      await t.pump();
+      stale.complete(link.reply('agent/two'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent/one')), findsOneWidget);
+      await _tap(t, find.byKey(const ValueKey('agent-two')));
+      expect(t.widget<TextField>(_input).controller!.text, '未发的草稿');
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'create a group from a private chat and explicitly address only one member',
+    (t) async {
+      final link = _ChatLink();
+      await _start(t, link);
+      await _tap(t, find.text('发起群聊'));
+      await t.enterText(find.widgetWithText(TextField, '为这个群取个名字'), '工作室');
+      await _tap(t, find.byType(CheckboxListTile).last);
+      await _tap(t, find.text('创建'));
+      expect(link.groups.single.agentIds, ['one', 'two']);
+      expect(link.groups.single.lead, 'one');
+      await t.enterText(_input, '群消息');
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.first.conversation.target, isEmpty);
+      expect(
+        link.sent.first.conversation.thread,
+        'group/${link.groups.single.id}',
+      );
+      await _tap(t, find.text('@ 指定成员'));
+      await _tap(t, find.text('@小芽'));
+      await t.enterText(_input, '帮忙整理');
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.last.conversation.target, 'two');
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'device visibility follows live status and a missing pinned model cannot fall back',
+    (t) async {
+      final link = _ChatLink();
+      link.agents.first.backend = ChatBackend.DEVICE_API;
+      link.snapshot.hosts = HostDirectory(
+        peers: [LinkedHost(hostId: 'paired', name: '客厅', online: false)],
+      );
+      await _start(t, link);
+      expect(find.text('在线'), findsOneWidget);
+      expect(find.text('离线'), findsOneWidget);
+      expect(find.text('客厅'), findsOneWidget);
+      expect(find.text('配置所选模型后即可回复'), findsOneWidget);
+      await t.enterText(_input, '请勿静默切换');
+      expect(
+        t.widget<IconButton>(find.byType(IconButton).last).onPressed,
+        isNull,
+      );
+      await _tap(t, find.byTooltip('收起书房'));
+      expect(find.byKey(const ValueKey('agent-one')), findsNothing);
+      expect(find.byType(ThreadPane), findsOneWidget);
+      expect(link.sent, isEmpty);
+      await _close(t);
+    },
+  );
+
+  for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
+    testWidgets('settings, model editor, and sign out at $size', (t) async {
+      final old = IOOverrides.current;
+      IOOverrides.global = _PrivateFiles();
+      addTearDown(() => IOOverrides.global = old);
+      final link = _ChatLink();
+      final auth = FakeAuth();
+      await _start(t, link, size: size, auth: auth);
+      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '模型接口');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('模型与推理').first);
+      expect(find.text('设备默认模型'), findsOneWidget);
+      await _tap(t, find.text('添加接口'));
+      expect(find.byType(ModelSettingsPage), findsOneWidget);
+      await _tap(t, find.text('保存'));
+      expect(find.textContaining('请填写接口密钥'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      if (size.width < 760) {
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+      await _tap(t, find.byTooltip('清空搜索'));
+      await _tap(t, find.text('账户').last);
+      expect(find.text('@tester'), findsOneWidget);
+      expect(find.text('GitHub'), findsOneWidget);
+      await _tap(t, find.byKey(const ValueKey('sign-out')));
+      await _tap(t, find.text('退出').last);
+      expect(auth.logouts, 1);
+      expect(find.text('使用 GitHub 登录'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.byType(WorkspacePage), findsNothing);
+      await _close(t);
+    });
+  }
+}

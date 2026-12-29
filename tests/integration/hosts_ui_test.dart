@@ -1,6 +1,7 @@
 // Run with tool/check_linux_hosts.sh --client /path/to/onagents-host.
 // The Flutter test engine uses real time, the production page, SDK and IPC.
-// Only the clipboard is simulated, so no secret reaches the system clipboard.
+// Clipboard and GitHub identity are test doubles. Each journal is real.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -11,13 +12,49 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart' show OnAgents;
+import 'package:onagents/workspace/sidebar.dart' show WorkspaceSidebar;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
+import 'package:onagents_platform/onagents_platform.dart';
 
 import 'hosts_smoke.dart' as hosts;
 
+// These tests use isolated temporary Host roots, never a cloud account.
+class SignedInFixture extends Fake implements GitHubAuth {
+  @override
+  GitHubAccount get account =>
+      const GitHubAccount('integration', '本地测试', 'integration');
+  @override
+  Stream<AuthProblem> get invalidations => const Stream.empty();
+  @override
+  Future<bool> restore() async => true;
+  @override
+  void resume() {}
+  @override
+  void dispose() {}
+}
+
 final env = Platform.environment;
 final frame = GlobalKey();
+
+Future<void> installTestAccount(hosts.Node node) async {
+  final root = Directory('${node.home}/.local/share/onagents');
+  await root.create(recursive: true);
+  final account = File('${root.path}/supabase-account.json');
+  await account.writeAsString(
+    jsonEncode({
+      'provider': 'github',
+      'user_id': 'integration',
+      'supabase_url': 'http://127.0.0.1:9',
+      'anon_key': 'sb_publishable_local_fixture',
+      'access_token': 'test-access',
+      'refresh_token': 'test-refresh',
+      'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+    }),
+  );
+  expect((await Process.run('chmod', ['700', root.path])).exitCode, 0);
+  expect((await Process.run('chmod', ['600', account.path])).exitCode, 0);
+}
 
 Future<void> fonts() async {
   // Optional evidence on machines with CJK fonts. The tests need no fonts.
@@ -74,6 +111,7 @@ Future<void> open(WidgetTester t, hosts.Node n) async {
       key: frame,
       child: OnAgents(
         key: ValueKey(n.name),
+        auth: SignedInFixture(),
         transport: NativeTransport('', n.socket),
       ),
     ),
@@ -117,6 +155,7 @@ void main() {
         await fonts();
         await binding.setSurfaceSize(const Size(1320, 1000));
         for (final n in names.keys) {
+          await installTestAccount(n);
           await n.start();
           expect(
             await n.session.submit(
@@ -158,9 +197,30 @@ void main() {
         }
         await visible(t, find.text('3 / 3 台在线'));
         expect(find.byTooltip('移除设备'), findsNWidgets(2));
-        expect(find.text('随身电脑'), findsOneWidget);
-        expect(find.text('客厅工作站'), findsOneWidget);
+        for (final remote in [b, c]) {
+          expect(
+            find.descendant(
+              of: find.byType(Dialog),
+              matching: find.text(names[remote]!),
+            ),
+            findsOneWidget,
+          );
+          final row = find.byKey(ValueKey('host-${remote.identity}'));
+          expect(
+            find.descendant(of: row, matching: find.text(names[remote]!)),
+            findsOneWidget,
+          );
+        }
+        expect(
+          find.descendant(
+            of: find.byType(WorkspaceSidebar),
+            matching: find.text('在线'),
+          ),
+          findsNWidgets(3),
+        );
         await capture('hosts-manager');
+        await tap(t, find.byTooltip('关闭'));
+        await capture('workspace-devices');
         await open(t, c);
         await visible(t, find.text('3 / 3 台在线'));
         expect(find.text('管理设备'), findsOneWidget);

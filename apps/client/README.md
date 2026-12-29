@@ -4,23 +4,23 @@
 
 ## 完整桌面体验
 
-在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py`。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。首个客户端发现相邻的 `onagents-host` 后进入本机工作台，自动连接或启动 [Harness](../../docs/harness.md)。关闭工作台后服务继续处理已授权的任务。查看 [Host 构建依赖与离线测试](../host/README.md)和[重构验证结果](../../docs/refactor-results.md)。
+在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。开发包省略参数时从本机配置读取。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，可以私聊、创建群组或打开任务记录。关闭工作台后服务继续处理已授权的任务。
 
 从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。在[跨设备协作](lib/collaboration)里选定开放的智能体，收发留言、查看请求、允许本机处理和确认回传。普通目录不会授予执行或文件权限。详见[直连投递](../../docs/delivery.md)。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
 
 ## macOS 桌面体验
 
-macOS 客户端保持原版本机工作台界面（`LocalPage`）与组件体系，本机 `onagents-host` 作为独立后台进程由客户端启动时一起拉起；**协调器只是服务端应用**（`apps/coordinator` + Supabase Edge Function + Postgres），客户端内不提供协调器面板或直接调用协调器 API。
+macOS 复用桌面工作台和浏览器授权流程。客户端启动时尝试连接或启动独立的 `onagents-host`。协调器服务部署在服务端，客户端无需配置。macOS 沙盒中的浏览器启动、回调与进程签名需在 Mac 上单独验证。
 
 - 一键构建签名包（自动把 `onagents-host` 复制到 `OnAgents.app/Contents/MacOS/` 并用沙盒 entitlements 重新 ad-hoc 签名）：
 
   ```bash
-  FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release   # 去掉 --release 则打 Debug 包
+  ONAGENTS_AUTH_CONFIG=~/.config/onagents/supabase.json FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
   ```
 
-- 客户端只连本地 Harness Unix socket（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
-- 左侧菜单在原「本地模型」下方新增「模型接口设置」项，打开本机 Host 的模型提供方设置页（OpenAI `/chat/completions` SSE 流式接口或本地 GGUF），保存到数据目录 `model-provider.json`（0600 原子写入），本机 Host 每秒热加载，无需重启进程。
-- 若要让本机 Host 后台与线上协调器服务端同步和自动领任务执行，用 `tool/supabase_login.py` 在每台机器独立生成 0600 的 `supabase-account.json` 放入本机 Host 数据目录（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
+- 桌面客户端通过 Unix socket 连接本地 Harness（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
+- 在「设置 → 模型与推理」添加兼容接口或选择本地模型。配置保存到数据目录 `model-provider.json`，权限为 0600，本机 Host 每秒检查更新。
+- [GitHub 登录](../../docs/supabase-account.md)成功后，客户端在本机 Host 数据目录写入权限为 0600 的会话文件。macOS 沙盒路径为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`。Host 每秒检查并重载 `AccountSync`，负责在线配对、打洞和认领协调器下发的任务。在左栏查看设备状态，点击设备名进入「我的设备」。
 
 ## Android 内测
 
@@ -30,14 +30,17 @@ macOS 客户端保持原版本机工作台界面（`LocalPage`）与组件体系
 
 ```sh
 rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+config=$(python3 tool/client_config.py ~/.config/onagents/supabase.json)
 cd apps/client
 flutter pub get --enforce-lockfile
-flutter build apk --release --split-per-abi --no-pub
+flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
+
+默认构建在手机上用 `http://127.0.0.1:53682/auth/callback` 接收浏览器回跳。授权期间保留应用，返回页点「返回 OnAgents」。如需使用原生回跳，先登记并验证 `dev.looopmax.onagents://auth/callback`，再在构建时追加 `--dart-define=onagents_android_loopback=false`。两种方式都只显示 GitHub 登录。详见[回调模式与限制](../../docs/supabase-account.md#4-配置-github-登录)。
 
 ## 生产入口和依赖
 
-[main.dart](lib/main.dart) 只装配正式工作台。Linux / macOS 缺少相邻的 `onagents-host` 且未开线上协调器模式时，显示「本机服务不可用」（该页提供「连接线上协调器」入口）。应用没有模拟执行器或 WSS 演示依赖。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
+[main.dart](lib/main.dart) 负责装配 GitHub 登录、服务连接和正式工作台。桌面包缺少相邻的 `onagents-host` 时会提示本机服务不可用。旧的任务界面从「任务与记录」进入。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
 
 - [client_sdk](../../packages/client_sdk/lib) 是纯 Dart 包，负责协议、连接策略、命令与会话状态。测试可注入传输。
 - [platform](../../packages/platform/lib) 负责系统选择器、导出、定位相邻服务、Unix 套接字和移动原生通道。

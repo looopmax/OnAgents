@@ -16,6 +16,8 @@ import subprocess
 import tarfile
 import tempfile
 
+from client_config import validate_config
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "apps/client"
@@ -54,11 +56,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gles", type=Path, help="Optional Debian libGLESv2.so.2")
     parser.add_argument("--gles-license", type=Path, help="Matching copyright file")
+    parser.add_argument("--auth-config", type=Path, help="Only the public URL and publishable key for GitHub login")
     args = parser.parse_args()
     if bool(args.gles) != bool(args.gles_license):
         parser.error("Supply both --gles and --gles-license, or neither.")
     if platform.system() != "Linux" or platform.machine() != "x86_64":
         parser.error("The desktop package currently targets Linux x86-64.")
+    flutter_build = ["flutter", "build", "linux", "--release", "--no-pub"]
+    if args.auth_config:
+        try:
+            config = validate_config(args.auth_config)
+        except ValueError as error:
+            parser.error(str(error))
+        flutter_build.append(f"--dart-define-from-file={config}")
 
     subprocess.run(["cargo", "build", "--release", *FEATURES], cwd=HOST, check=True)
     metadata = json.loads(subprocess.check_output(
@@ -66,7 +76,7 @@ def main() -> None:
          "x86_64-unknown-linux-gnu", *FEATURES], cwd=HOST
     ))
     subprocess.run(["flutter", "pub", "get", "--enforce-lockfile"], cwd=CLIENT, check=True)
-    subprocess.run(["flutter", "build", "linux", "--release", "--no-pub"], cwd=CLIENT, check=True)
+    subprocess.run(flutter_build, cwd=CLIENT, check=True)
     host = Path(metadata["target_directory"]) / "release/onagents-host"
     shutil.copyfile(host, BUNDLE / "onagents-host")
     (BUNDLE / "onagents-host").chmod(0o755)

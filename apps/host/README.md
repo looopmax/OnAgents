@@ -8,12 +8,12 @@
 
 ## 使用与打包
 
-下载体验包的用户解压整个目录，打开 `onagents`，客户端自动连接或启动本机 Harness，随后即可创建成员并下载或导入模型。关闭窗口会保留服务。右上角的电源按钮用于停止服务。详见[执行循环](../../docs/agent-loop.md)和[重构验证记录](../../docs/refactor-results.md)。
+解压整个目录并打开 `onagents`。客户端自动连接或启动本机 Harness，登录页显示连接状态。通过 GitHub 登录后即可创建智能体并下载或导入模型。关闭窗口会保留服务，需停止时进入「设置 → 设备与 Harness」。详见[工作台](../../docs/workspace.md)、[执行循环](../../docs/agent-loop.md)和[重构验证记录](../../docs/refactor-results.md)。
 
 以下命令仅供开发。从仓库根目录运行，需要 Python 3.11+、Flutter、Rust 1.85+、protoc、Clang 和 libclang、CMake、Ninja、C/C++ 编译器以及 [Linux 客户端依赖](../client/README.md)。首次构建会编译 llama.cpp。内存紧张时可降低并行度。
 
 ```sh
-CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
+CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json
 ```
 
 输出在 `dist/OnAgents-0.6.0-linux-x64.tar.gz`。包内有 Flutter 客户端、Host、推理组件和第三方许可，不含模型权重。Linux 运行时依赖 GTK 3、GLES 2、标准 C++ 运行库和中文字体。需要随包附带 Debian 的 GLES 加载库时，同时传入 `--gles` 和 `--gles-license` 指向动态库和匹配的版权文件。
@@ -23,10 +23,10 @@ CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 在 macOS 上可直接编译本机 Host 并与客户端组成应用包（`onagents-host` 放入 `OnAgents.app/Contents/MacOS/`，客户端启动时自动探测并拉起）：
 
 ```bash
-FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
+ONAGENTS_AUTH_CONFIG=~/.config/onagents/supabase.json FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
 ```
 
-需要兼容仓库锁定的 `lucide_icons 0.257.0` 的 Flutter（如 3.41；3.44 起 `IconData` 改为 final class 与该版本不兼容）。默认构建不编译 llama.cpp 推理组件；如需在 Apple Silicon 本机真实推理，用 `HOST_FEATURES=inference FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release`（arm64 llama.cpp 已从源码启用，模型固定 `Qwen3-1.7B-Q4_K_M.gguf` 并校验 SHA-256 后放进数据目录即 Ready）。同时本机 Host 已内置协调器任务自动执行器（`src/desktop/coordinator.rs`）：数据目录存在 `supabase-account.json` 时会自动上线认领分派给本机群成员的任务步骤并用本地 Harness 执行回传。若要让本机 Host 接入 Supabase 账号自动配对，将 `tool/supabase_login.py` 生成的 0600 会话写入 Host 数据目录的 `supabase-account.json`：沙盒 App 数据目录为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`，非沙盒直跑为 `$HOME/.local/share/onagents/`。
+需要兼容仓库锁定的 `lucide_icons 0.257.0` 的 Flutter（如 3.41；3.44 起 `IconData` 改为 final class 与该版本不兼容）。默认构建不编译 llama.cpp 推理组件；如需在 Apple Silicon 本机真实推理，用 `HOST_FEATURES=inference FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release`（arm64 llama.cpp 已从源码启用，模型固定 `Qwen3-1.7B-Q4_K_M.gguf` 并校验 SHA-256 后放进数据目录即 Ready）。同时本机 Host 已内置协调器任务自动执行器（`src/desktop/coordinator.rs`）：数据目录存在 `supabase-account.json` 时会自动上线认领分派给本机群成员的任务步骤并用本地 Harness 执行回传。若要让本机 Host 接入 Supabase 账号自动配对，在客户端完成 [GitHub 授权](../../docs/supabase-account.md)，会话将自动写入 Host 数据目录的 `supabase-account.json`：沙盒 App 数据目录为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`，非沙盒直跑为 `$HOME/.local/share/onagents/`。
 
 ## 模型提供方配置（OpenAI 兼容协议）
 

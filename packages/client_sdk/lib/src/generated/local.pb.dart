@@ -40,6 +40,7 @@ class Command extends $pb.GeneratedMessage {
     $core.int? continueFrom,
     $core.String? deviceId,
     HostControl? hosts,
+    ConversationCommand? conversation,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -59,6 +60,7 @@ class Command extends $pb.GeneratedMessage {
     if (continueFrom != null) result.continueFrom = continueFrom;
     if (deviceId != null) result.deviceId = deviceId;
     if (hosts != null) result.hosts = hosts;
+    if (conversation != null) result.conversation = conversation;
     return result;
   }
 
@@ -98,6 +100,8 @@ class Command extends $pb.GeneratedMessage {
     ..aOS(16, _omitFieldNames ? '' : 'deviceId')
     ..aOM<HostControl>(17, _omitFieldNames ? '' : 'hosts',
         subBuilder: HostControl.create)
+    ..aOM<ConversationCommand>(18, _omitFieldNames ? '' : 'conversation',
+        subBuilder: ConversationCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -272,6 +276,17 @@ class Command extends $pb.GeneratedMessage {
   void clearHosts() => $_clearField(17);
   @$pb.TagNumber(17)
   HostControl ensureHosts() => $_ensure(16);
+
+  @$pb.TagNumber(18)
+  ConversationCommand get conversation => $_getN(17);
+  @$pb.TagNumber(18)
+  set conversation(ConversationCommand value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasConversation() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearConversation() => $_clearField(18);
+  @$pb.TagNumber(18)
+  ConversationCommand ensureConversation() => $_ensure(17);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3112,11 +3127,13 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? inference,
     $core.bool? modelManagement,
     $core.bool? nearbyDiscovery,
+    $core.bool? conversations,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
     if (modelManagement != null) result.modelManagement = modelManagement;
     if (nearbyDiscovery != null) result.nearbyDiscovery = nearbyDiscovery;
+    if (conversations != null) result.conversations = conversations;
     return result;
   }
 
@@ -3137,6 +3154,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(1, _omitFieldNames ? '' : 'inference')
     ..aOB(2, _omitFieldNames ? '' : 'modelManagement')
     ..aOB(3, _omitFieldNames ? '' : 'nearbyDiscovery')
+    ..aOB(4, _omitFieldNames ? '' : 'conversations')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3184,6 +3202,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasNearbyDiscovery() => $_has(2);
   @$pb.TagNumber(3)
   void clearNearbyDiscovery() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get conversations => $_getBF(3);
+  @$pb.TagNumber(4)
+  set conversations($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasConversations() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearConversations() => $_clearField(4);
 }
 
 class Snapshot extends $pb.GeneratedMessage {
@@ -3202,6 +3229,9 @@ class Snapshot extends $pb.GeneratedMessage {
     DiscoveryView? discovery,
     HostCapabilities? capabilities,
     HostDirectory? hosts,
+    Model? localModel,
+    $core.bool? apiReady,
+    $core.bool? apiDefault,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -3218,6 +3248,9 @@ class Snapshot extends $pb.GeneratedMessage {
     if (discovery != null) result.discovery = discovery;
     if (capabilities != null) result.capabilities = capabilities;
     if (hosts != null) result.hosts = hosts;
+    if (localModel != null) result.localModel = localModel;
+    if (apiReady != null) result.apiReady = apiReady;
+    if (apiDefault != null) result.apiDefault = apiDefault;
     return result;
   }
 
@@ -3259,6 +3292,10 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: HostCapabilities.create)
     ..aOM<HostDirectory>(14, _omitFieldNames ? '' : 'hosts',
         subBuilder: HostDirectory.create)
+    ..aOM<Model>(15, _omitFieldNames ? '' : 'localModel',
+        subBuilder: Model.create)
+    ..aOB(16, _omitFieldNames ? '' : 'apiReady')
+    ..aOB(17, _omitFieldNames ? '' : 'apiDefault')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3402,6 +3439,35 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearHosts() => $_clearField(14);
   @$pb.TagNumber(14)
   HostDirectory ensureHosts() => $_ensure(13);
+
+  @$pb.TagNumber(15)
+  Model get localModel => $_getN(14);
+  @$pb.TagNumber(15)
+  set localModel(Model value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasLocalModel() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearLocalModel() => $_clearField(15);
+  @$pb.TagNumber(15)
+  Model ensureLocalModel() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  $core.bool get apiReady => $_getBF(15);
+  @$pb.TagNumber(16)
+  set apiReady($core.bool value) => $_setBool(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasApiReady() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearApiReady() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.bool get apiDefault => $_getBF(16);
+  @$pb.TagNumber(17)
+  set apiDefault($core.bool value) => $_setBool(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasApiDefault() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearApiDefault() => $_clearField(17);
 }
 
 class Reply extends $pb.GeneratedMessage {
@@ -3410,12 +3476,14 @@ class Reply extends $pb.GeneratedMessage {
     $core.String? error,
     Snapshot? snapshot,
     $core.bool? stopping,
+    ConversationView? conversation,
   }) {
     final result = create();
     if (version != null) result.version = version;
     if (error != null) result.error = error;
     if (snapshot != null) result.snapshot = snapshot;
     if (stopping != null) result.stopping = stopping;
+    if (conversation != null) result.conversation = conversation;
     return result;
   }
 
@@ -3438,6 +3506,8 @@ class Reply extends $pb.GeneratedMessage {
     ..aOM<Snapshot>(3, _omitFieldNames ? '' : 'snapshot',
         subBuilder: Snapshot.create)
     ..aOB(4, _omitFieldNames ? '' : 'stopping')
+    ..aOM<ConversationView>(5, _omitFieldNames ? '' : 'conversation',
+        subBuilder: ConversationView.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3495,6 +3565,819 @@ class Reply extends $pb.GeneratedMessage {
   $core.bool hasStopping() => $_has(3);
   @$pb.TagNumber(4)
   void clearStopping() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  ConversationView get conversation => $_getN(4);
+  @$pb.TagNumber(5)
+  set conversation(ConversationView value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasConversation() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearConversation() => $_clearField(5);
+  @$pb.TagNumber(5)
+  ConversationView ensureConversation() => $_ensure(4);
+}
+
+class ChatAgent extends $pb.GeneratedMessage {
+  factory ChatAgent({
+    $core.String? id,
+    $core.int? revision,
+    Member? member,
+    $core.String? role,
+    ChatBackend? backend,
+    $core.String? style,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (member != null) result.member = member;
+    if (role != null) result.role = role;
+    if (backend != null) result.backend = backend;
+    if (style != null) result.style = style;
+    return result;
+  }
+
+  ChatAgent._();
+
+  factory ChatAgent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatAgent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatAgent',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<Member>(3, _omitFieldNames ? '' : 'member', subBuilder: Member.create)
+    ..aOS(4, _omitFieldNames ? '' : 'role')
+    ..aE<ChatBackend>(5, _omitFieldNames ? '' : 'backend',
+        enumValues: ChatBackend.values)
+    ..aOS(6, _omitFieldNames ? '' : 'style')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatAgent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatAgent copyWith(void Function(ChatAgent) updates) =>
+      super.copyWith((message) => updates(message as ChatAgent)) as ChatAgent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatAgent create() => ChatAgent._();
+  @$core.override
+  ChatAgent createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatAgent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChatAgent>(create);
+  static ChatAgent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  Member get member => $_getN(2);
+  @$pb.TagNumber(3)
+  set member(Member value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMember() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMember() => $_clearField(3);
+  @$pb.TagNumber(3)
+  Member ensureMember() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.String get role => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set role($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRole() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRole() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  ChatBackend get backend => $_getN(4);
+  @$pb.TagNumber(5)
+  set backend(ChatBackend value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasBackend() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearBackend() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get style => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set style($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasStyle() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearStyle() => $_clearField(6);
+}
+
+class ChatGroup extends $pb.GeneratedMessage {
+  factory ChatGroup({
+    $core.String? id,
+    $core.int? revision,
+    $core.String? name,
+    $core.Iterable<$core.String>? agentIds,
+    $core.String? lead,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    if (agentIds != null) result.agentIds.addAll(agentIds);
+    if (lead != null) result.lead = lead;
+    return result;
+  }
+
+  ChatGroup._();
+
+  factory ChatGroup.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatGroup.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatGroup',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..pPS(4, _omitFieldNames ? '' : 'agentIds')
+    ..aOS(5, _omitFieldNames ? '' : 'lead')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatGroup clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatGroup copyWith(void Function(ChatGroup) updates) =>
+      super.copyWith((message) => updates(message as ChatGroup)) as ChatGroup;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatGroup create() => ChatGroup._();
+  @$core.override
+  ChatGroup createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatGroup getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChatGroup>(create);
+  static ChatGroup? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<$core.String> get agentIds => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $core.String get lead => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set lead($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLead() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLead() => $_clearField(5);
+}
+
+class ChatPreferences extends $pb.GeneratedMessage {
+  factory ChatPreferences({
+    $core.String? displayName,
+    $core.bool? enterNewline,
+    $core.bool? compact,
+    $core.bool? hideBadges,
+    $core.bool? largeText,
+  }) {
+    final result = create();
+    if (displayName != null) result.displayName = displayName;
+    if (enterNewline != null) result.enterNewline = enterNewline;
+    if (compact != null) result.compact = compact;
+    if (hideBadges != null) result.hideBadges = hideBadges;
+    if (largeText != null) result.largeText = largeText;
+    return result;
+  }
+
+  ChatPreferences._();
+
+  factory ChatPreferences.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatPreferences.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatPreferences',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'displayName')
+    ..aOB(2, _omitFieldNames ? '' : 'enterNewline')
+    ..aOB(3, _omitFieldNames ? '' : 'compact')
+    ..aOB(4, _omitFieldNames ? '' : 'hideBadges')
+    ..aOB(5, _omitFieldNames ? '' : 'largeText')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatPreferences clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatPreferences copyWith(void Function(ChatPreferences) updates) =>
+      super.copyWith((message) => updates(message as ChatPreferences))
+          as ChatPreferences;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatPreferences create() => ChatPreferences._();
+  @$core.override
+  ChatPreferences createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatPreferences getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatPreferences>(create);
+  static ChatPreferences? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get displayName => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set displayName($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDisplayName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDisplayName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get enterNewline => $_getBF(1);
+  @$pb.TagNumber(2)
+  set enterNewline($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEnterNewline() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEnterNewline() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get compact => $_getBF(2);
+  @$pb.TagNumber(3)
+  set compact($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCompact() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCompact() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get hideBadges => $_getBF(3);
+  @$pb.TagNumber(4)
+  set hideBadges($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasHideBadges() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearHideBadges() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get largeText => $_getBF(4);
+  @$pb.TagNumber(5)
+  set largeText($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLargeText() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLargeText() => $_clearField(5);
+}
+
+class ConversationCommand extends $pb.GeneratedMessage {
+  factory ConversationCommand({
+    ConversationAction? action,
+    $core.String? owner,
+    $core.String? thread,
+    ChatAgent? agent,
+    ChatGroup? group,
+    $core.String? text,
+    $core.String? target,
+    $core.int? before,
+    ChatPreferences? preferences,
+    $core.int? pending,
+  }) {
+    final result = create();
+    if (action != null) result.action = action;
+    if (owner != null) result.owner = owner;
+    if (thread != null) result.thread = thread;
+    if (agent != null) result.agent = agent;
+    if (group != null) result.group = group;
+    if (text != null) result.text = text;
+    if (target != null) result.target = target;
+    if (before != null) result.before = before;
+    if (preferences != null) result.preferences = preferences;
+    if (pending != null) result.pending = pending;
+    return result;
+  }
+
+  ConversationCommand._();
+
+  factory ConversationCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ConversationCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ConversationCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<ConversationAction>(1, _omitFieldNames ? '' : 'action',
+        enumValues: ConversationAction.values)
+    ..aOS(2, _omitFieldNames ? '' : 'owner')
+    ..aOS(3, _omitFieldNames ? '' : 'thread')
+    ..aOM<ChatAgent>(4, _omitFieldNames ? '' : 'agent',
+        subBuilder: ChatAgent.create)
+    ..aOM<ChatGroup>(5, _omitFieldNames ? '' : 'group',
+        subBuilder: ChatGroup.create)
+    ..aOS(6, _omitFieldNames ? '' : 'text')
+    ..aOS(7, _omitFieldNames ? '' : 'target')
+    ..aI(8, _omitFieldNames ? '' : 'before', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<ChatPreferences>(9, _omitFieldNames ? '' : 'preferences',
+        subBuilder: ChatPreferences.create)
+    ..aI(10, _omitFieldNames ? '' : 'pending', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationCommand copyWith(void Function(ConversationCommand) updates) =>
+      super.copyWith((message) => updates(message as ConversationCommand))
+          as ConversationCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ConversationCommand create() => ConversationCommand._();
+  @$core.override
+  ConversationCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ConversationCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ConversationCommand>(create);
+  static ConversationCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ConversationAction get action => $_getN(0);
+  @$pb.TagNumber(1)
+  set action(ConversationAction value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAction() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAction() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get owner => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set owner($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOwner() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOwner() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get thread => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set thread($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasThread() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearThread() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  ChatAgent get agent => $_getN(3);
+  @$pb.TagNumber(4)
+  set agent(ChatAgent value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAgent() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAgent() => $_clearField(4);
+  @$pb.TagNumber(4)
+  ChatAgent ensureAgent() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  ChatGroup get group => $_getN(4);
+  @$pb.TagNumber(5)
+  set group(ChatGroup value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasGroup() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearGroup() => $_clearField(5);
+  @$pb.TagNumber(5)
+  ChatGroup ensureGroup() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  $core.String get text => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set text($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasText() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearText() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get target => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set target($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTarget() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTarget() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get before => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set before($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasBefore() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearBefore() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  ChatPreferences get preferences => $_getN(8);
+  @$pb.TagNumber(9)
+  set preferences(ChatPreferences value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasPreferences() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearPreferences() => $_clearField(9);
+  @$pb.TagNumber(9)
+  ChatPreferences ensurePreferences() => $_ensure(8);
+
+  @$pb.TagNumber(10)
+  $core.int get pending => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set pending($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasPending() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearPending() => $_clearField(10);
+}
+
+class ChatMessage extends $pb.GeneratedMessage {
+  factory ChatMessage({
+    $core.int? sequence,
+    $core.int? created,
+    $core.String? author,
+    $core.String? name,
+    $core.int? avatar,
+    $core.String? text,
+    ChatState? state,
+    $core.String? target,
+  }) {
+    final result = create();
+    if (sequence != null) result.sequence = sequence;
+    if (created != null) result.created = created;
+    if (author != null) result.author = author;
+    if (name != null) result.name = name;
+    if (avatar != null) result.avatar = avatar;
+    if (text != null) result.text = text;
+    if (state != null) result.state = state;
+    if (target != null) result.target = target;
+    return result;
+  }
+
+  ChatMessage._();
+
+  factory ChatMessage.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatMessage.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatMessage',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'sequence', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'author')
+    ..aOS(4, _omitFieldNames ? '' : 'name')
+    ..aI(5, _omitFieldNames ? '' : 'avatar', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'text')
+    ..aE<ChatState>(7, _omitFieldNames ? '' : 'state',
+        enumValues: ChatState.values)
+    ..aOS(8, _omitFieldNames ? '' : 'target')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatMessage clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatMessage copyWith(void Function(ChatMessage) updates) =>
+      super.copyWith((message) => updates(message as ChatMessage))
+          as ChatMessage;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatMessage create() => ChatMessage._();
+  @$core.override
+  ChatMessage createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatMessage getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatMessage>(create);
+  static ChatMessage? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get sequence => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set sequence($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSequence() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSequence() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get created => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set created($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCreated() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCreated() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get author => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set author($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAuthor() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAuthor() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get name => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set name($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearName() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get avatar => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set avatar($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAvatar() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAvatar() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get text => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set text($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasText() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearText() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  ChatState get state => $_getN(6);
+  @$pb.TagNumber(7)
+  set state(ChatState value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasState() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearState() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get target => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set target($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTarget() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTarget() => $_clearField(8);
+}
+
+class ConversationView extends $pb.GeneratedMessage {
+  factory ConversationView({
+    $core.Iterable<ChatAgent>? agents,
+    $core.Iterable<ChatGroup>? groups,
+    $core.String? thread,
+    $core.Iterable<ChatMessage>? messages,
+    $core.String? draft,
+    $core.bool? hasMore,
+    ChatPreferences? preferences,
+    $core.String? busyThread,
+    $core.int? pending,
+    $core.String? partial,
+    $core.Iterable<$core.MapEntry<$core.String, $core.int>>? unread,
+    $core.String? lastThread,
+  }) {
+    final result = create();
+    if (agents != null) result.agents.addAll(agents);
+    if (groups != null) result.groups.addAll(groups);
+    if (thread != null) result.thread = thread;
+    if (messages != null) result.messages.addAll(messages);
+    if (draft != null) result.draft = draft;
+    if (hasMore != null) result.hasMore = hasMore;
+    if (preferences != null) result.preferences = preferences;
+    if (busyThread != null) result.busyThread = busyThread;
+    if (pending != null) result.pending = pending;
+    if (partial != null) result.partial = partial;
+    if (unread != null) result.unread.addEntries(unread);
+    if (lastThread != null) result.lastThread = lastThread;
+    return result;
+  }
+
+  ConversationView._();
+
+  factory ConversationView.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ConversationView.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ConversationView',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..pPM<ChatAgent>(1, _omitFieldNames ? '' : 'agents',
+        subBuilder: ChatAgent.create)
+    ..pPM<ChatGroup>(2, _omitFieldNames ? '' : 'groups',
+        subBuilder: ChatGroup.create)
+    ..aOS(3, _omitFieldNames ? '' : 'thread')
+    ..pPM<ChatMessage>(4, _omitFieldNames ? '' : 'messages',
+        subBuilder: ChatMessage.create)
+    ..aOS(5, _omitFieldNames ? '' : 'draft')
+    ..aOB(6, _omitFieldNames ? '' : 'hasMore')
+    ..aOM<ChatPreferences>(7, _omitFieldNames ? '' : 'preferences',
+        subBuilder: ChatPreferences.create)
+    ..aOS(8, _omitFieldNames ? '' : 'busyThread')
+    ..aI(9, _omitFieldNames ? '' : 'pending', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(10, _omitFieldNames ? '' : 'partial')
+    ..m<$core.String, $core.int>(11, _omitFieldNames ? '' : 'unread',
+        entryClassName: 'ConversationView.UnreadEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OU3,
+        packageName: const $pb.PackageName('onagents.local.v3'))
+    ..aOS(12, _omitFieldNames ? '' : 'lastThread')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationView clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationView copyWith(void Function(ConversationView) updates) =>
+      super.copyWith((message) => updates(message as ConversationView))
+          as ConversationView;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ConversationView create() => ConversationView._();
+  @$core.override
+  ConversationView createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ConversationView getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ConversationView>(create);
+  static ConversationView? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ChatAgent> get agents => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<ChatGroup> get groups => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get thread => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set thread($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasThread() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearThread() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<ChatMessage> get messages => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $core.String get draft => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set draft($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDraft() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDraft() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get hasMore => $_getBF(5);
+  @$pb.TagNumber(6)
+  set hasMore($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasHasMore() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearHasMore() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  ChatPreferences get preferences => $_getN(6);
+  @$pb.TagNumber(7)
+  set preferences(ChatPreferences value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPreferences() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPreferences() => $_clearField(7);
+  @$pb.TagNumber(7)
+  ChatPreferences ensurePreferences() => $_ensure(6);
+
+  @$pb.TagNumber(8)
+  $core.String get busyThread => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set busyThread($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasBusyThread() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearBusyThread() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get pending => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set pending($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasPending() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearPending() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get partial => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set partial($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasPartial() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearPartial() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $pb.PbMap<$core.String, $core.int> get unread => $_getMap(10);
+
+  @$pb.TagNumber(12)
+  $core.String get lastThread => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set lastThread($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasLastThread() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearLastThread() => $_clearField(12);
 }
 
 const $core.bool _omitFieldNames =

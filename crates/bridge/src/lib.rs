@@ -2,7 +2,7 @@
 //! and caller authentication are the transport's responsibility.
 #![forbid(unsafe_code)]
 use onagents_core::{
-    wire::{Command, HostControl, Operation, Reply},
+    wire::{Command, ConversationAction, ConversationCommand, HostControl, Operation, Reply},
     PROTOCOL_VERSION,
 };
 use onagents_runtime::{Dispatch, Environment, FileAccess, Harness, Repository};
@@ -37,6 +37,50 @@ impl Request {
     pub fn command(&self) -> &Command {
         &self.command
     }
+
+    /// Only the local owner may request the private chat journal. Reject an
+    /// envelope containing any task, pairing or filesystem control fields.
+    pub fn conversation(&self) -> Result<Option<(&ConversationCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::Conversation as i32 && cmd.conversation.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.conversation.as_ref().ok_or("缺少会话操作。")?;
+        let mut expected = ConversationCommand {
+            action: op.action,
+            owner: op.owner.clone(),
+            thread: op.thread.clone(),
+            ..Default::default()
+        };
+        match ConversationAction::try_from(op.action).map_err(|_| "未知的会话操作。")? {
+            ConversationAction::ReadChat => expected.before = op.before,
+            ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
+            ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
+            ConversationAction::SaveDraft => expected.text.clone_from(&op.text),
+            ConversationAction::SendChat => {
+                expected.text.clone_from(&op.text);
+                expected.target.clone_from(&op.target);
+            }
+            ConversationAction::CancelReply => expected.pending = op.pending,
+        }
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 96
+            || *op != expected
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::Conversation as i32,
+                    conversation: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的本机会话命令。".into());
+        }
+        Ok(Some((op, &self.digest)))
+    }
+
     /// A trusted local embedding may route this variant to its optional
     /// network adapter. Selection and pagination only shape the local reply.
     /// Never forward workspace payloads or use this parser on a peer stream.
@@ -131,6 +175,37 @@ mod tests {
         assert!(parse(&cmd).host_control().unwrap().is_none());
         cmd.operation = Operation::ManageHosts.into();
         assert!(parse(&cmd).host_control().is_err());
+    }
+
+    #[test]
+    fn private_chat_rejects_mixed_controls_and_ambiguous_payloads() {
+        let mut command = Command {
+            command_id: "read".into(),
+            version: PROTOCOL_VERSION,
+            operation: Operation::Conversation as i32,
+            conversation: Some(ConversationCommand {
+                owner: "first".into(),
+                thread: "agent/1".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let allowed = |cmd: &Command| {
+            Request::decode(&cmd.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok_and(|op| op.is_some())
+        };
+        assert!(allowed(&command));
+        command.task_id = 42;
+        assert!(!allowed(&command));
+        command.task_id = 0;
+        command.conversation.as_mut().unwrap().text = "mixed".into();
+        assert!(!allowed(&command));
+        command.conversation.as_mut().unwrap().action = ConversationAction::SendChat as i32;
+        assert!(allowed(&command));
+        command.operation = Operation::Sync as i32;
+        assert!(!allowed(&command));
     }
 
     #[test]

@@ -6,7 +6,11 @@ use super::{
     provider::ModelProviderConfig,
 };
 use onagents_bridge::Request;
-use onagents_core::{agents::workspace_agents, wire::*, PROTOCOL_VERSION};
+use onagents_core::{
+    agents::{workspace_agents, LocalAgent},
+    wire::*,
+    PROTOCOL_VERSION,
+};
 use onagents_models::{Call, Completion};
 use onagents_network::{
     account::SessionFile,
@@ -15,7 +19,7 @@ use onagents_network::{
     Discovery,
 };
 use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, TextTicket, Ticket};
-use onagents_storage::{AgentWorkspaces, HostStore, Sqlite};
+use onagents_storage::{AgentWorkspaces, ChatJob, ConversationStore, HostStore, Sqlite};
 use onagents_tools::linux::LinuxFiles;
 use sha2::{Digest, Sha256};
 use std::{
@@ -28,8 +32,18 @@ use tokio::{sync::watch, task::JoinHandle};
 
 enum Worker {
     Workspace(Ticket),
-    Isolated { id: String, ticket: TextTicket },
-    Coordinator { key: String, ticket: TextTicket },
+    Conversation {
+        job: Box<ChatJob>,
+        ticket: TextTicket,
+    },
+    Isolated {
+        id: String,
+        ticket: TextTicket,
+    },
+    Coordinator {
+        key: String,
+        ticket: TextTicket,
+    },
 }
 
 struct Run {
@@ -57,6 +71,7 @@ struct Installation {
 
 pub struct Host {
     harness: Harness<Sqlite, LinuxFiles>,
+    chats: Result<ConversationStore, String>,
     dir: PathBuf,
     model: Model,
     model_provider: ModelProviderConfig,
@@ -73,6 +88,7 @@ pub struct Host {
     last_continuation_notice: String,
     device: DeviceProfile,
     account_path: PathBuf,
+    account_stamp: Option<(std::time::SystemTime, u64)>,
     account_user_key: Option<(String, String)>,
     next_account_check: Instant,
     installing: Option<Installation>,
@@ -98,17 +114,53 @@ fn open_account_sync(
     if !path.exists() {
         return (None, None);
     }
-    let Ok(session) = SessionFile::load(&path) else {
+    let Ok(session) = SessionFile::load(path) else {
         return (None, None);
     };
     let key = session_key(&session);
     let Ok(links) = links.as_mut() else {
         return (None, None);
     };
-    match AccountSync::open(links, device, session, &path.to_path_buf(), SyncConfig::default()) {
+    match AccountSync::open(links, device, session, path, SyncConfig::default()) {
         Ok(sync) => (Some(sync), Some(key)),
         Err(_) => (None, None),
     }
+}
+
+// Populate the private picker only. A user must explicitly publish a member
+// before it is visible to a paired host. Isolated peer jobs always use the
+// device default, so never register a profile pinned to a different backend.
+fn update_catalog(
+    links: &mut Links,
+    primary: Option<&Member>,
+    teams: &[Team],
+    chats: &Result<ConversationStore, String>,
+    account_path: &std::path::Path,
+) -> Result<(), String> {
+    let owner = SessionFile::load(account_path).ok().map(|s| s.user_id);
+    let book = owner
+        .as_deref()
+        .and_then(|id| chats.as_ref().ok()?.view(id, "", 0).ok())
+        .unwrap_or_default();
+    let mut entries = workspace_agents(primary, teams);
+    let owner = owner.unwrap_or_default();
+    for agent in &book.agents {
+        if entries.len() >= 64 {
+            break;
+        }
+        if agent.backend() != ChatBackend::DeviceDefault {
+            continue;
+        }
+        if let Some(member) = agent.member.as_ref() {
+            let digest = Sha256::digest(format!("{owner}/{}", agent.id));
+            entries.push(LocalAgent {
+                slot: format!("{digest:x}"),
+                group: agent.role.clone(),
+                member,
+            });
+        }
+    }
+    links.update_agents(entries)
 }
 
 impl Host {
@@ -116,18 +168,21 @@ impl Host {
         let workspaces = AgentWorkspaces::new(dir.clone());
         let store = Sqlite::open(&workspaces.default_path())?;
         let device = store.device_profile()?;
+        let account_path = dir.join("supabase-account.json");
+        let chats = ConversationStore::open(&dir.join("conversations.sqlite3"));
         // Corrupt trust state fails closed without taking down local tasks.
         let mut links = HostStore::open(&dir.join("hosts.sqlite3"))
             .and_then(|storage| Links::open(Box::new(storage), &device))
             .and_then(|mut links| {
                 let (primary, teams) = store.agents()?;
-                links.update_agents(workspace_agents(primary.as_ref(), &teams))?;
+                update_catalog(&mut links, primary.as_ref(), &teams, &chats, &account_path)?;
                 Ok(links)
             });
-        let account_path = dir.join("supabase-account.json");
+        let account_stamp = file_stamp(&account_path);
         let (supabase, account_user_key) = open_account_sync(&account_path, &device, &mut links);
         let bridge_sync = BridgeSyncRunner::open(&dir)?;
         Ok(Self {
+            chats,
             links,
             supabase,
             coord: CoordinatorRunner::default(),
@@ -136,6 +191,7 @@ impl Host {
             last_continuation_notice: String::new(),
             device,
             account_path,
+            account_stamp,
             account_user_key,
             next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
@@ -152,6 +208,22 @@ impl Host {
         })
     }
 
+    fn refresh_catalog(&mut self) {
+        if let Ok(links) = &mut self.links {
+            if let Err(reason) = self.harness.snapshot(0, 0, None).and_then(|view| {
+                update_catalog(
+                    links,
+                    view.member.as_ref(),
+                    &view.teams,
+                    &self.chats,
+                    &self.account_path,
+                )
+            }) {
+                self.links = Err(reason);
+            }
+        }
+    }
+
     fn launch(&mut self, invocation: Invocation) {
         let Invocation {
             ticket,
@@ -162,9 +234,18 @@ impl Host {
     }
 
     fn launch_worker(&mut self, worker: Worker, call: Call, remaining: Duration) {
-        let preview = matches!(worker, Worker::Workspace(_));
+        self.launch_with_provider(worker, call, remaining, self.model_provider.clone())
+    }
+
+    fn launch_with_provider(
+        &mut self,
+        worker: Worker,
+        call: Call,
+        remaining: Duration,
+        provider_cfg: ModelProviderConfig,
+    ) {
+        let preview = matches!(worker, Worker::Workspace(_) | Worker::Conversation { .. });
         let model = self.dir.join(model::ACTIVE);
-        let provider_cfg = self.model_provider.clone();
         let (output, partial) = watch::channel(String::new());
         let handle = tokio::spawn(async move {
             let fut = async move {
@@ -192,6 +273,14 @@ impl Host {
     }
 
     fn conditions(&mut self, cmd: &Command) -> Environment {
+        self.provider_conditions(cmd, &self.model_provider.clone())
+    }
+
+    fn provider_conditions(
+        &mut self,
+        cmd: &Command,
+        provider: &ModelProviderConfig,
+    ) -> Environment {
         model::resources(&self.dir, &mut self.model);
         let bytes = if cmd.operation() == Operation::DownloadModel {
             model::SIZE - model::partial_size(&self.dir)
@@ -202,8 +291,8 @@ impl Host {
             discovery: Ok(self.discovery.as_ref().map(|d| d.id.clone())),
             installing: self.installing.as_ref().map(|i| i.activity_id.clone()),
             can_install: model::preflight(&self.model, bytes),
-            can_run: if self.model_provider.is_openai() {
-                if self.model_provider.is_openai_ready() {
+            can_run: if provider.is_openai() {
+                if provider.is_openai_ready() {
                     Ok(())
                 } else {
                     Err("请先在「模型设置」中填写完整的接口地址与模型名称。".into())
@@ -240,13 +329,27 @@ impl Host {
             inference: true,
             model_management: true,
             nearby_discovery: true,
+            conversations: true,
         });
         view.hosts = Some(self.directory());
+        view.local_model = Some(model.clone());
+        view.api_default = self.model_provider.is_openai();
+        let mut api = self.model_provider.clone();
+        api.mode = "openai".into();
+        view.api_ready = api.is_openai_ready();
         if self.model_provider.is_openai() {
             let ready = self.model_provider.is_openai_ready();
-            model.set_stage(if ready { InstallStage::Ready } else { InstallStage::Missing });
+            model.set_stage(if ready {
+                InstallStage::Ready
+            } else {
+                InstallStage::Missing
+            });
             model.name = format!("OpenAI 兼容 · {}", self.model_provider.model);
-            model.error = if ready { String::new() } else { "请在「模型设置」中配置接口地址与模型名称。".into() };
+            model.error = if ready {
+                String::new()
+            } else {
+                "请在「模型设置」中配置接口地址与模型名称。".into()
+            };
         }
         view.model = Some(model);
         Ok(view)
@@ -307,8 +410,18 @@ impl Host {
                     self.finish_isolated(&id, None);
                 }
                 Worker::Coordinator { key, ticket } => {
-                    let _ = self.harness.end_text(ticket, Err("协调器任务已停止。".into()));
+                    let _ = self
+                        .harness
+                        .end_text(ticket, Err("协调器任务已停止。".into()));
                     self.coord.local_aborted(&key);
+                }
+                Worker::Conversation { job, ticket } => {
+                    let _ = self.harness.end_text(ticket, Err("已停止回复。".into()));
+                    if let Ok(store) = &mut self.chats {
+                        if let Err(error) = store.cancel(&job) {
+                            self.chats = Err(error);
+                        }
+                    }
                 }
                 Worker::Workspace(_) => {}
             }
@@ -374,7 +487,6 @@ impl Host {
         }
     }
 
-
     fn effective_model_ready(&self) -> bool {
         if self.model_provider.is_openai() {
             self.model_provider.is_openai_ready()
@@ -403,39 +515,45 @@ impl Host {
             return;
         }
         self.next_account_check = Instant::now() + Duration::from_secs(1);
+        let stamp = file_stamp(&self.account_path);
+        if stamp != self.account_stamp {
+            self.account_stamp = stamp;
+            self.refresh_catalog();
+        }
         if !self.account_path.exists() {
             self.supabase = None;
             self.account_user_key = None;
             self.coord.reset_account();
             self.bridge_sync.reset_account();
+            self.pending_continuations.clear();
             return;
         }
         let Ok(session) = SessionFile::load(&self.account_path) else {
+            self.supabase = None;
+            self.account_user_key = None;
+            self.coord.reset_account();
+            self.bridge_sync.reset_account();
+            self.pending_continuations.clear();
             return;
         };
         let key = session_key(&session);
         // Token refreshes (including refresh_token rotation) for the same account
-        // user are handled by AccountSync itself and must never drop AccountSync
-        // or abort an in-flight coordinator job. Only an actual account switch
-        // (different Supabase project or user_id) replaces the session owner.
+        // user are handled by AccountSync itself and never abort active jobs.
+        // Only an actual account switch replaces the session owner.
         if self.supabase.is_some() && self.account_user_key.as_ref() == Some(&key) {
             return;
         }
-        let Some(links) = self.links.as_mut().ok() else {
-            return;
+        let opened = match self.links.as_mut() {
+            Ok(links) => AccountSync::open(links, &self.device, session, &self.account_path, SyncConfig::default()),
+            Err(_) => return,
         };
-        if let Ok(new_sync) = AccountSync::open(
-            links,
-            &self.device,
-            session,
-            &self.account_path,
-            SyncConfig::default(),
-        ) {
+        if let Ok(new_sync) = opened {
             self.supabase = Some(new_sync);
             self.account_user_key = Some(key);
             self.coord.reset_account();
             self.bridge_sync.reset_account();
             self.pending_continuations.clear();
+            self.refresh_catalog();
         }
     }
 
@@ -684,6 +802,14 @@ impl Host {
                 .await
                 .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
             match run.worker {
+                Worker::Conversation { job, ticket } => {
+                    let result = self.harness.end_text(ticket, result);
+                    if let Ok(store) = &mut self.chats {
+                        if let Err(error) = store.finish(&job, result) {
+                            self.chats = Err(error);
+                        }
+                    }
+                }
                 Worker::Workspace(ticket) => {
                     if let Some(invocation) = self.harness.advance(ticket, result)? {
                         self.launch(invocation);
@@ -765,9 +891,12 @@ impl Host {
         Ok(())
     }
 
-
     async fn tick_coordinator(&mut self) {
-        let local_cert = self.links.as_ref().map(|l| l.view().host_id).unwrap_or_default();
+        let local_cert = self
+            .links
+            .as_ref()
+            .map(|l| l.view().host_id)
+            .unwrap_or_default();
         let model_ready = self.effective_model_ready();
         let compute_free = self.running.is_none();
         let (actions, reqs) = self.coord.compute_step(
@@ -779,7 +908,11 @@ impl Host {
         );
         for action in actions {
             match action {
-                CoordAction::StartLocal { key, member, prompt } => {
+                CoordAction::StartLocal {
+                    key,
+                    member,
+                    prompt,
+                } => {
                     if self.running.is_some() {
                         self.coord.local_start_failed(&key);
                         continue;
@@ -789,7 +922,10 @@ impl Host {
                         Ok(run) => {
                             self.coord.local_started(&key);
                             self.launch_worker(
-                                Worker::Coordinator { key, ticket: run.ticket },
+                                Worker::Coordinator {
+                                    key,
+                                    ticket: run.ticket,
+                                },
                                 run.call,
                                 run.remaining,
                             );
@@ -807,7 +943,9 @@ impl Host {
                             run.handle.abort();
                             let _ = run.handle.await;
                             if let Worker::Coordinator { ticket, .. } = run.worker {
-                                let _ = self.harness.end_text(ticket, Err("协调器任务已取消或租约失效。".into()));
+                                let _ = self
+                                    .harness
+                                    .end_text(ticket, Err("协调器任务已取消或租约失效。".into()));
                             }
                         }
                     }
@@ -818,8 +956,98 @@ impl Host {
         self.coord.send_out(reqs, self.supabase.as_ref());
     }
 
+    async fn conversation(
+        &mut self,
+        op: &ConversationCommand,
+        id: &str,
+        digest: &[u8; 32],
+    ) -> Result<Reply, String> {
+        if self.stopping() {
+            return Err("本机服务正在停止。".into());
+        }
+        // Scope each read and write to the current login, including the
+        // subsecond interval before the account worker sees a logout.
+        let session =
+            SessionFile::load(&self.account_path).map_err(|_| "请先使用 GitHub 登录。")?;
+        if session.user_id != op.owner {
+            return Err("会话所属账户已切换，请重新登录。".into());
+        }
+        if op.action == ConversationAction::CancelReply as i32 {
+            let matches = matches!(&self.running, Some(Run {
+                worker: Worker::Conversation{job,..}, ..
+            }) if job.owner == op.owner && job.thread == op.thread && job.sequence == op.pending);
+            if !matches {
+                return Err("这条回复已结束。".into());
+            }
+            self.cancel_run().await;
+        } else {
+            let available = self.running.is_none() && self.installing.is_none();
+            let job = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .apply(op, id, digest, available)?;
+            if op.action() == ConversationAction::SaveAgent {
+                self.refresh_catalog();
+                self.abort_retired().await;
+            }
+            if let Some(job) = job {
+                let mut provider = self.model_provider.clone();
+                match job.agent.backend() {
+                    ChatBackend::DeviceDefault => {}
+                    ChatBackend::DeviceApi => provider.mode = "openai".into(),
+                    ChatBackend::DeviceGguf => provider.mode = "local_gguf".into(),
+                }
+                let env = self.provider_conditions(&Command::default(), &provider);
+                let activity = format!("chat-{}", job.sequence);
+                match self
+                    .harness
+                    .begin_chat(&activity, &job.agent, &job.history, &job.text, env)
+                {
+                    Ok(run) => self.launch_with_provider(
+                        Worker::Conversation {
+                            job: Box::new(job),
+                            ticket: run.ticket,
+                        },
+                        run.call,
+                        run.remaining,
+                        provider,
+                    ),
+                    Err(error) => self
+                        .chats
+                        .as_mut()
+                        .map_err(|e| e.clone())?
+                        .finish(&job, Err(error))?,
+                }
+            }
+        }
+        let mut view = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .view(&op.owner, &op.thread, op.before)?;
+        if let Some(Run {
+            worker: Worker::Conversation { job, .. },
+            partial,
+            ..
+        }) = &self.running
+        {
+            if job.owner == op.owner && job.thread == op.thread && job.sequence == view.pending {
+                view.partial = partial.borrow().clone();
+            }
+        }
+        Ok(Reply {
+            version: PROTOCOL_VERSION,
+            conversation: Some(view),
+            ..Default::default()
+        })
+    }
+
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         let cmd = request.command();
+        if let Some((op, digest)) = request.conversation()? {
+            return self.conversation(op, &cmd.command_id, digest).await;
+        }
         if let Some(control) = request.host_control()? {
             return self.manage(cmd, control).await;
         }
@@ -876,13 +1104,7 @@ impl Host {
             }
         }
         if matches!(cmd.operation(), Operation::SaveMember | Operation::SaveTeam) {
-            if let Ok(links) = &mut self.links {
-                if let Err(reason) = self.harness.snapshot(0, 0, None).and_then(|view| {
-                    links.update_agents(workspace_agents(view.member.as_ref(), &view.teams))
-                }) {
-                    self.links = Err(reason);
-                }
-            }
+            self.refresh_catalog();
             self.abort_retired().await;
         }
         Ok(Reply {
@@ -910,6 +1132,7 @@ mod tests {
 
     fn write_session(path: &std::path::Path, rt: &str, at: &str) {
         let s = SessionFile {
+            provider: onagents_network::account::LoginProvider::Github,
             supabase_url: "http://127.0.0.1:9".into(),
             anon_key: "key".into(),
             refresh_token: rt.into(),
@@ -935,12 +1158,84 @@ mod tests {
         host.reload_provider_if_changed();
         assert_eq!(host.model_provider.model, "my-model");
         assert_eq!(host.model_provider.api_key, "k");
-        assert!(host.effective_model_ready(), "openai mode ready without local GGUF");
-        fs::write(&host.provider_path, r#"{"mode":"local_gguf","base_url":"","model":""}"#).unwrap();
+        assert!(
+            host.effective_model_ready(),
+            "openai mode ready without local GGUF"
+        );
+        fs::write(
+            &host.provider_path,
+            r#"{"mode":"local_gguf","base_url":"","model":""}"#,
+        )
+        .unwrap();
         host.next_provider_check = Instant::now();
         host.reload_provider_if_changed();
         assert!(!host.model_provider.is_openai());
-        assert!(!host.effective_model_ready(), "local_gguf without model file not ready");
+        assert!(
+            !host.effective_model_ready(),
+            "local_gguf without model file not ready"
+        );
+    }
+
+    #[tokio::test]
+    async fn private_chat_catalog_tracks_account_and_explicit_model_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        let owner = "00000000-0000-0000-0000-000000000001";
+        let mut op = ConversationCommand {
+            action: ConversationAction::SaveAgent.into(),
+            owner: owner.into(),
+            thread: "agent/one".into(),
+            agent: Some(ChatAgent {
+                id: "one".into(),
+                member: Some(Member {
+                    name: "测试助手".into(),
+                    instructions: "只写简短的摘要".into(),
+                    avatar: 0,
+                }),
+                role: "编辑".into(),
+                style: "auto".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
+        let path = host.account_path.clone();
+        write_session(&path, "rt", "at");
+        op.owner = "wrong".into();
+        assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
+        op.owner = owner.into();
+        let initial = host.directory().change;
+        let result = host.conversation(&op, "a", &[0; 32]).await.unwrap();
+        assert_eq!(result.conversation.unwrap().agents[0].revision, 1);
+        // With no space there must be no public directory. The change
+        // generation advances exactly when the private catalog differs.
+        let after_create = host.directory();
+        assert_ne!(after_create.change, initial);
+        assert!(after_create.collaboration.is_none());
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert_eq!(host.directory().change, after_create.change);
+        fs::remove_file(&path).unwrap();
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        let after_logout = host.directory().change;
+        assert_ne!(after_logout, after_create.change);
+        assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
+        write_session(&path, "second", "at");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        let after_restore = host.directory().change;
+        assert_ne!(after_restore, after_logout);
+        let agent = op.agent.as_mut().unwrap();
+        agent.revision = 1;
+        agent.backend = ChatBackend::DeviceGguf as i32;
+        host.conversation(&op, "b", &[1; 32]).await.unwrap();
+        assert_ne!(host.directory().change, after_restore);
+        host.refresh_catalog();
+        let pinned = host.directory().change;
+        fs::remove_file(&path).unwrap();
+        host.refresh_catalog();
+        assert_eq!(pinned, host.directory().change);
     }
 
     #[tokio::test]
@@ -973,6 +1268,17 @@ mod tests {
         host.reload_account_if_changed();
         let ptr3 = host.supabase.as_ref().unwrap().instance_id();
         assert_ne!(ptr2, ptr3, "account switch must rebuild AccountSync");
+
+        fs::write(&path, br#"{"provider":"email"}"#).unwrap();
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert!(host.supabase.is_none());
+        assert!(host.account_user_key.is_none());
+
+        write_session(&path, "rt-three", "at-three");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert!(host.supabase.is_some());
 
         fs::remove_file(&path).unwrap();
         host.next_account_check = Instant::now();

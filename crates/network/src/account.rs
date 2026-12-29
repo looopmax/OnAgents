@@ -24,7 +24,14 @@ fn is_zero(v: &i64) -> bool {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum LoginProvider {
+    Github,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SessionFile {
+    pub provider: LoginProvider,
     pub supabase_url: String,
     pub anon_key: String,
     pub refresh_token: String,
@@ -146,6 +153,20 @@ struct TokenResponse {
 #[derive(Deserialize)]
 struct TokenUser {
     id: String,
+    #[serde(default)]
+    app_metadata: serde_json::Value,
+    #[serde(default)]
+    identities: Vec<serde_json::Value>,
+}
+
+impl TokenUser {
+    fn has_github(&self) -> bool {
+        self.app_metadata["provider"] == "github"
+            || self
+                .identities
+                .iter()
+                .any(|identity| identity["provider"] == "github")
+    }
 }
 
 fn url_encode(value: &str) -> String {
@@ -186,6 +207,7 @@ impl SupabaseClient {
             return Err("Supabase 地址必须使用 HTTPS。".into());
         }
         let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(8))
             .build()
             .map_err(|_| "无法初始化 HTTP 客户端。".to_string())?;
@@ -208,6 +230,7 @@ impl SupabaseClient {
         if parsed.access_token.is_empty()
             || parsed.refresh_token.is_empty()
             || parsed.user.id.is_empty()
+            || !(1..=604800).contains(&parsed.expires_in)
         {
             return Err("登录响应缺少令牌或用户标识。".into());
         }
@@ -215,9 +238,8 @@ impl SupabaseClient {
     }
 
     async fn status_error(status: u16, resp: reqwest::Response) -> String {
-        let text = resp.text().await.unwrap_or_default();
-        let snippet: String = text.chars().take(200).collect();
-        format!("Supabase 请求失败：HTTP {status} {snippet}")
+        drop(resp);
+        format!("Supabase 请求失败：HTTP {status}")
     }
 
     pub async fn refresh(&self, session: &mut SessionFile, path: &Path) -> Result<(), String> {
@@ -240,14 +262,41 @@ impl SupabaseClient {
             .parse_token_response(resp)
             .await
             .map_err(|e| format!("{e} (HTTP {status})"))?;
-        let mut next = session.clone();
-        next.access_token = token.access_token;
-        next.refresh_token = token.refresh_token;
-        next.expires_at = now_unix() + token.expires_in;
-        next.user_id = token.user.id;
-        // Persist rotated tokens to disk before replacing in-memory state.
-        next.save(path)?;
-        *session = next;
+        if token.user.id != session.user_id || !token.user.has_github() {
+            return Err("GitHub 账号已变更，请重新登录。".into());
+        }
+        // Match Dart RandomAccessFile.lock. Never hold a lock during HTTP.
+        // A late response cannot republish a deleted or replaced session.
+        #[cfg(unix)]
+        let _lock = {
+            use rustix::fs::{fcntl_lock, FlockOperation};
+            let lock = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .mode(0o600)
+                .open(path.with_extension("lock"))
+                .map_err(|_| "无法打开会话锁。".to_string())?;
+            fcntl_lock(&lock, FlockOperation::NonBlockingLockExclusive)
+                .map_err(|_| "客户端正在更新会话。".to_string())?;
+            lock
+        };
+        let current = SessionFile::load(path)?;
+        if current.refresh_token != session.refresh_token
+            || current.user_id != session.user_id
+            || current.supabase_url != session.supabase_url
+            || current.anon_key != session.anon_key
+        {
+            return Err("会话已切换。".into());
+        }
+        let refreshed = SessionFile {
+            access_token: token.access_token,
+            refresh_token: token.refresh_token,
+            expires_at: now_unix() + token.expires_in,
+            ..current
+        };
+        refreshed.save(path)?;
+        *session = refreshed;
         Ok(())
     }
 
@@ -259,6 +308,9 @@ impl SupabaseClient {
         match self.refresh(session, path).await {
             Ok(()) => Ok(()),
             Err(err) => {
+                if err.contains("GitHub") {
+                    return Err(err);
+                }
                 // An external writer may have rotated the session file; adopt the
                 // newer on-disk refresh token once for the same user if different.
                 if let Ok(disk) = SessionFile::load(path) {
@@ -284,29 +336,6 @@ impl SupabaseClient {
         }
         self.refresh_with_disk_reload(session, path).await?;
         Ok(session.access_token.clone())
-    }
-
-    pub async fn login_password(&self, email: &str, password: &str) -> Result<SessionFile, String> {
-        let resp = self
-            .http
-            .post(format!(
-                "{}/auth/v1/token?grant_type=password",
-                self.base_url
-            ))
-            .header("apikey", &self.anon_key)
-            .json(&serde_json::json!({"email": email, "password": password}))
-            .send()
-            .await
-            .map_err(|_| "密码登录网络请求失败。".to_string())?;
-        let token = self.parse_token_response(resp).await?;
-        Ok(SessionFile {
-            supabase_url: self.base_url.clone(),
-            anon_key: self.anon_key.clone(),
-            refresh_token: token.refresh_token,
-            access_token: token.access_token,
-            expires_at: now_unix() + token.expires_in,
-            user_id: token.user.id,
-        })
     }
 
     async fn rest(
@@ -666,10 +695,7 @@ impl SupabaseClient {
             .join(",");
         self.rest(
             reqwest::Method::DELETE,
-            &format!(
-                "{}/rest/v1/punch_signals?id=in.({list})",
-                self.base_url
-            ),
+            &format!("{}/rest/v1/punch_signals?id=in.({list})", self.base_url),
             Some("return=minimal"),
             None,
             session,
@@ -981,6 +1007,7 @@ mod tests {
 
     fn sample_session(url: &str) -> SessionFile {
         SessionFile {
+            provider: LoginProvider::Github,
             supabase_url: url.to_string(),
             anon_key: "anon-public".into(),
             refresh_token: "refresh-secret-1".into(),
@@ -995,7 +1022,7 @@ mod tests {
             "access_token": access,
             "refresh_token": refresh,
             "expires_in": 3600,
-            "user": {"id": uid}
+            "user": {"id": uid, "app_metadata": {"provider": "github"}}
         })
         .to_string()
     }
@@ -1103,7 +1130,7 @@ mod tests {
     async fn access_token_cached_and_refresh_rotation_persists() {
         let server = start_mock(|rec| {
             if rec.path.contains("grant_type=refresh_token") {
-                (200, token_json("access-new", "refresh-rotated", "user-42"))
+                (200, token_json("access-new", "refresh-rotated", "user-1"))
             } else {
                 (404, "{}".into())
             }
@@ -1122,13 +1149,13 @@ mod tests {
         let fresh = client.access_token(&mut s, &path).await.unwrap();
         assert_eq!(fresh, "access-new");
         assert_eq!(s.refresh_token, "refresh-rotated");
-        assert_eq!(s.user_id, "user-42");
+        assert_eq!(s.user_id, "user-1");
         assert!(s.expires_at > now_unix() + 3500);
 
         let on_disk = SessionFile::load(&path).unwrap();
         assert_eq!(on_disk.refresh_token, "refresh-rotated");
         assert_eq!(on_disk.access_token, "access-new");
-        assert_eq!(on_disk.user_id, "user-42");
+        assert_eq!(on_disk.user_id, "user-1");
 
         let reqs = server.requests.lock().unwrap();
         assert_eq!(reqs.len(), 1);
@@ -1138,29 +1165,47 @@ mod tests {
         assert_eq!(reqs[0].json()["refresh_token"], "refresh-secret-1");
     }
 
+    #[test]
+    fn rejects_legacy_or_non_github_sessions() {
+        let mut value = serde_json::to_value(sample_session("https://sb.example.com")).unwrap();
+        value.as_object_mut().unwrap().remove("provider");
+        assert!(serde_json::from_value::<SessionFile>(value.clone()).is_err());
+        value["provider"] = "email".into();
+        assert!(serde_json::from_value::<SessionFile>(value).is_err());
+    }
+
     #[tokio::test]
-    async fn login_password_grant_and_user_id() {
-        let server = start_mock(|rec| {
-            if rec.path == "/auth/v1/token?grant_type=password" {
-                (200, token_json("at-login", "rt-login", "user-77"))
-            } else {
-                (400, "{}".into())
-            }
-        });
-        let client = SupabaseClient::new(&format!("{}/", server.url), "anon-public").unwrap();
-        let s = client
-            .login_password("alice@example.com", "pw-123")
-            .await
-            .unwrap();
-        assert_eq!(s.user_id, "user-77");
-        assert_eq!(s.access_token, "at-login");
-        assert_eq!(s.refresh_token, "rt-login");
-        assert_eq!(s.supabase_url, server.url);
-        assert_eq!(s.anon_key, "anon-public");
-        let reqs = server.requests.lock().unwrap();
-        assert_eq!(reqs.len(), 1);
-        assert_eq!(reqs[0].json()["email"], "alice@example.com");
-        assert_eq!(reqs[0].json()["password"], "pw-123");
+    async fn refresh_does_not_restore_logout_or_clobber_relogin() {
+        let server = start_mock(|_| (200, token_json("at-new", "rt-new", "user-1")));
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let mut old = sample_session(&server.url);
+        assert!(client.refresh(&mut old, &path).await.is_err());
+        assert!(!path.exists());
+        let mut other = old.clone();
+        other.refresh_token = "different-login".into();
+        other.save(&path).unwrap();
+        assert!(client.refresh(&mut old, &path).await.is_err());
+        assert_eq!(SessionFile::load(&path).unwrap(), other);
+        assert_eq!(old.refresh_token, "refresh-secret-1");
+    }
+
+    #[tokio::test]
+    async fn refresh_requires_same_github_identity() {
+        for body in [
+            token_json("at", "rt", "another-user"),
+            token_json("at", "rt", "user-1").replace("github", "email"),
+        ] {
+            let server = start_mock(move |_| (200, body.clone()));
+            let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.json");
+            let mut old = sample_session(&server.url);
+            old.save(&path).unwrap();
+            assert!(client.refresh(&mut old, &path).await.is_err());
+            assert_eq!(SessionFile::load(&path).unwrap(), old);
+        }
     }
 
     #[tokio::test]

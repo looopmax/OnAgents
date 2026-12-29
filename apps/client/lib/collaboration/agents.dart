@@ -28,7 +28,7 @@ Future<void> manageAgents(
           ),
           const SizedBox(height: 8),
           Text(
-            '管理设备会登记名称、头像和局域网地址。同一空间内开放协作的设备会收到这些信息和设备证书。每项任务仍需你允许执行、确认回传。',
+            '仅列出跟随设备默认模型、名称不超过 24 个字的智能体。开放后，空间内的协作设备会收到名称、头像、局域网地址和设备证书。每项任务仍需你允许执行、确认回传。',
             style: type(13, color: body, height: 1.65),
           ),
           if (session.error.isNotEmpty)

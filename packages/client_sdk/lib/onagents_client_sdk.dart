@@ -5,3 +5,4 @@ export 'src/generated/agent_ui.pb.dart';
 export 'src/generated/local.pb.dart';
 export 'src/session.dart';
 export 'src/transport.dart';
+export 'src/conversations.dart';

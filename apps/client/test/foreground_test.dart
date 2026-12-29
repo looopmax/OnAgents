@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import 'fake_auth.dart';
+
 class _Workspace extends ForegroundTransport {
   int starts = 0;
   final calls = <Operation>[];
@@ -48,7 +50,7 @@ void main() {
         }
 
         await state(AppLifecycleState.resumed);
-        await tester.pumpWidget(OnAgents(transport: host));
+        await tester.pumpWidget(OnAgents(transport: host, auth: FakeAuth()));
         await tester.pumpAndSettle();
         expect(find.textContaining('随身设备 · Android'), findsWidgets);
         expect(find.text('编辑成员'), findsOneWidget);

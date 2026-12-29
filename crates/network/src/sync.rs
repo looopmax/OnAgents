@@ -441,7 +441,9 @@ impl AccountSync {
         let mut all_owned: BTreeSet<String> = self
             .devices
             .iter()
-            .filter(|d| d.revoked_at.is_none() && d.cert_sha256.len() == 64 && !d.endpoints.is_empty())
+            .filter(|d| {
+                d.revoked_at.is_none() && d.cert_sha256.len() == 64 && !d.endpoints.is_empty()
+            })
             .map(|d| d.cert_sha256.clone())
             .collect();
         all_owned.insert(view.host_id.clone());
@@ -1247,7 +1249,7 @@ mod tests {
                 "refresh_token": "rt-rotated",
                 "expires_in": 3600,
                 "token_type": "bearer",
-                "user": {"id": "user-1"}
+                "user": {"id": "user-1", "identities": [{"provider": "github"}]}
             })
             .to_string();
             drop(st);
@@ -1395,6 +1397,7 @@ mod tests {
         let path = dir.path().join(format!("session-{tag}.json"));
         let now = now_unix();
         let session = SessionFile {
+            provider: crate::account::LoginProvider::Github,
             supabase_url: mock.url.clone(),
             anon_key: "anon-test-key".into(),
             refresh_token: format!("rt-{tag}"),
