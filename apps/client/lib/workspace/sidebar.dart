@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../settings/remote_sessions_page.dart';
 import 'controller.dart';
 
 class WorkspaceSidebar extends StatefulWidget {
@@ -424,12 +425,25 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       ),
                     ),
                   ),
+                  IconButton(
+                    key: const ValueKey('remote-sessions-entry'),
+                    tooltip: '跨设备会话',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RemoteSessionsPage(),
+                      ),
+                    ),
+                    icon: const Icon(LucideIcons.cloud, size: 18, color: navText),
+                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                    padding: EdgeInsets.zero,
+                  ),
+                  const SizedBox(width: 4),
                   Container(
                     width: 1,
                     height: 20,
                     color: const Color(0x33ffffff),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 6),
                   TextButton.icon(
                     key: const ValueKey('settings'),
                     onPressed: widget.openSettings,
