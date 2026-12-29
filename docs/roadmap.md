@@ -112,3 +112,11 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 ### Windows
 
 [Windows 构建说明与实测截图](windows.md)记录了原生窗口、单例、进程隔离、故障恢复和安全存储。`tool/check_windows_bridge.sh` 通过独立 Wine 环境检查生产管道、DPAPI 及控制端与两台 Linux Host 的连接。客户端可在已有执行端上发起对话、群组和目标，Windows 本机暂未装配模型执行器。Visual Studio 构建、Windows 真机、签名安装及系统浏览器授权仍待验证。
+
+### macOS
+
+[Mac 客户端和子进程](../apps/client/README.md#macos-桌面体验)共享 Linux 桌面执行路径。GitHub 浏览器跳转由系统打开，macOS 和 iOS 使用同一份 Swift 地址校验。工作区仍由一个进程写入。当用户目录过长时，两个 Unix 套接字改用 `$HOME/.onagents/host` 和 `$HOME/.onagents/sync`，数据库及进程锁保留原位。启动清理陈旧套接字时会拒绝普通文件和符号链接。
+
+- **已运行**　Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 的 C 交叉编译器，对 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` 分别执行 `cargo check --locked -p onagents-host --all-targets --target <目标>`。不含可选的本机推理。`cargo test --locked -p onagents-host --test ipc` 在 Linux 实测长目录连接两条接口、单例、退出清理。Flutter 测试覆盖回环授权、会话私有权限和退出。Swift 队列联测含共用的 URL 校验。
+- **打包分支**　`python3 tool/test_macos_build.py` 在临时目录运行实际脚本，替代 Xcode、编译器、lipo 和 codesign，检查调试包、通用包、权限范围、签名顺序和失败分支。两份 Xcode 工程与权限文件通过格式解析。
+- **尚需 Mac**　Xcode 实际编译和链接、App Sandbox 子进程继承、系统浏览器回环、真实账号双端联测、后台执行与窗口重开、本机模型、文件授权、Developer ID 签名和公证。

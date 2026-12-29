@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import 'src/desktop_socket.dart';
+
 String get _host =>
     '${File(Platform.resolvedExecutable).parent.path}/onagents-host';
 
@@ -11,11 +13,7 @@ bool get localAvailable =>
     (Platform.isLinux || Platform.isMacOS) && File(_host).existsSync();
 
 LocalTransport localTransport() {
-  final home = Platform.environment['HOME'];
-  final socket = home != null && home.startsWith('/')
-      ? '$home/.local/share/onagents/host.sock'
-      : '';
-  return NativeTransport(_host, socket);
+  return NativeTransport(_host, DesktopSocket.host.path);
 }
 
 class NativeTransport extends BinaryTransport {
@@ -31,7 +29,7 @@ class NativeTransport extends BinaryTransport {
   @override
   Future<Uint8List> exchange(Uint8List bytes) async {
     // Report a bad environment through the connection UI, before spawning.
-    if (socketPath.isEmpty) throw StateError('无法确定本机用户目录。');
+    if (socketPath.isEmpty) throw StateError('本机用户目录无效或路径过长。');
     const timeout = Duration(seconds: 6);
     final endpoint = InternetAddress(
       socketPath,
@@ -41,7 +39,7 @@ class NativeTransport extends BinaryTransport {
     try {
       socket = await Socket.connect(endpoint, 0, timeout: timeout);
     } on SocketException catch (e) {
-      // Linux ENOENT and ECONNREFUSED (including a stale socket after a crash).
+      // Unix ENOENT and ECONNREFUSED (including a stale socket after a crash).
       if ((Platform.isLinux || Platform.isMacOS) &&
           const {2, 61, 111}.contains(e.osError?.errorCode)) {
         throw const HarnessUnavailable();
@@ -75,20 +73,16 @@ class NativeTransport extends BinaryTransport {
 
 Future<void> ensureLocalHostStarted() async {
   if (!localAvailable) return;
-  final home = Platform.environment['HOME'];
-  final socketPath = home != null && home.startsWith('/')
-      ? '$home/.local/share/onagents/host.sock'
-      : '';
-  if (socketPath.isNotEmpty) {
-    try {
-      final s = await Socket.connect(
-        InternetAddress(socketPath, type: InternetAddressType.unix),
-        0,
-        timeout: const Duration(milliseconds: 800),
-      );
-      s.destroy();
-      return;
-    } catch (_) {}
-  }
+  final socketPath = DesktopSocket.host.path;
+  if (socketPath.isEmpty) return;
+  try {
+    final s = await Socket.connect(
+      InternetAddress(socketPath, type: InternetAddressType.unix),
+      0,
+      timeout: const Duration(milliseconds: 800),
+    );
+    s.destroy();
+    return;
+  } catch (_) {}
   await Process.start(_host, const [], mode: ProcessStartMode.detached);
 }

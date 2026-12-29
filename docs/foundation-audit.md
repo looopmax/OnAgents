@@ -61,7 +61,7 @@ flowchart TB
 | Linux x86-64 | 重新打包 Flutter 工作台和独立 Host。X11 有无 D-Bus、8 次并发启动、唤回、冻结、强退、恢复和真实推理通过。三个独立网络命名空间完成互联 | 多台物理机、Wayland 唤回、不同路由器、多网卡和长期休眠 |
 | Android ARM64 | 网络适配器与存储交叉编译，NDK 28.2 链接 ARM64 测试程序。本轮复核现有三种 ABI 的 APK、编译后通道和独立服务清单。[此前两台 x86-64 模拟器](mobile.md#060-双进程验证记录)验证进程故障与单写入者 | [后续 x64 模拟器](mobile.md#手机连接两台电脑)已控制两台 Linux Host，本地推理、ARM64 真机网络和系统回收仍待验证 |
 | Windows x64 | [Wine 下的 Windows 实测](windows.md)覆盖 Flutter 窗口、命名管道、独立进程、DPAPI、崩溃恢复和两台 Linux Host 联测 | Visual Studio 构建、跨会话、Windows 真机登录、签名与升级 |
-| macOS ARM64 | 有窗口恢复和文件锁入口，共享库编译通过 | 沙箱内服务启动、本机 IPC、签名安装与运行 |
+| macOS ARM64 | ARM64 和 x86-64 完整 Host 交叉类型检查，长路径 IPC 在 Linux 实测，签名顺序、通用包与权限脚本测试通过 | Mac 沙箱内服务启动、系统浏览器、签名安装与运行 |
 | iOS ARM64 | [Swift 生产队列](mobile.md#ios-构建和验收)在 Linux 连接 Rust，设备和模拟器静态库的 C ABI 导出及调用已核验 | Xcode 链接、签名、真机授权、系统挂起与恢复 |
 | 鸿蒙 ARM64 | 另查 OHOS 目标的四个 C ABI 导出与原生调用符号 | 缺生产 UIAbility 入口、桥接、应用链接与设备运行 |
 

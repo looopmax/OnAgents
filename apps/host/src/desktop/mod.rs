@@ -1,4 +1,4 @@
-//! Linux process boundary. Only authenticated local peers can send frames.
+//! Linux and macOS process boundary. Only authenticated local peers can send frames.
 mod bridge_sync;
 mod coordinator;
 mod engine;
@@ -11,7 +11,7 @@ use onagents_bridge::{encode_reply, error_reply, Request, MAX_COMMAND};
 use service::Host;
 use std::{
     env, fs, io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -24,8 +24,7 @@ use tokio::{
 };
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn private_dir(base: &Path) -> io::Result<PathBuf> {
-    let dir = base.join("onagents");
+fn private_dir(dir: PathBuf) -> io::Result<PathBuf> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -129,16 +128,51 @@ fn claim(dir: &Path) -> io::Result<Option<fs::File>> {
     }
 }
 
+// Darwin allows 103 bytes plus a NUL, Linux allows 107. A sandboxed
+// macOS HOME includes Library/Containers/<bundle>/Data. Only shorten the
+// two socket names, keeping the workspace and its exclusive lock stable.
+// Keep in sync with packages/platform/lib/src/desktop_socket.dart.
+fn socket_paths(home: &Path, limit: usize) -> io::Result<[PathBuf; 2]> {
+    let standard = home.join(".local/share/onagents");
+    let paths = [standard.join("host.sock"), standard.join("sync.sock")];
+    if paths[0].as_os_str().len() <= limit {
+        return Ok(paths);
+    }
+    let short = home.join(".onagents");
+    let paths = [short.join("host"), short.join("sync")];
+    if paths[0].as_os_str().len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "本机用户目录路径过长。",
+        ));
+    }
+    Ok(paths)
+}
+
+fn clear_stale_socket(path: &Path) -> io::Result<()> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.file_type().is_socket() && meta.uid() == unsafe { libc::geteuid() } => {
+            fs::remove_file(path)
+        }
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "本机连接路径已被占用。",
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 async fn serve() -> io::Result<()> {
     // All launches from this account rendezvous at one stable address,
     // even if two launchers specify different XDG data roots. Hold the
     // lock for the whole lifetime, including model verification and stop.
-    let root = env::var_os("HOME")
+    let home = env::var_os("HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?
-        .join(".local/share");
-    let runtime = private_dir(&root)?;
+        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?;
+    let root = home.join(".local/share");
+    let runtime = private_dir(root.join("onagents"))?;
     let Some(_instance) = claim(&runtime)? else {
         return Ok(());
     };
@@ -146,7 +180,7 @@ async fn serve() -> io::Result<()> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or(root);
-    let dir = private_dir(&data)?;
+    let dir = private_dir(data.join("onagents"))?;
     // Keep honoring the original data lock for previous versions.
     let _storage = if fs::canonicalize(&runtime)? != fs::canonicalize(&dir)? {
         let Some(lock) = claim(&dir)? else {
@@ -156,12 +190,15 @@ async fn serve() -> io::Result<()> {
     } else {
         None
     };
-    let socket = runtime.join("host.sock");
-    let _ = fs::remove_file(&socket);
+    let limit = if cfg!(target_os = "macos") { 103 } else { 107 };
+    let [socket, sync_socket] = socket_paths(&home, limit)?;
+    if let Some(parent) = socket.parent().filter(|path| *path != runtime) {
+        private_dir(parent.to_owned())?;
+    }
+    clear_stale_socket(&socket)?;
+    clear_stale_socket(&sync_socket)?;
     let host = Arc::new(Mutex::new(Host::open(dir).map_err(io::Error::other)?));
     let listener = UnixListener::bind(&socket)?;
-    let sync_socket = runtime.join("sync.sock");
-    let _ = fs::remove_file(&sync_socket);
     let sync_listener = UnixListener::bind(&sync_socket)?;
     let slots = Arc::new(Semaphore::new(16));
     let stopped = Arc::new(Notify::new());
@@ -210,8 +247,8 @@ async fn serve() -> io::Result<()> {
     };
     drop(listener);
     drop(sync_listener);
-    let _ = fs::remove_file(socket);
-    let _ = fs::remove_file(sync_socket);
+    let _ = clear_stale_socket(&socket);
+    let _ = clear_stale_socket(&sync_socket);
     let shutdown = host.lock().await.shutdown().await;
     result.and(shutdown.map_err(io::Error::other))
 }
@@ -233,4 +270,46 @@ pub(super) fn run() -> io::Result<()> {
         .enable_all()
         .build()?
         .block_on(serve())
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn endpoints_count_utf8_bytes_and_never_move_the_database() {
+        let suffix = "/.local/share/onagents/host.sock";
+        let short = PathBuf::from(format!("/{}", "a".repeat(102 - suffix.len())));
+        let [host, sync] = socket_paths(&short, 103).unwrap();
+        assert_eq!(host.as_os_str().len(), 103);
+        assert_eq!(sync, short.join(".local/share/onagents/sync.sock"));
+        let long = PathBuf::from(format!("{}家", short.display()));
+        assert_eq!(
+            socket_paths(&long, 103).unwrap(),
+            [long.join(".onagents/host"), long.join(".onagents/sync")]
+        );
+        assert_eq!(
+            socket_paths(&long, 107).unwrap()[0],
+            long.join(".local/share/onagents/host.sock")
+        );
+        let too_long = PathBuf::from(format!("/{}", "家".repeat(32)));
+        assert!(socket_paths(&too_long, 103).is_err());
+    }
+
+    #[test]
+    fn startup_only_removes_owned_socket_files() {
+        use std::os::unix::{fs::symlink, net::UnixListener};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("host");
+        clear_stale_socket(&path).unwrap();
+        drop(UnixListener::bind(&path).unwrap());
+        let link = root.path().join("link");
+        symlink(&path, &link).unwrap();
+        assert!(clear_stale_socket(&link).is_err());
+        assert!(link.is_symlink());
+        clear_stale_socket(&path).unwrap();
+        fs::write(&path, "owned by the user").unwrap();
+        assert!(clear_stale_socket(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"owned by the user");
+    }
 }

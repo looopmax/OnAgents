@@ -6,6 +6,30 @@ class MainFlutterWindow: NSWindow {
   // Launch Services normally reopens the running app. Also cover concurrent
   // direct launches of the binary before either app has a Flutter engine.
   private static var instanceLock: FileHandle?
+  private var github: FlutterMethodChannel?
+
+  // The desktop account worker and client still coordinate the session
+  // through the same private, locked file. Only the public URL goes to Cocoa.
+  private func registerGitHub(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "dev.looopmax.onagents/github.v1", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "open" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let raw = call.arguments as? String, let url = GitHubURL.authorization(raw) else {
+        result(FlutterError(code: "invalid", message: nil, details: nil))
+        return
+      }
+      guard NSWorkspace.shared.open(url) else {
+        result(FlutterError(code: "browser", message: nil, details: nil))
+        return
+      }
+      result(nil)
+    }
+    github = channel
+  }
 
   private static func claimInstance() throws -> Bool {
     let support = try FileManager.default.url(
@@ -43,6 +67,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    registerGitHub(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

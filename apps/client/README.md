@@ -10,13 +10,15 @@
 
 ## macOS 桌面体验
 
-macOS 复用桌面工作台和浏览器授权流程。客户端启动时尝试连接或启动独立的 `onagents-host`。协调器服务部署在服务端，客户端无需配置。macOS 沙盒中的浏览器启动、回调与进程签名需在 Mac 上单独验证。
+启动时自动连接或拉起独立的 `onagents-host`。macOS 和 iOS 共用 GitHub 授权链接校验，Mac 使用系统默认浏览器。准备 Flutter 3.41、Xcode、Rust 和 protoc，在仓库根目录构建。默认使用本机架构调试。Release 按应用实际包含的架构构建子进程，通用包需要两套 Rust 目标。
 
-- 一键构建签名包（自动把 `onagents-host` 复制到 `OnAgents.app/Contents/MacOS/` 并用沙盒 entitlements 重新 ad-hoc 签名）：
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+export ONAGENTS_AUTH_CONFIG="$HOME/.config/onagents/supabase.json"
+./tool/build_macos.sh --release
+```
 
-  ```bash
-  ONAGENTS_AUTH_CONFIG=~/.config/onagents/supabase.json FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
-  ```
+脚本将各架构的 Rust 程序合并为 `OnAgents.app/Contents/MacOS/onagents-host`，先签名继承父应用沙箱的子进程，再签名应用并逐个核验。默认临时签名供本机测试。若需分发，单独设置 `ONAGENTS_MACOS_SIGN_IDENTITY` 选择钥匙串中的 Developer ID Application 身份，使用 `--release`。此步骤不会上传或公证应用。需要本机推理时设置 `HOST_FEATURES=inference`。当前验证边界见[七阶段记录](../../docs/roadmap.md#macos)。
 
 - 桌面客户端通过 Unix socket 连接本地 Harness（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
 - 在「设置 → 模型与推理」添加兼容接口或选择本地模型。配置保存到数据目录 `model-provider.json`，权限为 0600，本机 Host 每秒检查更新。
@@ -24,7 +26,7 @@ macOS 复用桌面工作台和浏览器授权流程。客户端启动时尝试�
 
 ## Android 内测
 
-打开应用时，Flutter 工作台通过 Binder 连接独立的 `:harness` 服务进程。只有服务加载 JNI、调用共享的 Rust Harness 并持有工作区写锁。界面卡住或崩溃时，已经交给服务的操作可以独立完成。正常退到后台释放写锁，用户手动停止后在同一服务进程内保持停止。模型推理、文件授权、附近发现和多 Host 联网尚未接入。
+打开应用时，Flutter 工作台通过 Binder 连接独立的 `:harness` 服务进程。只有服务加载 JNI、调用共享的 Rust Harness 并持有工作区写锁。界面卡住或崩溃时，已经交给服务的操作可以独立完成。正常退到后台释放写锁，用户手动停止后在同一服务进程内保持停止。账号中继已可控制多台电脑上的智能体。手机本机模型推理、文件授权与附近发现尚未接入。
 
 安装 Android SDK、NDK 28.2.13676358、JDK、Rust 1.85+、protoc 和 Python 3.11+。在仓库根目录执行以下命令，Gradle 会编译 Rust 和 JNI。详见[移动端构建与模拟器回归](../../docs/mobile.md)。
 

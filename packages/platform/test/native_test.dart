@@ -4,9 +4,30 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
+import 'package:onagents_platform/src/desktop_socket.dart';
 
 void main() {
-  group('Linux transport', () {
+  test('Unix socket names fit the sandbox without moving the workspace', () {
+    const suffix = '/.local/share/onagents/host.sock';
+    final home = "/${'a' * (102 - suffix.length)}";
+    const host = DesktopSocket.host;
+    const sync = DesktopSocket.sync;
+    expect(host.resolve(home, mac: true), '$home$suffix');
+    expect(
+      sync.resolve('$home/', mac: true),
+      '$home/.local/share/onagents/sync.sock',
+    );
+    final long = '$home家';
+    expect(host.resolve(long, mac: true), '$long/.onagents/host');
+    expect(sync.resolve(long, mac: true), '$long/.onagents/sync');
+    expect(host.resolve(long, mac: false), '$long$suffix');
+    for (final invalid in [null, 'relative', "/${'家' * 32}"]) {
+      expect(host.resolve(invalid, mac: true), isEmpty);
+      expect(sync.resolve(invalid, mac: true), isEmpty);
+    }
+  });
+
+  group('Unix transport', () {
     late Directory directory;
     late String path;
     late NativeTransport transport;
@@ -71,5 +92,5 @@ void main() {
       final badEnvironment = NativeTransport('', '');
       await expectLater(badEnvironment.request(command), throwsStateError);
     });
-  }, skip: !Platform.isLinux);
+  }, skip: !Platform.isLinux && !Platform.isMacOS);
 }

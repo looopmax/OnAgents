@@ -29,6 +29,9 @@ class DesktopAuth extends NativeAuth {
     int port = 53682,
   }) : _browser = _LoopbackBrowser(launch ?? _launch, port: port);
 
+  DesktopAuth.macos({Directory? directory, int port = 53682})
+    : this(directory: directory, launch: ChannelAuth._launch, port: port);
+
   final Directory? directory;
   final _LoopbackBrowser _browser;
   @override
@@ -97,10 +100,7 @@ class DesktopAuth extends NativeAuth {
   }
 
   static Future<void> _launch(Uri url) async {
-    final process = await Process.start(
-      Platform.isMacOS ? '/usr/bin/open' : '/usr/bin/xdg-open',
-      [url.toString()],
-    );
+    final process = await Process.start('/usr/bin/xdg-open', [url.toString()]);
     // xdg-open may remain running until the browser closes.
     unawaited(process.stdout.drain<void>());
     unawaited(process.stderr.drain<void>());

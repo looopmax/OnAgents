@@ -14,10 +14,12 @@ cargo build --locked -p onagents-mobile
 target=$(cargo metadata --locked --no-deps --format-version 1 |
   python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 runner=apps/client/ios/Runner
+shared=apps/client/apple/GitHubURL.swift
 swiftc_bin=${SWIFTC:-swiftc}
-"$swiftc_bin" -frontend -parse "$runner"/*.swift apps/client/ios/RunnerTests/*.swift
+"$swiftc_bin" -frontend -parse "$runner"/*.swift apps/client/ios/RunnerTests/*.swift "$shared"
+"$swiftc_bin" -frontend -parse apps/client/macos/Runner/*.swift apps/client/macos/RunnerTests/*.swift "$shared"
 "$swiftc_bin" -swift-version 6 -warnings-as-errors -I crates/mobile/include \
-  -module-cache-path "$tmp/cache" "$runner/Harness.swift" "$runner/GitHubURL.swift" \
+  -module-cache-path "$tmp/cache" "$runner/Harness.swift" "$shared" \
   tests/integration/ios_foreground.swift "$target/debug/libonagents_mobile.a" \
   "${libs[@]}" -o "$tmp/foreground"
 "$tmp/foreground" "$tmp/workspace"

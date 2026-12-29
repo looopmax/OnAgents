@@ -54,9 +54,13 @@ impl Drop for Host {
 }
 
 fn connect(data: &Path) -> UnixStream {
+    connect_path(&data.join(".local/share/onagents/host.sock"))
+}
+
+fn connect_path(path: &Path) -> UnixStream {
     let start = Instant::now();
     loop {
-        if let Ok(stream) = UnixStream::connect(data.join(".local/share/onagents/host.sock")) {
+        if let Ok(stream) = UnixStream::connect(path) {
             stream.set_read_timeout(Some(TIMEOUT)).unwrap();
             stream.set_write_timeout(Some(TIMEOUT)).unwrap();
             return stream;
@@ -67,7 +71,10 @@ fn connect(data: &Path) -> UnixStream {
 }
 
 fn exchange(data: &Path, length: u32, body: &[u8]) -> Reply {
-    let mut stream = connect(data);
+    exchange_stream(connect(data), length, body)
+}
+
+fn exchange_stream(mut stream: UnixStream, length: u32, body: &[u8]) -> Reply {
     stream.write_all(&length.to_be_bytes()).unwrap();
     stream.write_all(body).unwrap();
     stream.shutdown(std::net::Shutdown::Write).unwrap();
@@ -299,4 +306,48 @@ fn unreadable_host_keys_do_not_reset_identity_or_disable_the_workspace() {
     assert!(!send(data, &stale).error.is_empty());
     assert!(send(data, &cmd(Operation::StopHost, "end-recovery")).stopping);
     restored.wait(true);
+}
+
+#[test]
+fn long_sandbox_home_connects_to_both_endpoints_and_keeps_one_writer() {
+    let temp = tempfile::Builder::new()
+        .prefix("oa")
+        .tempdir_in("/tmp")
+        .unwrap();
+    // 82 bytes including a non-ASCII user name. Both normal socket names
+    // would exceed the OS limit without the shorter rendezvous directory.
+    let home = temp.path().join(format!(
+        "家{}",
+        "u".repeat(78 - temp.path().as_os_str().len())
+    ));
+    assert_eq!(home.as_os_str().len(), 82);
+    fs::create_dir(&home).unwrap();
+    let mut owner = Host::start(&home);
+    let folder = home.join(".onagents");
+    let request = |op| {
+        let bytes = cmd(op, if op == Operation::Sync { "" } else { "long" }).encode_to_vec();
+        exchange_stream(
+            connect_path(&folder.join("host")),
+            bytes.len() as u32,
+            &bytes,
+        )
+    };
+    assert!(request(Operation::Sync).snapshot.is_some());
+    let mut sync = connect_path(&folder.join("sync"));
+    sync.write_all(b"{}\n").unwrap();
+    let mut data = Vec::new();
+    sync.read_to_end(&mut data).unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(value["ok"], false);
+    Host::start(&home).wait(true);
+    assert!(home.join(".local/share/onagents/host.lock").is_file());
+    assert!(home.join("onagents/workspace.sqlite3").is_file());
+    assert_eq!(
+        fs::metadata(&folder).unwrap().permissions().mode() & 0o077,
+        0
+    );
+    assert!(request(Operation::StopHost).stopping);
+    owner.wait(true);
+    assert!(!folder.join("host").exists());
+    assert!(!folder.join("sync").exists());
 }

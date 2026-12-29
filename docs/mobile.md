@@ -127,7 +127,7 @@ flutter build ios --release --no-codesign --dart-define-from-file="$config"
 
 在 Xcode 的 RunnerTests 中验证单窗口声明和独立测试项的 Keychain 新建、替换、错误处理及清空。再使用签名的测试设备检查首次登录、取消、换号、恢复、退后台和切断网络后的行为。
 
-Linux 或 macOS 可运行 `tool/check_ios_bridge.sh`。该检查编译 Runner 实际使用的 [Swift 队列](../apps/client/ios/Runner/Harness.swift)及 [GitHub 地址检查](../apps/client/ios/Runner/GitHubURL.swift)，链接本机 Rust 与 SQLite，跑完停止、重启、恢复、失效回执和 URL 拒绝测试。对 UIKit 文件只作语法解析。真实 iOS 链接、安装和系统权限仍需上面的 Apple 环境。
+Linux 或 macOS 可运行 `tool/check_ios_bridge.sh`。该检查编译 Runner 实际使用的 [Swift 队列](../apps/client/ios/Runner/Harness.swift)及 [GitHub 地址检查](../apps/client/apple/GitHubURL.swift)，链接本机 Rust 与 SQLite，跑完停止、重启、恢复、失效回执和 URL 拒绝测试。对 UIKit 文件只作语法解析。真实 iOS 链接、安装和系统权限仍需上面的 Apple 环境。
 
 ## 构建和复验
 

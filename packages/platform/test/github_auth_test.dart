@@ -636,7 +636,7 @@ void main() {
     },
   );
 
-  group('Android browser return', () {
+  group('Native browser return', () {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late Map<String, String> store;
@@ -728,6 +728,38 @@ void main() {
         },
       );
     }
+
+    test(
+      'macOS opens the system browser, the desktop Host owns refresh',
+      () async {
+        final tmp = await Directory.systemTemp.createTemp('onagents-mac-');
+        addTearDown(() => tmp.delete(recursive: true));
+        final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = socket.port;
+        await socket.close();
+        final native = DesktopAuth.macos(directory: tmp, port: port);
+        expect(native.hostRefreshes, isTrue);
+        final auth = login(native: native);
+        final attempt = auth.signIn();
+        final launch = await opened.future;
+        expect(launch.queryParameters['provider'], 'github');
+        expect(launch.queryParameters['code_challenge_method'], 's256');
+        expect(
+          launch.queryParameters['redirect_to'],
+          native.redirect.toString(),
+        );
+        final response = await http.get(
+          native.redirect.replace(query: 'code=approved'),
+        );
+        expect(response.statusCode, 200);
+        await attempt;
+        expect((await native.read())!['user_id'], 'one');
+        expect(store, isEmpty);
+        expect(closed, 0);
+        await auth.signOut();
+        expect(await native.read(), isNull);
+      },
+    );
 
     test(
       'Windows delegates credential persistence but keeps the verifier in memory',

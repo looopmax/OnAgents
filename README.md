@@ -56,7 +56,7 @@ B、C 在核验身份后通过 QUIC 直连，这条链路上的正文和结果�
 
 **Android 内测版**可用手机查看同账号电脑上的智能体、发起私聊、跨设备建群和提交协作目标。Flutter 工作台连接独立的 `:harness` 服务进程。服务持有 [Rust Harness](docs/engineering.md) 和工作区写锁。手机创建的群由手机调度，请在协作期间保持前台。退到后台会暂停投递，返回时重新同步。已经送达电脑的推理可独立完成。模型、资料授权和附近发现仍由桌面端提供。详见[移动端构建、生命周期与验证](docs/mobile.md)。
 
-[共享成员规则](crates/cluster)已和运行时一起通过六个 Rust 目标的编译检查。Linux 有局域网配对与账号中继两条通路。Android 和 [Windows](docs/windows.md) 使用账号中继，Windows 已在 Wine 中运行 Flutter 窗口和独立 Harness。iOS 已接入前台控制端及系统钥匙串，Swift 队列在 Linux 上通过回归，待 Xcode 与真机验收。鸿蒙已完成静态库接口检查。
+[共享成员规则](crates/cluster)已和运行时一起通过六个 Rust 目标的编译检查。Linux 有局域网配对与账号中继两条通路。[macOS](apps/client/README.md#macos-桌面体验) 同用独立桌面 Host，ARM64 和 Intel 通过交叉检查。Android 和 [Windows](docs/windows.md) 使用账号中继，Windows 已在 Wine 中运行 Flutter 窗口和独立 Harness。iOS 已接入前台控制端及系统钥匙串，Swift 队列在 Linux 上通过回归，待 Xcode 与真机验收。鸿蒙已完成静态库接口检查。
 
 ## 任务与记录
 

@@ -2,10 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-String defaultSyncSocketPath() {
-  final home = Platform.environment['HOME'];
-  return '${home ?? ''}/.local/share/onagents/sync.sock';
-}
+import 'desktop_socket.dart';
+
+String defaultSyncSocketPath() => DesktopSocket.sync.path;
 
 class RemoteSession {
   RemoteSession({
@@ -102,6 +101,7 @@ class UnixSyncRpcClient implements RemoteSyncClient {
   final Duration timeout;
 
   Future<dynamic> call(String method, [Map<String, dynamic>? params]) async {
+    if (socketPath.isEmpty) throw StateError('本机用户目录无效或路径过长。');
     final endpoint = InternetAddress(
       socketPath,
       type: InternetAddressType.unix,
