@@ -10,6 +10,14 @@
 
 `HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
 
+## 本机私聊与群组
+
+[local.proto](local.proto) 的 `HostCapabilities.conversations` 表示当前 Harness 支持 `Operation.CONVERSATION = 19`。命令只通过本机通道提交，不能和文件、任务或配对控制字段混用，也不能转发到对等设备。`owner` 使用当前账户 ID 划分记录，不能用来证明身份。客户端与服务必须先保护好本机通道。
+
+`agent/<id>` 和 `group/<id>` 分别标识私聊和群组。在独立的 `conversations.sqlite3` 中，变更和命令回执一起提交。重复提交相同账户、命令 ID 与原始内容不会触发第二次推理。同 ID 使用不同内容会被拒绝。读取以 `before` 为不包含在内的消息序号上界，每次最多返回 16 条。
+
+普通群消息只保存正文。指定 `target` 后才请求成员回复。`CANCEL_REPLY` 必须带当前界面看到的 `pending` 序号，停止后该条回复使用 `ChatState.REPLY_STOPPED`。进程意外中断时恢复为 `REPLY_FAILED`。暂存中的 `partial` 不会进入后续上下文。
+
 ## M0 模拟协议
 
 [demo.proto](demo.proto) 定义合成演练用的独立命名空间。线协议版本为 1。每个 WSS 二进制消息封装一个 ClientCommand 或 ServerFrame。当前服务只保留单个内存空间，限可信测试网络。关闭服务会丢弃数据。生产身份、持久化和跨 Host 权限仍以[协议设计](../docs/protocol.md)为准。

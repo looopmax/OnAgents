@@ -88,7 +88,7 @@ python3 tool/configure_github_auth.py --apply
 python3 tool/supabase_login.py --check
 ```
 
-桌面从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段。构建时也可用 `flutter build linux --release --dart-define-from-file=/绝对路径/supabase.json`，Android 将 `linux` 换成 `apk`。构建参数优先，移动端须在打包时提供。仅使用 Publishable Key，不要加入后台凭据。
+桌面开发包从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段。构建参数优先，移动端须在打包时提供。仅使用 Publishable Key，不要加入后台凭据。
 
 ```json
 {
@@ -96,6 +96,8 @@ python3 tool/supabase_login.py --check
   "anon_key": "sb_publishable_..."
 }
 ```
+
+发行包应内置项目地址和公开密钥。Linux 构建脚本接受 `--auth-config`，macOS 构建脚本读取 `ONAGENTS_AUTH_CONFIG`，两者都用 `tool/client_config.py` 校验文件。Android 先运行同一校验，再将返回的绝对路径传给 Flutter 的 `--dart-define-from-file`。参见[客户端各端构建步骤](../apps/client/README.md)。
 
 登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。桌面将会话写入数据目录的 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。Android 以 Keystore 密钥保护会话和短时授权验证信息，轮换由客户端完成。退出只结束当前设备的会话并保留本地工作资料。命令行工具仅检查只读状态。
 
