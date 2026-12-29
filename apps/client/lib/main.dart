@@ -124,8 +124,9 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     try {
       await auth.signOut();
       if (mounted) setState(() => phase = LoginPhase.ready);
-    } catch (error) {
-      _failed(error);
+    } catch (_) {
+      // Keep private routes closed without implying local logout succeeded.
+      if (mounted) setState(() => phase = LoginPhase.signOutFailed);
     }
   }
 
@@ -157,7 +158,9 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         problem: problem,
         onLogin: _login,
         onCancel: () => auth.cancel().catchError(_failed),
-        onRetry: () => _login(restore: true),
+        onRetry: phase == LoginPhase.signOutFailed
+            ? _signOut
+            : () => _login(restore: true),
       ),
     );
   }

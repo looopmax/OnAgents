@@ -3,11 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/auth/login_page.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/main.dart';
+import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
 import 'fake_auth.dart';
 import 'local_test.dart' show MemoryLink, fixture;
+
+class _LogoutFailure extends FakeAuth {
+  @override
+  Future<void> signOut() async {
+    await super.signOut();
+    if (logouts == 1) throw AuthProblem.storage;
+  }
+}
 
 void main() {
   for (final size in const [Size(320, 640), Size(1320, 860), Size(568, 320)]) {
@@ -73,6 +82,37 @@ void main() {
     expect(find.byType(LocalPage), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'failed logout hides private routes until local cleanup succeeds',
+    (tester) async {
+      final auth = _LogoutFailure();
+      await tester.pumpWidget(
+        OnAgents(transport: MemoryLink(fixture(null)), auth: auth),
+      );
+      await tester.pumpAndSettle();
+      final workspace = tester.widget<WorkspacePage>(
+        find.byType(WorkspacePage),
+      );
+      Navigator.of(tester.element(find.byType(LocalPage))).push(
+        MaterialPageRoute<void>(builder: (_) => const Text('private chat')),
+      );
+      await tester.pumpAndSettle();
+      await workspace.onSignOut();
+      await tester.pumpAndSettle();
+      expect(find.text('private chat', skipOffstage: false), findsNothing);
+      expect(find.byType(WorkspacePage, skipOffstage: false), findsNothing);
+      expect(find.text('使用 GitHub 登录'), findsNothing);
+      expect(find.text('重试退出登录'), findsOneWidget);
+      await tester.tap(find.text('重试退出登录'));
+      await tester.pumpAndSettle();
+      expect(auth.logouts, 2);
+      expect(auth.attempts, 0);
+      expect(find.text('使用 GitHub 登录'), findsOneWidget);
+      expect(find.text('重试退出登录'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('invalidating a session removes all authenticated routes', (
     tester,

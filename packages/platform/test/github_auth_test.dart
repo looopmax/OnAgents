@@ -37,6 +37,8 @@ class MemoryAuth extends NativeAuth {
   Json? stored;
   Json? pending;
   bool failPendingCleanup = false;
+  bool failRemoval = false;
+  Future<void> Function()? beforeWrite;
   ({Json pending, Uri callback})? recovered;
   var opened = Completer<Uri>();
   var result = Completer<Uri>();
@@ -57,7 +59,12 @@ class MemoryAuth extends NativeAuth {
   @override
   Future<Json?> read() async => stored;
   @override
-  Future<void> save(Json? value) async => stored = value;
+  Future<void> save(Json? value) async {
+    if (value == null && failRemoval) throw AuthProblem.storage;
+    if (value != null) await beforeWrite?.call();
+    stored = value;
+  }
+
   @override
   Future<void> remember(Json? value) async {
     if (value == null && failPendingCleanup) throw AuthProblem.storage;
@@ -374,6 +381,51 @@ void main() {
       handler = (_) async => throw const SocketException('offline');
       await auth.signOut();
       expect(platform.stored, isNull);
+    },
+  );
+
+  test(
+    'failed local removal still requests logout and allows cleanup retry',
+    () async {
+      final auth = login();
+      platform.result.complete(platform.redirect.replace(query: 'code=first'));
+      await auth.signIn();
+      platform.failRemoval = true;
+      handler = (_) async => throw const SocketException('offline');
+      await expectLater(auth.signOut(), throwsA(AuthProblem.storage));
+      expect(auth.account, isNull);
+      expect(platform.stored, isNotNull);
+      expect(calls.last.url.path, '/auth/v1/logout');
+      expect(calls.last.url.queryParameters, {'scope': 'local'});
+      platform.failRemoval = false;
+      await auth.signOut();
+      expect(platform.stored, isNull);
+      expect(calls, hasLength(2));
+    },
+  );
+
+  test(
+    'logout removes an old session even if a racing rotation fails',
+    () async {
+      final auth = login();
+      platform.result.complete(platform.redirect.replace(query: 'code=first'));
+      await auth.signIn();
+      platform.stored!['expires_at'] = unixTime + 10;
+      final writing = Completer<void>();
+      final release = Completer<void>();
+      platform.beforeWrite = () async {
+        writing.complete();
+        await release.future;
+        throw AuthProblem.storage;
+      };
+      auth.resume();
+      await writing.future.timeout(const Duration(seconds: 2));
+      final logout = auth.signOut();
+      release.complete();
+      await logout;
+      expect(auth.account, isNull);
+      expect(platform.stored, isNull);
+      expect(calls.last.url.path, '/auth/v1/logout');
     },
   );
 

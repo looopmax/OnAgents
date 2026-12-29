@@ -4,7 +4,14 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-enum LoginPhase { restoring, ready, authorizing, signingOut, signedIn }
+enum LoginPhase {
+  restoring,
+  ready,
+  authorizing,
+  signingOut,
+  signOutFailed,
+  signedIn,
+}
 
 class LoginPage extends StatelessWidget {
   const LoginPage({
@@ -66,6 +73,7 @@ class LoginPage extends StatelessWidget {
   Widget _content() {
     final waiting = phase == LoginPhase.authorizing;
     final ready = phase == LoginPhase.ready;
+    final retryLogout = phase == LoginPhase.signOutFailed;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,12 +101,18 @@ class LoginPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 38),
-        Text('登录', style: type(29, weight: FontWeight.w700)),
+        Text(switch (phase) {
+          LoginPhase.signOutFailed => '退出未完成',
+          LoginPhase.signingOut => '退出登录',
+          _ => '登录',
+        }, style: type(29, weight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Text(
-          waiting ? '请在浏览器中完成 GitHub 授权，然后返回这里。' : '连接你的设备，与智能体一起工作。',
-          style: type(15, color: subtle, height: 1.6),
-        ),
+        Text(switch (phase) {
+          LoginPhase.signOutFailed => '本机仍可能保留登录状态。请检查存储权限后重试。',
+          LoginPhase.signingOut => '正在清除这台设备的登录状态。',
+          LoginPhase.authorizing => '请在浏览器中完成 GitHub 授权，然后返回这里。',
+          _ => '连接你的设备，与智能体一起工作。',
+        }, style: type(15, color: subtle, height: 1.6)),
         const SizedBox(height: 26),
         SizedBox(
           width: double.infinity,
@@ -112,9 +126,16 @@ class LoginPage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(11),
               ),
             ),
-            onPressed: ready ? onLogin : null,
-            icon: ready
-                ? const Icon(LucideIcons.github, size: 21)
+            onPressed: switch (phase) {
+              LoginPhase.ready => onLogin,
+              LoginPhase.signOutFailed => onRetry,
+              _ => null,
+            },
+            icon: ready || retryLogout
+                ? Icon(
+                    retryLogout ? LucideIcons.logOut : LucideIcons.github,
+                    size: 21,
+                  )
                 : const SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
@@ -124,6 +145,7 @@ class LoginPage extends StatelessWidget {
                 LoginPhase.ready => '使用 GitHub 登录',
                 LoginPhase.authorizing => '正在等待 GitHub 授权',
                 LoginPhase.signingOut => '正在退出登录',
+                LoginPhase.signOutFailed => '重试退出登录',
                 _ => '正在恢复登录',
               },
               textAlign: TextAlign.center,

@@ -235,16 +235,23 @@ class GitHubLogin implements GitHubAuth {
     _session = null;
     try {
       await _writing;
+    } catch (_) {
+      // A failed rotation may leave the previous session on disk. Still
+      // attempt removal once the concurrent write has finished.
+    }
+    try {
       await platform.save(null);
     } catch (_) {
       throw AuthProblem.storage;
-    }
-    if (old != null) {
-      // Local removal is authoritative even if the device is offline.
-      try {
-        await _api!.logout(old);
-      } on AuthProblem {
-        return;
+    } finally {
+      // Revoke this device's session even if local cleanup needs a retry.
+      // Being offline must neither block local logout nor hide a disk error.
+      if (old != null) {
+        try {
+          await _api!.logout(old);
+        } on AuthProblem {
+          // Local removal is authoritative when offline.
+        }
       }
     }
   }
