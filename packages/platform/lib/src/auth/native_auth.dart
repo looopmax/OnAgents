@@ -211,7 +211,8 @@ class _LoopbackBrowser {
 body{margin:0;display:grid;min-height:100vh;place-items:center;
 background:#f5f8f4;color:#192825;font:16px/1.7 system-ui,sans-serif}
 main{padding:2rem}header{font-size:22px;letter-spacing:-.6px;font-weight:700}
-b{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:10px;
+b{display:inline-block;text-align:center;vertical-align:middle;
+width:34px;height:34px;line-height:34px;margin-right:10px;
 background:#183a33;border-radius:9px;color:#ffb35c}
 h1{margin:2rem 0 .5rem;font-size:clamp(23px,5vw,30px)}
 p{margin:0;color:#536b61}

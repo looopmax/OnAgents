@@ -123,7 +123,25 @@ class GitHubLogin implements GitHubAuth {
     try {
       final api = _api = SupabaseAuth(await loadProject(), _client);
       _check(epoch);
-      final verifier = newVerifier();
+      final session = await _authorize(api, epoch);
+      await _store(session, epoch);
+      _accept(session, epoch);
+    } on TimeoutException {
+      throw AuthProblem.timeout;
+    } on AuthProblem {
+      rethrow;
+    } catch (_) {
+      throw AuthProblem.storage;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  // Clean up the one-use verifier before publishing or persisting a session.
+  // Otherwise a failed cleanup would show the login page with a live account.
+  Future<AuthSession> _authorize(SupabaseAuth api, int epoch) async {
+    final verifier = newVerifier();
+    try {
       await platform.remember({
         'origin': api.project.origin.origin,
         'verifier': verifier,
@@ -134,21 +152,12 @@ class GitHubLogin implements GitHubAuth {
           .authorize(api.authorization(platform.redirect, verifier))
           .timeout(timeout);
       _check(epoch);
-      final session = await api.exchange(platform.redirect, uri, verifier);
-      await _store(session, epoch);
-      _accept(session, epoch);
-    } on TimeoutException {
-      throw AuthProblem.timeout;
-    } on AuthProblem {
-      rethrow;
-    } catch (_) {
-      throw AuthProblem.storage;
+      return await api.exchange(platform.redirect, uri, verifier);
     } finally {
       try {
         await platform.cancel();
-        await platform.remember(null);
       } finally {
-        _busy = false;
+        await platform.remember(null);
       }
     }
   }

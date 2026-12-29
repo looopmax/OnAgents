@@ -36,9 +36,10 @@ class MemoryAuth extends NativeAuth {
   bool hostRefreshes = false;
   Json? stored;
   Json? pending;
+  bool failPendingCleanup = false;
   ({Json pending, Uri callback})? recovered;
-  final opened = Completer<Uri>();
-  final result = Completer<Uri>();
+  var opened = Completer<Uri>();
+  var result = Completer<Uri>();
 
   @override
   Future<Uri> authorize(Uri url) async {
@@ -58,7 +59,11 @@ class MemoryAuth extends NativeAuth {
   @override
   Future<void> save(Json? value) async => stored = value;
   @override
-  Future<void> remember(Json? value) async => pending = value;
+  Future<void> remember(Json? value) async {
+    if (value == null && failPendingCleanup) throw AuthProblem.storage;
+    pending = value;
+  }
+
   @override
   Future<({Json pending, Uri callback})?> recover() async => recovered;
 }
@@ -238,6 +243,29 @@ void main() {
     await result;
     expect(platform.pending, isNull);
     expect(calls, isEmpty);
+  });
+
+  test('cleanup failure cannot leave a hidden signed-in account', () async {
+    platform.failPendingCleanup = true;
+    final auth = login();
+    final signingIn = auth.signIn();
+    await platform.opened.future;
+    platform.result.complete(platform.redirect.replace(query: 'code=valid'));
+    await expectLater(signingIn, throwsA(AuthProblem.storage));
+    expect(calls, hasLength(1));
+    expect(auth.account, isNull);
+    expect(platform.stored, isNull);
+    platform
+      ..failPendingCleanup = false
+      ..opened = Completer<Uri>()
+      ..result = Completer<Uri>();
+    final retry = auth.signIn();
+    await platform.opened.future;
+    platform.result.complete(platform.redirect.replace(query: 'code=retry'));
+    await retry;
+    expect(auth.account?.id, 'one');
+    expect(platform.pending, isNull);
+    expect(platform.stored?['user_id'], 'one');
   });
 
   test('cancelling while exchanging ignores late responses', () async {
