@@ -10,6 +10,7 @@ onagents-core.workspace = true
 onagents-cluster.workspace = true
 onagents-scheduler.workspace = true
 onagents-memory.workspace = true
+sha2.workspace = true
 fs2.workspace = true
 prost.workspace = true
 serde.workspace = true
@@ -21,7 +22,6 @@ libc.workspace = true
 
 [dev-dependencies]
 onagents-models.workspace = true
-sha2.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dev-dependencies]

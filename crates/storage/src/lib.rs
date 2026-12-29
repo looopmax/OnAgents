@@ -7,7 +7,7 @@ pub fn account_message(kind: &str) -> bool {
     matches!(kind, CHAT_KIND | GROUP_KIND)
 }
 mod device;
-pub use conversations::{ChatJob, ConversationStore};
+pub use conversations::{ChatJob, ConversationStore, DesignJob};
 mod hosts;
 pub use hosts::HostStore;
 mod lease;

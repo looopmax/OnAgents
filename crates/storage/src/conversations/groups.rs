@@ -249,12 +249,26 @@ pub(super) fn history(
                 lines.remove(i);
             }
         }
-        let limit = 2380 / count.max(1);
+        let material = briefs::material(conn, &cmd.owner, &cmd.thread, &goal.id)?;
+        let used = material.as_deref().map_or(0, |s| s.chars().count());
+        let limit = 2380usize.saturating_sub(used) / count.max(1);
         for line in lines.iter_mut().rev().take(count) {
-            if line.text.chars().count() > limit {
-                line.text = line.text.chars().take(limit - 1).collect();
-                line.text.push('…');
+            line.text = onagents_memory::bounded_excerpt(&line.text, limit);
+        }
+        if let Some(mut body) = material {
+            // Preserve all member contributions within the 16-line relay cap.
+            if lines.len() == 16 {
+                let first = lines.remove(0);
+                if count == 16 {
+                    body.push_str(&format!("\n分工摘要　{}", first.text));
+                }
             }
+            lines.push(ChatMessage {
+                author: "goal-context".into(),
+                name: "目标资料".into(),
+                text: body,
+                ..Default::default()
+            });
         }
     }
     Ok(lines)

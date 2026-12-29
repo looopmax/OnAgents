@@ -445,3 +445,315 @@ fn remote_goal_keeps_a_valid_context_after_many_short_group_posts() {
     assert!(task.history.iter().any(|m| m.text == "第27条"));
     assert!(task.history.iter().all(|m| m.text != "第0条"));
 }
+
+#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+mod reviewed {
+    use super::*;
+    use onagents_scheduler::brief::Selection;
+    use onagents_tools::linux::LinuxFiles;
+    use std::fs;
+
+    fn request(path: &str) -> ConversationCommand {
+        ConversationCommand {
+            action: ConversationAction::PrepareGoal as i32,
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            text: "核实一份资料".into(),
+            goal_options: Some(GoalOptions {
+                paths: vec![path.into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn prepare(a: &mut Device, path: &str, id: &str) -> ConversationCommand {
+        let cmd = request(path);
+        a.db.prepare_goal(&cmd, id, &[11; 32], &a.dir, |paths| {
+            Selection::inspect(&LinuxFiles, paths)
+        })
+        .unwrap();
+        let review = a.view().review.unwrap();
+        assert_eq!(review.sources[0].path, path);
+        ConversationCommand {
+            action: ConversationAction::ApproveGoal as i32,
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: review.id,
+            allow_files: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn approval_is_local_single_use_and_the_context_disappears_on_stop() {
+        let mut a = Device::new("A");
+        a.create(&["writer", "remote/agent-B"], 0).unwrap();
+        let temporary = tempfile::tempdir().unwrap();
+        let path = temporary.path().join("private.txt");
+        fs::write(&path, "仅限本次的样本").unwrap();
+        let mut cmd = prepare(&mut a, path.to_str().unwrap(), "prepare");
+        cmd.allow_files = false;
+        assert!(a
+            .db
+            .approve_goal(&cmd, "forged", &[2; 32], &a.dir, |_| panic!("no grant"))
+            .is_err());
+        assert!(a.view().review.is_some());
+        cmd.allow_files = true;
+        a.db.approve_goal(&cmd, "approved", &[3; 32], &a.dir, |files| {
+            files.read(&LinuxFiles)
+        })
+        .unwrap();
+        a.db.approve_goal(&cmd, "approved", &[3; 32], &a.dir, |_| panic!("replay"))
+            .unwrap();
+        assert!(a
+            .db
+            .approve_goal(&cmd, "repeat", &[5; 32], &a.dir, |_| panic!("consumed"))
+            .is_err());
+        let view = a.view();
+        assert!(view.review.is_none());
+        assert_eq!(view.messages.len(), 1);
+        assert!(!view.messages[0].text.contains("样本"));
+        let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(job
+            .history
+            .iter()
+            .any(|m| m.text.contains("仅限本次的样本")));
+        assert!(!job.history.iter().any(|m| m.text.contains("private.txt")));
+        a.apply(ConversationCommand {
+            action: ConversationAction::StopGoal as i32,
+            thread: THREAD.into(),
+            goal_id: "approved".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(briefs::material(&a.db.conn, OWNER, THREAD, "approved")
+            .unwrap()
+            .is_none());
+        let job = a.say("新的问题", "writer").unwrap().unwrap();
+        assert!(!job.history.iter().any(|m| m.text.contains("样本")));
+        let (count, hash): (u32, Vec<u8>) =
+            a.db.conn
+                .query_row("SELECT count(*),bindings FROM goal_approvals", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(hash.len(), 32);
+    }
+
+    #[test]
+    fn replacing_a_document_or_changing_the_team_invalidates_approval() {
+        let mut a = Device::new("A");
+        a.create(&["writer", "remote/agent-B"], 0).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("notes.md");
+        fs::write(&path, "允许的资料").unwrap();
+        let cmd = prepare(&mut a, path.to_str().unwrap(), "prep-a");
+        let replacement = temp.path().join("replacement.md");
+        fs::write(&replacement, "更换的资料").unwrap();
+        fs::rename(&replacement, &path).unwrap();
+        assert!(a
+            .db
+            .approve_goal(&cmd, "a", &[3; 32], &a.dir, |files| files.read(&LinuxFiles))
+            .is_err());
+        assert!(a.view().goal.is_none());
+        assert!(!a.view().review.unwrap().error.is_empty());
+        assert!(a
+            .db
+            .approve_goal(&cmd, "a", &[3; 32], &a.dir, |_| panic!("grant spent"))
+            .is_err());
+        a.db.discard_goal(
+            &ConversationCommand {
+                action: ConversationAction::DiscardGoal as i32,
+                owner: OWNER.into(),
+                thread: THREAD.into(),
+                goal_id: cmd.goal_id,
+                ..Default::default()
+            },
+            "discard",
+            &[6; 32],
+        )
+        .unwrap();
+        let new = prepare(&mut a, path.to_str().unwrap(), "prep-b");
+        a.create(&["writer", "remote/agent-C"], 1).unwrap();
+        assert!(a
+            .db
+            .approve_goal(&new, "b", &[7; 32], &a.dir, |_| panic!("team changed"))
+            .is_err());
+        a.db.stop_account_goals(OWNER).unwrap();
+        assert!(a.view().review.is_none());
+        assert!(a.texts().is_empty());
+    }
+
+    #[test]
+    fn recall_projects_only_successful_goals_from_the_same_roster_and_stays_bounded() {
+        let mut a = Device::new("A");
+        let mut reviewer = a.db.view(OWNER, "", 0).unwrap().agents[0].clone();
+        reviewer.id = "reviewer".into();
+        reviewer.revision = 0;
+        a.apply(ConversationCommand {
+            action: ConversationAction::SaveAgent as i32,
+            thread: "agent/reviewer".into(),
+            agent: Some(reviewer),
+            ..Default::default()
+        })
+        .unwrap();
+        a.create(&["writer", "reviewer"], 0).unwrap();
+        for n in 0..5 {
+            let mut cmd = goal_cmd();
+            cmd.text = format!("已完成第{n}份");
+            a.apply(cmd).unwrap();
+            for answer in ["1 | 负责校对", "校对内容", &format!("第{n}份成果")] {
+                let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+                a.db.finish(&job, Ok(answer.into())).unwrap();
+            }
+            assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+        }
+        let mut recall = request("unused.txt");
+        recall.goal_options = Some(GoalOptions {
+            recall: true,
+            ..Default::default()
+        });
+        a.db.prepare_goal(&recall, "recall", &[21; 32], &a.dir, |paths| {
+            Selection::inspect(&LinuxFiles, paths)
+        })
+        .unwrap();
+        let preview = a.view().review.unwrap();
+        assert!(!preview.memory.contains("第0份") && !preview.memory.contains("第1份"));
+        assert!(preview.memory.contains("第2份成果") && preview.memory.contains("第4份成果"));
+        let approve = ConversationCommand {
+            action: ConversationAction::ApproveGoal as i32,
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: preview.id,
+            ..Default::default()
+        };
+        a.db.approve_goal(&approve, "launch", &[22; 32], &a.dir, |_| {
+            panic!("memory grants no files")
+        })
+        .unwrap();
+        let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(job
+            .history
+            .iter()
+            .any(|m| m.name == "目标资料" && m.text.contains("第2份成果")));
+        a.db.finish(&job, Err("interrupted".into())).unwrap();
+        a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+        a.create(&["writer", "remote/agent-B"], 1).unwrap();
+        a.db.prepare_goal(&recall, "after-change", &[23; 32], &a.dir, |paths| {
+            Selection::inspect(&LinuxFiles, paths)
+        })
+        .unwrap();
+        assert!(a.view().review.unwrap().memory.is_empty());
+    }
+
+    #[test]
+    fn explicitly_skipping_questions_sends_no_answer_or_implicit_approval() {
+        use onagents_core::ui::UiEvent;
+        let mut a = Device::new("A");
+        a.create(&["writer", "remote/agent-B"], 0).unwrap();
+        let mut cmd = request("ignored");
+        cmd.goal_options = Some(GoalOptions {
+            ask: true,
+            ..Default::default()
+        });
+        let job =
+            a.db.prepare_goal(&cmd, "prepare", &[21; 32], &a.dir, |paths| {
+                Selection::inspect(&LinuxFiles, paths)
+            })
+            .unwrap()
+            .unwrap();
+        assert!(a.view().review.unwrap().designing);
+        a.db.finish_design(&job,Ok(r#"{"title":"隐藏问题","fields":[{"label":"必答问题","kind":"text","required":true}],"actions":["回答"]}"#.into()));
+        assert!(a.view().review.unwrap().surface.is_some());
+        let mut approve = ConversationCommand {
+            action: ConversationAction::ApproveGoal as i32,
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: job.id.clone(),
+            ..Default::default()
+        };
+        let deny = |a: &mut Device, cmd: &ConversationCommand| {
+            assert!(a
+                .db
+                .approve_goal(cmd, "confirm", &[22; 32], &a.dir, |_| panic!("no files"))
+                .is_err());
+            assert!(a.view().goal.is_none());
+        };
+        deny(&mut a, &approve);
+        approve.skip_questions = true;
+        approve.allow_files = true;
+        deny(&mut a, &approve);
+        approve.allow_files = false;
+        approve.answer = Some(UiEvent {
+            surface_id: job.id,
+            version: 1,
+            action: 1,
+            ..Default::default()
+        });
+        deny(&mut a, &approve);
+        approve.answer = None;
+        a.db.approve_goal(&approve, "confirm", &[22; 32], &a.dir, |_| {
+            panic!("no files")
+        })
+        .unwrap();
+        let run = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(run.history.is_empty());
+        assert!(!run.text.contains("隐藏问题"));
+        assert_eq!(
+            a.db.conn
+                .query_row("SELECT answered FROM goal_approvals", [], |r| r
+                    .get::<_, u32>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn discarded_design_cannot_replace_or_approve_a_new_review() {
+        let mut a = Device::new("A");
+        a.create(&["writer", "remote/agent-B"], 0).unwrap();
+        let mut cmd = request("ignored");
+        cmd.goal_options = Some(GoalOptions {
+            ask: true,
+            ..Default::default()
+        });
+        let old =
+            a.db.prepare_goal(&cmd, "p1", &[31; 32], &a.dir, |paths| {
+                Selection::inspect(&LinuxFiles, paths)
+            })
+            .unwrap()
+            .unwrap();
+        let discard = ConversationCommand {
+            action: ConversationAction::DiscardGoal as i32,
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: old.id.clone(),
+            ..Default::default()
+        };
+        a.db.discard_goal(&discard, "d1", &[32; 32]).unwrap();
+        let fresh =
+            a.db.prepare_goal(&cmd, "p2", &[33; 32], &a.dir, |paths| {
+                Selection::inspect(&LinuxFiles, paths)
+            })
+            .unwrap()
+            .unwrap();
+        assert_ne!(old.id, fresh.id);
+        a.db.finish_design(
+            &old,
+            Ok(r#"{"title":"旧问题","fields":[],"actions":["跳过"]}"#.into()),
+        );
+        assert!(a.view().review.unwrap().designing);
+        a.db.finish_design(
+            &fresh,
+            Ok(
+                r#"{"title":"危险操作","fields":[],"actions":["同意"],"url":"file:///tmp/hidden"}"#
+                    .into(),
+            ),
+        );
+        let preview = a.view().review.unwrap();
+        assert!(!preview.error.is_empty() && preview.surface.is_none());
+        assert!(a.view().goal.is_none());
+    }
+}

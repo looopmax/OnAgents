@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
+import 'goal_review_smoke.dart';
 import 'smoke_support.dart';
 
 Future<T> until<T>(
@@ -246,6 +247,11 @@ Future<void> main(List<String> args) async {
     );
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
     await sharedGroup(a, b, c, atA, atB, control);
+    try {
+      await exerciseGoalReview(a, b, atB, control);
+    } on ChatFailure catch (error) {
+      throw StateError('Goal review failed: ${error.message}');
+    }
     const paused = 'group/switch';
     await b.request(
       ConversationCommand(

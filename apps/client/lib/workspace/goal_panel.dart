@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'goal_review.dart';
 
 Future<bool> editGoal(BuildContext context, WorkspaceController state) async =>
     await panel<bool>(context, '提交协作目标', _GoalEditor(state), width: 520) ??
@@ -21,6 +23,9 @@ class _GoalEditorState extends State<_GoalEditor> {
   final objective = TextEditingController();
   String? error;
   bool busy = false;
+  bool askLocal = false;
+  bool recall = false;
+  List<String> paths = const [];
 
   @override
   void dispose() {
@@ -31,6 +36,20 @@ class _GoalEditorState extends State<_GoalEditor> {
   ChatGroup? get group => widget.state.group;
   List<String> get members => group?.agentIds ?? const [];
   ChatAgent? get lead => widget.state.findAgent(group?.lead ?? '');
+  ChatAgent? get localDesigner {
+    final localLead = lead;
+    if (localLead != null && !localLead.id.startsWith('remote/')) {
+      return localLead;
+    }
+    return widget.state.book.agents.firstOrNull;
+  }
+
+  bool get canAskLocally {
+    final designer = localDesigner;
+    return widget.state.canPrepareGoal &&
+        designer != null &&
+        widget.state.modelReady(designer.backend);
+  }
 
   bool get validObjective {
     final text = objective.text.trim();
@@ -38,12 +57,19 @@ class _GoalEditorState extends State<_GoalEditor> {
   }
 
   Future<void> _start() async {
-    if (!validObjective || !widget.state.canStartGoal || busy) return;
+    if (!validObjective || busy) return;
+    final options = GoalOptions(ask: askLocal, recall: recall, paths: paths);
+    final useReview = options.ask || options.recall || options.paths.isNotEmpty;
+    if (useReview ? !widget.state.canPrepareGoal : !widget.state.canStartGoal) {
+      return;
+    }
     setState(() {
       error = null;
       busy = true;
     });
-    final ok = await widget.state.startGoal(objective.text.trim());
+    final ok = useReview
+        ? await widget.state.prepareGoal(objective.text.trim(), options)
+        : await widget.state.startGoal(objective.text.trim());
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -53,6 +79,25 @@ class _GoalEditorState extends State<_GoalEditor> {
         error = '目标未能开始，请检查群组状态后重试。';
       });
     }
+  }
+
+  Future<void> _chooseFiles() async {
+    if (busy || !widget.state.canPrepareGoal) return;
+    final chosen = await chooseDocuments();
+    if (!mounted || chosen.isEmpty) return;
+    final unique = chosen.toSet().toList();
+    final supported = unique.every((path) {
+      final lower = path.toLowerCase();
+      return lower.endsWith('.md') || lower.endsWith('.txt');
+    });
+    if (unique.length > 3 || !supported) {
+      setState(() => error = '请选择 1 到 3 个 Markdown 或文本文件。');
+      return;
+    }
+    setState(() {
+      paths = unique;
+      error = null;
+    });
   }
 
   @override
@@ -106,15 +151,117 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: 7),
             Text(
-              '调用预算：${members.length + 1} 次 · 最长 20 分钟',
+              '调用预算：${members.length + 1 + (askLocal ? 1 : 0)} 次${askLocal ? '（含本机提问）' : ''} · 执行最多 20 分钟',
               style: type(13, color: body),
             ),
           ],
         ),
       ),
+      const SizedBox(height: 12),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('可选准备与审核', style: type(13, weight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              '全部默认关闭；不选时直接开始。准备后的审核须在 10 分钟内确认。',
+              style: type(12, color: subtle),
+            ),
+            const SizedBox(height: 5),
+            CheckboxListTile(
+              key: const ValueKey('goal-ask-local'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: askLocal,
+              onChanged: !busy && canAskLocally
+                  ? (value) => setState(() => askLocal = value ?? false)
+                  : null,
+              title: Text('先由本机成员提问', style: type(13, color: body)),
+              subtitle: Text(
+                canAskLocally
+                    ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
+                    : '需要本机成员和可用的本机模型。',
+                style: type(11, color: subtle),
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            CheckboxListTile(
+              key: const ValueKey('goal-recall'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: recall,
+              onChanged: !busy && widget.state.canPrepareGoal
+                  ? (value) => setState(() => recall = value ?? false)
+                  : null,
+              title: Text('引用已完成群目标摘录', style: type(13, color: body)),
+              subtitle: Text(
+                '摘录会发给成员模型，可能被复述；请勿提供密码。',
+                style: type(11, color: subtle),
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('goal-choose-files'),
+                    onPressed: !busy && widget.state.canPrepareGoal
+                        ? _chooseFiles
+                        : null,
+                    icon: const Icon(LucideIcons.fileText, size: 15),
+                    label: Text(
+                      paths.isEmpty
+                          ? '选择本机资料（最多 3 个）'
+                          : '已选择 ${paths.length} 个本机资料',
+                    ),
+                  ),
+                ),
+                if (paths.isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('goal-clear-files'),
+                    tooltip: '清除已选资料',
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => paths = const []),
+                    icon: const Icon(LucideIcons.x, size: 16),
+                  ),
+              ],
+            ),
+            if (paths.isNotEmpty) ...[
+              for (final path in paths)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    path.replaceAll('\\', '/').split('/').last,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: type(11, color: body),
+                  ),
+                ),
+              Text(
+                '准备时核验实际版本和大小，总计上限 12 KiB。本机路径和未选资料不会发送给成员。',
+                style: type(11, color: subtle, height: 1.45),
+              ),
+            ],
+            if (!widget.state.canPrepareGoal)
+              Text(
+                '当前设备暂不能创建审核；直接协作流程仍按群组状态决定。',
+                style: type(11, color: subtle),
+              ),
+          ],
+        ),
+      ),
       const SizedBox(height: 10),
       Text(
-        '只使用本次群聊内容和成员智能体已有能力，不授予工具或文件权限。只有点击「开始协作」才会执行。',
+        '直接开始只使用群聊内容和成员智能体已有能力。可选审核会明确列出额外内容；不会授予工具权限。',
         style: type(12, color: subtle, height: 1.55),
       ),
       if (error != null) ...[
@@ -132,7 +279,12 @@ class _GoalEditorState extends State<_GoalEditor> {
           const SizedBox(width: 8),
           FilledButton.icon(
             key: const ValueKey('start-goal'),
-            onPressed: busy || !widget.state.canStartGoal || !validObjective
+            onPressed:
+                busy ||
+                    !(askLocal || recall || paths.isNotEmpty
+                        ? widget.state.canPrepareGoal
+                        : widget.state.canStartGoal) ||
+                    !validObjective
                 ? null
                 : _start,
             icon: busy
@@ -141,7 +293,9 @@ class _GoalEditorState extends State<_GoalEditor> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(LucideIcons.play, size: 16),
-            label: const Text('开始协作'),
+            label: Text(
+              askLocal || recall || paths.isNotEmpty ? '准备并审核' : '开始协作',
+            ),
           ),
         ],
       ),
@@ -315,6 +469,9 @@ class GoalProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (state.review != null) {
+      return GoalReviewProgress(state: state, compact: compact);
+    }
     final goal = state.goal;
     if (goal == null) return const SizedBox.shrink();
     final total = goal.steps.length;

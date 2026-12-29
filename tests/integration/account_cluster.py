@@ -95,6 +95,16 @@ def main():
                 result = ai.count(request.get("host", "B"))
             elif action == "texts":
                 result = ai.last_texts(request.get("host", "B"))
+            elif action == "inference-at":
+                result = ai.texts_at(request.get("host", "B"), request["request"])
+            elif action == "create-review-file":
+                path = homes["A"] / "review-evidence.txt"
+                path.write_text(request["contents"], encoding="utf-8")
+                result = str(path)
+            elif action == "replace-review-file":
+                path = homes["A"] / "review-evidence.txt"
+                path.write_text(request["contents"], encoding="utf-8")
+                result = str(path)
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "replay":

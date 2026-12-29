@@ -67,6 +67,9 @@ fn persist(
     )
     .map_err(db)?;
     if authority {
+        if goal.state() != GoalState::GoalActive {
+            briefs::terminal(conn, owner, thread, goal)?;
+        }
         groups::share_goal(conn, owner, thread, goal)?;
     }
     Ok(())
@@ -104,7 +107,7 @@ pub(super) fn replica(
     Ok(())
 }
 
-fn team(
+pub(super) fn team(
     conn: &Connection,
     owner: &str,
     group: &ChatGroup,
@@ -333,6 +336,7 @@ impl ConversationStore {
     /// Leave a read-only terminal record and enqueue any remote cancellation
     /// under the original account.
     pub fn stop_account_goals(&mut self, owner: &str) -> Result<(), String> {
+        self.reviews.retain(|(user, _), _| user != owner);
         let tx = self.conn.transaction().map_err(db)?;
         let pending = tx
             .prepare(
@@ -363,6 +367,7 @@ impl ConversationStore {
         dir: &GroupDirectory,
         mut can_infer: bool,
     ) -> Result<Option<ChatJob>, String> {
+        self.retire_expired_reviews();
         let tx = self.conn.transaction().map_err(db)?;
         let work = tx
             .prepare(

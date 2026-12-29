@@ -18,6 +18,7 @@ pub struct TextInvocation {
 pub(super) struct TextSlot {
     pub activity: String,
     ticket: TextTicket,
+    mode: Mode,
     started: Instant,
 }
 
@@ -138,11 +139,44 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
         Ok(self.reserve_text(activity, chat(&system, &prompt, None)))
     }
 
+    /// The local review step can author a form, never choose files or
+    /// issue a read grant. Use the same constrained mode as task setup.
+    pub fn begin_goal_design(
+        &mut self,
+        activity: &str,
+        member: &Member,
+        objective: &str,
+        env: Environment,
+    ) -> Result<TextInvocation, String> {
+        if self.stopping || self.active.is_some() || env.installing.is_some() {
+            return Err("本机暂时无法推理。".into());
+        }
+        self.capacity(env.can_run)?;
+        if activity.is_empty()
+            || activity.len() > 96
+            || activity.chars().any(char::is_control)
+            || !onagents_core::device::valid_name(&member.name)
+            || member.instructions.trim().is_empty()
+            || member.instructions.chars().count() > 700
+            || objective.trim().is_empty()
+            || objective.chars().count() > onagents_scheduler::goals::MAX_OBJECTIVE
+            || objective.contains('\0')
+        {
+            return Err("请检查本机成员和目标。".into());
+        }
+        let call = onagents_scheduler::agent_loop::design(member, objective);
+        Ok(self.reserve_call(activity, call))
+    }
+
     fn reserve_text(&mut self, activity: &str, prompt: String) -> TextInvocation {
-        let call = Call::new(Mode::Text, prompt);
+        self.reserve_call(activity, Call::new(Mode::Text, prompt))
+    }
+
+    fn reserve_call(&mut self, activity: &str, call: Call) -> TextInvocation {
         let ticket = TextTicket(NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed));
         self.isolated = Some(TextSlot {
             ticket,
+            mode: call.mode,
             activity: activity.into(),
             started: Instant::now(),
         });
@@ -166,10 +200,11 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             .filter(|r| r.ticket == ticket)
             .ok_or("这次推理已经结束。")?;
         let elapsed = active.started.elapsed();
+        let mode = active.mode;
         self.isolated = None;
         let output = result?;
         if elapsed > LIMIT
-            || !Mode::Text.valid_usage(output.input_tokens, output.output_tokens)
+            || !mode.valid_usage(output.input_tokens, output.output_tokens)
             || output.text.trim().is_empty()
             || output.text.len() > MAX_TEXT
             || !output.turns.is_empty()

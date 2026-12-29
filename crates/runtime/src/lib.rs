@@ -13,6 +13,7 @@ pub use isolated::{TextInvocation, TextTicket};
 
 use onagents_core::{wire::*, PROTOCOL_VERSION};
 use onagents_models::{Call, Completion};
+pub use onagents_scheduler::brief::Selection as GoalSelection;
 use onagents_scheduler::{collaboration::Next, Conditions, Effect, Scheduler};
 pub use onagents_scheduler::{Journal, Repository};
 pub use onagents_tools::FileAccess;
@@ -101,6 +102,15 @@ pub struct Harness<S, F> {
 }
 
 impl<S: Repository, F: FileAccess> Harness<S, F> {
+    pub fn inspect_goal(&self, paths: &[String]) -> Result<GoalSelection, String> {
+        GoalSelection::inspect(self.scheduler.files(), paths)
+    }
+
+    /// The trusted embedding has committed a one-use approval.
+    pub fn read_goal(&self, files: GoalSelection) -> Result<Vec<String>, String> {
+        files.read(self.scheduler.files())
+    }
+
     pub fn new(repository: S, files: F) -> Self {
         Self {
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),

@@ -153,12 +153,83 @@ class WorkspaceController extends ChangeNotifier {
       selected.startsWith('group/') && book.thread == selected && book.hasGoal()
       ? book.goal
       : null;
+  GoalReview? get review =>
+      selected.startsWith('group/') &&
+          book.thread == selected &&
+          book.hasReview()
+      ? book.review
+      : null;
+
   bool get goalActive => goal?.state == GoalState.GOAL_ACTIVE;
+  bool get canPrepareGoal =>
+      book.supportsGoalReview && !isGroupGuest && canStartGoal;
+
+  Future<bool> prepareGoal(String objective, GoalOptions options) {
+    final text = objective.trim();
+    if (!canPrepareGoal ||
+        text.isEmpty ||
+        text.runes.length > 600 ||
+        (!options.ask && !options.recall && options.paths.isEmpty)) {
+      return Future.value(false);
+    }
+    final cmd = ConversationCommand(
+      action: ConversationAction.PREPARE_GOAL,
+      thread: selected,
+      text: text,
+      goalOptions: options.deepCopy(),
+    );
+    return _change(() => client.request(cmd));
+  }
+
+  Future<bool> approveGoal(
+    String reviewId, {
+    UiEvent? answer,
+    required bool allowFiles,
+    bool skipQuestions = false,
+  }) {
+    final current = review;
+    if (current == null ||
+        current.id != reviewId ||
+        current.designing ||
+        current.error.isNotEmpty ||
+        isGroupGuest ||
+        !canPostGroup ||
+        goalActive ||
+        generating ||
+        group?.revision != current.groupRevision ||
+        current.sources.isNotEmpty != allowFiles ||
+        current.hasSurface() != (answer != null || skipQuestions) ||
+        (skipQuestions && answer != null) ||
+        (answer != null && answer.surfaceId != current.surface.id)) {
+      return Future.value(false);
+    }
+    final cmd = ConversationCommand(
+      action: ConversationAction.APPROVE_GOAL,
+      thread: selected,
+      goalId: reviewId,
+      allowFiles: allowFiles,
+      skipQuestions: skipQuestions,
+      answer: answer?.deepCopy(),
+    );
+    return _change(() => client.request(cmd));
+  }
+
+  Future<bool> discardGoal(String reviewId) {
+    if (review == null || review!.id != reviewId) return Future.value(false);
+    final cmd = ConversationCommand(
+      action: ConversationAction.DISCARD_GOAL,
+      thread: selected,
+      goalId: reviewId,
+    );
+    return _change(() => client.request(cmd));
+  }
+
   bool get canStartGoal =>
       ready &&
       canPostGroup &&
       !generating &&
       !goalActive &&
+      review == null &&
       (session.supportsInference || group!.homeDeviceId.isNotEmpty) &&
       group!.agentIds.length >= 2 &&
       group!.agentIds.every(memberOnline) &&
@@ -243,7 +314,9 @@ class WorkspaceController extends ChangeNotifier {
     loaded = true;
     if (older.isEmpty) hasMore = next.hasMore;
     _poll?.cancel();
-    if ((next.pending != 0 || goalActive) && online && !_disposed) {
+    if ((next.pending != 0 || goalActive || review?.designing == true) &&
+        online &&
+        !_disposed) {
       _poll = Timer(const Duration(milliseconds: 400), _updateReply);
     }
   }
@@ -286,6 +359,7 @@ class WorkspaceController extends ChangeNotifier {
       }
       if (selected.startsWith('group/') &&
           (groupsChanged ||
+              review != null ||
               (next.unread[selected] ?? 0) > 0 ||
               book.messages.any((m) => m.state == ChatState.PUBLISHING))) {
         await _updateReply();
@@ -435,7 +509,7 @@ class WorkspaceController extends ChangeNotifier {
       return true;
     } catch (e) {
       if (generation == _generation) error = _message(e);
-      if ((book.pending != 0 || goalActive) && !_disposed) {
+      if ((book.pending != 0 || goalActive || review != null) && !_disposed) {
         _poll?.cancel();
         _poll = Timer(const Duration(seconds: 1), _updateReply);
       }

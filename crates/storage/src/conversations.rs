@@ -6,6 +6,8 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+mod briefs;
+pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
 pub mod remote;
@@ -17,6 +19,7 @@ const INTERRUPTED: &str = "上次生成已中断，消息已保留。";
 
 pub struct ConversationStore {
     conn: Connection,
+    reviews: std::collections::HashMap<(String, String), briefs::Review>,
     _lease: Option<File>,
 }
 
@@ -257,10 +260,12 @@ impl ConversationStore {
             [INTERRUPTED],
         )
         .map_err(db)?;
+        briefs::initialize(&conn)?;
         goals::initialize(&conn)?;
         groups::initialize(&conn)?;
         Ok(Self {
             conn,
+            reviews: Default::default(),
             _lease: lease,
         })
     }
@@ -366,6 +371,11 @@ impl ConversationStore {
                     params![cmd.owner, prefs.encode_to_vec()],
                 )
                 .map_err(db)?;
+            }
+            ConversationAction::PrepareGoal
+            | ConversationAction::ApproveGoal
+            | ConversationAction::DiscardGoal => {
+                return Err("此设备无法准备协作材料。".into());
             }
             ConversationAction::CancelReply => return Err("需由执行这条回复的服务停止。".into()),
         }
@@ -508,6 +518,13 @@ impl ConversationStore {
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
             if thread.starts_with("group/") {
                 view.goal = goals::get(&self.conn, owner, thread)?;
+                if view
+                    .goal
+                    .as_ref()
+                    .is_none_or(|g| g.state() != GoalState::GoalActive)
+                {
+                    view.review = self.preview(owner, thread);
+                }
             }
         }
         Ok(view)

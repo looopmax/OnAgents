@@ -3938,6 +3938,10 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ChatPreferences? preferences,
     $core.int? pending,
     $core.String? goalId,
+    GoalOptions? goalOptions,
+    $0.UiEvent? answer,
+    $core.bool? allowFiles,
+    $core.bool? skipQuestions,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -3951,6 +3955,10 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (preferences != null) result.preferences = preferences;
     if (pending != null) result.pending = pending;
     if (goalId != null) result.goalId = goalId;
+    if (goalOptions != null) result.goalOptions = goalOptions;
+    if (answer != null) result.answer = answer;
+    if (allowFiles != null) result.allowFiles = allowFiles;
+    if (skipQuestions != null) result.skipQuestions = skipQuestions;
     return result;
   }
 
@@ -3983,6 +3991,12 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: ChatPreferences.create)
     ..aI(10, _omitFieldNames ? '' : 'pending', fieldType: $pb.PbFieldType.OU3)
     ..aOS(11, _omitFieldNames ? '' : 'goalId')
+    ..aOM<GoalOptions>(12, _omitFieldNames ? '' : 'goalOptions',
+        subBuilder: GoalOptions.create)
+    ..aOM<$0.UiEvent>(13, _omitFieldNames ? '' : 'answer',
+        subBuilder: $0.UiEvent.create)
+    ..aOB(14, _omitFieldNames ? '' : 'allowFiles')
+    ..aOB(15, _omitFieldNames ? '' : 'skipQuestions')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4108,6 +4122,46 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasGoalId() => $_has(10);
   @$pb.TagNumber(11)
   void clearGoalId() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  GoalOptions get goalOptions => $_getN(11);
+  @$pb.TagNumber(12)
+  set goalOptions(GoalOptions value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasGoalOptions() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearGoalOptions() => $_clearField(12);
+  @$pb.TagNumber(12)
+  GoalOptions ensureGoalOptions() => $_ensure(11);
+
+  @$pb.TagNumber(13)
+  $0.UiEvent get answer => $_getN(12);
+  @$pb.TagNumber(13)
+  set answer($0.UiEvent value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasAnswer() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearAnswer() => $_clearField(13);
+  @$pb.TagNumber(13)
+  $0.UiEvent ensureAnswer() => $_ensure(12);
+
+  @$pb.TagNumber(14)
+  $core.bool get allowFiles => $_getBF(13);
+  @$pb.TagNumber(14)
+  set allowFiles($core.bool value) => $_setBool(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasAllowFiles() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearAllowFiles() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.bool get skipQuestions => $_getBF(14);
+  @$pb.TagNumber(15)
+  set skipQuestions($core.bool value) => $_setBool(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasSkipQuestions() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearSkipQuestions() => $_clearField(15);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -4267,6 +4321,8 @@ class ConversationView extends $pb.GeneratedMessage {
     AccountDirectory? accountDirectory,
     AccountAgent? remoteAgent,
     ChatGoal? goal,
+    GoalReview? review,
+    $core.bool? supportsGoalReview,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4284,6 +4340,9 @@ class ConversationView extends $pb.GeneratedMessage {
     if (accountDirectory != null) result.accountDirectory = accountDirectory;
     if (remoteAgent != null) result.remoteAgent = remoteAgent;
     if (goal != null) result.goal = goal;
+    if (review != null) result.review = review;
+    if (supportsGoalReview != null)
+      result.supportsGoalReview = supportsGoalReview;
     return result;
   }
 
@@ -4327,6 +4386,9 @@ class ConversationView extends $pb.GeneratedMessage {
         subBuilder: AccountAgent.create)
     ..aOM<ChatGoal>(15, _omitFieldNames ? '' : 'goal',
         subBuilder: ChatGoal.create)
+    ..aOM<GoalReview>(16, _omitFieldNames ? '' : 'review',
+        subBuilder: GoalReview.create)
+    ..aOB(17, _omitFieldNames ? '' : 'supportsGoalReview')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4466,6 +4528,274 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearGoal() => $_clearField(15);
   @$pb.TagNumber(15)
   ChatGoal ensureGoal() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  GoalReview get review => $_getN(15);
+  @$pb.TagNumber(16)
+  set review(GoalReview value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasReview() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearReview() => $_clearField(16);
+  @$pb.TagNumber(16)
+  GoalReview ensureReview() => $_ensure(15);
+
+  @$pb.TagNumber(17)
+  $core.bool get supportsGoalReview => $_getBF(16);
+  @$pb.TagNumber(17)
+  set supportsGoalReview($core.bool value) => $_setBool(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasSupportsGoalReview() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearSupportsGoalReview() => $_clearField(17);
+}
+
+/// Review is local to the ordering device. No paths, opaque file bindings,
+/// grant identifiers or form payloads travel in a shared progress event.
+class GoalOptions extends $pb.GeneratedMessage {
+  factory GoalOptions({
+    $core.bool? ask,
+    $core.bool? recall,
+    $core.Iterable<$core.String>? paths,
+  }) {
+    final result = create();
+    if (ask != null) result.ask = ask;
+    if (recall != null) result.recall = recall;
+    if (paths != null) result.paths.addAll(paths);
+    return result;
+  }
+
+  GoalOptions._();
+
+  factory GoalOptions.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalOptions.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalOptions',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'ask')
+    ..aOB(2, _omitFieldNames ? '' : 'recall')
+    ..pPS(3, _omitFieldNames ? '' : 'paths')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalOptions clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalOptions copyWith(void Function(GoalOptions) updates) =>
+      super.copyWith((message) => updates(message as GoalOptions))
+          as GoalOptions;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalOptions create() => GoalOptions._();
+  @$core.override
+  GoalOptions createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalOptions getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalOptions>(create);
+  static GoalOptions? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get ask => $_getBF(0);
+  @$pb.TagNumber(1)
+  set ask($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAsk() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAsk() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get recall => $_getBF(1);
+  @$pb.TagNumber(2)
+  set recall($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRecall() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRecall() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get paths => $_getList(2);
+}
+
+class GoalReview extends $pb.GeneratedMessage {
+  factory GoalReview({
+    $core.String? id,
+    $core.String? objective,
+    $core.int? groupRevision,
+    $core.int? expires,
+    $core.Iterable<Source>? sources,
+    $core.bool? recall,
+    $core.String? memory,
+    $core.String? designer,
+    $core.bool? designing,
+    $0.UiSurface? surface,
+    $core.String? error,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (objective != null) result.objective = objective;
+    if (groupRevision != null) result.groupRevision = groupRevision;
+    if (expires != null) result.expires = expires;
+    if (sources != null) result.sources.addAll(sources);
+    if (recall != null) result.recall = recall;
+    if (memory != null) result.memory = memory;
+    if (designer != null) result.designer = designer;
+    if (designing != null) result.designing = designing;
+    if (surface != null) result.surface = surface;
+    if (error != null) result.error = error;
+    return result;
+  }
+
+  GoalReview._();
+
+  factory GoalReview.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalReview.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalReview',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'objective')
+    ..aI(3, _omitFieldNames ? '' : 'groupRevision',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'expires', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<Source>(5, _omitFieldNames ? '' : 'sources',
+        subBuilder: Source.create)
+    ..aOB(6, _omitFieldNames ? '' : 'recall')
+    ..aOS(7, _omitFieldNames ? '' : 'memory')
+    ..aOS(8, _omitFieldNames ? '' : 'designer')
+    ..aOB(9, _omitFieldNames ? '' : 'designing')
+    ..aOM<$0.UiSurface>(10, _omitFieldNames ? '' : 'surface',
+        subBuilder: $0.UiSurface.create)
+    ..aOS(11, _omitFieldNames ? '' : 'error')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalReview clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalReview copyWith(void Function(GoalReview) updates) =>
+      super.copyWith((message) => updates(message as GoalReview)) as GoalReview;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalReview create() => GoalReview._();
+  @$core.override
+  GoalReview createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalReview getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalReview>(create);
+  static GoalReview? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get objective => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set objective($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasObjective() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearObjective() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get groupRevision => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set groupRevision($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasGroupRevision() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearGroupRevision() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get expires => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set expires($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasExpires() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearExpires() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $pb.PbList<Source> get sources => $_getList(4);
+
+  @$pb.TagNumber(6)
+  $core.bool get recall => $_getBF(5);
+  @$pb.TagNumber(6)
+  set recall($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRecall() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRecall() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get memory => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set memory($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMemory() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMemory() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get designer => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set designer($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDesigner() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDesigner() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.bool get designing => $_getBF(8);
+  @$pb.TagNumber(9)
+  set designing($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasDesigning() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearDesigning() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $0.UiSurface get surface => $_getN(9);
+  @$pb.TagNumber(10)
+  set surface($0.UiSurface value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSurface() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSurface() => $_clearField(10);
+  @$pb.TagNumber(10)
+  $0.UiSurface ensureSurface() => $_ensure(9);
+
+  @$pb.TagNumber(11)
+  $core.String get error => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set error($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasError() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearError() => $_clearField(11);
 }
 
 class GoalStep extends $pb.GeneratedMessage {

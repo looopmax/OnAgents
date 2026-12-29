@@ -30,6 +30,18 @@ fn excerpt(s: &str, limit: usize) -> String {
     format!("{head} […] {tail}")
 }
 
+/// A hard character budget for a view that must retain both ends of a
+/// long observation. The immutable source is never rewritten.
+pub fn bounded_excerpt(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_owned();
+    }
+    if limit < 8 {
+        return text.chars().take(limit).collect();
+    }
+    excerpt(text, limit - " […] ".chars().count())
+}
+
 impl Exchange {
     pub fn abbreviated(&self) -> Self {
         Self {

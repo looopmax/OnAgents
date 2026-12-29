@@ -90,8 +90,9 @@ pub fn prompt(goal: &ChatGoal) -> Result<String, String> {
                 .map(|(i, s)| format!("{} {}", i + 1, s.name))
                 .collect::<Vec<_>>()
                 .join("、");
+            let count = goal.steps.len() - 2;
             format!(
-                "你负责群内分工。参与成员依次是{team}。按名单给每人一项具体、互补的工作，后面的成员可以利用前面的成果。每人一行，格式为「序号 | 任务内容」，先写数字，任务各限 80 字。只输出分工，最后由你汇总。"
+                "你负责群内分工。共 {count} 位执行成员，依次是{team}。按名单给每人一项具体、互补的工作，后面的成员可以利用前面的成果。每行格式为「序号 | 任务内容」，任务各限 80 字。只输出 {count} 行，到第 {count} 行结束。最后由你汇总。"
             )
         }
         GoalRole::GoalContribute => format!(

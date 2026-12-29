@@ -261,6 +261,19 @@ class _AgentSurfaceState extends State<AgentSurface> {
   }
 }
 
+/// Protocol option IDs start at one. The pending review and the final
+/// receipt must display the same values as the Harness.
+String agentAnswerText(UiField f, UiAnswer a) => switch (a.whichValue()) {
+  UiAnswer_Value.text => a.text,
+  UiAnswer_Value.checked => a.checked ? '是' : '否',
+  UiAnswer_Value.selection =>
+    a.selection.indices
+        .where((i) => i > 0 && i <= f.options.length)
+        .map((i) => f.options[i - 1])
+        .join('、'),
+  _ => '',
+};
+
 /// Read-only receipt. Never reconstruct a live form from submitted values.
 class AgentReceipt extends StatelessWidget {
   const AgentReceipt({super.key, required this.surface, required this.event});
@@ -278,16 +291,7 @@ class AgentReceipt extends StatelessWidget {
     for (final a in event.answers) {
       final f = surface.fields.where((f) => f.id == a.fieldId).firstOrNull;
       if (f == null) continue;
-      final value = switch (a.whichValue()) {
-        UiAnswer_Value.text => a.text,
-        UiAnswer_Value.checked => a.checked ? '是' : '否',
-        UiAnswer_Value.selection =>
-          a.selection.indices
-              .where((i) => i > 0 && i <= f.options.length)
-              .map((i) => f.options[i - 1])
-              .join('、'),
-        _ => '',
-      };
+      final value = agentAnswerText(f, a);
       lines.add('${f.label}　$value');
     }
     return ExpansionTile(

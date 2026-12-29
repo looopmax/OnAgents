@@ -60,7 +60,19 @@ impl Request {
             ConversationAction::SaveDraft | ConversationAction::StartGoal => {
                 expected.text.clone_from(&op.text)
             }
-            ConversationAction::StopGoal => expected.goal_id.clone_from(&op.goal_id),
+            ConversationAction::StopGoal | ConversationAction::DiscardGoal => {
+                expected.goal_id.clone_from(&op.goal_id)
+            }
+            ConversationAction::PrepareGoal => {
+                expected.text.clone_from(&op.text);
+                expected.goal_options.clone_from(&op.goal_options);
+            }
+            ConversationAction::ApproveGoal => {
+                expected.goal_id.clone_from(&op.goal_id);
+                expected.answer.clone_from(&op.answer);
+                expected.allow_files = op.allow_files;
+                expected.skip_questions = op.skip_questions;
+            }
             ConversationAction::SendChat => {
                 expected.text.clone_from(&op.text);
                 expected.target.clone_from(&op.target);
@@ -209,6 +221,43 @@ mod tests {
         assert!(allowed(&command));
         command.operation = Operation::Sync as i32;
         assert!(!allowed(&command));
+    }
+
+    #[test]
+    fn only_a_local_review_approval_accepts_a_file_grant() {
+        let request = |action: ConversationAction, options: bool| {
+            let op = ConversationCommand {
+                owner: "user".into(),
+                thread: "group/books".into(),
+                goal_id: "review".into(),
+                action: action as i32,
+                allow_files: true,
+                goal_options: options.then(Default::default),
+                ..Default::default()
+            };
+            let command = Command {
+                version: PROTOCOL_VERSION,
+                operation: Operation::Conversation as i32,
+                command_id: "cmd".into(),
+                conversation: Some(op),
+                ..Default::default()
+            };
+            Request::decode(&command.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok_and(|v| v.is_some())
+        };
+        for action in [
+            ConversationAction::PrepareGoal,
+            ConversationAction::StartGoal,
+            ConversationAction::DiscardGoal,
+            ConversationAction::StopGoal,
+            ConversationAction::SendChat,
+        ] {
+            assert!(!request(action, false));
+        }
+        assert!(request(ConversationAction::ApproveGoal, false));
+        assert!(!request(ConversationAction::ApproveGoal, true));
     }
 
     #[test]

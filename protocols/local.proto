@@ -389,6 +389,9 @@ enum ConversationAction {
   CANCEL_REPLY = 6;
   START_GOAL = 7;
   STOP_GOAL = 8;
+  PREPARE_GOAL = 9;
+  APPROVE_GOAL = 10;
+  DISCARD_GOAL = 11;
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -431,7 +434,11 @@ message ConversationCommand {
   uint32 before = 8; // Exclusive sequence cursor for earlier messages.
   ChatPreferences preferences = 9;
   uint32 pending = 10; // CANCEL_REPLY targets the displayed pending row.
-  string goal_id = 11; // STOP_GOAL requires the current stable goal ID.
+  string goal_id = 11; // Existing goal for stop, review ID for approve/discard.
+  GoalOptions goal_options = 12; // PREPARE_GOAL only.
+  onagents.ui.v1.UiEvent answer = 13; // APPROVE_GOAL only, separate from the grant.
+  bool allow_files = 14; // One read of exactly the reviewed versions.
+  bool skip_questions = 15; // Explicitly ignore the entire proposed surface.
 }
 enum ChatState {
   POSTED = 0;
@@ -467,6 +474,29 @@ message ConversationView {
   AccountDirectory account_directory = 13; // Optional on a network-capable Host.
   AccountAgent remote_agent = 14; // Frozen identity for offline history.
   ChatGoal goal = 15; // Latest goal in the selected group.
+  GoalReview review = 16; // Local to this account, device and group.
+  bool supports_goal_review = 17;
+}
+
+// Review is local to the ordering device. No paths, opaque file bindings,
+// grant identifiers or form payloads travel in a shared progress event.
+message GoalOptions {
+  bool ask = 1; // One local, structured design call.
+  bool recall = 2; // A preview of the group's completed goals.
+  repeated string paths = 3; // Untrusted candidates, never a read grant.
+}
+message GoalReview {
+  string id = 1; // Host-issued one-use ID.
+  string objective = 2;
+  uint32 group_revision = 3;
+  uint32 expires = 4;
+  repeated Source sources = 5;
+  bool recall = 6;
+  string memory = 7;
+  string designer = 8;
+  bool designing = 9;
+  onagents.ui.v1.UiSurface surface = 10;
+  string error = 11;
 }
 
 // A group goal is one explicitly requested, bounded execution. Step order

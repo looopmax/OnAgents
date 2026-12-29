@@ -118,7 +118,7 @@ class _ThreadPaneState extends State<ThreadPane> {
         final padding = compact ? 14.0 : 32.0;
         return Column(
           children: [
-            if (state.goal != null)
+            if (state.goal != null || state.review != null)
               GoalProgress(state: state, compact: compact || tight),
             Expanded(
               child: rows.isEmpty

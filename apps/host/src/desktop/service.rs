@@ -1,5 +1,6 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
+mod review;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
     coordinator::{CoordAction, CoordinatorRunner},
@@ -32,6 +33,10 @@ use std::{
 use tokio::{sync::watch, task::JoinHandle};
 
 enum Worker {
+    Design {
+        job: Box<onagents_storage::DesignJob>,
+        ticket: TextTicket,
+    },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
         ticket: TextTicket,
@@ -411,6 +416,12 @@ impl Host {
             run.handle.abort();
             let _ = run.handle.await;
             match run.worker {
+                Worker::Design { job, ticket } => {
+                    let failure = self.harness.end_text(ticket, Err("已取消提问。".into()));
+                    if let Ok(store) = &mut self.chats {
+                        store.finish_design(&job, failure);
+                    }
+                }
                 Worker::Incoming { job, ticket } => {
                     let _ = self
                         .harness
@@ -532,7 +543,11 @@ impl Host {
             if let Some((_, owner)) = previous {
                 if matches!(
                     self.running.as_ref().map(|r| &r.worker),
-                    Some(Worker::Conversation { .. } | Worker::Incoming { .. })
+                    Some(
+                        Worker::Conversation { .. }
+                            | Worker::Incoming { .. }
+                            | Worker::Design { .. }
+                    )
                 ) {
                     self.cancel_run().await;
                 }
@@ -926,6 +941,12 @@ impl Host {
                 .await
                 .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
             match run.worker {
+                Worker::Design { job, ticket } => {
+                    let result = self.harness.end_text(ticket, result);
+                    if let Ok(store) = &mut self.chats {
+                        store.finish_design(&job, result);
+                    }
+                }
                 Worker::Incoming { job, ticket } => {
                     let result = self.harness.end_text(ticket, result);
                     if let Ok(store) = &mut self.chats {
@@ -1116,7 +1137,8 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
-        let handled = self.account_chat(op, id, digest)?;
+        let handled =
+            self.review_goal(op, id, digest).await? || self.account_chat(op, id, digest)?;
         if !handled && op.action == ConversationAction::CancelReply as i32 {
             let matches = matches!(&self.running, Some(Run {
                 worker: Worker::Conversation{job,..}, ..
@@ -1171,6 +1193,7 @@ impl Host {
                 view.partial = partial.borrow().clone();
             }
         }
+        view.supports_goal_review = true;
         view.account_directory = Some(
             self.supabase
                 .as_ref()

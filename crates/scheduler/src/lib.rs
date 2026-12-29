@@ -2,6 +2,7 @@
 //! database engine, network or async runtime dependency.
 #![forbid(unsafe_code)]
 pub mod agent_loop;
+pub mod brief;
 pub mod collaboration;
 pub mod goals;
 pub mod profiles;

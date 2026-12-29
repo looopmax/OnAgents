@@ -25,6 +25,7 @@ class InferenceFixture:
         self._label_by_key: dict[str, str] = {}
         self._counts: dict[str, int] = {}
         self._last_texts: dict[str, list[str]] = {}
+        self._history: dict[str, list[list[str]]] = {}
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -77,11 +78,24 @@ class InferenceFixture:
                     count = fixture._counts.get(label, 0) + 1
                     fixture._counts[label] = count
                     fixture._last_texts[label] = texts
+                    fixture._history.setdefault(label, []).append(list(texts))
                     block = fixture.hold_next
                     fixture.hold_next = False
 
                 answer = f"{label} · 第 {count} 次回复"
-                if any("你负责群内分工。" in text for text in texts):
+                if any("现在只生成简短的中文交互表单" in text for text in texts):
+                    answer = json.dumps({
+                        "title": "呈现方式",
+                        "description": "选择本次成果的呈现方式。",
+                        "fields": [{
+                            "kind": "single",
+                            "label": "提问偏好",
+                            "options": ["简短摘要", "详细要点"],
+                            "required": True,
+                        }],
+                        "actions": ["使用这个偏好"],
+                    }, ensure_ascii=False)
+                elif any("你负责群内分工。" in text for text in texts):
                     answer = "1 | 核对群里的关键事实并解释依据"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -167,6 +181,14 @@ class InferenceFixture:
         """Return the content strings from the label's most recent request."""
         with self._lock:
             return list(self._last_texts.get(str(label), []))
+
+    def texts_at(self, label: str, request: int) -> list[str]:
+        """Return messages from a one-based request number for a label."""
+        if request < 1:
+            return []
+        with self._lock:
+            history = self._history.get(str(label), [])
+            return list(history[request - 1]) if request <= len(history) else []
 
     def __exit__(self, *_exc: object) -> None:
         self.release.set()

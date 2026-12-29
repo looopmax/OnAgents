@@ -243,6 +243,9 @@ const ConversationAction$json = {
     {'1': 'CANCEL_REPLY', '2': 6},
     {'1': 'START_GOAL', '2': 7},
     {'1': 'STOP_GOAL', '2': 8},
+    {'1': 'PREPARE_GOAL', '2': 9},
+    {'1': 'APPROVE_GOAL', '2': 10},
+    {'1': 'DISCARD_GOAL', '2': 11},
   ],
 };
 
@@ -251,7 +254,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'ChJDb252ZXJzYXRpb25BY3Rpb24SDQoJUkVBRF9DSEFUEAASDgoKU0FWRV9BR0VOVBABEg4KCl'
     'NBVkVfR1JPVVAQAhIOCgpTQVZFX0RSQUZUEAMSDQoJU0VORF9DSEFUEAQSFAoQU0FWRV9QUkVG'
     'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAGEg4KClNUQVJUX0dPQUwQBxINCglTVE9QX0dPQU'
-    'wQCA==');
+    'wQCBIQCgxQUkVQQVJFX0dPQUwQCRIQCgxBUFBST1ZFX0dPQUwQChIQCgxESVNDQVJEX0dPQUwQ'
+    'Cw==');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -1475,6 +1479,24 @@ const ConversationCommand$json = {
     },
     {'1': 'pending', '3': 10, '4': 1, '5': 13, '10': 'pending'},
     {'1': 'goal_id', '3': 11, '4': 1, '5': 9, '10': 'goalId'},
+    {
+      '1': 'goal_options',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GoalOptions',
+      '10': 'goalOptions'
+    },
+    {
+      '1': 'answer',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.ui.v1.UiEvent',
+      '10': 'answer'
+    },
+    {'1': 'allow_files', '3': 14, '4': 1, '5': 8, '10': 'allowFiles'},
+    {'1': 'skip_questions', '3': 15, '4': 1, '5': 8, '10': 'skipQuestions'},
   ],
 };
 
@@ -1487,7 +1509,11 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'R3JvdXBSBWdyb3VwEhIKBHRleHQYBiABKAlSBHRleHQSFgoGdGFyZ2V0GAcgASgJUgZ0YXJnZX'
     'QSFgoGYmVmb3JlGAggASgNUgZiZWZvcmUSRAoLcHJlZmVyZW5jZXMYCSABKAsyIi5vbmFnZW50'
     'cy5sb2NhbC52My5DaGF0UHJlZmVyZW5jZXNSC3ByZWZlcmVuY2VzEhgKB3BlbmRpbmcYCiABKA'
-    '1SB3BlbmRpbmcSFwoHZ29hbF9pZBgLIAEoCVIGZ29hbElk');
+    '1SB3BlbmRpbmcSFwoHZ29hbF9pZBgLIAEoCVIGZ29hbElkEkEKDGdvYWxfb3B0aW9ucxgMIAEo'
+    'CzIeLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxPcHRpb25zUgtnb2FsT3B0aW9ucxIvCgZhbnN3ZX'
+    'IYDSABKAsyFy5vbmFnZW50cy51aS52MS5VaUV2ZW50UgZhbnN3ZXISHwoLYWxsb3dfZmlsZXMY'
+    'DiABKAhSCmFsbG93RmlsZXMSJQoOc2tpcF9xdWVzdGlvbnMYDyABKAhSDXNraXBRdWVzdGlvbn'
+    'M=');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -1594,6 +1620,21 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.ChatGoal',
       '10': 'goal'
     },
+    {
+      '1': 'review',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GoalReview',
+      '10': 'review'
+    },
+    {
+      '1': 'supports_goal_review',
+      '3': 17,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsGoalReview'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1622,9 +1663,67 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'VhZBgMIAEoCVIKbGFzdFRocmVhZBJQChFhY2NvdW50X2RpcmVjdG9yeRgNIAEoCzIjLm9uYWdl'
     'bnRzLmxvY2FsLnYzLkFjY291bnREaXJlY3RvcnlSEGFjY291bnREaXJlY3RvcnkSQgoMcmVtb3'
     'RlX2FnZW50GA4gASgLMh8ub25hZ2VudHMubG9jYWwudjMuQWNjb3VudEFnZW50UgtyZW1vdGVB'
-    'Z2VudBIvCgRnb2FsGA8gASgLMhsub25hZ2VudHMubG9jYWwudjMuQ2hhdEdvYWxSBGdvYWwaOQ'
-    'oLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4'
-    'AQ==');
+    'Z2VudBIvCgRnb2FsGA8gASgLMhsub25hZ2VudHMubG9jYWwudjMuQ2hhdEdvYWxSBGdvYWwSNQ'
+    'oGcmV2aWV3GBAgASgLMh0ub25hZ2VudHMubG9jYWwudjMuR29hbFJldmlld1IGcmV2aWV3EjAK'
+    'FHN1cHBvcnRzX2dvYWxfcmV2aWV3GBEgASgIUhJzdXBwb3J0c0dvYWxSZXZpZXcaOQoLVW5yZW'
+    'FkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+
+@$core.Deprecated('Use goalOptionsDescriptor instead')
+const GoalOptions$json = {
+  '1': 'GoalOptions',
+  '2': [
+    {'1': 'ask', '3': 1, '4': 1, '5': 8, '10': 'ask'},
+    {'1': 'recall', '3': 2, '4': 1, '5': 8, '10': 'recall'},
+    {'1': 'paths', '3': 3, '4': 3, '5': 9, '10': 'paths'},
+  ],
+};
+
+/// Descriptor for `GoalOptions`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List goalOptionsDescriptor = $convert.base64Decode(
+    'CgtHb2FsT3B0aW9ucxIQCgNhc2sYASABKAhSA2FzaxIWCgZyZWNhbGwYAiABKAhSBnJlY2FsbB'
+    'IUCgVwYXRocxgDIAMoCVIFcGF0aHM=');
+
+@$core.Deprecated('Use goalReviewDescriptor instead')
+const GoalReview$json = {
+  '1': 'GoalReview',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'objective', '3': 2, '4': 1, '5': 9, '10': 'objective'},
+    {'1': 'group_revision', '3': 3, '4': 1, '5': 13, '10': 'groupRevision'},
+    {'1': 'expires', '3': 4, '4': 1, '5': 13, '10': 'expires'},
+    {
+      '1': 'sources',
+      '3': 5,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.Source',
+      '10': 'sources'
+    },
+    {'1': 'recall', '3': 6, '4': 1, '5': 8, '10': 'recall'},
+    {'1': 'memory', '3': 7, '4': 1, '5': 9, '10': 'memory'},
+    {'1': 'designer', '3': 8, '4': 1, '5': 9, '10': 'designer'},
+    {'1': 'designing', '3': 9, '4': 1, '5': 8, '10': 'designing'},
+    {
+      '1': 'surface',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.ui.v1.UiSurface',
+      '10': 'surface'
+    },
+    {'1': 'error', '3': 11, '4': 1, '5': 9, '10': 'error'},
+  ],
+};
+
+/// Descriptor for `GoalReview`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List goalReviewDescriptor = $convert.base64Decode(
+    'CgpHb2FsUmV2aWV3Eg4KAmlkGAEgASgJUgJpZBIcCglvYmplY3RpdmUYAiABKAlSCW9iamVjdG'
+    'l2ZRIlCg5ncm91cF9yZXZpc2lvbhgDIAEoDVINZ3JvdXBSZXZpc2lvbhIYCgdleHBpcmVzGAQg'
+    'ASgNUgdleHBpcmVzEjMKB3NvdXJjZXMYBSADKAsyGS5vbmFnZW50cy5sb2NhbC52My5Tb3VyY2'
+    'VSB3NvdXJjZXMSFgoGcmVjYWxsGAYgASgIUgZyZWNhbGwSFgoGbWVtb3J5GAcgASgJUgZtZW1v'
+    'cnkSGgoIZGVzaWduZXIYCCABKAlSCGRlc2lnbmVyEhwKCWRlc2lnbmluZxgJIAEoCFIJZGVzaW'
+    'duaW5nEjMKB3N1cmZhY2UYCiABKAsyGS5vbmFnZW50cy51aS52MS5VaVN1cmZhY2VSB3N1cmZh'
+    'Y2USFAoFZXJyb3IYCyABKAlSBWVycm9y');
 
 @$core.Deprecated('Use goalStepDescriptor instead')
 const GoalStep$json = {

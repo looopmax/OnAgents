@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents_chat/onagents_chat.dart';
 import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/workspace/goal_panel.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -45,9 +46,18 @@ class _State extends WorkspaceController {
     lead: 'remote/b',
   );
   ChatGoal? activeGoal;
+  GoalReview? activeReview;
   bool allowStart = true;
+  bool allowPrepare = false;
+  bool localModelAvailable = false;
   bool allowStop = true;
   String? started;
+  GoalOptions? preparedOptions;
+  String? preparedObjective;
+  UiEvent? approvedAnswer;
+  bool? approvedFiles;
+  bool? approvedSkipQuestions;
+  String? discarded;
 
   void updateGoal(ChatGoal goal) {
     activeGoal = goal;
@@ -59,7 +69,11 @@ class _State extends WorkspaceController {
   @override
   ChatGoal? get goal => activeGoal;
   @override
+  GoalReview? get review => activeReview;
+  @override
   bool get canStartGoal => allowStart;
+  @override
+  bool get canPrepareGoal => allowPrepare;
   @override
   bool get canStopGoal => allowStop;
   @override
@@ -77,6 +91,35 @@ class _State extends WorkspaceController {
   @override
   Future<bool> startGoal(String objective) async {
     started = objective;
+    return true;
+  }
+
+  @override
+  Future<bool> prepareGoal(String objective, GoalOptions options) async {
+    preparedObjective = objective;
+    preparedOptions = options;
+    return true;
+  }
+
+  @override
+  bool modelReady(ChatBackend? backend) => localModelAvailable;
+
+  @override
+  Future<bool> approveGoal(
+    String reviewId, {
+    UiEvent? answer,
+    required bool allowFiles,
+    bool skipQuestions = false,
+  }) async {
+    approvedAnswer = answer;
+    approvedFiles = allowFiles;
+    approvedSkipQuestions = skipQuestions;
+    return true;
+  }
+
+  @override
+  Future<bool> discardGoal(String reviewId) async {
+    discarded = reviewId;
     return true;
   }
 
@@ -116,7 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('调用预算：4 次'), findsOneWidget);
     expect(find.textContaining('平板'), findsWidgets);
-    expect(find.textContaining('不授予工具或文件权限'), findsOneWidget);
+    expect(find.textContaining('不会授予工具权限'), findsOneWidget);
     expect(state.started, isNull);
     expect(tester.takeException(), isNull);
 
@@ -130,6 +173,109 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.started, '汇总本周进展');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('准备选项默认关闭，未选择时继续基础开始流程', (tester) async {
+    final state = _State()..allowPrepare = true;
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => editGoal(context, state),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('goal-ask-local')),
+          )
+          .value,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(find.byKey(const ValueKey('goal-recall')))
+          .value,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('goal-ask-local')),
+          )
+          .onChanged,
+      isNull,
+      reason: '没有本机成员和模型时不能启用提问',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('goal-objective')),
+      '直接整理进展',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const ValueKey('start-goal')));
+    await tester.tap(find.byKey(const ValueKey('start-goal')));
+    await tester.pumpAndSettle();
+    expect(state.started, '直接整理进展');
+    expect(state.preparedObjective, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('勾选可选准备后只创建审核，不直接开始协作', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = _State()..allowPrepare = true;
+    state
+      ..localModelAvailable = true
+      ..book.agents.add(state.roster.first);
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => editGoal(context, state),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('goal-objective')),
+      '整理近期成果',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
+    await tester.tap(find.byKey(const ValueKey('goal-ask-local')));
+    await tester.pump();
+    expect(find.textContaining('调用预算：5 次'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
+    await tester.tap(find.byKey(const ValueKey('goal-recall')));
+    await tester.pump();
+    await tester.ensureVisible(find.text('准备并审核'));
+    expect(find.text('准备并审核'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('start-goal')));
+    await tester.tap(find.byKey(const ValueKey('start-goal')));
+    await tester.pumpAndSettle();
+    expect(state.preparedObjective, '整理近期成果');
+    expect(state.preparedOptions?.recall, isTrue);
+    expect(state.preparedOptions?.ask, isTrue);
+    expect(state.started, isNull);
   });
 
   testWidgets('窄屏进度条可展开查看分工和失败状态', (tester) async {
@@ -305,6 +451,306 @@ void main() {
     );
     expect(find.textContaining('协作完成 · 1/1'), findsOneWidget);
     expect(find.textContaining('已完成 · 1/1 · 已完成'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('审核首项和末项与实际提交的协议序号一致', (tester) async {
+    final state = _State()
+      ..allowPrepare = true
+      ..activeReview = GoalReview(
+        id: 'choices',
+        objective: '天文馆观星夜',
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+        surface: UiSurface(
+          version: 1,
+          id: 'audience',
+          fields: [
+            UiField(
+              id: 1,
+              kind: UiKind.SINGLE,
+              label: '邀请对象',
+              options: ['公众', '专业爱好者'],
+            ),
+            UiField(
+              id: 2,
+              kind: UiKind.MULTIPLE,
+              label: '要求',
+              options: ['简明', '专业', '亲切'],
+            ),
+          ],
+          actions: ['确认偏好'],
+        ),
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: true)),
+      ),
+    );
+    await tester.tap(find.text('审核'));
+    await tester.pumpAndSettle();
+    for (final label in ['公众', '亲切', '简明', '确认偏好']) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('邀请对象：公众'), findsOneWidget);
+    expect(find.text('要求：简明、亲切'), findsOneWidget);
+    expect(find.text('所选操作：确认偏好'), findsOneWidget);
+    expect(state.approvedAnswer, isNull);
+    await tester.tap(find.byKey(const ValueKey('approve-goal-review')));
+    await tester.pumpAndSettle();
+    expect(state.approvedAnswer!.answers.first.selection.indices, [1]);
+    expect(state.approvedAnswer!.answers.last.selection.indices, [1, 3]);
+  });
+
+  testWidgets('表单回复先留本机，文件只由独立确认按钮一次授权', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = _State()
+      ..allowPrepare = true
+      ..selectedGroup = ChatGroup(
+        id: 'g',
+        revision: 3,
+        name: '星空展组',
+        agentIds: ['a', 'remote/b'],
+        lead: 'a',
+      )
+      ..activeReview = GoalReview(
+        id: 'review-1',
+        objective: '设计开场活动',
+        groupRevision: 3,
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+        sources: [Source(path: '/home/user/brief.md', bytes: 900)],
+        recall: true,
+        memory: '过去的活动反馈摘要。',
+        designer: 'a',
+        surface: UiSurface(
+          version: 1,
+          id: 'question-1',
+          fields: [
+            UiField(id: 1, kind: UiKind.TEXT, label: '补充关键要求', required: true),
+          ],
+          actions: ['提交回复'],
+        ),
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: true)),
+      ),
+    );
+    expect(find.byKey(const ValueKey('goal-review-progress')), findsOneWidget);
+    await tester.tap(find.text('审核'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('/home/user/brief.md · 900 字节'), findsOneWidget);
+    expect(find.text('过去的活动反馈摘要。'), findsOneWidget);
+    expect(find.textContaining('可能在回复中复述'), findsOneWidget);
+    expect(find.textContaining('可能包含云端模型'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '不使用明火');
+    await tester.ensureVisible(find.text('提交回复'));
+    await tester.tap(find.text('提交回复'));
+    await tester.pumpAndSettle();
+    expect(state.approvedAnswer, isNull, reason: 'AgentSurface 只提交到本机审核页');
+    expect(state.approvedFiles, isNull);
+    expect(find.textContaining('已记录回答'), findsOneWidget);
+    expect(find.textContaining('本机待核对回复'), findsOneWidget);
+    expect(find.textContaining('不使用明火'), findsWidgets);
+    await tester.tap(find.text('修改回答'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '不使用明火或烟雾');
+    await tester.ensureVisible(find.text('提交回复'));
+    await tester.tap(find.text('提交回复'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('不使用明火或烟雾'), findsWidgets);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('allow-reviewed-files-once')),
+    );
+    await tester.tap(find.byKey(const ValueKey('allow-reviewed-files-once')));
+    await tester.pump();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('approve-goal-review')),
+    );
+    await tester.tap(find.byKey(const ValueKey('approve-goal-review')));
+    await tester.pumpAndSettle();
+    expect(state.approvedAnswer, isNotNull);
+    expect(state.approvedAnswer!.answers.single.text, '不使用明火或烟雾');
+    expect(state.approvedFiles, isTrue);
+    expect(state.approvedSkipQuestions, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('过期审核禁止开始但允许明确丢弃', (tester) async {
+    final state = _State()
+      ..activeReview = GoalReview(
+        id: 'expired',
+        objective: '过期目标',
+        groupRevision: 0,
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3,
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: false)),
+      ),
+    );
+    await tester.tap(find.text('查看审核'));
+    await tester.pumpAndSettle();
+    expect(find.text('审核已过期，请丢弃后重新准备。'), findsOneWidget);
+    final approve = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('approve-goal-review')),
+    );
+    expect(approve.onPressed, isNull);
+    await tester.tap(find.text('返回群聊'));
+    await tester.pumpAndSettle();
+    expect(state.discarded, isNull, reason: '返回群聊不会丢弃审核');
+    await tester.tap(find.text('查看审核'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('丢弃审核'));
+    await tester.pumpAndSettle();
+    expect(state.discarded, 'expired');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('可跳过提问并恢复，跳过时不会提交回答', (tester) async {
+    final state = _State()
+      ..activeReview = GoalReview(
+        id: 'ask-review',
+        objective: '整理活动方案',
+        groupRevision: 0,
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+        surface: UiSurface(
+          version: 1,
+          id: 'ask-surface',
+          fields: [UiField(id: 1, kind: UiKind.TEXT, label: '问题')],
+          actions: ['提交回复'],
+        ),
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: true)),
+      ),
+    );
+    await tester.tap(find.text('审核'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AgentSurface), findsOneWidget);
+    await tester.ensureVisible(find.text('跳过提问，沿用原目标'));
+    await tester.tap(find.text('跳过提问，沿用原目标'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AgentSurface), findsNothing);
+    expect(find.textContaining('这次回答内容不会提供给成员'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('approve-goal-review')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.ensureVisible(find.text('恢复提问'));
+    await tester.tap(find.text('恢复提问'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AgentSurface), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('approve-goal-review')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.ensureVisible(find.text('跳过提问，沿用原目标'));
+    await tester.tap(find.text('跳过提问，沿用原目标'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('approve-goal-review')));
+    await tester.pumpAndSettle();
+    expect(state.approvedAnswer, isNull);
+    expect(state.approvedSkipQuestions, isTrue);
+    expect(state.approvedFiles, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('群组版本变化后禁止批准并保留丢弃入口', (tester) async {
+    final state = _State()
+      ..selectedGroup = ChatGroup(
+        id: 'g',
+        revision: 2,
+        name: '协作组',
+        agentIds: ['a'],
+      )
+      ..activeReview = GoalReview(
+        id: 'stale-review',
+        objective: '旧版本目标',
+        groupRevision: 2,
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: false)),
+      ),
+    );
+    await tester.tap(find.text('查看审核'));
+    await tester.pumpAndSettle();
+    state.selectedGroup = state.selectedGroup!.deepCopy()..revision = 3;
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('群组版本已变化，请丢弃旧审核后重新准备。'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('approve-goal-review')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('丢弃审核'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('切换会话后审核页隐藏新目标且清空本地回答状态', (tester) async {
+    final state = _State()
+      ..activeReview = GoalReview(
+        id: 'review-old',
+        objective: '旧目标',
+        groupRevision: 0,
+        expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+        surface: UiSurface(
+          version: 1,
+          id: 'old-surface',
+          fields: [UiField(id: 1, kind: UiKind.TEXT, label: '问题')],
+          actions: ['提交回复'],
+        ),
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: false)),
+      ),
+    );
+    await tester.tap(find.text('查看审核'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('跳过提问，沿用原目标'));
+    await tester.tap(find.text('跳过提问，沿用原目标'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('这次回答内容不会提供给成员'), findsOneWidget);
+
+    state.selected = 'group/other';
+    state.activeReview = GoalReview(
+      id: 'review-new',
+      objective: '新会话的目标不可串入',
+      groupRevision: 0,
+      expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 600,
+    );
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('当前会话或账号已变化，请关闭此审核页。'), findsOneWidget);
+    expect(find.text('新会话的目标不可串入'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
