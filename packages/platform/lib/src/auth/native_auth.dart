@@ -256,6 +256,8 @@ class ChannelAuth extends NativeAuth {
 
   ChannelAuth.ios({int port = 53682}) : this._(safari: true, port: port);
 
+  ChannelAuth.windows({int port = 53682}) : this._(port: port);
+
   ChannelAuth._({
     bool android = false,
     bool safari = false,

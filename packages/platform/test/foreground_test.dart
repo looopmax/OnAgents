@@ -21,6 +21,11 @@ void main() {
     expect(applicationTransport(), isA<MobileTransport>());
   });
 
+  test('Windows uses the controller in a separate local process', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(applicationTransport(), isA<MobileTransport>());
+  });
+
   test(
     'Android sends only the original v3 body and an explicit restart',
     () async {

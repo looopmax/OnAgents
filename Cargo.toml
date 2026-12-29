@@ -24,6 +24,7 @@ onagents-scheduler = { path = "crates/scheduler" }
 onagents-runtime = { path = "crates/runtime" }
 onagents-bridge = { path = "crates/bridge" }
 onagents-mail = { path = "crates/mail" }
+onagents-mobile = { path = "crates/mobile" }
 onagents-network = { path = "crates/network" }
 onagents-storage = { path = "crates/storage" }
 

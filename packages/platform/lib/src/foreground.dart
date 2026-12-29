@@ -9,7 +9,8 @@ import '../transport.dart';
 LocalTransport? applicationTransport() {
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS)) {
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.windows)) {
     return MobileTransport();
   }
   return localAvailable ? localTransport() : null;

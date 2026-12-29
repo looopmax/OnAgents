@@ -9,7 +9,7 @@
 | 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除及乱序补收通过，待真机长时验收 |
 | 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Linux 跨设备分工、执行、汇总和中止联测通过，待真机验收 |
 | 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | 已接入群目标的受限文件工具、同群记忆、单次授权和 AI 提问。待更多设备、工具与模型验收 |
-| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Android 模拟器对两台 Linux Host 私聊、群聊和目标实测通过，其他平台分层验证 |
+| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Android 模拟器和 Windows 兼容环境分别与两台 Linux Host 联测，其他平台分层验证 |
 | 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | 待验收 |
 
 ## 1　同账号目录
@@ -108,3 +108,7 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 ### iOS
 
 已增加 [Runner 和构建步骤](mobile.md#ios-构建和验收)。Linux 上 `tool/check_ios_bridge.sh` 以 Swift 6 测试生产队列、真实 SQLite、生命周期和登录 URL 约束。Flutter 通道测试覆盖 Safari 回调和手动取消。ARM64 真机、ARM64 和 x86_64 模拟器静态库通过了导出符号比对。Xcode 链接、RunnerTests、钥匙串权限、系统浏览器返回和设备签名尚待实测。
+
+### Windows
+
+[Windows 构建说明与实测截图](windows.md)记录了原生窗口、单例、进程隔离、故障恢复和安全存储。`tool/check_windows_bridge.sh` 通过独立 Wine 环境检查生产管道、DPAPI 及控制端与两台 Linux Host 的连接。客户端可在已有执行端上发起对话、群组和目标，Windows 本机暂未装配模型执行器。Visual Studio 构建、Windows 真机、签名安装及系统浏览器授权仍待验证。

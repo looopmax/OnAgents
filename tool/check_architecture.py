@@ -23,7 +23,7 @@ RUST = {
     "network": {"core", "cluster", "mail"},
     "mobile": {"bridge", "core", "mail", "runtime", "storage", "tools"},
     "storage": {"core", "cluster", "memory", "scheduler"},
-    "host": {"bridge", "core", "models", "network", "runtime", "storage", "tools"},
+    "host": {"bridge", "core", "mobile", "models", "network", "runtime", "storage", "tools"},
 }
 PORTABLE = {"cluster", "runtime", "bridge", "core", "memory", "models", "scheduler", "tools"}
 
@@ -81,6 +81,8 @@ def rust(target: str | None) -> None:
         for dep in pkg["dependencies"]:
             if dep["kind"] == "dev":
                 continue
+            if name == "host" and dep["name"] == "onagents-mobile":
+                check(dep.get("target") == "cfg(windows)", "Only Windows uses the foreground process adapter")
             if dep.get("path") or dep["name"].startswith("onagents-"):
                 check(dep.get("path") and dep["name"] in {f"onagents-{d}" for d in allowed}
                       and Path(dep["path"]) == ROOT / "crates" / dep["name"].removeprefix("onagents-"),

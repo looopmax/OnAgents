@@ -14,7 +14,7 @@ use std::{
 static PROCESS: LazyLock<Mutex<Mobile>> = LazyLock::new(Mutex::default);
 const MAX_PATH: usize = 4096;
 
-fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> Result<T, Error> {
+pub(super) fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> Result<T, Error> {
     let mut host = PROCESS.lock().map_err(|_| Error::Internal)?;
     catch_unwind(AssertUnwindSafe(|| call(&mut host))).unwrap_or_else(|_| {
         // Never let an unwind cross the ABI, or reuse partially mutated state.

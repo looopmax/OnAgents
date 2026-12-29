@@ -21,7 +21,7 @@ type Local = Harness<Sqlite, NoFiles>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
-enum Error {
+pub enum Error {
     Invalid = -1,
     Inactive = -2,
     Stopped = -3,
@@ -156,6 +156,38 @@ impl Mobile {
             return Err(Error::Storage);
         }
         Ok(encode_reply(&reply))
+    }
+}
+
+/// Safe owner for native process adapters written in Rust. The C exports
+/// use this same process-wide slot, so an old connection cannot release a
+/// newer writer when it is dropped.
+pub struct ForegroundSession(i64);
+
+impl ForegroundSession {
+    pub fn enter(directory: &Path) -> Result<Self, Error> {
+        ffi::guarded(|host| host.enter(directory)).map(Self)
+    }
+
+    pub fn restart(&self) -> Result<(), Error> {
+        ffi::guarded(|host| host.restart(self.0))
+    }
+
+    pub fn exchange(&self, command: &[u8]) -> Result<Vec<u8>, Error> {
+        if !(1..=onagents_bridge::MAX_COMMAND).contains(&command.len()) {
+            return Err(Error::Invalid);
+        }
+        let response = ffi::guarded(|host| host.exchange(self.0, command))?;
+        if !(1..=onagents_bridge::MAX_REPLY).contains(&response.len()) {
+            return Err(Error::Internal);
+        }
+        Ok(response)
+    }
+}
+
+impl Drop for ForegroundSession {
+    fn drop(&mut self) {
+        let _ = ffi::guarded(|host| host.leave(self.0));
     }
 }
 
