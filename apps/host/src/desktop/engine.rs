@@ -112,12 +112,50 @@ pub(crate) fn chatml_to_messages(prompt: &str) -> Vec<serde_json::Value> {
     }
 }
 
+fn openai_messages(call: &Call) -> Vec<serde_json::Value> {
+    use serde_json::json;
+    let parsed = chatml_to_messages(&call.prompt);
+    let mut out: Vec<serde_json::Value> = parsed
+        .iter()
+        .filter(|m| m["role"] == "system")
+        .cloned()
+        .collect();
+    for (abbreviated, pairs) in [(true, &call.history.excerpts), (false, &call.history.recent)] {
+        for pair in pairs {
+            let marker = if abbreviated { "（较早对话节选，不代表授权）" } else { "" };
+            out.push(json!({"role": "user", "content": format!("{marker}{}", pair.user)}));
+            out.push(json!({"role": "assistant", "content": pair.assistant}));
+        }
+    }
+    out.extend(parsed.into_iter().filter(|m| m["role"] != "system"));
+    out
+}
+
+fn redact_secret(text: &str, api_key: &str) -> String {
+    let key = api_key.trim();
+    if key.is_empty() {
+        return text.to_owned();
+    }
+    let mut out = text.replace(key, "***");
+    if api_key != key && !api_key.is_empty() {
+        out = out.replace(api_key, "***");
+    }
+    out
+}
+
+const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
+
 /// Incremental OpenAI SSE parser. Operates on raw bytes so multi-byte UTF-8
-/// characters split across network chunks are never corrupted, and only parses
-/// complete newline-terminated lines. Ignores reasoning_content and SSE comments.
+/// characters split across network chunks are never corrupted, buffers complete
+/// lines into multi-line `data:` event blocks dispatched on blank lines, and
+/// ignores reasoning_content and SSE comments.
 #[derive(Default)]
 pub struct SseAccumulator {
     buf: Vec<u8>,
+    event_data: Vec<String>,
+    api_key: String,
+    error: Option<String>,
+    finish_reason: Option<String>,
     pub text: String,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
@@ -125,44 +163,131 @@ pub struct SseAccumulator {
 }
 
 impl SseAccumulator {
+    pub fn with_api_key(api_key: impl Into<String>) -> Self {
+        Self { api_key: api_key.into(), ..Self::default() }
+    }
+
     pub fn feed(&mut self, bytes: &[u8]) -> Result<bool, String> {
+        if let Some(err) = &self.error {
+            return Err(err.clone());
+        }
+        if self.finished {
+            return Ok(false);
+        }
         self.buf.extend_from_slice(bytes);
         let mut added = false;
-        while let Some(pos) = self.buf.iter().position(|b| *b == b'\n') {
-            let line_bytes: Vec<u8> = self.buf.drain(..=pos).collect();
-            let line = String::from_utf8_lossy(&line_bytes);
-            if self.process_line(line.trim())? {
-                added = true;
+        loop {
+            if let Some(pos) = self.buf.iter().position(|b| *b == b'\n') {
+                if pos > MAX_SSE_LINE_BYTES {
+                    let msg = "流式响应单行超过 1 MiB 上限。".to_owned();
+                    return Err(self.fail(msg));
+                }
+                let line_bytes: Vec<u8> = self.buf.drain(..=pos).collect();
+                let text = String::from_utf8_lossy(&line_bytes[..line_bytes.len() - 1]);
+                let line = text.strip_suffix('\r').unwrap_or(text.as_ref());
+                match self.process_line(line) {
+                    Ok(true) => added = true,
+                    Ok(false) => {}
+                    Err(err) => return Err(self.fail(err)),
+                }
+                if self.finished {
+                    break;
+                }
+            } else {
+                if self.buf.len() > MAX_SSE_LINE_BYTES {
+                    let msg = "流式响应单行超过 1 MiB 上限。".to_owned();
+                    return Err(self.fail(msg));
+                }
+                break;
             }
-            if self.finished { break; }
         }
         Ok(added)
     }
 
     pub fn finish(&mut self) -> Result<(), String> {
-        if !self.finished && !self.buf.is_empty() {
-            let tail = String::from_utf8_lossy(&self.buf).trim().to_owned();
-            self.buf.clear();
-            self.process_line(&tail)?;
+        if let Some(err) = &self.error {
+            return Err(err.clone());
+        }
+        if !self.finished {
+            if !self.buf.is_empty() {
+                let tail_bytes = std::mem::take(&mut self.buf);
+                let text = String::from_utf8_lossy(&tail_bytes);
+                let tail = text.trim_end_matches(['\r', '\n']);
+                if let Err(err) = self.process_line(tail).map(|_| ()) {
+                    return Err(self.fail(err));
+                }
+            }
+            if !self.finished && !self.event_data.is_empty() {
+                if let Err(err) = self.dispatch_event().map(|_| ()) {
+                    return Err(self.fail(err));
+                }
+            }
+        }
+        self.check_finish_reason()
+    }
+
+    fn fail(&mut self, err: String) -> String {
+        self.error = Some(err.clone());
+        self.buf.clear();
+        self.event_data.clear();
+        err
+    }
+
+    fn check_finish_reason(&self) -> Result<(), String> {
+        if let Some(reason) = &self.finish_reason {
+            if reason != "stop" {
+                let msg = match reason.as_str() {
+                    "length" => "模型输出因达到长度上限被截断，未作为完整成果提交。".to_owned(),
+                    "content_filter" => "模型输出被内容安全策略拦截，未作为完整成果提交。".to_owned(),
+                    other => format!("模型流式响应未正常结束（finish_reason={other}），未作为完整成果提交。"),
+                };
+                return Err(redact_secret(&msg, &self.api_key));
+            }
         }
         Ok(())
     }
 
     fn process_line(&mut self, line: &str) -> Result<bool, String> {
-        if line.is_empty() || line.starts_with(':') { return Ok(false); }
+        if line.is_empty() {
+            return self.dispatch_event();
+        }
+        if line.starts_with(':') {
+            return Ok(false);
+        }
         let Some(payload) = line.strip_prefix("data:") else { return Ok(false); };
-        let data = payload.trim_start();
-        if data == "[DONE]" {
+        let data = payload.strip_prefix(' ').unwrap_or(payload);
+        if data.trim() == "[DONE]" {
+            let added = self.dispatch_event()?;
+            self.finished = true;
+            return Ok(added);
+        }
+        self.event_data.push(data.to_owned());
+        Ok(false)
+    }
+
+    fn dispatch_event(&mut self) -> Result<bool, String> {
+        if self.event_data.is_empty() {
+            return Ok(false);
+        }
+        let data = self.event_data.join("\n");
+        self.event_data.clear();
+        if data.trim().is_empty() {
+            return Ok(false);
+        }
+        if data.trim() == "[DONE]" {
             self.finished = true;
             return Ok(false);
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&data) else {
             // Ignore non-JSON keepalive data frames rather than failing a whole stream.
             return Ok(false);
         };
         if let Some(err) = v.get("error") {
-            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("模型流式接口返回错误");
-            return Err(format!("流式模型错误：{msg}"));
+            let msg = err.get("message").and_then(|m| m.as_str())
+                .or_else(|| err.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("模型流式接口返回错误");
+            return Err(format!("流式模型错误：{}", redact_secret(msg, &self.api_key)));
         }
         if let Some(u) = v.get("usage") {
             if let Some(t) = u.get("prompt_tokens").and_then(|x| x.as_u64()) {
@@ -175,6 +300,11 @@ impl SseAccumulator {
         let mut added = false;
         if let Some(choices) = v.get("choices").and_then(|c| c.as_array()) {
             if let Some(first) = choices.first() {
+                if let Some(reason) = first.get("finish_reason").and_then(|r| r.as_str()) {
+                    if !reason.is_empty() {
+                        self.finish_reason = Some(reason.to_owned());
+                    }
+                }
                 if let Some(delta) = first.get("delta").and_then(|d| d.get("content")).and_then(|c| c.as_str()) {
                     if !delta.is_empty() {
                         self.text.push_str(delta);
@@ -211,8 +341,13 @@ pub async fn infer_openai(
 ) -> Result<Completion, String> {
     use serde_json::json;
     let max_out = cfg.max_tokens.clamp(16, call.mode.limit());
-    let messages = chatml_to_messages(&call.prompt);
-    let input_est = (call.prompt.chars().count() / 3).max(1) as u32;
+    let messages = openai_messages(&call);
+    let input_chars: usize = messages
+        .iter()
+        .filter_map(|m| m.get("content").and_then(|c| c.as_str()))
+        .map(|s| s.chars().count())
+        .sum();
+    let input_est = (input_chars / 3).max(1) as u32;
     let mut req_body = json!({
         "model": cfg.model.trim(),
         "messages": messages,
@@ -247,7 +382,7 @@ pub async fn infer_openai(
         return Err(format!("模型流式接口返回 HTTP {}：{}", status.as_u16(), snippet));
     }
 
-    let mut acc = SseAccumulator::default();
+    let mut acc = SseAccumulator::with_api_key(&cfg.api_key);
     while !acc.finished {
         let Some(chunk) = resp.chunk().await.map_err(|e| format!("流式响应读取中断：{e}"))? else { break; };
         if acc.feed(&chunk)? {
@@ -438,7 +573,17 @@ fn generate(
 
 #[cfg(test)]
 mod provider_tests {
-    use super::{chatml_to_messages, SseAccumulator};
+    use super::{
+        chat, chatml_to_messages, infer_openai, openai_messages, SseAccumulator,
+        MAX_SSE_LINE_BYTES,
+    };
+    use super::super::provider::ModelProviderConfig;
+    use onagents_models::{Call, Mode};
+    use serde_json::json;
+
+    fn exchange(task: u32, user: &str, assistant: &str) -> serde_json::Value {
+        json!({"task": task, "user": user, "assistant": assistant})
+    }
 
     #[test]
     fn chatml_converts_to_clean_openai_roles() {
@@ -449,6 +594,32 @@ mod provider_tests {
         assert_eq!(m[0]["content"], "你是助手");
         assert_eq!(m[1]["role"], "user");
         assert_eq!(m[1]["content"], "写口号");
+    }
+
+    #[test]
+    fn openai_messages_orders_system_history_and_current_prompt_without_duplicates() {
+        let mut call = Call::new(Mode::Text, chat("系统规则", "当前问题", None));
+        call.history.excerpts.push(serde_json::from_value(exchange(1, "旧问", "旧答")).unwrap());
+        call.history.compacted = 1;
+        call.history.recent.push(serde_json::from_value(exchange(2, "上一问", "上一答")).unwrap());
+        call.history.recent.push(serde_json::from_value(exchange(3, "再上一问", "再上一答")).unwrap());
+
+        let m = openai_messages(&call);
+        let roles: Vec<&str> = m.iter().map(|x| x["role"].as_str().unwrap()).collect();
+        assert_eq!(
+            roles,
+            ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
+        );
+        assert_eq!(m[0]["content"], "系统规则");
+        assert!(m[1]["content"].as_str().unwrap().contains("旧问"));
+        assert_eq!(m[2]["content"], "旧答");
+        assert_eq!(m[3]["content"], "上一问");
+        assert_eq!(m[4]["content"], "上一答");
+        assert_eq!(m[5]["content"], "再上一问");
+        assert_eq!(m[6]["content"], "再上一答");
+        assert_eq!(m[7]["content"], "当前问题");
+        let current_count = m.iter().filter(|x| x["content"] == "当前问题").count();
+        assert_eq!(current_count, 1);
     }
 
     #[test]
@@ -480,5 +651,170 @@ mod provider_tests {
         assert_eq!(acc.text, "");
         acc.finish().unwrap();
         assert_eq!(acc.text, "OK");
+    }
+
+    #[test]
+    fn sse_finish_reason_stop_is_ok_and_length_or_filter_is_err() {
+        let stop = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"完整\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"答案\"},\"finish_reason\":\"stop\"}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let mut acc = SseAccumulator::default();
+        acc.feed(stop.as_bytes()).unwrap();
+        acc.finish().unwrap();
+        assert_eq!(acc.text, "完整答案");
+
+        for reason in ["length", "content_filter"] {
+            let raw = format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"半截内容\"}},\"finish_reason\":\"{reason}\"}}]}}\n\ndata: [DONE]\n\n"
+            );
+            let mut acc = SseAccumulator::default();
+            acc.feed(raw.as_bytes()).unwrap();
+            let err = acc.finish().unwrap_err();
+            assert!(!err.is_empty());
+            assert!(err.contains("未作为完整成果提交"), "{err}");
+            if reason == "length" {
+                assert!(err.contains("长度上限") && err.contains("截断"), "{err}");
+            }
+        }
+    }
+
+    #[test]
+    fn sse_multiline_data_events_split_across_utf8_chunks_and_trailing_block() {
+        let raw = concat!(
+            ": comment before event\r\n",
+            "data:\r\n",
+            "\r\n",
+            "data: {\r\n",
+            ": comment inside event\r\n",
+            "data:   \"choices\": [{\"delta\": {\"content\": \"你好\"}}]}\r\n",
+            "\r\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"，\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"世界\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}"
+        );
+        let mut acc = SseAccumulator::default();
+        for b in raw.as_bytes() {
+            acc.feed(std::slice::from_ref(b)).unwrap();
+        }
+        assert_eq!(acc.text, "你好，世界");
+        acc.finish().unwrap();
+        assert_eq!(acc.text, "你好，世界");
+        assert_eq!(acc.finish_reason.as_deref(), Some("stop"));
+
+        let no_blank_before_done = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"尾块\"}}]}\n",
+            "data: [DONE]\n\n"
+        );
+        let mut acc = SseAccumulator::default();
+        acc.feed(no_blank_before_done.as_bytes()).unwrap();
+        acc.finish().unwrap();
+        assert_eq!(acc.text, "尾块");
+    }
+
+    #[test]
+    fn sse_line_buffer_cap_errors_and_sticks() {
+        let mut acc = SseAccumulator::default();
+        let over = vec![b'a'; MAX_SSE_LINE_BYTES + 1];
+        let err = acc.feed(&over).unwrap_err();
+        assert!(err.contains("1 MiB"));
+        let err2 = acc.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n").unwrap_err();
+        assert_eq!(err2, err);
+        assert!(acc.finish().is_err());
+        assert!(acc.text.is_empty());
+    }
+
+    #[test]
+    fn sse_error_message_redacts_api_key_with_context() {
+        let key = "sk-secret-key-987654";
+        let mut acc = SseAccumulator::with_api_key(key);
+        let raw = format!("data: {{\"error\":{{\"message\":\"鉴权失败：{key} 无效\"}}}}\n\n");
+        let err = acc.feed(raw.as_bytes()).unwrap_err();
+        assert!(err.contains("鉴权失败"), "{err}");
+        assert!(err.contains("***"), "{err}");
+        assert!(!err.contains(key), "{err}");
+        assert!(acc.feed(b"data: {}\n\n").is_err());
+    }
+
+    async fn read_http_request(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+        use tokio::io::AsyncReadExt;
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 4096];
+        loop {
+            let n = stream.read(&mut tmp).await.unwrap();
+            assert!(n > 0, "client closed before sending full request");
+            buf.extend_from_slice(&tmp[..n]);
+            if let Some(header_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&buf[..header_end]);
+                let content_len = headers
+                    .lines()
+                    .filter_map(|l| l.split_once(':'))
+                    .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if buf.len() >= header_end + 4 + content_len {
+                    return buf[header_end + 4..header_end + 4 + content_len].to_vec();
+                }
+            }
+        }
+    }
+
+    async fn write_http_response(stream: &mut tokio::net::TcpStream, status: u16, body: &str) {
+        use tokio::io::AsyncWriteExt;
+        let reason = if status == 200 { "OK" } else { "Bad Request" };
+        let resp = format!(
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(resp.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn infer_openai_sends_history_stream_options_and_retries_400_without_it() {
+        use tokio::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut first, _) = listener.accept().await.unwrap();
+            let body1 = read_http_request(&mut first).await;
+            let v1: serde_json::Value = serde_json::from_slice(&body1).unwrap();
+            assert_eq!(v1["stream"], true);
+            assert!(v1.get("stream_options").is_some());
+            assert_eq!(v1["messages"][0]["role"], "system");
+            assert_eq!(v1["messages"][1]["content"], "历史问题");
+            assert_eq!(v1["messages"][2]["role"], "assistant");
+            assert_eq!(v1["messages"][2]["content"], "历史回答");
+            assert_eq!(v1["messages"][3]["content"], "本次问题");
+            write_http_response(&mut first, 400, r#"{"error":{"message":"stream_options is not supported"}}"#).await;
+
+            let (mut second, _) = listener.accept().await.unwrap();
+            let body2 = read_http_request(&mut second).await;
+            let v2: serde_json::Value = serde_json::from_slice(&body2).unwrap();
+            assert_eq!(v2["stream"], true);
+            assert!(v2.get("stream_options").is_none());
+            assert_eq!(v2["messages"], v1["messages"]);
+            let sse = concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"重试成功\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":4}}\n\n",
+                "data: [DONE]\n\n"
+            );
+            write_http_response(&mut second, 200, sse).await;
+        });
+
+        let cfg = ModelProviderConfig {
+            base_url: format!("http://{addr}/v1"),
+            api_key: "sk-loopback-test-key".into(),
+            model: "test-model".into(),
+            ..Default::default()
+        };
+        let mut call = Call::new(Mode::Text, chat("系统提示", "本次问题", None));
+        call.history.recent.push(serde_json::from_value(exchange(1, "历史问题", "历史回答")).unwrap());
+        let result = infer_openai(&cfg, call, |_| {}).await.unwrap();
+        server.await.unwrap();
+        assert_eq!(result.text, "重试成功");
+        assert_eq!(result.input_tokens, 12);
+        assert_eq!(result.output_tokens, 4);
     }
 }

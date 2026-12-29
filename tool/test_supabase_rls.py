@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify Supabase RLS migration on a temporary local PostgreSQL 16 cluster."""
 
+import json
 import os
 import shutil
 import socket
@@ -8,13 +9,35 @@ import subprocess
 import sys
 import tempfile
 
-PG_BIN = "/opt/homebrew/opt/postgresql@16/bin"
+def find_pg_bin():
+    env_bin = os.environ.get("PG_BIN")
+    if env_bin:
+        return env_bin
+    initdb = shutil.which("initdb")
+    if initdb:
+        return os.path.dirname(os.path.realpath(initdb))
+    for cand in (
+        "/opt/homebrew/opt/postgresql@16/bin",
+        "/opt/homebrew/opt/postgresql@17/bin",
+        "/usr/local/opt/postgresql@16/bin",
+        "/usr/local/opt/postgresql@17/bin",
+    ):
+        initdb_path = os.path.join(cand, "initdb")
+        if os.path.isfile(initdb_path) and os.access(initdb_path, os.X_OK):
+            return cand
+    return ""
+
+
+PG_BIN = find_pg_bin()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIGRATION_DIR = os.path.join(ROOT, "supabase", "migrations")
 MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000100_supabase_account_punch.sql"),
     os.path.join(MIGRATION_DIR, "20261229000200_agent_groups.sql"),
     os.path.join(MIGRATION_DIR, "20261229000300_harden_table_grants.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000400_global_coordinator.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000500_relay_and_session_sync.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000600_step_leases_and_device_revocation.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -45,10 +68,15 @@ class Cluster(object):
         self.started = False
 
     def bin(self, name):
-        return os.path.join(PG_BIN, name)
+        return os.path.join(PG_BIN, name) if PG_BIN else name
+
+    def env(self):
+        path_prefix = (PG_BIN + os.pathsep) if PG_BIN else ""
+        return dict(os.environ, LC_ALL="C", LANG="C",
+                    PATH=path_prefix + os.environ.get("PATH", ""))
 
     def start(self):
-        env = dict(os.environ, LC_ALL="C", LANG="C")
+        env = self.env()
         subprocess.run(
             [self.bin("initdb"), "-D", self.data, "-U", "postgres",
              "--auth=trust", "--no-locale", "-E", "UTF8"],
@@ -73,7 +101,7 @@ class Cluster(object):
             subprocess.run(
                 [self.bin("pg_ctl"), "-D", self.data, "-m", "immediate", "-w", "stop"],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                universal_newlines=True,
+                universal_newlines=True, env=self.env(),
             )
             self.started = False
         shutil.rmtree(self.base, ignore_errors=True)
@@ -86,7 +114,7 @@ class Cluster(object):
             "-U", "postgres", "-d", "postgres",
         ]
         proc = subprocess.run(
-            cmd, input=sql, capture_output=True, text=True, timeout=30
+            cmd, input=sql, capture_output=True, text=True, timeout=30, env=self.env()
         )
         if expect_ok and proc.returncode != 0:
             raise AssertionError(
@@ -138,6 +166,7 @@ def main():
         c.psql(
             "CREATE ROLE anon NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
             "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
+            "CREATE ROLE service_role NOLOGIN NOSUPERUSER BYPASSRLS;\n"
             "CREATE SCHEMA auth;\n"
             "CREATE TABLE auth.users (id uuid primary key);\n"
             "GRANT USAGE ON SCHEMA auth TO authenticated, anon;\n"
@@ -162,11 +191,16 @@ def main():
 
         for path in MIGRATIONS:
             c.psql(open(path).read())
-        check(True, "both migrations applied unchanged via psql ON_ERROR_STOP=1")
+        c.psql(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;\n"
+            "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;"
+        )
+        check(True, "full migration chain (0001-0006) applied unchanged via psql ON_ERROR_STOP=1")
 
         expected_tables = [
-            "agents", "artifacts", "devices", "group_events", "group_members",
-            "groups", "pairing_invites", "profiles", "punch_signals", "task_steps", "tasks",
+            "agent_session_events", "agent_sessions", "agents", "artifacts", "devices",
+            "group_events", "group_members", "groups", "pairing_invites", "profiles",
+            "punch_signals", "relay_envelopes", "task_steps", "tasks",
         ]
         rls_rows = lines(c.psql(
             "SELECT relname, relrowsecurity FROM pg_class "
@@ -177,7 +211,7 @@ def main():
         ))
         check(
             rls_rows == ["{}|t".format(t) for t in expected_tables],
-            "all eleven public tables have RLS enabled (pg_class.relrowsecurity)",
+            "all fourteen public tables have RLS enabled (pg_class.relrowsecurity)",
         )
 
         c.psql("INSERT INTO auth.users (id) VALUES ('{}'), ('{}');".format(USER_A, USER_B))
@@ -340,88 +374,255 @@ def main():
         p = c.psql("SELECT count(*) FROM public.agents WHERE agent_key = 'temp';")
         check(lines(p) == ["0"], "4d: deleting device cascades delete to its agents (no orphans)")
 
+        def commit_req(req, role="postgres"):
+            body = "SELECT public.coordinator_commit($co${}$co$::jsonb);".format(json.dumps(req))
+            if role == "postgres":
+                return c.psql(body)
+            return c.as_role(role, None, body)
+
         # 9. Agent groups, members, append-only events, tasks, steps, artifacts
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.groups (space_id, group_id, name, coordinator_device_id, lead_agent_id) "
-            "VALUES ('{}', 'weekly', '周报小组', '{}', 'writer');"
-        ).format(SPACE, dev_a1))
-        check(p.returncode == 0, "9a: A creates group with own coordinator device_id")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.groups (space_id, group_id, name, coordinator_device_id) "
-            "VALUES ('{}', 'bad-coord', '坏协调器', '{}');"
-        ).format(SPACE, dev_b1), expect_ok=False)
-        expect_rls_fail(p, "9b: A cannot set coordinator_device_id belonging to B")
+        # After 0004, authenticated has SELECT-only on the 5 group data tables (+ events)
+        # and no EXECUTE on coordinator_commit; all writes go through coordinator RPC.
+        for label, sql in [
+            ("groups INSERT", "INSERT INTO public.groups DEFAULT VALUES;"),
+            ("group_members INSERT", "INSERT INTO public.group_members DEFAULT VALUES;"),
+            ("group_events INSERT", "INSERT INTO public.group_events DEFAULT VALUES;"),
+            ("tasks INSERT", "INSERT INTO public.tasks DEFAULT VALUES;"),
+            ("task_steps INSERT", "INSERT INTO public.task_steps DEFAULT VALUES;"),
+            ("artifacts INSERT", "INSERT INTO public.artifacts DEFAULT VALUES;"),
+            ("groups UPDATE", "UPDATE public.groups SET group_id = group_id;"),
+            ("group_members UPDATE", "UPDATE public.group_members SET group_id = group_id;"),
+            ("group_events UPDATE", "UPDATE public.group_events SET group_id = group_id;"),
+            ("tasks UPDATE", "UPDATE public.tasks SET group_id = group_id;"),
+            ("task_steps UPDATE", "UPDATE public.task_steps SET group_id = group_id;"),
+            ("artifacts UPDATE", "UPDATE public.artifacts SET group_id = group_id;"),
+            ("groups DELETE", "DELETE FROM public.groups;"),
+            ("group_members DELETE", "DELETE FROM public.group_members;"),
+            ("group_events DELETE", "DELETE FROM public.group_events;"),
+            ("tasks DELETE", "DELETE FROM public.tasks;"),
+            ("task_steps DELETE", "DELETE FROM public.task_steps;"),
+            ("artifacts DELETE", "DELETE FROM public.artifacts;"),
+        ]:
+            p = c.as_role("authenticated", USER_A, sql, expect_ok=False)
+            check(p.returncode != 0 and "permission denied" in p.stderr,
+                  "9-priv: authenticated direct {} denied".format(label))
+
+        p = c.as_role("authenticated", USER_A,
+                      "SELECT public.coordinator_commit('{}'::jsonb);", expect_ok=False)
+        check(p.returncode != 0 and "permission denied" in p.stderr,
+              "9-rpc: authenticated cannot EXECUTE coordinator_commit")
+
         p = c.as_role("authenticated", USER_B, "SELECT count(*) FROM public.groups;")
         check(lines(p) == ["0"], "9c: B sees 0 of A's groups")
 
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_members (group_id, agent_id, host_device_id, duty, joined_seq) "
-            "VALUES ('weekly', 'writer', '{}', 'editor', 0);"
-        ).format(dev_a1))
-        check(p.returncode == 0, "9d: A adds group member bound to own host_device_id")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_members (group_id, agent_id, host_device_id) "
-            "VALUES ('weekly', 'other', '{}');"
-        ).format(dev_b1), expect_ok=False)
-        expect_rls_fail(p, "9e: A cannot bind group member to B's host_device_id")
+        # Create group as superuser (mirrors service_role group creation path).
+        c.psql(
+            "INSERT INTO public.groups (user_id, space_id, group_id, name, coordinator_device_id, lead_agent_id) "
+            "VALUES ('{}', '{}', 'weekly', '周报小组', '{}', 'writer');".format(USER_A, SPACE, dev_a1)
+        )
+        p = c.as_role("authenticated", USER_A, "SELECT count(*) FROM public.groups WHERE group_id = 'weekly';")
+        check(lines(p)[-1] == "1", "9a: group readable by owner via SELECT RLS (created outside direct INSERT)")
 
-        # group_events append-only + dedup
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_events "
-            "(group_id, seq, event_id, sender_kind, sender_id, kind, command_id, body) VALUES "
-            "('weekly', 1, 'evt-1', 'user', '{}', 'chat.message', 'cmd-1', '{{\"text\":\"hi\"}}'::jsonb), "
-            "('weekly', 2, 'evt-2', 'agent', 'writer', 'agent.reply', 'cmd-2', '{{\"text\":\"ok\"}}'::jsonb);"
-        ).format(USER_A))
-        check(p.returncode == 0, "9f: A appends two ordered group events")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_events "
-            "(group_id, seq, event_id, sender_kind, sender_id, kind) "
-            "VALUES ('weekly', 2, 'evt-dup', 'agent', 'writer', 'agent.reply');"
-        ), expect_ok=False)
+        # 9d: member upsert works via coordinator_commit (service_role role) and not direct INSERT
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "member_ops": [{"op": "upsert", "agent_id": "writer", "host_device_id": dev_a1, "duty": "editor"}],
+            "event": None,
+        }, role="service_role")
+        check(p.returncode == 0 and '"ok": true' in p.stdout
+              and lines(c.psql("SELECT count(*) FROM public.group_members WHERE group_id = 'weekly';")) == ["1"],
+              "9d: coordinator_commit via service_role upserts group member")
+
+        # 9e: coordinator_commit rejects host_device_id belonging to another user
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "member_ops": [{"op": "upsert", "agent_id": "other", "host_device_id": dev_b1}],
+        })
+        check(p.returncode == 0 and '"INVALID_HOST_DEVICE"' in p.stdout,
+              "9e: coordinator_commit rejects member bound to B's host_device_id (INVALID_HOST_DEVICE)")
+
+        # 9f: happy-path event append via coordinator_commit assigns monotonic seq
+        for evid, cid, text in [("evt-1", "cmd-1", "hi"), ("evt-2", "cmd-2", "ok")]:
+            p = commit_req({
+                "user_id": USER_A, "group_id": "weekly",
+                "event": {
+                    "event_id": evid, "task_id": None, "sender_kind": "user", "sender_id": USER_A,
+                    "kind": "chat.message", "command_id": cid, "body": {"text": text},
+                },
+            })
+            check(p.returncode == 0 and '"ok": true' in p.stdout,
+                  "9f: coordinator_commit appends event {} ok".format(evid))
+        p = c.psql("SELECT string_agg(event_id || ':' || seq, ',' ORDER BY seq) FROM public.group_events;")
+        check(lines(p) == ["evt-1:1,evt-2:2"], "9f-b: group_events seq is 1,2 via coordinator_commit")
+
+        # 9g/9h: unique constraints still enforced on direct SQL writes
+        p = c.psql(
+            "INSERT INTO public.group_events (user_id, group_id, seq, event_id, sender_kind, sender_id, kind) "
+            "VALUES ('{}', 'weekly', 2, 'evt-dup', 'agent', 'writer', 'agent.reply');".format(USER_A),
+            expect_ok=False,
+        )
         check(p.returncode != 0 and "duplicate key" in p.stderr,
               "9g: duplicate (group_id, seq) rejected by unique constraint")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_events "
-            "(group_id, seq, event_id, sender_kind, sender_id, kind, command_id) "
-            "VALUES ('weekly', 3, 'evt-3', 'agent', 'writer', 'agent.reply', 'cmd-1');"
-        ), expect_ok=False)
+
+        p = c.psql(
+            "INSERT INTO public.group_events (user_id, group_id, seq, event_id, sender_kind, sender_id, kind, command_id) "
+            "VALUES ('{}', 'weekly', 3, 'evt-3', 'agent', 'writer', 'agent.reply', 'cmd-1');".format(USER_A),
+            expect_ok=False,
+        )
         check(p.returncode != 0 and "duplicate key" in p.stderr,
               "9h: duplicate command_id rejected (idempotent command dedup)")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.group_events "
-            "(group_id, seq, event_id, sender_kind, sender_id, kind) "
-            "VALUES ('weekly', 3, 'evt-spoof', 'user', '{}', 'chat.message');"
-        ).format(USER_B), expect_ok=False)
-        expect_rls_fail(p, "9i: user event sender_id must equal auth.uid()")
-        for verb in ("UPDATE public.group_events SET kind = 'x';", "DELETE FROM public.group_events;"):
-            p = c.as_role("authenticated", USER_A, verb, expect_ok=False)
-            check(p.returncode != 0 and "permission denied" in p.stderr,
-                  "9j: group_events immutable to authenticated ({})".format(verb.split()[0]))
 
-        # tasks, task_steps, artifacts
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.tasks (group_id, task_id, goal, assignee_agent_id) "
-            "VALUES ('weekly', 't-1', '完成周报', 'writer');"
-            "INSERT INTO public.task_steps (group_id, task_id, step_id, epoch, attempt, assignee_agent_id) "
-            "VALUES ('weekly', 't-1', 's-1', 1, 1, 'writer');"
-            "INSERT INTO public.artifacts (group_id, task_id, artifact_id, version, status) "
-            "VALUES ('weekly', 't-1', 'report-v', 1, 'submitted');"
-        ))
-        check(p.returncode == 0, "9k: A creates task, step and versioned artifact in group")
-        p = c.as_role("authenticated", USER_A, (
-            "INSERT INTO public.task_steps (group_id, task_id, step_id, epoch, attempt, assignee_agent_id) "
-            "VALUES ('weekly', 't-1', 's-1', 1, 1, 'writer');"
-        ), expect_ok=False)
-        check(p.returncode != 0 and "duplicate key" in p.stderr,
-              "9l: duplicate (task_id, epoch, step_id, attempt) rejected")
-        for tbl in ("group_members", "group_events", "tasks", "task_steps", "artifacts"):
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "event": {
+                "event_id": "evt-conflict", "sender_kind": "user", "sender_id": USER_A,
+                "kind": "chat.message", "command_id": "cmd-1", "body": {"text": "different"},
+            },
+        })
+        check(p.returncode == 0 and '"COMMAND_CONFLICT"' in p.stdout,
+              "9h-b: coordinator_commit returns COMMAND_CONFLICT for reused command_id with new content")
+
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "event": {
+                "event_id": "evt-spoof", "sender_kind": "user", "sender_id": USER_B,
+                "kind": "chat.message", "command_id": "cmd-spoof", "body": {"text": "x"},
+            },
+        })
+        check(p.returncode == 0 and '"SENDER_MISMATCH"' in p.stdout,
+              "9i: coordinator_commit rejects user event sender_id != user_id (SENDER_MISMATCH)")
+
+        for tbl in ("group_members", "group_events", "tasks", "task_steps", "artifacts", "groups"):
             p = c.as_role("authenticated", USER_B, "SELECT count(*) FROM public.{};".format(tbl))
             check(lines(p) == ["0"], "9m: B sees 0 of A's {}".format(tbl))
+
+        # 9k: coordinator_commit happy path creates task, step and versioned artifact
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "task_ops": [{"op": "insert", "task_id": "t-1", "goal": "完成周报", "acceptance": "",
+                          "assignee_agent_id": "writer", "status": "queued", "epoch": 1}],
+            "step_ops": [{"op": "insert", "task_id": "t-1", "step_id": "s-1", "epoch": 1, "attempt": 1,
+                          "assignee_agent_id": "writer", "depends_on": [], "status": "pending"}],
+            "artifact_op": {"op": "insert_version", "task_id": "t-1", "artifact_id": "report-v",
+                            "title": "v1", "status": "submitted"},
+            "event": {
+                "event_id": "evt-task-1", "task_id": "t-1", "sender_kind": "user", "sender_id": USER_A,
+                "kind": "task.created", "command_id": "cmd-task-1", "body": {"goal": "完成周报"},
+            },
+        })
+        check(p.returncode == 0 and '"ok": true' in p.stdout,
+              "9k: coordinator_commit creates task, step and versioned artifact")
+        check(lines(c.psql(
+            "SELECT (SELECT count(*) FROM public.tasks), (SELECT count(*) FROM public.task_steps), "
+            "(SELECT count(*) FROM public.artifacts);"
+        )) == ["1|1|1"], "9k-b: task/step/artifact rows persisted via coordinator_commit")
+
+        p = c.psql(
+            "INSERT INTO public.task_steps (user_id, group_id, task_id, step_id, epoch, attempt, assignee_agent_id) "
+            "VALUES ('{}', 'weekly', 't-1', 's-1', 1, 1, 'writer');".format(USER_A),
+            expect_ok=False,
+        )
+        check(p.returncode != 0 and "duplicate key" in p.stderr,
+              "9l: duplicate (task_id, epoch, step_id, attempt) rejected by unique constraint")
+
+        # 9n: independent expired-step lease sweep in SQL coordinator_sweep_expired
+        now_epoch = int(lines(c.psql("SELECT extract(epoch from now())::bigint;"))[0])
+        p = commit_req({
+            "user_id": USER_A, "group_id": "weekly",
+            "task_ops": [{"op": "update", "task_id": "t-1",
+                          "patch": {"status": "running", "claimed_by_device_id": dev_a1,
+                                    "lease_expires_at": now_epoch + 3600}}],
+            "step_ops": [{"op": "update", "task_id": "t-1", "step_id": "s-1", "epoch": 1, "attempt": 1,
+                          "expected_status": "pending",
+                          "patch": {"status": "running", "claimed_by_device_id": dev_a1,
+                                    "lease_expires_at": now_epoch + 60}}],
+        })
+        check(p.returncode == 0 and '"ok": true' in p.stdout, "9n-a: claimed task and step lease for sweep test")
+        c.psql("UPDATE public.task_steps SET lease_expires_at = {} WHERE task_id = 't-1' AND epoch = 1;"
+               .format(now_epoch - 10))
+        p = c.as_role("service_role", None, "SELECT public.coordinator_sweep_expired(100);")
+        check(p.returncode == 0 and '"step_leases_reset"' in p.stdout,
+              "9n-b: service_role can execute coordinator_sweep_expired")
+        sweep_row = lines(c.psql(
+            "SELECT t.status, t.epoch, s.status, s.attempt, s.lease_expires_at IS NULL, s.claimed_by_device_id IS NULL "
+            "FROM public.tasks t JOIN public.task_steps s ON s.task_id = t.task_id AND s.epoch = t.epoch "
+            "WHERE t.task_id = 't-1' AND s.step_id = 's-1';"
+        ))
+        check(sweep_row == ["running|1|pending|2|t|t"],
+              "9n-c: expired step reset to pending with attempt+1 while task lease and epoch stay intact")
 
         # 10. idempotency of full migration chain
         for path in MIGRATIONS:
             c.psql(open(path).read())
-        check(True, "10: re-applying both migrations a second time succeeds cleanly")
+        check(True, "10: re-applying full migration chain a second time succeeds cleanly")
+
+        # Verify hardened devices_update_own policy survived full chain re-apply
+        pol = lines(c.psql(
+            "SELECT qual, with_check FROM pg_policies "
+            "WHERE schemaname = 'public' AND tablename = 'devices' AND policyname = 'devices_update_own';"
+        ))
+        check(len(pol) == 1 and pol[0].count("revoked_at IS NULL") == 2,
+              "11a: devices_update_own policy has revoked_at is null in USING and WITH CHECK")
+
+        # 11b. 0005 relay/session tables: SELECT own only, all client writes denied
+        c.psql(
+            "INSERT INTO public.relay_envelopes "
+            "(user_id, from_device_id, to_device_id, envelope_id, kind, payload_b64, created_at, expires_at) "
+            "VALUES ('{ua}', '{da}', '{da}', 'env-1', 'relay.test', 'aGk=', 1700000000, 2000000000);"
+            "INSERT INTO public.agent_sessions (user_id, session_uid, origin_device_id, updated_at) "
+            "VALUES ('{ua}', 'sess-1', '{da}', 1700000000);"
+            "INSERT INTO public.agent_session_events "
+            "(user_id, origin_device_id, session_uid, seq, task_id, revision, kind, step, created, attempt, draft, task_data) "
+            "VALUES ('{ua}', '{da}', 'sess-1', 1, 1, 1, 1, 0, 1700000000, 1, 0, '{{\"k\":1}}'::jsonb);"
+            .format(ua=USER_A, da=dev_a1)
+        )
+        for tbl in ("relay_envelopes", "agent_sessions", "agent_session_events"):
+            p = c.as_role("authenticated", USER_A, "SELECT count(*) FROM public.{};".format(tbl))
+            check(lines(p)[-1] == "1", "11b: A can SELECT own row in {}".format(tbl))
+            p_b = c.as_role("authenticated", USER_B, "SELECT count(*) FROM public.{};".format(tbl))
+            check(lines(p_b) == ["0"], "11c: B cannot SELECT A's rows in {} (0 rows)".format(tbl))
+            for verb_sql, op_name in [
+                ("INSERT INTO public.{} DEFAULT VALUES;".format(tbl), "INSERT"),
+                ("UPDATE public.{} SET user_id = user_id;".format(tbl), "UPDATE"),
+                ("DELETE FROM public.{};".format(tbl), "DELETE"),
+            ]:
+                p_w = c.as_role("authenticated", USER_A, verb_sql, expect_ok=False)
+                check(p_w.returncode != 0 and "permission denied" in p_w.stderr,
+                      "11d: authenticated {} on {} is denied".format(op_name, tbl))
+
+        # 11e. service_role can still write 0005 tables
+        p = c.as_role("service_role", None,
+                      "INSERT INTO public.agent_sessions (user_id, session_uid, origin_device_id, updated_at) "
+                      "VALUES ('{}', 'sess-b', '{}', 1700000001);".format(USER_B, dev_b1))
+        check(p.returncode == 0, "11e: service_role can insert into agent_sessions")
+
+        # 11f. devices revocation: active update allowed; revoked row cannot be updated/un-revoked by owner
+        p = c.as_role("authenticated", USER_A, (
+            "UPDATE public.devices SET name = 'active-ok' WHERE id = '{}';"
+            "SELECT name FROM public.devices WHERE id = '{}';"
+        ).format(dev_a1, dev_a1))
+        check(lines(p)[-1] == "active-ok", "11f-a: active device owner can still UPDATE own device row")
+
+        p = c.as_role("authenticated", USER_A, (
+            "UPDATE public.devices SET revoked_at = 12345 WHERE id = '{}';"
+        ).format(dev_a1), expect_ok=False)
+        check(p.returncode != 0 and "row-level security" in p.stderr
+              and lines(c.psql("SELECT revoked_at IS NULL FROM public.devices WHERE id = '{}';".format(dev_a1))) == ["t"],
+              "11f-b: active owner cannot self-revoke (WITH CHECK revoked_at is null)")
+
+        c.psql("UPDATE public.devices SET revoked_at = 1700000123 WHERE id = '{}';".format(dev_a1))
+        p = c.as_role("authenticated", USER_A, (
+            "UPDATE public.devices SET revoked_at = NULL, name = 'unrevoked' WHERE id = '{}';"
+        ).format(dev_a1))
+        readback = lines(c.psql("SELECT revoked_at, name FROM public.devices WHERE id = '{}';".format(dev_a1)))
+        check(p.returncode == 0 and readback == ["1700000123|active-ok"],
+              "11f-c: after revoke, authenticated un-revoke/rename affects 0 rows and revoked_at stays set")
+
+        p = c.as_role("service_role", None,
+                      "UPDATE public.devices SET revoked_at = 1700000456 WHERE id = '{}';".format(dev_a1))
+        check(p.returncode == 0 and lines(c.psql(
+            "SELECT revoked_at FROM public.devices WHERE id = '{}';".format(dev_a1))) == ["1700000456"],
+            "11f-d: service_role can still update revoked_at on a revoked device")
 
         print("\nALL SUPABASE RLS CHECKS PASSED")
         return 0

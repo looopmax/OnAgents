@@ -175,22 +175,39 @@ export function decideTaskHeartbeat(snap: GroupSnapshot, body: Record<string, un
   const task = findTask(snap, str(body.task_id));
   if (!task) return fail(404, 'TASK_NOT_FOUND', 'task not found');
   const deviceId = str(body.device_id);
-  if (!deviceId || !ctx.device || ctx.device.revoked_at !== null) {
+  if (!deviceId || !ctx.device || ctx.device.revoked_at !== null || ctx.device.id !== deviceId) {
     return fail(403, 'INVALID_DEVICE', 'active device_id is required');
   }
   const epoch = Number(body.epoch);
   if (!Number.isSafeInteger(epoch)) return fail(400, 'INVALID_INPUT', 'epoch is required');
+  if (task.epoch !== epoch) {
+    return fail(409, 'STALE_EPOCH', 'task epoch changed', { task });
+  }
   const leaseUntil = ctx.now + validLeaseTtl(body);
+  const callerAgentId = str(body.agent_id);
+  const boundMember = (agentId: string) => {
+    const m = activeMember(snap, agentId);
+    return m !== undefined && m.host_device_id === deviceId;
+  };
 
   const stepId = str(body.step_id);
   if (stepId) {
-    const step = snap.steps.find((s) => s.task_id === task.task_id && s.epoch === task.epoch && s.step_id === stepId);
+    const step = latestAttemptPerStep(
+      snap.steps.filter((s) => s.task_id === task.task_id && s.epoch === task.epoch && s.step_id === stepId),
+    )[0];
     if (!step) return fail(404, 'STEP_NOT_FOUND', 'step not found for current epoch');
+    const memberOk = callerAgentId ? boundMember(callerAgentId) : boundMember(step.assignee_agent_id);
+    if (!memberOk) {
+      return fail(403, 'AGENT_NOT_BOUND_MEMBER', 'device has no active group membership for this step');
+    }
+    if (task.status !== 'running') {
+      return fail(409, 'LEASE_LOST', `task status ${task.status} cannot extend step lease`, { task });
+    }
     if (step.status !== 'running' || step.claimed_by_device_id !== deviceId) {
       return fail(409, 'LEASE_LOST', 'step is no longer running on this device', { step });
     }
-    if (task.epoch !== epoch) {
-      return fail(409, 'STALE_EPOCH', 'task epoch changed', { task });
+    if (step.lease_expires_at !== null && step.lease_expires_at < ctx.now) {
+      return fail(409, 'LEASE_LOST', 'step lease has expired', { step });
     }
     return {
       ok: true,
@@ -206,6 +223,26 @@ export function decideTaskHeartbeat(snap: GroupSnapshot, body: Record<string, un
     };
   }
 
+  const deviceMemberOk = callerAgentId
+    ? boundMember(callerAgentId)
+    : snap.members.some((m) => m.host_device_id === deviceId && m.left_at === null);
+  if (!deviceMemberOk) {
+    return fail(403, 'AGENT_NOT_BOUND_MEMBER', 'device is not bound to an active group member');
+  }
+
+  const heldRunningSteps = stepsAtEpoch(snap, task.task_id, task.epoch)
+    .filter((s) => s.status === 'running' && s.claimed_by_device_id === deviceId
+      && (s.lease_expires_at === null || s.lease_expires_at >= ctx.now))
+    .map((s) => ({
+      op: 'update' as const,
+      task_id: task.task_id,
+      step_id: s.step_id,
+      epoch: s.epoch,
+      attempt: s.attempt,
+      expected_status: 'running' as const,
+      patch: { lease_expires_at: leaseUntil },
+    }));
+
   return {
     ok: true,
     commit: {
@@ -214,6 +251,7 @@ export function decideTaskHeartbeat(snap: GroupSnapshot, body: Record<string, un
       task_ops: [
         { op: 'lease', task_id: task.task_id, expected_epoch: epoch, expected_device_id: deviceId, lease_expires_at: leaseUntil },
       ],
+      ...(heldRunningSteps.length ? { step_ops: heldRunningSteps } : {}),
       event: null,
     },
     response: { lease_expires_at: leaseUntil },

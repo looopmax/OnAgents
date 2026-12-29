@@ -119,16 +119,36 @@ export class HttpGroupStore implements GroupStore {
     return this.request('GET', `/group_members?${this.groupScope(userId, groupId)}&left_at=is.null&select=*`);
   }
 
+  private async listAllPages<T>(baseQuery: string, maxRows: number): Promise<T[]> {
+    const pageSize = 1000;
+    const out: T[] = [];
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const page = await this.request<T[]>('GET', `${baseQuery}&limit=${pageSize}&offset=${offset}`);
+      out.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return out.length > maxRows ? out.slice(0, maxRows) : out;
+  }
+
   listTasks(userId: string, groupId: string): Promise<TaskRow[]> {
-    return this.request('GET', `/tasks?${this.groupScope(userId, groupId)}&select=*&order=created_at.asc&limit=500`);
+    return this.listAllPages<TaskRow>(
+      `/tasks?${this.groupScope(userId, groupId)}&select=*&order=created_at.asc,task_id.asc`,
+      10_000,
+    );
   }
 
   listSteps(userId: string, groupId: string): Promise<StepRow[]> {
-    return this.request('GET', `/task_steps?${this.groupScope(userId, groupId)}&select=*&limit=2000`);
+    return this.listAllPages<StepRow>(
+      `/task_steps?${this.groupScope(userId, groupId)}&select=*&order=task_id.asc,step_id.asc,attempt.asc`,
+      20_000,
+    );
   }
 
   listArtifacts(userId: string, groupId: string): Promise<ArtifactRow[]> {
-    return this.request('GET', `/artifacts?${this.groupScope(userId, groupId)}&select=*&order=created_at.desc&limit=500`);
+    return this.listAllPages<ArtifactRow>(
+      `/artifacts?${this.groupScope(userId, groupId)}&select=*&order=task_id.asc,version.desc,id.asc`,
+      10_000,
+    );
   }
 
   listEvents(userId: string, groupId: string, sinceSeq: number, limit: number): Promise<EventRow[]> {

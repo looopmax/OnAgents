@@ -5,9 +5,7 @@ use crate::account::{
     plan_auto_pair, DeviceRow, InviteRow, PairAction, PairContext, SessionFile, SupabaseClient,
 };
 use crate::links::Links;
-use crate::punch::{
-    discover_stun, local_ipv4_candidates, punch_udp, PunchedSocket, DEFAULT_STUN_SERVERS,
-};
+use crate::punch::{discover_stun, local_ipv4_candidates, punch_udp, PunchedSocket};
 use onagents_core::wire::{DeviceProfile, HostAction, HostControl, HostRole};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -21,6 +19,56 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 const SIGNAL_TTL_SECS: i64 = 30;
+const MAX_EXPANDED_CANDIDATES: usize = 512;
+
+/// Keep exact advertised candidates first, then append neighboring public IPv4
+/// ports to survive port-non-preserving NAT mappings. LAN/loopback candidates
+/// are never expanded, and the result is deduplicated and bounded.
+pub(crate) fn expand_peer_candidates(
+    peer_cands: &[SocketAddrV4],
+    window: u16,
+) -> Vec<SocketAddrV4> {
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    for addr in peer_cands {
+        if addr.port() == 0 || out.len() >= MAX_EXPANDED_CANDIDATES {
+            continue;
+        }
+        let norm = SocketAddrV4::new(*addr.ip(), addr.port());
+        if seen.insert(norm) {
+            out.push(norm);
+        }
+    }
+    let exact = out.clone();
+    for base in exact {
+        if out.len() >= MAX_EXPANDED_CANDIDATES {
+            break;
+        }
+        let ip = *base.ip();
+        if ip.is_private()
+            || ip.is_loopback()
+            || ip.is_link_local()
+            || ip.is_unspecified()
+            || ip.is_multicast()
+        {
+            continue;
+        }
+        let port = u32::from(base.port());
+        for delta in 1..=u32::from(window) {
+            for candidate in [port.checked_sub(delta), port.checked_add(delta)] {
+                let Some(p) = candidate else { continue };
+                if !(1..=65535).contains(&p) {
+                    continue;
+                }
+                let next = SocketAddrV4::new(ip, p as u16);
+                if out.len() < MAX_EXPANDED_CANDIDATES && seen.insert(next) {
+                    out.push(next);
+                }
+            }
+        }
+    }
+    out
+}
 
 fn now_unix() -> i64 {
     SystemTime::now()
@@ -74,15 +122,14 @@ pub struct SyncConfig {
     pub auto_invite: bool,
     pub auto_punch: bool,
     pub bind_ip: Ipv4Addr,
+    pub edge_whoami: bool,
+    pub candidate_port_window: u16,
 }
 
 impl Default for SyncConfig {
     fn default() -> Self {
         Self {
-            stun_servers: DEFAULT_STUN_SERVERS
-                .iter()
-                .map(|s| (*s).to_owned())
-                .collect(),
+            stun_servers: Vec::new(),
             stun_budget: Duration::from_secs(2),
             punch_budget: Duration::from_secs(8),
             heartbeat_interval: Duration::from_secs(15),
@@ -93,6 +140,8 @@ impl Default for SyncConfig {
             auto_invite: true,
             auto_punch: true,
             bind_ip: Ipv4Addr::UNSPECIFIED,
+            edge_whoami: true,
+            candidate_port_window: 16,
         }
     }
 }
@@ -100,7 +149,6 @@ impl Default for SyncConfig {
 struct BgSnapshot {
     space_id: String,
     active_punch_peers: BTreeSet<String>,
-    route_peers: BTreeSet<String>,
 }
 
 enum MainCmd {
@@ -142,7 +190,16 @@ struct PendingOut {
     answered: bool,
 }
 
+struct JoinPunch {
+    code: String,
+    manager_cert: String,
+    invite_id: String,
+    started: Instant,
+    last_retry: Instant,
+}
+
 pub struct AccountSync {
+    instance_id: u64,
     main_tx: mpsc::UnboundedSender<MainCmd>,
     event_rx: mpsc::UnboundedReceiver<BgEvent>,
     worker: Option<JoinHandle<()>>,
@@ -154,6 +211,10 @@ pub struct AccountSync {
     invites: Vec<InviteRow>,
     consumed: BTreeSet<String>,
     manual_punch: BTreeSet<String>,
+    join_punch: Option<JoinPunch>,
+    pending_consume: Option<(String, String)>,
+    last_invite_publish: Option<Instant>,
+    join_punch_timeout: Duration,
     next_pair: Instant,
     retry_after: Option<Instant>,
     pub punched_attached: u64,
@@ -183,18 +244,21 @@ impl AccountSync {
             snapshot: BgSnapshot {
                 space_id: String::new(),
                 active_punch_peers: BTreeSet::new(),
-                route_peers: BTreeSet::new(),
             },
             owned_certs: BTreeSet::new(),
+            account_certs: BTreeSet::from([local_cert.clone()]),
             published_codes: BTreeSet::new(),
             pending_out: BTreeMap::new(),
             answered_offers: BTreeSet::new(),
             last_punch: BTreeMap::new(),
             last_heartbeat: None,
             last_poll: None,
+            public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
         };
         let worker = tokio::spawn(run_bg(state, main_rx, event_tx));
+        static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
+            instance_id: NEXT_SYNC_INSTANCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             main_tx,
             event_rx,
             worker: Some(worker),
@@ -206,6 +270,10 @@ impl AccountSync {
             invites: Vec::new(),
             consumed: BTreeSet::new(),
             manual_punch: BTreeSet::new(),
+            join_punch: None,
+            pending_consume: None,
+            last_invite_publish: None,
+            join_punch_timeout: config.punch_budget + Duration::from_secs(3),
             next_pair: Instant::now(),
             retry_after: None,
             punched_attached: 0,
@@ -223,6 +291,10 @@ impl AccountSync {
 
     /// Non-blocking authenticated bridge through the single background session
     /// owner. Shares token refresh with AccountSync so refresh tokens never race.
+    pub fn instance_id(&self) -> u64 {
+        self.instance_id
+    }
+
     pub fn bridge(
         &self,
         method: &str,
@@ -259,10 +331,43 @@ impl AccountSync {
                     peer,
                 } => {
                     if let (Some(socket), Some(peer)) = (socket, peer) {
-                        match links.attach_punched_by_id(socket, peer, &peer_id) {
-                            Ok(()) => self.punched_attached += 1,
-                            Err(err) => self.last_notice = err,
+                        if self
+                            .join_punch
+                            .as_ref()
+                            .is_some_and(|jp| jp.manager_cert == peer_id)
+                        {
+                            let jp = self.join_punch.take().unwrap();
+                            match links.join_space_via_punched(&jp.code, peer, socket) {
+                                Ok(()) => {
+                                    self.punched_attached += 1;
+                                    if !jp.invite_id.is_empty() {
+                                        self.pending_consume = Some((
+                                            jp.invite_id,
+                                            jp.manager_cert,
+                                        ));
+                                    }
+                                    self.last_notice.clear();
+                                }
+                                Err(err) => {
+                                    self.last_notice = err;
+                                    self.retry_after =
+                                        Some(Instant::now() + Duration::from_secs(5));
+                                }
+                            }
+                        } else if !links.punched_peer_ids().contains(&peer_id) {
+                            match links.attach_punched_for_account(socket, peer, &peer_id) {
+                                Ok(()) => self.punched_attached += 1,
+                                Err(err) => self.last_notice = err,
+                            }
                         }
+                    } else if self
+                        .join_punch
+                        .as_ref()
+                        .is_some_and(|jp| jp.manager_cert == peer_id)
+                    {
+                        self.join_punch = None;
+                        self.retry_after = Some(Instant::now() + Duration::from_secs(2));
+                        self.last_notice = "NAT 打洞超时，稍后回退或重试局域网关联。".into();
                     } else {
                         self.last_notice = "NAT 打洞超时，已保留局域网直连路径。".into();
                     }
@@ -271,6 +376,18 @@ impl AccountSync {
         }
         for peer in std::mem::take(&mut self.manual_punch) {
             let _ = self.main_tx.send(MainCmd::RequestPunch(peer));
+        }
+        if let Some((id, manager)) = &self.pending_consume {
+            let view = links.view();
+            if view.role() == HostRole::Participant && &view.manager_id == manager {
+                let id = id.clone();
+                if self.consumed.insert(id.clone()) {
+                    let _ = self.main_tx.send(MainCmd::ConsumeInvite(id));
+                }
+                self.pending_consume = None;
+            } else if view.role() == HostRole::Standalone && self.join_punch.is_none() {
+                self.pending_consume = None;
+            }
         }
         let now = Instant::now();
         if now < self.next_pair || self.retry_after.is_some_and(|at| now < at) {
@@ -285,8 +402,37 @@ impl AccountSync {
         let _ = self.main_tx.send(MainCmd::Snapshot(BgSnapshot {
             space_id: view.space_id.clone(),
             active_punch_peers: links.punched_peer_ids().into_iter().collect(),
-            route_peers: links.route_peer_ids(),
         }));
+
+        if let Some(jp) = self.join_punch.as_mut() {
+            if jp.started.elapsed() > self.join_punch_timeout {
+                let jp = self.join_punch.take().unwrap();
+                // Punch timed out: fall back to strict LAN JoinSpace, which still
+                // refuses public or foreign invitation endpoints.
+                let cmd = HostControl {
+                    action: HostAction::JoinSpace.into(),
+                    invitation: jp.code,
+                    expected_change: view.change.clone(),
+                    ..Default::default()
+                };
+                if links.control(&cmd).is_ok() {
+                    if !jp.invite_id.is_empty() && self.consumed.insert(jp.invite_id.clone()) {
+                        let _ = self.main_tx.send(MainCmd::ConsumeInvite(jp.invite_id));
+                    }
+                } else {
+                    self.retry_after = Some(Instant::now() + Duration::from_secs(2));
+                }
+                return;
+            }
+            // Re-request while no punch has completed; start_outgoing dedupes
+            // an in-flight offer and retries offers whose signal POST failed.
+            if jp.last_retry.elapsed() >= Duration::from_secs(2) {
+                jp.last_retry = Instant::now();
+                let _ = self
+                    .main_tx
+                    .send(MainCmd::RequestPunch(jp.manager_cert.clone()));
+            }
+        }
 
         let linked: BTreeSet<&str> = view.peers.iter().map(|p| p.host_id.as_str()).collect();
         // Only devices that publish P2P candidate endpoints participate in
@@ -314,7 +460,8 @@ impl AccountSync {
             role,
             paused: view.paused,
             joining_in_progress: role == HostRole::Joining,
-            offer_waiting_for_peer: !view.invitation.is_empty(),
+            offer_waiting_for_peer: !view.invitation.is_empty()
+                || (role == HostRole::Manager && view.seconds_left > 0),
             local_host_id: &view.host_id,
             auto_join: self.auto_join,
             auto_invite: self.auto_invite,
@@ -324,6 +471,21 @@ impl AccountSync {
             available_invites: &invites,
             now_epoch: now_unix(),
         };
+        if role == HostRole::Manager
+            && !view.invitation.is_empty()
+            && self
+                .last_invite_publish
+                .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
+        {
+            // Re-assert publication until BgState confirms it via published_codes;
+            // a single failed invite POST otherwise stranded local-only invites.
+            self.last_invite_publish = Some(Instant::now());
+            let _ = self.main_tx.send(MainCmd::PublishInvite {
+                code: view.invitation.clone(),
+                space_id: view.space_id.clone(),
+                expires_in: view.seconds_left.max(15),
+            });
+        }
         let plan = plan_auto_pair(&ctx).or_else(|| {
             // Deterministic tie-break when both devices are fresh Standalone:
             // only the smallest cert_sha256 bootstraps a space as Manager.
@@ -360,21 +522,47 @@ impl AccountSync {
                 }
             }
             Some(PairAction::Join(code)) => {
+                if self.join_punch.is_some() {
+                    return;
+                }
+                let target = self
+                    .invites
+                    .iter()
+                    .find(|inv| {
+                        inv.code == code
+                            && !self.consumed.contains(&inv.id)
+                            && inv.manager_host_id != view.host_id
+                            && inv.manager_host_id.len() == 64
+                            && inv.manager_host_id.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+                    .cloned();
+                if let Some(inv) = target {
+                    // Cross-NAT initial pairing: punch to the invite manager
+                    // (identified by manager_host_id = manager cert sha256)
+                    // over Supabase signaling before running Claim. Punched
+                    // completion attaches the socket via join_space_via_punched.
+                    let _ = self
+                        .main_tx
+                        .send(MainCmd::RequestPunch(inv.manager_host_id.clone()));
+                    self.join_punch = Some(JoinPunch {
+                        code,
+                        manager_cert: inv.manager_host_id,
+                        invite_id: inv.id,
+                        started: Instant::now(),
+                        last_retry: Instant::now(),
+                    });
+                    return;
+                }
                 let cmd = HostControl {
                     action: HostAction::JoinSpace.into(),
-                    invitation: code.clone(),
-                    expected_change: view.change.clone(),
+                    invitation: code,
+                    expected_change: view.change,
                     ..Default::default()
                 };
                 if let Err(err) = links.control(&cmd) {
                     self.retry_after = Some(Instant::now() + Duration::from_secs(5));
                     self.last_notice = err;
                     return;
-                }
-                if let Some(inv) = self.invites.iter().find(|inv| inv.code == code) {
-                    if !inv.id.is_empty() && self.consumed.insert(inv.id.clone()) {
-                        let _ = self.main_tx.send(MainCmd::ConsumeInvite(inv.id.clone()));
-                    }
                 }
             }
             Some(PairAction::Confirm(id)) => {
@@ -412,24 +600,101 @@ struct BgState {
     platform: String,
     snapshot: BgSnapshot,
     owned_certs: BTreeSet<String>,
+    account_certs: BTreeSet<String>,
     published_codes: BTreeSet<String>,
     pending_out: BTreeMap<String, PendingOut>,
     answered_offers: BTreeSet<String>,
     last_punch: BTreeMap<String, Instant>,
     last_heartbeat: Option<Instant>,
     last_poll: Option<Instant>,
+    public_ip_cache: std::sync::Arc<std::sync::Mutex<PublicIpState>>,
 }
 
-async fn own_candidates(sock: &UdpSocket, config: &SyncConfig) -> Vec<SocketAddrV4> {
+#[derive(Default)]
+struct PublicIpState {
+    ip: Option<Ipv4Addr>,
+    last_try: Option<Instant>,
+    in_flight: bool,
+}
+
+fn maybe_refresh_public_ip(st: &BgState) {
+    if !st.config.edge_whoami {
+        return;
+    }
+    let token = st.session.access_token.clone();
+    if token.is_empty() || st.session.expires_at <= now_unix() + 120 {
+        return;
+    }
+    {
+        let mut guard = match st.public_ip_cache.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        };
+        if guard.in_flight {
+            return;
+        }
+        let min_gap = if guard.ip.is_some() {
+            Duration::from_secs(1500)
+        } else {
+            Duration::from_secs(25)
+        };
+        if guard.last_try.is_some_and(|t| t.elapsed() < min_gap) {
+            return;
+        }
+        guard.in_flight = true;
+        guard.last_try = Some(Instant::now());
+    }
+    let cache = std::sync::Arc::clone(&st.public_ip_cache);
+    let url = st.session.supabase_url.clone();
+    let anon_key = st.session.anon_key.clone();
+    tokio::spawn(async move {
+        let result = crate::direct::fetch_public_ip_direct(&url, &anon_key, &token).await;
+        if let Ok(mut guard) = cache.lock() {
+            if let Ok(ip) = result {
+                guard.ip = Some(ip);
+            }
+            guard.in_flight = false;
+        }
+    });
+}
+
+fn cached_public_ip(config: &SyncConfig, cache: &std::sync::Arc<std::sync::Mutex<PublicIpState>>) -> Option<Ipv4Addr> {
+    if !config.edge_whoami {
+        return None;
+    }
+    cache.lock().ok().and_then(|g| g.ip)
+}
+
+async fn bind_punch_socket(config: &SyncConfig) -> Option<UdpSocket> {
+    if config.edge_whoami {
+        if let Ok(std_sock) = crate::direct::bind_punch_udp(0) {
+            if let Ok(tokio_sock) = UdpSocket::from_std(std_sock) {
+                return Some(tokio_sock);
+            }
+        }
+    }
+    UdpSocket::bind((config.bind_ip, 0)).await.ok()
+}
+
+async fn own_candidates(
+    sock: &UdpSocket,
+    config: &SyncConfig,
+    public_ip: Option<Ipv4Addr>,
+) -> Vec<SocketAddrV4> {
     let Ok(local) = sock.local_addr() else {
         return Vec::new();
     };
-    let stun = if config.stun_servers.is_empty() {
-        Vec::new()
-    } else {
-        discover_stun(sock, &config.stun_servers, config.stun_budget).await
-    };
-    let mut out = stun;
+    let mut out: Vec<SocketAddrV4> = Vec::new();
+    if let Some(ip) = public_ip {
+        out.push(SocketAddrV4::new(ip, local.port()));
+    }
+    if !config.stun_servers.is_empty() {
+        for addr in discover_stun(sock, &config.stun_servers, config.stun_budget).await {
+            if !out.contains(&addr) {
+                out.push(addr);
+            }
+        }
+    }
     for addr in local_ipv4_candidates(local.port()) {
         if !out.contains(&addr) {
             out.push(addr);
@@ -448,6 +713,7 @@ async fn own_candidates(sock: &UdpSocket, config: &SyncConfig) -> Vec<SocketAddr
 fn spawn_punch(
     socket: UdpSocket,
     candidates: Vec<SocketAddrV4>,
+    window: u16,
     budget: Duration,
     tag: String,
     peer: String,
@@ -455,12 +721,26 @@ fn spawn_punch(
 ) {
     let done_tx = done_tx.clone();
     tokio::spawn(async move {
-        let result = punch_udp(socket, &candidates, budget).await;
+        let expanded = expand_peer_candidates(&candidates, window);
+        let result = punch_udp(socket, &expanded, budget).await;
         let _ = done_tx.send((tag, peer, result));
     });
 }
 
 impl BgState {
+    fn set_account_devices(&mut self, devices: &[DeviceRow]) {
+        self.account_certs = devices
+            .iter()
+            .filter(|d| {
+                d.revoked_at.is_none()
+                    && d.cert_sha256.len() == 64
+                    && d.cert_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            .map(|d| d.cert_sha256.clone())
+            .collect();
+        self.account_certs.insert(self.local_cert.clone());
+    }
+
     fn in_cooldown(&self, peer: &str) -> bool {
         let now = Instant::now();
         self.last_punch
@@ -471,17 +751,25 @@ impl BgState {
             })
     }
 
-    async fn start_outgoing(&mut self, peer: &str) {
-        if peer == self.local_cert.as_str()
-            || !self.owned_certs.contains(peer)
-            || self.in_cooldown(peer)
-        {
+    async fn start_outgoing(&mut self, peer: &str, force: bool) {
+        let allowed = self.owned_certs.contains(peer)
+            || self.account_certs.contains(peer)
+            || (force && peer.len() == 64 && peer.bytes().all(|b| b.is_ascii_hexdigit()));
+        if peer == self.local_cert.as_str() || !allowed {
             return;
         }
-        let Ok(sock) = UdpSocket::bind((self.config.bind_ip, 0)).await else {
+        let duplicate_pending = self
+            .pending_out
+            .values()
+            .any(|p| p.peer_cert == peer && p.created.elapsed() < Duration::from_secs(10));
+        if duplicate_pending || (self.in_cooldown(peer) && !force) {
+            return;
+        }
+        let Some(sock) = bind_punch_socket(&self.config).await else {
             return;
         };
-        let cands = own_candidates(&sock, &self.config).await;
+        let pub_ip = cached_public_ip(&self.config, &self.public_ip_cache);
+        let cands = own_candidates(&sock, &self.config, pub_ip).await;
         if cands.is_empty() {
             return;
         }
@@ -520,9 +808,20 @@ impl BgState {
         row: &crate::account::SignalRow,
         done_tx: &mpsc::UnboundedSender<PunchDone>,
     ) {
-        if row.expires_at <= now_unix()
-            || row.to_cert != self.local_cert
-            || !self.owned_certs.contains(&row.from_cert)
+        if row.expires_at <= now_unix() || row.to_cert != self.local_cert {
+            return;
+        }
+        if !self.account_certs.contains(&row.from_cert)
+            && !self.owned_certs.contains(&row.from_cert)
+        {
+            // A peer may punch before our cached device list includes its
+            // freshly upserted row. Refresh once before dropping the offer.
+            if let Ok(devices) = self.client.list_devices(&mut self.session, &self.path).await {
+                self.set_account_devices(&devices);
+            }
+        }
+        if !self.account_certs.contains(&row.from_cert)
+            && !self.owned_certs.contains(&row.from_cert)
         {
             return;
         }
@@ -546,10 +845,11 @@ impl BgState {
                     self.answered_offers.clear();
                 }
                 self.answered_offers.insert(dedupe);
-                let Ok(sock) = UdpSocket::bind((self.config.bind_ip, 0)).await else {
+                let Some(sock) = bind_punch_socket(&self.config).await else {
                     return;
                 };
-                let my_cands = own_candidates(&sock, &self.config).await;
+                let pub_ip = cached_public_ip(&self.config, &self.public_ip_cache);
+                let my_cands = own_candidates(&sock, &self.config, pub_ip).await;
                 if my_cands.is_empty() {
                     return;
                 }
@@ -573,6 +873,7 @@ impl BgState {
                 spawn_punch(
                     sock,
                     peer_cands,
+                    self.config.candidate_port_window,
                     self.config.punch_budget,
                     format!("in:{sid}"),
                     row.from_cert.clone(),
@@ -593,6 +894,7 @@ impl BgState {
                 spawn_punch(
                     socket,
                     peer_cands,
+                    self.config.candidate_port_window,
                     self.config.punch_budget,
                     sid.to_owned(),
                     row.from_cert.clone(),
@@ -604,16 +906,16 @@ impl BgState {
     }
 }
 
-async fn publish_invite(st: &mut BgState, code: String, space_id: String, expires_in: u32) {
-    if !st.published_codes.insert(code.clone()) {
-        return;
+async fn publish_invite(st: &mut BgState, code: String, space_id: String, expires_in: u32) -> bool {
+    if st.published_codes.contains(&code) {
+        return true;
     }
     let row = InviteRow {
         id: String::new(),
         user_id: String::new(),
         manager_host_id: st.local_cert.clone(),
         space_id,
-        code,
+        code: code.clone(),
         expires_at: now_unix() + i64::from(expires_in.max(15)),
         consumed_at: None,
         created_at: 0,
@@ -624,11 +926,13 @@ async fn publish_invite(st: &mut BgState, code: String, space_id: String, expire
         .await
         .is_ok()
     {
-        if st.published_codes.len() > 64 {
-            st.published_codes.clear();
+        if st.published_codes.len() >= 64 {
+            st.published_codes.retain(|c| c == &code);
         }
+        st.published_codes.insert(code);
+        true
     } else {
-        st.published_codes.remove(&row.code);
+        false
     }
 }
 
@@ -637,6 +941,7 @@ async fn periodic(
     bg_tx: &mpsc::UnboundedSender<BgEvent>,
     done_tx: &mpsc::UnboundedSender<PunchDone>,
 ) {
+    maybe_refresh_public_ip(st);
     if st
         .client
         .access_token(&mut st.session, &st.path)
@@ -680,6 +985,7 @@ async fn periodic(
                 .map(|d| d.cert_sha256.clone())
                 .collect();
             st.owned_certs.insert(st.local_cert.clone());
+            st.set_account_devices(&devices);
             let invites = invites.unwrap_or_default();
             let _ = bg_tx.send(BgEvent::Directory {
                 owned_certs: st.owned_certs.clone(),
@@ -687,6 +993,8 @@ async fn periodic(
                 invites: invites.clone(),
             });
             if st.config.auto_punch && !st.snapshot.space_id.is_empty() {
+                // Cross-NAT paired peers share the account space before any LAN
+                // route exists; cooldown and active punch sockets bound retries.
                 let targets: Vec<String> = devices
                     .iter()
                     .filter(|d| {
@@ -694,14 +1002,13 @@ async fn periodic(
                             && d.cert_sha256 != st.local_cert
                             && d.space_id == st.snapshot.space_id
                             && st.owned_certs.contains(&d.cert_sha256)
-                            && st.snapshot.route_peers.contains(&d.cert_sha256)
                             && !st.snapshot.active_punch_peers.contains(&d.cert_sha256)
                     })
                     .map(|d| d.cert_sha256.clone())
                     .collect();
                 for peer in targets {
                     if !st.in_cooldown(&peer) {
-                        st.start_outgoing(&peer).await;
+                        st.start_outgoing(&peer, false).await;
                     }
                 }
             }
@@ -751,15 +1058,27 @@ async fn run_bg(
                     }
                     MainCmd::Snapshot(snap) => st.snapshot = snap,
                     MainCmd::RequestPunch(peer) => {
-                        if st.owned_certs.contains(&peer) {
-                            st.start_outgoing(&peer).await;
-                        }
+                        st.start_outgoing(&peer, true).await;
                     }
                     MainCmd::PublishInvite { code, space_id, expires_in } => {
-                        publish_invite(&mut st, code, space_id, expires_in).await;
+                        for attempt in 0..4 {
+                            if publish_invite(&mut st, code.clone(), space_id.clone(), expires_in).await {
+                                break;
+                            }
+                            if attempt < 3 {
+                                tokio::time::sleep(Duration::from_millis(150)).await;
+                            }
+                        }
                     }
                     MainCmd::ConsumeInvite(id) => {
-                        let _ = st.client.consume_invite(&mut st.session, &st.path, &id).await;
+                        for attempt in 0..5 {
+                            if st.client.consume_invite(&mut st.session, &st.path, &id).await.is_ok() {
+                                break;
+                            }
+                            if attempt < 4 {
+                                tokio::time::sleep(Duration::from_millis(150)).await;
+                            }
+                        }
                     }
                 }
             }
@@ -1094,6 +1413,7 @@ mod tests {
     fn fast_config() -> SyncConfig {
         SyncConfig {
             stun_servers: Vec::new(),
+            edge_whoami: false,
             stun_budget: Duration::from_millis(50),
             punch_budget: Duration::from_secs(3),
             heartbeat_interval: Duration::from_millis(200),
@@ -1154,12 +1474,16 @@ mod tests {
         let mut published: BTreeSet<String> = BTreeSet::new();
         let (sa, pa, _da) = test_session(&mock, "a", false);
         let (sb, pb, _db) = test_session(&mock, "b", false);
+        let pairing_cfg = || SyncConfig {
+            punch_budget: Duration::from_secs(12),
+            ..fast_config()
+        };
         let mut sync_a =
-            AccountSync::open(&a, &test_profile("甲设备"), sa, &pa, fast_config()).unwrap();
+            AccountSync::open(&a, &test_profile("甲设备"), sa, &pa, pairing_cfg()).unwrap();
         let mut sync_b =
-            AccountSync::open(&b, &test_profile("乙设备"), sb, &pb, fast_config()).unwrap();
+            AccountSync::open(&b, &test_profile("乙设备"), sb, &pb, pairing_cfg()).unwrap();
 
-        let deadline = Instant::now() + Duration::from_secs(25);
+        let deadline = Instant::now() + Duration::from_secs(60);
         let mut converged = false;
         while Instant::now() < deadline {
             for h in [&mut a, &mut b] {
@@ -1191,13 +1515,11 @@ mod tests {
                     }
                 }
             }
-            for _ in 0..4 {
-                sync_a.tick(&mut a);
-                sync_b.tick(&mut b);
-                a.tick().await;
-                b.tick().await;
-                tokio::time::sleep(Duration::from_millis(15)).await;
-            }
+            sync_a.tick(&mut a);
+            sync_b.tick(&mut b);
+            a.tick().await;
+            b.tick().await;
+            tokio::time::sleep(Duration::from_millis(15)).await;
             let ra = a.view().role();
             let rb = b.view().role();
             let roles_ok = (ra == HostRole::Manager && rb == HostRole::Participant)
@@ -1207,6 +1529,9 @@ mod tests {
                 && a.view().space_id == b.view().space_id
                 && sync_a.punched_attached > 0
                 && sync_b.punched_attached > 0
+                && sync_a.owned_cert_set().contains(&a.view().host_id)
+                && sync_a.owned_cert_set().contains(&b.view().host_id)
+                && mock.state.lock().unwrap().consume_count >= 1
             {
                 converged = true;
                 break;
@@ -1275,5 +1600,299 @@ mod tests {
             "forged signal was not cleaned up"
         );
         assert_eq!(sync.punched_attached, 0);
+    }
+
+    #[test]
+    fn candidate_port_window_expands_only_public_ipv4_and_bounds_total() {
+        let public: SocketAddrV4 = "203.0.113.7:5000".parse().unwrap();
+        let private: SocketAddrV4 = "192.168.1.4:7000".parse().unwrap();
+        let loopback: SocketAddrV4 = "127.0.0.1:8000".parse().unwrap();
+        let expanded = expand_peer_candidates(&[public, private, loopback, public], 3);
+        assert_eq!(&expanded[..3], &[public, private, loopback]);
+        assert_eq!(
+            expanded.iter().filter(|a| a.ip() == public.ip()).count(),
+            7
+        );
+        assert!(expanded.contains(&"203.0.113.7:4997".parse().unwrap()));
+        assert!(expanded.contains(&"203.0.113.7:5003".parse().unwrap()));
+        assert_eq!(
+            expanded.iter().filter(|a| a.ip() == private.ip()).count(),
+            1
+        );
+
+        let low: SocketAddrV4 = "203.0.113.9:1".parse().unwrap();
+        let edge = expand_peer_candidates(&[low], 5);
+        assert_eq!(edge.len(), 6);
+        assert!(edge.iter().all(|a| a.port() != 0));
+        let many: Vec<SocketAddrV4> = (0..64u16)
+            .map(|i| SocketAddrV4::new(Ipv4Addr::new(203, 0, 113, 10), 10000 + i))
+            .collect();
+        assert!(expand_peer_candidates(&many, 16).len() <= MAX_EXPANDED_CANDIDATES);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn auto_punch_triggers_for_same_space_peer_without_lan_route() {
+        let mock = MockSupabase::start();
+        let local_cert = "11".repeat(32);
+        let peer_cert = "22".repeat(32);
+        {
+            let mut m = mock.state.lock().unwrap();
+            m.devices.insert(
+                peer_cert.clone(),
+                DeviceRow {
+                    cert_sha256: peer_cert.clone(),
+                    name: "跨网对端".into(),
+                    platform: "Linux".into(),
+                    endpoints: vec!["192.168.77.2:47719".into()],
+                    space_id: "space-cross".into(),
+                    last_seen_at: now_unix(),
+                    revoked_at: None,
+                    ..Default::default()
+                },
+            );
+        }
+        let client = SupabaseClient::new(&mock.url, "anon-test-key").unwrap();
+        let (session, path, _dir) = test_session(&mock, "auto-cross", false);
+        let mut st = BgState {
+            client,
+            session,
+            path,
+            config: fast_config(),
+            local_cert: local_cert.clone(),
+            name: "本端".into(),
+            platform: "Linux".into(),
+            snapshot: BgSnapshot {
+                space_id: "space-cross".into(),
+                active_punch_peers: BTreeSet::new(),
+            },
+            owned_certs: BTreeSet::from([local_cert.clone(), peer_cert.clone()]),
+            account_certs: BTreeSet::from([local_cert.clone(), peer_cert.clone()]),
+            published_codes: BTreeSet::new(),
+            pending_out: BTreeMap::new(),
+            answered_offers: BTreeSet::new(),
+            last_punch: BTreeMap::new(),
+            last_heartbeat: None,
+            last_poll: None,
+            public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
+        };
+        let (bg_tx, _bg_rx) = mpsc::unbounded_channel();
+        let (done_tx, _done_rx) = mpsc::unbounded_channel();
+        // `route_peers` does not exist on BgSnapshot: auto-punch must fire solely
+        // from same-account same-space membership plus cooldown state.
+        periodic(&mut st, &bg_tx, &done_tx).await;
+        {
+            let m = mock.state.lock().unwrap();
+            let offers: Vec<_> = m
+                .signals
+                .iter()
+                .filter(|s| s.kind == "punch-offer" && s.to_cert == peer_cert)
+                .collect();
+            assert_eq!(offers.len(), 1);
+            assert_eq!(offers[0].from_cert, local_cert);
+        }
+        assert!(st.in_cooldown(&peer_cert));
+        st.last_heartbeat = None;
+        periodic(&mut st, &bg_tx, &done_tx).await;
+        let m = mock.state.lock().unwrap();
+        assert_eq!(
+            m.signal_posts.iter().filter(|k| *k == "punch-offer").count(),
+            1,
+            "cooldown must prevent re-punching every heartbeat"
+        );
+    }
+
+    fn pub_agent(h: &mut Links) {
+        let member = onagents_core::wire::Member {
+            name: "余白".into(),
+            instructions: "跨网私有协作指令".into(),
+            avatar: 1,
+        };
+        h.update_agents(onagents_core::agents::workspace_agents(Some(&member), &[]))
+            .unwrap();
+        h.manage(&HostControl {
+            action: HostAction::Collaborate.into(),
+            expected_change: h.view().change,
+            collaboration: Some(Control {
+                action: Act::PublishAgent.into(),
+                slot: "primary".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn cross_nat_initial_pairing_and_exchange_over_punched_socket() {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        use onagents_cluster::wire::Invitation;
+        use onagents_core::wire::DeliveryPhase;
+        use prost::Message;
+
+        let mock = MockSupabase::start();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut a = test_node("跨网管理", &tmp);
+        let mut b = test_node("跨网成员", &tmp);
+
+        a.control(&HostControl {
+            action: HostAction::CreateInvite.into(),
+            expected_change: a.view().change,
+            ..Default::default()
+        })
+        .unwrap();
+        let orig = a.view().invitation.clone();
+        let raw = URL_SAFE_NO_PAD
+            .decode(orig.trim_start_matches("oa-space-1."))
+            .unwrap();
+        let mut invitation = Invitation::decode(raw.as_slice()).unwrap();
+        // Unroutable public test-net address: strict LAN JoinSpace must refuse
+        // it, so pairing and Exchange can only succeed via the punched socket.
+        invitation.endpoint = "192.0.2.1:47719".into();
+        let cross_code = format!("oa-space-1.{}", URL_SAFE_NO_PAD.encode(invitation.encode_to_vec()));
+
+        assert!(b
+            .control(&HostControl {
+                action: HostAction::JoinSpace.into(),
+                invitation: cross_code.clone(),
+                expected_change: b.view().change,
+                ..Default::default()
+            })
+            .is_err());
+        assert_eq!(b.view().role(), HostRole::Standalone);
+
+        pub_agent(&mut a);
+
+        let aid = a.view().host_id.clone();
+        let bid = b.view().host_id.clone();
+        let space = a.view().space_id.clone();
+        {
+            let mut m = mock.state.lock().unwrap();
+            m.invites.push(InviteRow {
+                id: "inv-cross".into(),
+                user_id: "user-1".into(),
+                manager_host_id: aid.clone(),
+                space_id: space.clone(),
+                code: cross_code.clone(),
+                expires_at: now_unix() + 120,
+                consumed_at: None,
+                created_at: now_unix(),
+            });
+        }
+
+        let (sa, pa, _da) = test_session(&mock, "cross-a", false);
+        let (sb, pb, _db) = test_session(&mock, "cross-b", false);
+        let cfg_a = SyncConfig {
+            auto_join: false,
+            auto_invite: false,
+            punch_budget: Duration::from_secs(12),
+            ..fast_config()
+        };
+        let cfg_b = SyncConfig {
+            auto_join: true,
+            auto_invite: false,
+            punch_budget: Duration::from_secs(12),
+            ..fast_config()
+        };
+        let mut sync_a = AccountSync::open(&a, &test_profile("跨网管理"), sa, &pa, cfg_a).unwrap();
+        let mut sync_b = AccountSync::open(&b, &test_profile("跨网成员"), sb, &pb, cfg_b).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut b_agent_published = false;
+        let mut paired = false;
+        while Instant::now() < deadline {
+            sync_a.tick(&mut a);
+            sync_b.tick(&mut b);
+            a.tick().await;
+            b.tick().await;
+            if !b_agent_published && b.view().role() == HostRole::Participant {
+                pub_agent(&mut b);
+                b_agent_published = true;
+            }
+            if a.view().role() == HostRole::Manager
+                && b.view().role() == HostRole::Participant
+                && !a.view().space_id.is_empty()
+                && a.view().space_id == b.view().space_id
+                && a.route_peer_ids().contains(&bid)
+                && b.route_peer_ids().contains(&aid)
+                && sync_a.punched_attached > 0
+                && sync_b.punched_attached > 0
+                && mock.state.lock().unwrap().consume_count >= 1
+            {
+                paired = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert!(
+            paired,
+            "cross-NAT pairing timed out: a_role={:?} b_role={:?} a_space={} b_space={} a_routes={:?} b_routes={:?} a_att={} b_att={} a_notice={} b_notice={} sa_notice={} sb_notice={}",
+            a.view().role(),
+            b.view().role(),
+            a.view().space_id,
+            b.view().space_id,
+            a.route_peer_ids(),
+            b.route_peer_ids(),
+            sync_a.punched_attached,
+            sync_b.punched_attached,
+            a.view().notice,
+            b.view().notice,
+            sync_a.last_notice,
+            sync_b.last_notice,
+        );
+        assert!(mock.state.lock().unwrap().consume_count >= 1);
+
+        // Deliver a real Exchange request from B to A; start_flight prefers the
+        // punched endpoint for A's peer id and A's route for B is the punched
+        // socket, so receipt on A proves the punched transport carries data.
+        let view_b = b.view().collaboration.unwrap();
+        let target_a = view_b.peers.iter().find(|p| p.host_id == aid).unwrap();
+        let before: Vec<String> = view_b.entries.iter().map(|e| e.id.clone()).collect();
+        let updated = b
+            .manage(&HostControl {
+                action: HostAction::Collaborate.into(),
+                expected_change: b.view().change,
+                collaboration: Some(Control {
+                    action: Act::RequestWork.into(),
+                    origin: view_b.local[0].address.clone(),
+                    target: target_a.address.clone(),
+                    text: "跨 NAT 打洞首次配对后的投递".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        let entry_id = updated
+            .collaboration
+            .unwrap()
+            .entries
+            .into_iter()
+            .find(|e| !before.contains(&e.id))
+            .unwrap()
+            .id;
+
+        let exchange_deadline = Instant::now() + Duration::from_secs(45);
+        let mut delivered = false;
+        while Instant::now() < exchange_deadline {
+            sync_a.tick(&mut a);
+            sync_b.tick(&mut b);
+            a.tick().await;
+            b.tick().await;
+            let on_a = a
+                .view()
+                .collaboration
+                .and_then(|v| v.entries.into_iter().find(|e| e.id == entry_id))
+                .is_some_and(|e| e.phase() == DeliveryPhase::AwaitingApproval);
+            let on_b = b
+                .view()
+                .collaboration
+                .and_then(|v| v.entries.into_iter().find(|e| e.id == entry_id))
+                .is_some_and(|e| e.phase() == DeliveryPhase::AwaitingApproval);
+            if on_a && on_b {
+                delivered = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert!(delivered, "Exchange did not complete over punched route");
     }
 }

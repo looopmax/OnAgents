@@ -19,6 +19,7 @@ const FN_PATH: &str = "/functions/v1/coordinator";
 const LEASE_SECS: i64 = 120;
 const HB_INTERVAL_SECS: u64 = 20;
 const POLL_INTERVAL_SECS: u64 = 4;
+const GROUP_LIST_INTERVAL_SECS: u64 = 15;
 const MAX_BRIDGE_IN_FLIGHT: usize = 8;
 const BRIDGE_TIMEOUT_SECS: u64 = 20;
 
@@ -26,6 +27,7 @@ const BRIDGE_TIMEOUT_SECS: u64 = 20;
 pub enum CallTag {
     FindDevice,
     ListGroups,
+    CheckGroup(String),
     SyncGroup(String),
     Heartbeat { key: String },
     TaskLeaseBeat { key: String },
@@ -89,6 +91,8 @@ pub struct CoordinatorRunner {
     groups: HashMap<String, Value>,
     last_list_groups: Option<Instant>,
     last_sync: HashMap<String, Instant>,
+    group_versions: HashMap<String, (i64, i64)>,
+    sync_due_groups: std::collections::BTreeSet<String>,
     pending: Vec<PendingCall>,
     active: Option<ActiveJob>,
     cooldowns: HashMap<String, Instant>,
@@ -102,6 +106,8 @@ impl Default for CoordinatorRunner {
             groups: HashMap::new(),
             last_list_groups: None,
             last_sync: HashMap::new(),
+            group_versions: HashMap::new(),
+            sync_due_groups: std::collections::BTreeSet::new(),
             pending: Vec::new(),
             active: None,
             cooldowns: HashMap::new(),
@@ -121,6 +127,29 @@ impl CoordinatorRunner {
         self.pending.clear();
         self.last_list_groups = None;
         self.last_sync.clear();
+        self.group_versions.clear();
+        self.sync_due_groups.clear();
+    }
+
+    pub fn local_agent_registrations(&self) -> Vec<(String, String)> {
+        let mut out = std::collections::BTreeMap::new();
+        let Some(device_uuid) = self.device_uuid.as_deref() else { return Vec::new() };
+        for snap in self.groups.values() {
+            if let Some(members) = snap.get("members").and_then(|m| m.as_array()) {
+                for m in members {
+                    let bound = m.get("host_device_id").and_then(|x| x.as_str()) == Some(device_uuid);
+                    let left = m.get("left_at").and_then(|x| x.as_i64()).is_some_and(|v| v > 0);
+                    if bound && !left {
+                        if let Some(agent_id) = m.get("agent_id").and_then(|x| x.as_str()) {
+                            if !agent_id.is_empty() {
+                                out.entry(agent_id.to_owned()).or_insert_with(|| agent_id.to_owned());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out.into_iter().collect()
     }
 
     #[cfg(test)]
@@ -208,20 +237,44 @@ impl CoordinatorRunner {
             }
             CallTag::ListGroups => {
                 if status == 200 {
-                    let ids: Vec<String> = data
-                        .get("groups")
-                        .and_then(|g| g.as_array())
-                        .map(|arr| arr.iter().filter_map(|g| g.get("group_id").and_then(|x| x.as_str()).map(str::to_owned)).collect())
-                        .unwrap_or_default();
-                    for gid in ids {
-                        self.groups.entry(gid).or_insert_with(|| json!({"members": [], "tasks": [], "steps": []}));
+                    if let Some(arr) = data.as_array() {
+                        let ids: std::collections::BTreeSet<String> = arr
+                            .iter()
+                            .filter_map(|g| g.get("group_id").and_then(|x| x.as_str()).map(str::to_owned))
+                            .collect();
+                        self.groups.retain(|gid, _| ids.contains(gid));
+                        self.group_versions.retain(|gid, _| ids.contains(gid));
+                        for gid in ids {
+                            self.groups.entry(gid).or_insert_with(|| json!({"members": [], "tasks": [], "steps": []}));
+                        }
                     }
-                    self.last_list_groups = None;
-            self.last_sync.clear();
+                }
+            }
+            CallTag::CheckGroup(gid) => {
+                if status == 404 {
+                    self.groups.remove(gid.as_str());
+                    self.group_versions.remove(gid.as_str());
+                    self.sync_due_groups.remove(gid.as_str());
+                } else if status == 200 {
+                    if let Some(row) = data.as_array().and_then(|a| a.first()) {
+                        let last_seq = row.get("last_seq").and_then(|x| x.as_i64()).unwrap_or(0);
+                        let revision = row.get("revision").and_then(|x| x.as_i64()).unwrap_or(0);
+                        if self.group_versions.get(gid.as_str()) != Some(&(last_seq, revision)) {
+                            self.sync_due_groups.insert(gid.clone());
+                        }
+                    }
                 }
             }
             CallTag::SyncGroup(gid) => {
-                if status == 200 {
+                if status == 404 {
+                    self.groups.remove(gid.as_str());
+                    self.group_versions.remove(gid.as_str());
+                    self.sync_due_groups.remove(gid.as_str());
+                } else if status == 200 {
+                    let last_seq = data.get("group").and_then(|g| g.get("last_seq")).and_then(|x| x.as_i64()).unwrap_or(0);
+                    let revision = data.get("group").and_then(|g| g.get("revision")).and_then(|x| x.as_i64()).unwrap_or(0);
+                    self.group_versions.insert(gid.clone(), (last_seq, revision));
+                    self.sync_due_groups.remove(gid.as_str());
                     self.groups.insert(gid.clone(), data);
                     self.check_active_fencing();
                 }
@@ -297,22 +350,42 @@ impl CoordinatorRunner {
         }
 
         if self.device_uuid.is_some() {
-            let list_due = self.last_list_groups.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(POLL_INTERVAL_SECS));
-            if list_due && !self.in_flight(|t| matches!(t, CallTag::ListGroups)) {
+            let list_due = self.last_list_groups.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(GROUP_LIST_INTERVAL_SECS));
+            if list_due
+                && !self.in_flight(|t| matches!(t, CallTag::ListGroups))
+                && self.pending.len() + reqs.len() < MAX_BRIDGE_IN_FLIGHT
+            {
                 self.last_list_groups = Some(now);
-                reqs.push(fn_req(json!({"action": "group.list"}), CallTag::ListGroups));
+                reqs.push(OutRequest {
+                    method: "GET",
+                    path: "/rest/v1/groups?select=group_id&limit=200".to_owned(),
+                    body: None,
+                    tag: CallTag::ListGroups,
+                });
             }
             let mut gids: Vec<String> = self.groups.keys().cloned().collect();
             gids.sort();
             for gid in gids {
-                if reqs.len() >= MAX_BRIDGE_IN_FLIGHT { break; }
+                if self.pending.len() + reqs.len() >= MAX_BRIDGE_IN_FLIGHT { break; }
+                if self.sync_due_groups.contains(&gid) {
+                    if !self.in_flight(|t| matches!(t, CallTag::SyncGroup(g) if g == &gid)) {
+                        self.sync_due_groups.remove(gid.as_str());
+                        reqs.push(fn_req(
+                            json!({"action": "group.sync", "group_id": gid, "since_seq": 0, "limit": 200}),
+                            CallTag::SyncGroup(gid.clone()),
+                        ));
+                    }
+                    continue;
+                }
                 let due = self.last_sync.get(&gid).map_or(true, |t| now.duration_since(*t) >= Duration::from_secs(POLL_INTERVAL_SECS));
-                if due && !self.in_flight(|t| matches!(t, CallTag::SyncGroup(g) if g == &gid)) {
+                if due && !self.in_flight(|t| matches!(t, CallTag::CheckGroup(g) if g == &gid) || matches!(t, CallTag::SyncGroup(g) if g == &gid)) {
                     self.last_sync.insert(gid.clone(), now);
-                    reqs.push(fn_req(
-                        json!({"action": "group.sync", "group_id": gid, "since_seq": 0, "limit": 200}),
-                        CallTag::SyncGroup(gid),
-                    ));
+                    reqs.push(OutRequest {
+                        method: "GET",
+                        path: format!("/rest/v1/groups?group_id=eq.{gid}&select=last_seq,revision&limit=1"),
+                        body: None,
+                        tag: CallTag::CheckGroup(gid),
+                    });
                 }
             }
         }
@@ -701,7 +774,7 @@ fn build_prompt(goal: &str, accept: &str, step_id: &str, all: &BTreeMap<String, 
     let mut upstream = String::from("上游已完成步骤成果：\n");
     let mut has_upstream = false;
     for (sid, s) in all {
-        if s.get("status").and_then(|x| x.as_str()) == Some("completed") {
+        if matches!(s.get("status").and_then(|x| x.as_str()), Some("submitted" | "completed")) {
             if let Some(t) = s.get("result").and_then(|r| r.get("text")).and_then(|t| t.as_str()) {
                 has_upstream = true;
                 upstream.push_str(&format!("- 步骤 {sid}：{}\n", truncate(t, 260)));
@@ -760,7 +833,11 @@ mod tests {
 
             let (_, reqs) = self.tick(true, true);
             assert!(reqs.iter().any(|r| matches!(r.tag, CallTag::ListGroups)));
-            self.reply(&CallTag::ListGroups, 200, json!({"ok": true, "groups": [{"group_id": "g1"}]}));
+            self.reply(&CallTag::ListGroups, 200, json!([{"group_id": "g1"}]));
+
+            let (_, reqs) = self.tick(true, true);
+            assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
+            self.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
 
             let (_, reqs) = self.tick(true, true);
             assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")));
@@ -794,7 +871,7 @@ mod tests {
     fn snapshot(task_status: &str, epoch: i64, step_status: &str) -> Value {
         json!({
             "ok": true,
-            "group": {"group_id": "g1"},
+            "group": {"group_id": "g1", "last_seq": 1, "revision": 1},
             "members": [{"agent_id": "agent-1", "host_device_id": "dev-uuid-1"}],
             "tasks": [{"task_id": "t1", "goal": "撰写周报摘要", "acceptance": "不少于30字", "status": task_status, "epoch": epoch, "created_at": 1}],
             "steps": [{"step_id": "s1", "task_id": "t1", "epoch": epoch, "attempt": 1, "assignee_agent_id": "agent-1", "status": step_status, "depends_on": [], "claimed_by_device_id": "dev-uuid-1"}],
@@ -855,6 +932,29 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_group_version_skips_edge_function_sync_and_deleted_group_removed() {
+        let mut sim = Sim::new();
+        sim.start_running();
+        sim.advance_secs(5);
+        let (_, reqs) = sim.tick(true, false);
+        let check = reqs.iter().find(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")).expect("version check due after 5s");
+        assert!(check.path.starts_with("/rest/v1/groups"), "version check uses PostgREST directly");
+        sim.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
+        let (_, reqs) = sim.tick(true, false);
+        assert!(!reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(_))), "unchanged version must not call group.sync");
+        // Version bump triggers one sync.
+        sim.advance_secs(5);
+        let (_, reqs) = sim.tick(true, false);
+        assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
+        sim.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 2, "revision": 2}]));
+        let (_, reqs) = sim.tick(true, false);
+        assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")), "version change triggers group.sync");
+        // 404 on group removes stale local snapshot.
+        sim.runner.handle_bridge_response(&CallTag::CheckGroup("g1".into()), 404, json!({"code": "GROUP_NOT_FOUND"}));
+        assert!(!sim.runner.groups.contains_key("g1"));
+    }
+
+    #[test]
     fn heartbeat_lease_loss_aborts_and_409_claim_cools_down() {
         let mut sim = Sim::new();
         let (key, _) = sim.start_running();
@@ -868,7 +968,9 @@ mod tests {
         sim2.tick(true, true);
         sim2.reply(&CallTag::FindDevice, 200, json!([{"id": "dev-uuid-1"}]));
         sim2.tick(true, true);
-        sim2.reply(&CallTag::ListGroups, 200, json!({"ok": true, "groups": [{"group_id": "g1"}]}));
+        sim2.reply(&CallTag::ListGroups, 200, json!([{"group_id": "g1"}]));
+        sim2.tick(true, true);
+        sim2.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
         sim2.tick(true, true);
         sim2.reply(&CallTag::SyncGroup("g1".into()), 200, snapshot("queued", 1, "pending"));
         let (_, reqs) = sim2.tick(true, true);
@@ -885,7 +987,7 @@ mod tests {
         sim.tick(true, true);
         sim.reply(&CallTag::FindDevice, 200, json!([{"id": "dev-uuid-1"}]));
         sim.tick(true, true);
-        sim.reply(&CallTag::ListGroups, 200, json!({"ok": true, "groups": [{"group_id": "g1"}]}));
+        sim.reply(&CallTag::ListGroups, 200, json!([{"group_id": "g1"}]));
         sim.tick(true, true);
         let mut snap = snapshot("queued", 1, "pending");
         snap["members"][0]["host_device_id"] = json!("other-device");

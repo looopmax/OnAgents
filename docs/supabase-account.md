@@ -27,7 +27,17 @@ Host A（本账号设备）      Host B（本账号设备）
 
 ## 2. 免费额度说明
 
-Supabase Free 套餐面向个人/原型场景免费（常见额度包括约 500 MB 数据库空间、每月约 5 万月活认证用户、足够本方案使用的 REST 请求量；具体数值以 Supabase 官网最新 Pricing 页面为准）。注意两点：
+Supabase Free 套餐面向个人/原型场景免费。关键配额与对应设计取舍（以 Supabase 官网最新 Pricing 页面为准）：
+
+| 资源 | 免费版额度 | 本项目对应策略 |
+|---|---|---|
+| Edge Function 调用次数 | 500,000 次 / 月 | **所有轮询与拉取全部走 PostgREST 直连**，不调用 Edge Function；函数只承担真实写入、`net.whoami` 和协调器认领/心跳/提交 |
+| Edge Function 运行时长 | 有免费 wall-clock 配额 | **禁止常开长轮询**（长轮询挂起会持续烧函数秒）；轮询一律走短连接 PostgREST GET |
+| PostgREST REST API | 请求数不限量（受库大小与出网流量约束） | 群组列表、`last_seq` 版本检查、加密信封收件箱、远端 session 事件全部走 `/rest/v1/...`（RLS 限制只能读本人数据） |
+| 数据库空间 / 出网流量 | 500 MB / 5 GB 每月 | 空轮询响应只有几字节；信封带 `expires_at` 与 TTL（5~300 秒）自动清理；会话只传结构化增量而非 SQLite 文件 |
+| Realtime | 200 峰值并发 / 200 万条每月 | 当前默认不依赖 Realtime 推送，避免消息配额开销 |
+
+注意两点：
 
 - 免费项目长期无活动可能被 Supabase 暂停，重新进入 Dashboard 恢复即可。
 - Supabase 内置邮件 SMTP 默认限速很低（通常约每小时 2 封）。建议使用「邮箱 + 密码」直接登录，或在 Authentication → SMTP 中配置自己的邮件服务（例如免费额度的 Resend / Brevo SMTP）。
@@ -143,7 +153,7 @@ python3 tool/supabase_login.py \
    - Manager 仅对出现在 `owned_certs` 中的待确认候选自动执行 `ConfirmHost`；底层仍要求对方通过 mTLS 完成密钥持有证明（`offer.proof.fresh()`）且 `space_id` 匹配。失败动作带冷却退避，不会刷屏。
 4. **自动打洞**：
    - 对同一非空 `space_id` 且已在本机 `mesh.routes` 验证路由中的同账号设备，触发 `punch-offer` / `punch-answer` 信令交换（30 秒 TTL，消费即删）。
-   - 本端用同一个 UDP socket 先做 STUN Binding 探测公网映射地址，合并本地非回环 IPv4 候选；收到对端候选后两端并发发送 STUN Binding 探测（`punch_udp`），打洞超时预算默认 8 秒。
+   - 本端默认不再依赖第三方公共 STUN（`SyncConfig.stun_servers` 默认为空，仍可显式配置开启）。公网 IP 由同一个 Edge Function 的 `net.whoami` 提供（缓存约 25 分钟），打洞 UDP socket 绑定物理网卡（macOS `IP_BOUND_IF`、Linux `SO_BINDTOIFINDEX`/`SO_BINDTODEVICE`）绕开代理 TUN，保证 `whoami` 看到的公网 IP 与 UDP 出口公网 IP 一致；候选为本机公网映射 `公网IP:端口`（端口保留型 NAT 直接命中）与局域网 IPv4 候选。若显式配置了 `stun_servers` 仍额外合并 STUN 映射。
    - 打洞成功后调用 `Links::attach_punched_socket`：校验对端证书确实属于已验证空间路由且指纹一致后，在**该 UDP socket 上**创建双工 QUIC `Endpoint`（入站走 `punch_servers`、出站走 `punch_endpoints`），客户端钉住 `route.certificate` 叶子证书，服务端配置复用 `Links` 的信任锚，证书信任随 `configure` 同步刷新。
    - 也可通过 `AccountSync::request_punch(peer_cert)` 手动请求对指定设备发起打洞。
    - 收到非 `owned_certs` 证书发来的信令、session 不匹配或过期的信令一律忽略并清理。原局域网连接与心跳不受打洞成功或失败影响。
@@ -161,8 +171,99 @@ cargo test --locked -p onagents-network
 ## 6. 边界与失败模式（如实说明）
 
 - **对称型 NAT（Symmetric NAT）与严格 CGNAT**：这类 NAT 给不同目的地址分配不同源端口，仅靠 STUN 观测到的映射端口无法预测对端真实端口，UDP 打洞大概率超时。由于本方案明确不引入 TURN 中继或任何中转服务器，打洞会在预算超时（默认 8s）后放弃并记录「NAT 打洞超时，已保留局域网直连路径」，不会自动回退到第三方代理。两台设备处于同一局域网时，局域网直连始终可用，不受 NAT 类型影响。
-- **公共 STUN 不可达**：`discover_stun` 在预算内收不到响应会返回空公网映射，仅保留局域网接口候选地址；跨公网因此无法发现对端公网入口，同内网仍可打洞/直连。
+- **NAT 非端口保留（外部端口与内网端口不同）**：无第三方 STUN 时默认只上报 `公网IP:本地端口`；端口保留型 NAT 可直接命中，端口重排型 NAT 单地址端口互探可能猜不中。对端真实映射地址一旦收到对端探测包，会通过 peer-reflexive 学习（`punch.rs` 中高优先级 `learned` 队列不受候选上限挤占，主动重传探测）快速收敛；端口完全不保留且无法首轮互达时需显式配置 `stun_servers` 或走中继/协调器队列兜底。
 - **运营商/企业防火墙拦截非 47719 端口 UDP**：打洞使用临时 UDP 端口，若网络仅放行固定端口出站则无法建立。局域网原有监听端口规则不变。
 - **已建立连接的 IP 迁移**：QUIC 配置禁用了连接迁移（`migration(false)`），Wi-Fi 切换到蜂窝网后需重新触发打洞；旧连接在 12 秒空闲超时后自动回收。
 - **本次交付的验证范围**：SQL/RLS 已在本地 PostgreSQL 16 独立临时实例及真实 Supabase 云端项目（跨用户隔离、`anon` 拒绝）实测通过；云端项目已完成真实账号密码登录（`sb_publishable_...` key，0600 会话写入）及带用户 token 的 `devices` 增删查；Rust 侧 token 刷新、邀请/信令 REST 通过本地有状态 HTTP mock 服务测试；自动配对与 UDP 打洞后的 QUIC mTLS 数据投递、野证书拒绝均通过本机真实 socket 测试。尚未在两台跨公网真实 NAT 的 Host 上联调端到端打洞。
 - **本机代理提示**：macOS 系统代理若指向未运行的本地代理（如 `127.0.0.1:7890`），Python `urllib` 会自动读取该代理导致 `Connection refused`（`curl` 默认不走系统代理所以正常）。可关闭系统代理，或运行登录脚本时禁用代理 opener。
+
+
+## 8. 单 Edge Function 加密信封中继与 Session 增量同步（`work` 分支已落地）
+
+在“只有 Supabase 一个中心化 Edge Function（`coordinator`）”的前提下，跨内网互联拆成两层：P2P UDP 打洞直连优先，打不通时走 Supabase 原生的加密信封通道兜底。不引入自建 VPS、第三方 STUN 依赖或 FRPM 中心中继。
+
+### 8.1 数据库迁移与权限
+
+迁移 `supabase/migrations/20261229000500_relay_and_session_sync.sql`（已应用到线上项目并实测，单测覆盖 SQL 结构）：
+
+- `public.relay_envelopes`：加密信封表，`(user_id, from_device_id, envelope_id)` 唯一保证幂等，`expires_at` 带 TTL 索引。
+- `public.agent_sessions`：主写设备推上来的会话元数据，主键 `(user_id, session_uid)`，`memory` 为 JSON 文本。
+- `public.agent_session_events`：全局递增 `id`（作为拉取游标）+ 唯一约束 `(user_id, session_uid, seq)`，`task_data` 保存 `Record` JSON，`origin_device_id` 记录主写设备。
+- 三张表均开启 RLS：`authenticated` **仅授予 `SELECT`** 且 `auth.uid() = user_id`；**客户端直写一律 403（已实测 42501）**，写入只能经 `coordinator` Edge Function 以 `service_role` 调用。
+- `public.devices` 新增 `relay_pubkey text` 列（X25519 公钥 base64），由各设备 Host 启动后用 PostgREST `PATCH` 上报自己的公钥，供同账号其他设备加密信封使用。
+
+### 8.2 Edge Function 新增动作（复用同一个 `coordinator` 函数）
+
+- `net.whoami`：需用户 JWT（函数内部已校验），返回 `{ ok, public_ip, server_time }`，`public_ip` 取自 `x-forwarded-for` 首段并做 IPv4/IPv6 合法性校验。Host 侧 `SupabaseClient::public_ip_direct` 用 DoH（`dns.alidns.com`，修正了大写 `Answer` 键映射）拿到 Supabase 真实 IP 后，通过 `.no_proxy()` + 物理网卡 `interface` + `resolve` 直连访问，绕开系统 HTTP 代理和 fake-IP TUN。
+- `relay.push` / `relay.pull`：校验收发双方 `device_id` 均属于当前用户且未撤销（否则 `403 INVALID_DEVICE`），`envelope_id` 幂等重试返回 `deduplicated: true`；`relay.pull` 支持 `after_id` 游标、`expires_at` 过滤与可选 `wait_ms`（Host 侧**不使用** `wait_ms` 长轮询，统一走 PostgREST GET 拉取）。Edge Function 每 50 次 pull 异步清理一次过期信封。
+- `session.push` / `session.pull`：仅允许 `origin_device_id == device_id` 的主写设备推自己的会话（否则 `403 DEVICE_MISMATCH`），事件按 `(user_id, session_uid, seq)` `ignore-duplicates` 幂等写入（分批 ≤500 行）；`session.pull` 传 `device_id` 时排除该设备自身产生的行，按 `id > after_id` 返回增量。
+
+### 8.3 本地 SQLite：不传裸 WAL 文件，同步已提交的逻辑变更
+
+`crates/storage` 已是 `journal_mode=WAL; synchronous=FULL`：事务一旦 COMMIT，读连接立刻可见（无需 checkpoint）。跨设备同步不拷贝 `-wal` 二进制帧（WAL 帧绑定页号与盐值，跨库直接套会损坏，且违背“一库一写者 + 文件租约”约束），而是同步逻辑行：
+
+- `user_version=4` 迁移新增：
+  - `sync_session_uids`：为每个本地会话分配稳定 `session_uid`（`s_` + 32 位十六进制，跨设备不撞本地自增 `id`）。
+  - `sync_dirty(session_id, generation)` + `sync_clock` 代次计数器：本地 `sessions::start` / `append` / `accept` 在**同一 SQLite 事务**里标记 dirty 并递增 `generation`。
+  - `sync_remote_sessions` / `sync_remote_events` / `sync_pull_state`：远端会话的本地只读镜像表与持久化拉取游标，与本地主写的 `tasks` / `sessions` 完全隔离（不撞 ID、不会回流重推）。
+- 写入上传安全：`pending_session_push` 记录读取时的 `(session_id, generation)`；`ack_session_push` 只在 `generation` 未变时清除 dirty。上传 HTTP 期间本地又有新写入时，新写入保持 dirty，下一轮必会被再次同步。
+- 执行归属：一个会话的正式记录由**主写 Host（执行它的那台设备）**写入，其他设备通过镜像表读取并可发起新的任务/步骤给主写方，避免多写者并发改同一 SQLite。
+
+### 8.4 Host 自动调度与 E2E 加密（`apps/host/src/desktop/bridge_sync.rs`）
+
+- Host 启动时通过 `BridgeSyncRunner::open(dir)` 在数据目录加载或生成 `relay-key.json`（原子写入、`0600` 权限校验），X25519 密钥对由 `aws-lc-rs` 生成。
+- 加密格式（`crates/network/src/envelope.rs`）：每条信封生成**临时 X25519 密钥对**，与收件方公钥做 ECDH，再与临时公钥、收件公钥经 SHA-256 域分离 KDF 派生 AES-256-GCM 密钥加密。密文转 base64 放入 `payload_b64`，Edge Function / Postgres 只见密文。接收方另用 `EnvelopeReplayGuard` 对 `(from_device_id, envelope_id)` 去重防重放。
+- Host 主循环 `Host::tick` 驱动 `BridgeSyncRunner`（与 `CoordinatorRunner` 相同模式，所有 HTTP 经 `AccountSync` 单一会话持有者的 `bridge()` 转发，不另开 token 刷新者）：
+  - **session 上传**：每 1 秒检查本地 `sync_dirty`（纯本地查询，空闲 0 网络请求）；有脏数据才调用 `session.push`，成功后按代次 ack；失败或超时退避 30 秒，不刷接口。账号上线瞬间立即触发一轮。
+  - **session 拉取**：每 15 秒用 PostgREST GET 直接读 `agent_session_events`（`id > cursor`）与 `agent_sessions` 写入本地镜像，**0 次 Edge Function 调用**。
+  - **加密信封收发**：发送由 Host 内部调用 `queue_relay_send(to_device_id, kind, payload)`（封装 `relay.push`，每次真实发送 1 次函数调用）；收件通过 PostgREST GET `relay_envelopes`（空闲 20 秒、近 60 秒内有信封活动时 4 秒自适应间隔），解密后入 `inbox()`，游标持久化到 `relay-cursor.json` 跨重启不重复拉取。尚未为 Flutter UI 新增中继面板（保持原版 `LocalPage` 工作台边界），调用入口保留在 Host Rust 层供后续接入。
+
+### 8.5 协调器配额瘦身（代码在 `work` 分支已通过测试，需用新 Host 二进制重启后生效）
+
+- 修复了 `coordinator.rs` 中 `group.list` 200 后把 `last_list_groups` 置 `None` 导致每 120ms（约 8.3 次/秒）狂调 Edge Function 的缺陷：该循环一台机器一个月原本会烧掉约 **2,100 万次**函数调用。
+- 现在 `group.list` 改为 PostgREST `GET /rest/v1/groups?select=group_id`（15 秒一次，0 次 Edge Function）；每个群的 `group.sync` 前先用 PostgREST 轻量查 `groups.last_seq,revision`，与上次成功同步的版本一致就跳过 `group.sync`（0 次函数调用、不读大表），版本变化才调 `group.sync`；404 自动清除本地陈旧群快照。
+- 多步任务 `build_prompt` 上游成果状态判断同步修为 `submitted | completed`，下游步骤现在能拿到上游已提交正文。
+
+### 8.6 实云验证结果
+
+- 云端冒烟（真实用户 JWT + 真实 PostgREST）：`relay.push` 幂等（`201 deduplicated:false` → 重试 `200 deduplicated:true` 同 `id`）、`relay.pull` 游标、客户端直写 `relay_envelopes` 返回 `403 (42501)`、直连 PostgREST 读取成功、`session.push` 幂等、`session.pull` 排除自身源设备过滤全部通过，测试后云端三张表计数恢复为 0。
+- 实云双设备端到端（`ONAGENTS_LIVE_SESSION` 环境变量启用、`#[ignore]` 默认不跑的测试 `live_cloud_two_device_session_sync_and_e2e_relay`）：设备 A 本地 SQLite 两轮会话写入自动上传，设备 B 本地镜像库拉到全部事件；A→B 加密信封云端中转并由 B 解密成功。全程约 40 秒，**总共只发生 2 次 Edge Function 调用**（1 次 `session.push`、1 次 `relay.push`），其余全部走 PostgREST（空闲轮询 0 次函数调用）。
+- 直连 `net.whoami` 实云测试 `live_direct_whoami_reports_real_broadband_ip` 返回本机真实宽带 IP `117.143.105.63`（与物理网卡 UDP 出口一致，而非代理 IP `13.208.150.13`）。
+
+### 8.7 已知边界
+
+- **跨公网“首次配对”仍限局域网**：`Links` 的邀请码与首次 `Claim` 仍要求私网 IP 和 `47719` 端口（安全约束 `allowed()`），跨公网打洞目前面向同账号已配对/已互信设备的直连链路增强；跨公网首次加入空间尚未放开公网邀请端点。
+- **对称型 NAT 无 UDP 中继**：对称 NAT 下裸 UDP 打洞本身不可保证，且 Edge Function 不支持 UDP socket，无法做 TURN；此类网络下跨设备协作通过协调器任务队列（HTTPS）与上述加密信封通道兜底。
+
+
+## 9. 第二批加固与跨设备接续闭环（`work` 分支，实机验证）
+
+### 9.1 代码审查 P1/P2 修复清单
+
+- **设备撤销防复活**：`DeviceRow.revoked_at` 改为 `skip_serializing_if = "Option::is_none"`，心跳 upsert 不再发送 `"revoked_at": null`；`0006` RLS 进一步禁止 `authenticated` 更新已撤销行或把 `revoked_at` 改回 NULL。
+- **JWT 刷新不再误杀任务**：`Host::reload_account_if_changed` 改为按 `(supabase_url, user_id)` 判断是否为同一账号会话（去掉按 `(mtime, len)` 比文件的粗糙判断），本进程或外部工具轮换 `refresh_token` 时**不再重建 `AccountSync`、不再中止正在跑的模型任务**；只有真实换账号才重建。`SupabaseClient::access_token` 刷新失败时若磁盘上同用户 `refresh_token` 已更新则重读重试一次；`rest()` 收到 401 时强制刷新并重试一次；`refresh` 先落盘 0600 再替换内存 session（落盘失败不造成内存/磁盘 token 分裂）。
+- **Host 自动注册 Agent**：`BridgeSyncRunner` 默认把 `default_exec` 加入待注册，同时 `CoordinatorRunner` 自动把当前群中绑定到本机 `device_id` 的成员 `agent_id` 上报给 `BridgeSyncRunner`；通过 PostgREST 先 `GET /rest/v1/agents` 查已存在项，再按需 `POST` 缺失行（`default_exec` 与各群成员 key），全程 **0 次 Edge Function 调用**。新设备不再需要手工 SQL 插 Agent 行。
+- **session.push 分块与严格 ack**：`BridgeSyncRunner` 把大上传拆成每片 ≤1000 条事件、≤50 个会话的顺序请求串行发送，**所有分片 200 后才按代次 ack 一次**；任何分片失败/超时则不 ack 并退避 30 秒（服务端事件幂等，重传不重复）。
+- **协调器步骤租约与分页**：见 `apps/coordinator/README.md` 迁移 `0006` 小节（`step.submit` 拒绝过期租约、`step_lease_expired` 原地回收、心跳成员校验、群任务/步骤/成果分页取全）。
+- **OpenAI 流式健壮性**（`engine.rs`）：OpenAI 请求带上 `call.history` 组装 `system → 历史 user/assistant 对（含较早节选标记）→ 当前 user`（与本地 GGUF 历史语义对齐且不重复拼当前问句）；`finish_reason: "length"` / `"content_filter"` 返回错误而不提交截断正文；SSE 多行 `data:` 按事件块拼接 JSON；单行缓冲上限 1MiB；SSE `error` 消息中的 API Key 同样脱敏为 `***`。
+
+### 9.2 跨公网首次配对与端口窗口打洞（`crates/network`）
+
+- **跨公网首次配对**：`AccountSync` 对同账号 `pairing_invites` 里的邀请通过 `punch_signals` 先向 Manager 证书发起打洞（不要求事先在 `owned_certs` 中；信令接收方校验 `account_certs` 即本账号未撤销设备证书集合，伪造外部证书信令直接丢弃）。打通后由 `Links::join_space_via_punched(code, peer_remote, socket)` 在已打通的 QUIC socket 上完成原有 `Claim → ConfirmHost → Admitted` 流程。
+- **安全边界不变**：公开 `JoinSpace` 与 `Links::decode` 仍强制私网 IP + `47719`（`invitation_is_not_an_arbitrary_network_target` 等测试通过）；只有 `decode_inner(code, true)` 放宽 endpoint 地址检查，且仅限内部 punched 通道调用，版本、`valid_space`、32 字节 ticket、有效期窗口、非自身证书、叶子证书校验全部保留。`reported_route`/`validate_routes` 仅允许与本机已建立 punched 映射完全一致的公网 `ip:port`，其他地址仍走严格 LAN 校验。
+- **邀请可靠性与信任保持**：邀请发布失败在后台有限重试 + 周期补发（1s 节流，已发布 code 幂等零请求）；邀请只在双方完成 `Participant` 认证加入后才消费（避免开始加入即烧掉邀请），消费 PATCH 失败重试最多 5 次；跨网加入的打洞 offer 未完成时每 2 秒重发请求。打洞自动触发不再要求 `route_peers` 已有 LAN 路由。
+- **端口预测窗口与限速轮询**：`SyncConfig.candidate_port_window`（默认 16）对公网候选端口做 `±window` 邻域扩展（仅公网 IPv4、精确候选在前、总量上限 512）；`punch_udp` 每 120ms 按 8 个 learned + 16 个静态目标轮询发送（线上周期速率 ≤200 包/秒，覆盖偏口 NAT 映射端口且不再瞬间齐射几十个包）。
+
+### 9.3 跨设备会话查看与“接续输入”闭环（`sync.sock` + UI）
+
+不改动现有 protobuf `Command/Reply` 与原版 `LocalPage` 主工作台：
+- Host 新增本地 Unix socket `<HOME>/.local/share/onagents/sync.sock`：位于 0700 目录，逐连接校验 `peer_cred().uid() == geteuid()`，单行 JSON 请求/响应（请求 ≤64KiB，5 秒超时）。支持方法：`status`、`list_remote_sessions`、`list_remote_session_events`、`relay_send`、`relay_inbox`、`send_continuation`。
+- 客户端侧栏「跨设备会话」页（`apps/client/lib/settings/remote_sessions_page.dart`，平台层客户端在 `packages/platform/lib/src/remote_sessions.dart`）：每 5 秒只读本机 Host 镜像库刷新（0 云端调用），展示本机同步计数、远端会话列表与同步下来的每轮正文。
+- **跨设备接续执行闭环**：在 B 设备选中 A 的会话输入接续内容 → B Host `send_continuation` 查出 `origin_device_id` 并发送 X25519+AES-256-GCM 加密的 `kind="session-continue"` 信封（B 的本地 session 拉取自动加速到 3 秒间隔、持续 60 秒）→ A Host 拉取解密后校验本会话 `latest_task` 可接续且 revision 匹配 → 以 `Operation::Start` + `continue_from` 调用本机 Harness 正常会话管线（进入同一 session 历史、写入本地 SQLite，不绕开审批）→ 本地 dirty 触发自动 `session.push` → B 拉取到新增轮次。确定性 `command_id`（由信封 ID 哈希派生）配合 SQLite `receipts` 表实现持久化幂等，重放信封不会重复执行。
+
+### 9.4 本轮验证结果与线上发布状态（如实记录）
+
+- 单测/集成测试：Rust `onagents-storage` 16、`onagents-network` 56（含跨公网不可路由邀请地址走打洞完成配对与 Exchange 投递测试，连续 10 轮全绿）、`onagents-host` 默认与 `--features inference` 各 29 单测 + 5 IPC 测试全过；协调器 TS **28/28**；Flutter `platform` 全过、`client` **68/68** 全过，analyze 0 issues；`check_architecture.py --rust-only` 通过。
+- RLS 全链实机：隔离真实 PostgreSQL 上完整跑 `0001–0006` 迁移，`tool/test_supabase_rls.py` 全部通过（含 `authenticated` 直写群表拒绝、0005 三表只读不可写、`revoked_at` 不可被 `authenticated` 清除/更新已撤销行、`coordinator_sweep_expired` 步骤租约回收）。本机为跑该脚本通过 Homebrew 安装了 `postgresql@17` 二进制，未启动常驻数据库服务。
+- **双真实 Host 进程端到端实测（全部在本地 Docker Supabase，不依赖公网）**：两个独立 `HOME` 启动两个 `onagents-host` 进程（本地 OpenAI SSE 流式桩模型），实测自动上线获得两个不同 `device_id`、自动注册 2 个 Agent、自动上传 2 个真实 `relay_pubkey`；A 跑完并 ACCEPT 第 1 轮 → A 自动上传 → B 本地镜像库拉到该会话及 4 条事件 → B 通过 `sync.sock` 发 `send_continuation` 走加密信封 → A 解密并在本机真实执行第 2 轮接续 → 第 2 轮 OpenAI 请求 `messages` 角色为 `['system','user','assistant','user']` 且全部 `stream: true` → A 自动回传 → B 拉到全部 7 条事件，断言全部通过。测试结束后进程、临时目录、本地数据库测试用户及测试行全部清理归零（已复查）。
+- **云端发布边界**：云端项目 `ayfuibribjgawvkhyxpj` 已应用 `0005` 迁移并包含 `net.whoami`/`relay.*`/`session.*` 的 `coordinator` 函数；**`0006` 迁移与后续更新（含 `STEP_CONFLICT` 重试、分页、幂等收紧）的 `coordinator` 函数因自动安全审查要求明确线上发布授权而暂未部署**。上线命令已备好（`apps/coordinator/scripts/deploy-cloud.sh`，`SUPABASE_DB_URL` 走 psql 分支会按顺序应用 0003–0006 后 sync + deploy），待用户明确确认后执行即可。

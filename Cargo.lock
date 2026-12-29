@@ -1024,6 +1024,7 @@ dependencies = [
 name = "onagents-host"
 version = "0.6.0"
 dependencies = [
+ "base64 0.22.1",
  "fs2",
  "libc",
  "llama-cpp-2",
@@ -1087,9 +1088,11 @@ dependencies = [
 name = "onagents-network"
 version = "0.6.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "getrandom 0.2.17",
  "if-addrs",
+ "libc",
  "onagents-cluster",
  "onagents-core",
  "onagents-models",
@@ -1103,6 +1106,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "socket2",
  "tempfile",
  "time",
@@ -1145,6 +1149,7 @@ dependencies = [
  "onagents-tools",
  "prost",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

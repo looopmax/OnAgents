@@ -1,5 +1,8 @@
 import type { GroupStore } from './store.ts';
 import { CoordinatorService } from './service.ts';
+import { RelayChannel } from './relay.ts';
+import { SessionSync } from './session_sync.ts';
+import { SupabaseRest } from './supabase_rest.ts';
 
 export interface HttpOptions {
   store: GroupStore;
@@ -21,10 +24,28 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
   });
 }
 
+export function extractClientIp(headers: Headers): string {
+  const forwarded = headers.get('x-forwarded-for') ?? '';
+  const first = forwarded.split(',')[0]?.trim() ?? '';
+  const candidate = first || (headers.get('cf-connecting-ip') ?? '').trim() || (headers.get('x-real-ip') ?? '').trim();
+  if (/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(candidate)) {
+    const parts = candidate.split('.').map(Number);
+    if (parts.every((n) => n >= 0 && n <= 255)) return candidate;
+    return '';
+  }
+  if (candidate.length >= 2 && candidate.length <= 45 && candidate.includes(':') && /^[0-9a-fA-F:]+$/.test(candidate)) {
+    return candidate;
+  }
+  return '';
+}
+
 export function createHttpHandler(options: HttpOptions): (req: Request) => Promise<Response> {
   const baseUrl = options.supabaseUrl.replace(/\/+$/, '');
   const service = new CoordinatorService({ store: options.store });
   const fetchImpl = options.fetchImpl ?? fetch;
+  const rest = new SupabaseRest({ supabaseUrl: baseUrl, serviceKey: options.serviceKey, fetchImpl });
+  const relay = new RelayChannel(rest);
+  const sessionSync = new SessionSync(rest);
 
   return async (req: Request): Promise<Response> => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -65,6 +86,7 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
         const res = await fetchImpl(`${baseUrl}/auth/v1/user`, {
           method: 'GET',
           headers: { apikey: options.serviceKey, Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000),
         });
         if (!res.ok) {
           return jsonResponse(401, { ok: false, code: 'INVALID_TOKEN', message: 'Supabase user JWT verification failed' });
@@ -75,6 +97,31 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
       } catch {
         return jsonResponse(503, { ok: false, code: 'AUTH_UNAVAILABLE', message: 'could not reach Supabase Auth to verify token' });
       }
+    }
+
+    if (body.action === 'net.whoami') {
+      return jsonResponse(200, {
+        ok: true,
+        public_ip: extractClientIp(req.headers),
+        server_time: Math.floor(Date.now() / 1000),
+      });
+    }
+
+    if (body.action === 'relay.push') {
+      const result = await relay.push(userId, body);
+      return jsonResponse(result.status, result.body);
+    }
+    if (body.action === 'relay.pull') {
+      const result = await relay.pull(userId, body);
+      return jsonResponse(result.status, result.body);
+    }
+    if (body.action === 'session.push') {
+      const result = await sessionSync.push(userId, body);
+      return jsonResponse(result.status, result.body);
+    }
+    if (body.action === 'session.pull') {
+      const result = await sessionSync.pull(userId, body);
+      return jsonResponse(result.status, result.body);
     }
 
     const result = await service.handle(userId, body, isService);

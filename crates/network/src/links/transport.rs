@@ -161,6 +161,18 @@ impl Client {
         client.shared_endpoint = true;
         client
     }
+    pub fn uses_endpoint(&self, endpoint: &Endpoint) -> bool {
+        match (
+            self.endpoint.as_ref().and_then(|e| e.local_addr().ok()),
+            endpoint.local_addr().ok(),
+        ) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        }
+    }
+    pub fn is_shared(&self) -> bool {
+        self.shared_endpoint
+    }
     pub fn busy(&self) -> bool {
         self.task.is_some()
     }

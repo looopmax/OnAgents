@@ -111,6 +111,10 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
         }
     }
 
+    pub fn repository(&self) -> &S {
+        self.scheduler.storage()
+    }
+
     pub fn stopping(&self) -> bool {
         self.stopping
     }

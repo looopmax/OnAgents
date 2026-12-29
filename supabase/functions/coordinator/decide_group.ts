@@ -1,4 +1,4 @@
-import type { Decision, GroupSnapshot } from './types.ts';
+import type { Decision, GroupSnapshot, StepOp, TaskOp } from './types.ts';
 import {
   RESERVED_KIND_PREFIXES,
   TERMINAL_TASK_STATUSES,
@@ -6,8 +6,10 @@ import {
   KIND_RE,
   activeMember,
   fail,
+  latestAttemptPerStep,
   makeCommit,
   newEvent,
+  stepsAtEpoch,
   str,
   verifyAgentCaller,
   type DecideContext,
@@ -90,14 +92,35 @@ export function decideMembersUpdate(snap: GroupSnapshot, body: Record<string, un
   }
 
   const taskOps: TaskOp[] = [];
+  const pausedTaskIds = new Set<string>();
   for (const t of snap.tasks) {
     if (!TERMINAL_TASK_STATUSES.includes(t.status) && t.status !== 'paused' && t.assignee_agent_id && removedSet.has(t.assignee_agent_id)) {
       taskOps.push({
         op: 'update',
         task_id: t.task_id,
         expected_revision: t.revision,
-        patch: { status: 'paused', lease_expires_at: null },
+        patch: { status: 'paused', claimed_by_device_id: null, lease_expires_at: null },
       });
+      pausedTaskIds.add(t.task_id);
+    }
+  }
+
+  const stepOps: StepOp[] = [];
+  for (const t of snap.tasks) {
+    if (TERMINAL_TASK_STATUSES.includes(t.status)) continue;
+    for (const s of latestAttemptPerStep(stepsAtEpoch(snap, t.task_id, t.epoch))) {
+      if ((s.status !== 'assigned' && s.status !== 'running') || s.epoch !== t.epoch) continue;
+      if (pausedTaskIds.has(t.task_id) || removedSet.has(s.assignee_agent_id)) {
+        stepOps.push({
+          op: 'update',
+          task_id: t.task_id,
+          step_id: s.step_id,
+          epoch: s.epoch,
+          attempt: s.attempt,
+          expected_status: s.status,
+          patch: { status: 'pending', claimed_by_device_id: null, lease_expires_at: null },
+        });
+      }
     }
   }
 
@@ -107,6 +130,7 @@ export function decideMembersUpdate(snap: GroupSnapshot, body: Record<string, un
       bump_membership: true,
       member_ops: memberOps,
       task_ops: taskOps,
+      ...(stepOps.length ? { step_ops: stepOps } : {}),
       event: newEvent(ctx, {
         sender_kind: 'system',
         sender_id: 'coordinator',

@@ -78,6 +78,7 @@ impl Links {
                     },
                     space: inv.space_id,
                     endpoint: inv.endpoint,
+                    punch_remote: None,
                     ticket: Some(inv.ticket),
                     deadline: Instant::now() + Duration::from_secs(seconds),
                 });
@@ -170,6 +171,13 @@ impl Links {
     }
 
     pub(super) fn decode(&self, code: &str) -> Result<Invitation, String> {
+        self.decode_inner(code, false)
+    }
+
+    // Only the punched-join path may pass `allow_punched = true`, after an
+    // authenticated UDP hole punch to the manager established `peer_remote`.
+    // Public callers keep strict private/loopback LAN invitation validation.
+    pub(super) fn decode_inner(&self, code: &str, allow_punched: bool) -> Result<Invitation, String> {
         if code.len() > MAX_CODE {
             return Err(BAD_CODE.into());
         }
@@ -188,7 +196,9 @@ impl Links {
         {
             return Err(BAD_CODE.into());
         }
-        self.remote(&inv.endpoint)?;
+        if !allow_punched {
+            self.remote(&inv.endpoint)?;
+        }
         Ok(inv)
     }
 }

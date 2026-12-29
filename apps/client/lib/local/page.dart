@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/model_settings_page.dart';
+import '../settings/remote_sessions_page.dart';
 import '../devices/devices.dart';
 import '../collaboration/desk.dart';
 import '../collaboration/status.dart' show collaborationCaption;
@@ -275,6 +276,21 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const ModelSettingsPage(),
+                          ),
+                        );
+                      },
+                    ),
+                    _Nav(
+                      key: const ValueKey('remote-sessions'),
+                      leading: const Icon(LucideIcons.cloud, color: navText),
+                      title: '跨设备会话',
+                      caption: '同步查看 / 接续输入',
+                      trailing: LucideIcons.chevronRight,
+                      onTap: () {
+                        closeMenu();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const RemoteSessionsPage(),
                           ),
                         );
                       },

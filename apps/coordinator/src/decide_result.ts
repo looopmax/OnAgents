@@ -59,6 +59,11 @@ export function decideStepSubmit(snap: GroupSnapshot, body: Record<string, unkno
   if (step.status !== 'running' && step.status !== 'assigned') {
     return fail(409, 'STEP_NOT_ACTIVE', `step status ${step.status} cannot be submitted again`, { step });
   }
+  const stepExpired = step.lease_expires_at !== null && step.lease_expires_at !== undefined && step.lease_expires_at < ctx.now;
+  const taskExpired = task.lease_expires_at !== null && task.lease_expires_at !== undefined && task.lease_expires_at < ctx.now;
+  if (stepExpired || taskExpired) {
+    return fail(409, 'LEASE_EXPIRED', 'step or task lease has expired', { step, task });
+  }
 
   let artifactOp: CommitRequest['artifact_op'] = null;
   if (body.artifact && typeof body.artifact === 'object' && !Array.isArray(body.artifact)) {

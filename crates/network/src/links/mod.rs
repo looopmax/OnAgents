@@ -118,6 +118,10 @@ struct Joining {
     owner: Binding,
     space: String,
     endpoint: String,
+    // Authenticated NAT-punched peer address. When set, Claim and Presence
+    // bypass LAN address validation and use the punched QUIC endpoint keyed
+    // by the manager's certificate fingerprint in `punch_endpoints`.
+    punch_remote: Option<SocketAddrV4>,
     ticket: Option<Vec<u8>>,
     deadline: Instant,
 }
@@ -324,8 +328,17 @@ impl Links {
         if let Some(server) = &self.server {
             server.configure(config)
         } else {
-            let addr = self.listen_address()?;
-            self.server = Some(Server::bind(addr, config)?);
+            match self.listen_address() {
+                Ok(addr) => self.server = Some(Server::bind(addr, config)?),
+                Err(_err)
+                    if self.book.role() == HostRole::Participant
+                        && self.punch_endpoints.contains_key(&self.book.manager_id) =>
+                {
+                    self.server = None;
+                    return Ok(());
+                }
+                Err(err) => return Err(err),
+            }
         }
         Ok(())
     }
@@ -505,7 +518,10 @@ impl Links {
             self.next = Instant::now();
         }
         self.refresh_listener();
-        if self.server.is_none() && self.needs_listener() {
+        if self.server.is_none()
+            && self.needs_listener()
+            && !self.punch_endpoints.contains_key(&self.book.manager_id)
+        {
             // Binding and heartbeats have independent retry clocks. Never
             // advertise a missing route as an intentional withdrawal.
             if Instant::now() < self.next_route_check {
@@ -566,6 +582,19 @@ impl Links {
     }
 
     fn dial(&mut self) -> Result<(), String> {
+        let punched = if let Some(j) = &self.joining {
+            j.punch_remote.and_then(|addr| {
+                self.punch_endpoints
+                    .get(&j.owner.id())
+                    .map(|(_, ep)| (addr, ep.clone()))
+            })
+        } else if self.book.role() == HostRole::Participant {
+            self.punch_endpoints
+                .get(&self.book.manager_id)
+                .map(|(addr, ep)| (*addr, ep.clone()))
+        } else {
+            None
+        };
         let (owner, space, endpoint, ticket) = if let Some(j) = &self.joining {
             (&j.owner, &j.space, j.endpoint.as_str(), j.ticket.as_ref())
         } else {
@@ -576,19 +605,39 @@ impl Links {
                 None,
             )
         };
-        let remote = self.remote(endpoint)?;
+        let (remote, punched_port) = if let Some((addr, ep)) = &punched {
+            (*addr, Some(ep.local_addr().map_err(|_| NO_ROUTE)?.port()))
+        } else {
+            (self.remote(endpoint)?, None)
+        };
+        if let Some((_, ep)) = &punched {
+            if !self.client.uses_endpoint(ep) {
+                self.client = Client::with_endpoint(ep.clone());
+            }
+        } else if self.client.is_shared() {
+            self.client = Client::default();
+        }
         let config = self.key.client(&owner.certificate, ticket.is_none())?;
         let action = match ticket {
             Some(ticket) => Action::Claim(Claim {
                 ticket: ticket.clone(),
                 certificate: self.key.cert.clone(),
             }),
-            None => Action::Presence(Presence {
-                membership_id: owner.membership_id.clone(),
-                profile: Some(self.profile.clone()),
-                listen_port: self.agent_port()?,
-                agents: self.adverts(),
-            }),
+            None => {
+                let listen_port = if !self.participating() {
+                    0
+                } else if let Some(port) = punched_port {
+                    u32::from(port)
+                } else {
+                    self.agent_port()?
+                };
+                Action::Presence(Presence {
+                    membership_id: owner.membership_id.clone(),
+                    profile: Some(self.profile.clone()),
+                    listen_port,
+                    agents: self.adverts(),
+                })
+            }
         };
         self.mesh.dialed = Some(Instant::now());
         self.client.request(
@@ -627,18 +676,23 @@ impl Links {
             }
             Status::Admitted => {
                 let (binding, endpoint) = match &self.joining {
-                    Some(j) if j.ticket.is_none() => (&j.owner, j.endpoint.as_str()),
+                    Some(j) if j.ticket.is_none() => (
+                        &j.owner,
+                        j.punch_remote
+                            .map(|addr| addr.to_string())
+                            .unwrap_or_else(|| j.endpoint.clone()),
+                    ),
                     Some(_) => return Err(INVALID.into()),
                     None => (
                         self.book.binding(&self.book.manager_id).ok_or(INVALID)?,
-                        self.endpoint(),
+                        self.endpoint().to_owned(),
                     ),
                 };
                 let mut book = self.book.clone();
                 let rows = book.receive(
                     binding,
                     space,
-                    endpoint,
+                    &endpoint,
                     response.roster.as_ref().ok_or(INVALID)?,
                 )?;
                 let roster = response.roster.as_ref().ok_or(INVALID)?;
@@ -790,7 +844,10 @@ impl Links {
         let Some(server) = &self.server else {
             return false;
         };
-        server.configure(config);
+        server.configure(config.clone());
+        for punched in &self.punch_servers {
+            punched.configure(config.clone());
+        }
         offer.candidate = Some(binding);
         self.change += 1;
         true

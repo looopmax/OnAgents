@@ -77,8 +77,18 @@ impl Links {
         if agents.is_empty() || !valid_adverts(&agents) {
             return Err(INVALID.into());
         }
-        let endpoint = SocketAddrV4::new(ip, u16::try_from(port).map_err(|_| INVALID)?).to_string();
-        self.remote(&endpoint).map_err(|_| INVALID)?;
+        let addr = SocketAddrV4::new(ip, u16::try_from(port).map_err(|_| INVALID)?);
+        let endpoint = addr.to_string();
+        // Public/punched routes are accepted only when the reported socket
+        // matches the live punched mapping for this exact certificate. LAN
+        // routes still go through strict private/link-local validation.
+        let punched = self
+            .punch_endpoints
+            .get(&fingerprint(cert))
+            .is_some_and(|(peer_addr, _)| *peer_addr == addr);
+        if !punched {
+            self.remote(&endpoint).map_err(|_| INVALID)?;
+        }
         Ok(Some(Route {
             certificate: cert.to_vec(),
             endpoint,
@@ -131,9 +141,17 @@ impl Links {
         }
         let routes = Routes::verified(book, roster)?;
         for (id, r) in routes.live() {
-            self.remote(&r.endpoint).map_err(|_| INVALID)?;
+            let punched = self
+                .punch_endpoints
+                .get(id)
+                .is_some_and(|(peer_addr, _)| peer_addr.to_string() == r.endpoint);
+            if !punched {
+                self.remote(&r.endpoint).map_err(|_| INVALID)?;
+            }
             if !tls::valid_cert(&r.certificate)
-                || (id == &book.manager_id && r.endpoint != book.endpoint)
+                || (id == &book.manager_id
+                    && r.endpoint != book.endpoint
+                    && !self.punch_endpoints.contains_key(id))
             {
                 return Err(INVALID.into());
             }
@@ -149,8 +167,6 @@ impl Links {
         self.mesh.flights.retain(|id, _| {
             routes.route(id).is_some() && routes.route(id) == self.mesh.routes.route(id)
         });
-        self.punch_endpoints
-            .retain(|key, _| routes.route(key).is_some());
         self.mesh.routes = routes;
         if self.book.role() == HostRole::Participant {
             self.configure()?;

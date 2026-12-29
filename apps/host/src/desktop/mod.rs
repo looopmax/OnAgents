@@ -1,4 +1,5 @@
 //! Linux process boundary. Only authenticated local peers can send frames.
+mod bridge_sync;
 mod coordinator;
 mod engine;
 mod model;
@@ -75,6 +76,43 @@ async fn respond(mut stream: UnixStream, host: Arc<Mutex<Host>>, stopped: Arc<No
     }
 }
 
+async fn respond_sync(mut stream: UnixStream, host: Arc<Mutex<Host>>) {
+    let read_res = timeout(IO_TIMEOUT, async {
+        let mut buf = Vec::new();
+        let mut byte = [0u8; 1];
+        while buf.len() <= 64 * 1024 {
+            let n = stream.read(&mut byte).await?;
+            if n == 0 {
+                break;
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            buf.push(byte[0]);
+        }
+        Ok::<Vec<u8>, std::io::Error>(buf)
+    })
+    .await;
+    let Ok(Ok(buf)) = read_res else { return };
+    if buf.is_empty() || buf.len() > 64 * 1024 {
+        return;
+    }
+    let reply = match serde_json::from_slice::<serde_json::Value>(&buf) {
+        Ok(req) => match host.lock().await.handle_sync_rpc(&req) {
+            Ok(result) => serde_json::json!({"ok": true, "result": result}),
+            Err(error) => serde_json::json!({"ok": false, "error": error}),
+        },
+        Err(_) => serde_json::json!({"ok": false, "error": "请求 JSON 格式无效。"}),
+    };
+    let mut body = serde_json::to_vec(&reply).unwrap_or_else(|_| b"{\"ok\":false}".to_vec());
+    body.push(b'\n');
+    let _ = timeout(IO_TIMEOUT, async {
+        stream.write_all(&body).await?;
+        stream.shutdown().await
+    })
+    .await;
+}
+
 fn claim(dir: &Path) -> io::Result<Option<fs::File>> {
     let lock = fs::File::options()
         .read(true)
@@ -122,6 +160,9 @@ async fn serve() -> io::Result<()> {
     let _ = fs::remove_file(&socket);
     let host = Arc::new(Mutex::new(Host::open(dir).map_err(io::Error::other)?));
     let listener = UnixListener::bind(&socket)?;
+    let sync_socket = runtime.join("sync.sock");
+    let _ = fs::remove_file(&sync_socket);
+    let sync_listener = UnixListener::bind(&sync_socket)?;
     let slots = Arc::new(Semaphore::new(16));
     let stopped = Arc::new(Notify::new());
     let mut timer = tokio::time::interval(Duration::from_millis(120));
@@ -134,6 +175,20 @@ async fn serve() -> io::Result<()> {
             _ = timer.tick() => {
                 if let Err(reason) = host.lock().await.tick().await {
                     break Err(io::Error::other(reason));
+                }
+            }
+            sync_conn = sync_listener.accept() => {
+                let (stream, _) = match sync_conn {
+                    Ok(connection) => connection,
+                    Err(error) => break Err(error),
+                };
+                if !stream.peer_cred().is_ok_and(|p| p.uid() == unsafe { libc::geteuid() }) { continue; }
+                if let Ok(permit) = slots.clone().try_acquire_owned() {
+                    let host = host.clone();
+                    tokio::spawn(async move {
+                        let _permit = permit;
+                        respond_sync(stream, host).await;
+                    });
                 }
             }
             conn = listener.accept() => {
@@ -154,7 +209,9 @@ async fn serve() -> io::Result<()> {
         }
     };
     drop(listener);
+    drop(sync_listener);
     let _ = fs::remove_file(socket);
+    let _ = fs::remove_file(sync_socket);
     let shutdown = host.lock().await.shutdown().await;
     result.and(shutdown.map_err(io::Error::other))
 }

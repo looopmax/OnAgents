@@ -53,7 +53,7 @@ supabase functions serve coordinator --no-verify-jwt --yes
 
 ```bash
 supabase login
-# 一键：应用 0003/0004 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
+# 一键：应用 0003–0006 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
 npm run deploy:cloud --workspace apps/coordinator 2>/dev/null || (cd apps/coordinator && npm run deploy:cloud)
 # 等价手动命令：
 supabase link --project-ref ayfuibribjgawvkhyxpj
@@ -151,3 +151,19 @@ select cron.schedule(
 协调器任务本身不关心模型类型：Host 端执行器通过 Harness 执行步骤，因此只要在 UI「模型设置」页配置并保存 OpenAI 兼容接口（`model-provider.json`），协调器步骤就会用该 OpenAI 接口生成结果，不需要本地 GGUF。详见 `apps/host/README.md` 的「模型提供方配置」。
 
 补充：Host 的 OpenAI 调用与设置页「测试接口连接」均使用 `stream: true` SSE 流式请求并组装完整正文后回传 `step.submit`。
+
+
+## 新增轻量动作：whoami、E2E 信封中继与 Session 增量同步（迁移 `20261229000500`）
+
+- `net.whoami`：返回调用方公网 IP（`x-forwarded-for` 首段，校验 IP 格式），供 Host 在无第三方 STUN 时获取公网候选 IP（缓存约 25 分钟）。
+- `relay.push` / `relay.pull`：账号内设备间加密信封存储与拉取。`envelope_id` 在 `(user_id, from_device_id, envelope_id)` 上幂等；双方设备须归属当前用户且未撤销；`payload_b64` 由客户端端到端加密（函数不持密钥），TTL 5~300 秒并异步清理过期行。
+- `session.push` / `session.pull`：设备本地 SQLite session 的增量上传与拉取。要求 `device_id` 与每个 session 的 `origin_device_id` 一致（仅主写设备可推自己的会话），事件按 `(user_id, session_uid, seq)` 幂等写入，单次最多 50 个 session / 5000 条事件（内部按 500 条分批 upsert/insert）；`session.pull` 以 `agent_session_events.id` 作游标。
+
+省免费额度约定：客户端轮询（含 Host 后台轮询）应直接用 PostgREST GET 读这三张表（已授予 `authenticated` 本人 RLS `SELECT`，直写仍禁止），不要把 `relay.pull` 或 `group.list` 当高频轮询入口，也不要长开 `wait_ms` 长轮询（会消耗函数运行时长配额）。详见 `docs/supabase-account.md` 第 2 节与第 8 节。
+
+
+### 迁移 `20261229000600_step_leases_and_device_revocation.sql`（步骤租约与防撤销复活）
+
+- `devices_update_own` 收紧：`authenticated` 只能更新 `revoked_at is null` 且更新后仍为 NULL 的本机行；被撤销设备无法再自助清 `revoked_at`（`service_role` 撤销不受限）。
+- `coordinator_sweep_expired`（原有 `pg_cron` 每 15 秒调用的同一个 SQL 函数，零新增 Edge Function 调用）：新增步骤级过期租约回收——任务租约仍有效时，把 `assigned`/`running` 且 `lease_expires_at` 已过期的步骤原地重置为 `pending`、`attempt+1`、清空持有者（写 `task.step_lease_expired` 审计事件），旧持有者的迟到提交按旧 `attempt` 被隔离。
+- `step.submit` 拒绝已过期的步骤/任务租约（`409 LEASE_EXPIRED`）；`task.heartbeat` 校验当前活跃成员身份且只续 `running` 未过期租约；`task.pause` 与成员移除重置受影响的运行步骤租约；`listTasks`/`listSteps`/`listArtifacts` 按 1000 条分页取全；`STEP_CONFLICT` 纳入可重试冲突；`task.review` 幂等区分 `decision`。

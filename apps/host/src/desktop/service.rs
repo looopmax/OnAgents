@@ -1,5 +1,10 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
-use super::{coordinator::{CoordAction, CoordinatorRunner}, engine, model, provider::ModelProviderConfig};
+use super::{
+    bridge_sync::{BridgeSyncRunner, BridgeTransport},
+    coordinator::{CoordAction, CoordinatorRunner},
+    engine, model,
+    provider::ModelProviderConfig,
+};
 use onagents_bridge::Request;
 use onagents_core::{agents::workspace_agents, wire::*, PROTOCOL_VERSION};
 use onagents_models::{Call, Completion};
@@ -12,7 +17,9 @@ use onagents_network::{
 use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, TextTicket, Ticket};
 use onagents_storage::{AgentWorkspaces, HostStore, Sqlite};
 use onagents_tools::linux::LinuxFiles;
+use sha2::{Digest, Sha256};
 use std::{
+    collections::VecDeque,
     fs,
     path::PathBuf,
     time::{Duration, Instant},
@@ -29,6 +36,16 @@ struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
     handle: JoinHandle<Result<Completion, String>>,
+}
+
+struct PendingContinuation {
+    session_uid: String,
+    task_id: u32,
+    revision: u32,
+    text: String,
+    command_id: String,
+    attempts: u8,
+    queued_at: Instant,
 }
 
 struct Installation {
@@ -51,10 +68,12 @@ pub struct Host {
     links: Result<Links, String>,
     supabase: Option<AccountSync>,
     coord: CoordinatorRunner,
+    bridge_sync: BridgeSyncRunner,
+    pending_continuations: VecDeque<PendingContinuation>,
+    last_continuation_notice: String,
     device: DeviceProfile,
     account_path: PathBuf,
-    account_stamp: Option<(std::time::SystemTime, u64)>,
-    account_refresh_token: Option<String>,
+    account_user_key: Option<(String, String)>,
     next_account_check: Instant,
     installing: Option<Installation>,
     checkpoint: Instant,
@@ -65,23 +84,29 @@ fn file_stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
     Some((meta.modified().ok()?, meta.len()))
 }
 
+type AccountKey = (String, String);
+
+fn session_key(session: &SessionFile) -> AccountKey {
+    (session.supabase_url.clone(), session.user_id.clone())
+}
+
 fn open_account_sync(
     path: &std::path::Path,
     device: &DeviceProfile,
     links: &mut Result<Links, String>,
-) -> (Option<AccountSync>, Option<String>) {
+) -> (Option<AccountSync>, Option<AccountKey>) {
     if !path.exists() {
         return (None, None);
     }
     let Ok(session) = SessionFile::load(&path) else {
         return (None, None);
     };
-    let token = session.refresh_token.clone();
+    let key = session_key(&session);
     let Ok(links) = links.as_mut() else {
         return (None, None);
     };
     match AccountSync::open(links, device, session, &path.to_path_buf(), SyncConfig::default()) {
-        Ok(sync) => (Some(sync), Some(token)),
+        Ok(sync) => (Some(sync), Some(key)),
         Err(_) => (None, None),
     }
 }
@@ -100,16 +125,18 @@ impl Host {
                 Ok(links)
             });
         let account_path = dir.join("supabase-account.json");
-        let account_stamp = file_stamp(&account_path);
-        let (supabase, account_refresh_token) = open_account_sync(&account_path, &device, &mut links);
+        let (supabase, account_user_key) = open_account_sync(&account_path, &device, &mut links);
+        let bridge_sync = BridgeSyncRunner::open(&dir)?;
         Ok(Self {
             links,
             supabase,
             coord: CoordinatorRunner::default(),
+            bridge_sync,
+            pending_continuations: VecDeque::new(),
+            last_continuation_notice: String::new(),
             device,
             account_path,
-            account_stamp,
-            account_refresh_token,
+            account_user_key,
             next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
             model_provider: ModelProviderConfig::load(&dir.join("model-provider.json")),
@@ -376,29 +403,27 @@ impl Host {
             return;
         }
         self.next_account_check = Instant::now() + Duration::from_secs(1);
-        let stamp = file_stamp(&self.account_path);
-        if stamp == self.account_stamp {
-            return;
-        }
-        self.account_stamp = stamp;
-        if stamp.is_none() {
+        if !self.account_path.exists() {
             self.supabase = None;
-            self.account_refresh_token = None;
+            self.account_user_key = None;
             self.coord.reset_account();
+            self.bridge_sync.reset_account();
             return;
         }
         let Ok(session) = SessionFile::load(&self.account_path) else {
             return;
         };
-        if self.supabase.is_some()
-            && self.account_refresh_token.as_deref() == Some(session.refresh_token.as_str())
-        {
+        let key = session_key(&session);
+        // Token refreshes (including refresh_token rotation) for the same account
+        // user are handled by AccountSync itself and must never drop AccountSync
+        // or abort an in-flight coordinator job. Only an actual account switch
+        // (different Supabase project or user_id) replaces the session owner.
+        if self.supabase.is_some() && self.account_user_key.as_ref() == Some(&key) {
             return;
         }
         let Some(links) = self.links.as_mut().ok() else {
             return;
         };
-        let token = session.refresh_token.clone();
         if let Ok(new_sync) = AccountSync::open(
             links,
             &self.device,
@@ -407,9 +432,216 @@ impl Host {
             SyncConfig::default(),
         ) {
             self.supabase = Some(new_sync);
-            self.account_refresh_token = Some(token);
+            self.account_user_key = Some(key);
             self.coord.reset_account();
+            self.bridge_sync.reset_account();
+            self.pending_continuations.clear();
         }
+    }
+
+    fn enqueue_continuation(&mut self, session_uid: &str, text: &str, dedupe_seed: &str) -> Result<(), String> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > 2000 {
+            return Err("接续内容不能为空且不能超过 2000 字。".into());
+        }
+        let (task_id, revision) = self
+            .harness
+            .repository()
+            .local_session_continuation(session_uid)?
+            .ok_or("本机未找到该会话，或最新一轮尚未完成/不可接续。".to_owned())?;
+        let hash = format!("{:x}", Sha256::digest(dedupe_seed.as_bytes()));
+        let command_id = format!("cont-{}", &hash[..32]);
+        if self.pending_continuations.iter().any(|p| p.command_id == command_id) {
+            return Ok(());
+        }
+        if self.pending_continuations.len() >= 32 {
+            self.pending_continuations.pop_front();
+        }
+        self.pending_continuations.push_back(PendingContinuation {
+            session_uid: session_uid.to_owned(),
+            task_id,
+            revision,
+            text: text.to_owned(),
+            command_id,
+            attempts: 0,
+            queued_at: Instant::now(),
+        });
+        Ok(())
+    }
+
+    fn process_relay_inbox(&mut self) {
+        let messages = self.bridge_sync.take_inbox();
+        for msg in messages {
+            if msg.kind == "session-continue" {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&msg.payload) {
+                    let suid = v.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
+                    let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                    if !suid.is_empty() {
+                        match self.enqueue_continuation(suid, text, &msg.envelope_id) {
+                            Ok(()) => self.last_continuation_notice = format!("已接收对端设备接续请求：{}", &suid[..suid.len().min(16)]),
+                            Err(e) => self.last_continuation_notice = format!("对端接续请求未执行：{e}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn pump_continuations(&mut self) {
+        if self.running.is_some() || self.harness.stopping() || !self.effective_model_ready() {
+            return;
+        }
+        let Some(mut item) = self.pending_continuations.pop_front() else { return };
+        if item.queued_at.elapsed() > Duration::from_secs(300) {
+            self.last_continuation_notice = format!("会话 {} 的接续请求已过期丢弃。", item.session_uid);
+            return;
+        }
+        let cmd = Command {
+            version: PROTOCOL_VERSION,
+            command_id: item.command_id.clone(),
+            operation: Operation::Start as i32,
+            text: item.text.clone(),
+            revision: item.revision,
+            continue_from: item.task_id,
+            ..Default::default()
+        };
+        let digest_bytes = Sha256::digest(
+            format!("{}|{}|{}|{}|{}", cmd.command_id, cmd.text, cmd.revision, cmd.continue_from, cmd.operation)
+                .as_bytes(),
+        );
+        let mut digest = [0u8; 32];
+        digest.copy_from_slice(&digest_bytes);
+        let env = self.conditions(&cmd);
+        match self.harness.submit(&cmd, &digest, env) {
+            Ok(dispatch) => {
+                match dispatch.action {
+                    Action::Infer(inv) => self.launch(inv),
+                    Action::None => {}
+                    _ => {}
+                }
+                self.last_continuation_notice = format!(
+                    "已开始在本机接续会话 {}（任务 #{}）",
+                    item.session_uid, item.task_id
+                );
+            }
+            Err(e) => {
+                item.attempts += 1;
+                if item.attempts >= 5 {
+                    self.last_continuation_notice = format!("接续会话 {} 失败：{e}", item.session_uid);
+                } else {
+                    self.pending_continuations.push_back(item);
+                }
+            }
+        }
+    }
+
+    pub fn handle_sync_rpc(&mut self, req: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let method = req.get("method").and_then(|x| x.as_str()).unwrap_or("");
+        let params = req.get("params").unwrap_or(req);
+        match method {
+            "status" => {
+                let peer_keys: std::collections::BTreeMap<String, String> =
+                    self.peer_public_key_map();
+                Ok(serde_json::json!({
+                    "online": self.supabase.is_some(),
+                    "device_uuid": self.bridge_sync.device_uuid,
+                    "relay_public_key_b64": self.bridge_sync.relay_public_key_b64(),
+                    "session_pushes": self.bridge_sync.session_pushes,
+                    "session_events_pulled": self.bridge_sync.session_events_pulled,
+                    "relay_sent": self.bridge_sync.relay_sent,
+                    "relay_received": self.bridge_sync.relay_received,
+                    "last_error": self.bridge_sync.last_error,
+                    "pending_continuations": self.pending_continuations.len(),
+                    "last_continuation_notice": self.last_continuation_notice,
+                    "peer_public_keys": peer_keys,
+                }))
+            }
+            "list_remote_sessions" => {
+                let limit = params.get("limit").and_then(|x| x.as_u64()).unwrap_or(100).clamp(1, 200) as usize;
+                let rows = self.harness.repository().list_remote_sessions(limit)?;
+                serde_json::to_value(rows).map_err(|_| "序列化会话列表失败。".into())
+            }
+            "list_remote_session_events" => {
+                let suid = params.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
+                if suid.is_empty() || suid.len() > 128 {
+                    return Err("session_uid 无效。".into());
+                }
+                let limit = params.get("limit").and_then(|x| x.as_u64()).unwrap_or(200).clamp(1, 500) as usize;
+                let rows = self.harness.repository().list_remote_session_events(suid, limit)?;
+                serde_json::to_value(rows).map_err(|_| "序列化会话事件失败。".into())
+            }
+            "relay_send" => {
+                let to = params.get("to_device_id").and_then(|x| x.as_str()).unwrap_or("");
+                let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
+                let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                if to.is_empty() || text.trim().is_empty() {
+                    return Err("to_device_id 和 text 不能为空。".into());
+                }
+                let eid = self.bridge_sync.queue_relay_send(to, kind, text.as_bytes())?;
+                Ok(serde_json::json!({ "envelope_id": eid }))
+            }
+            "relay_inbox" => {
+                let inbox: Vec<serde_json::Value> = self
+                    .bridge_sync
+                    .inbox()
+                    .into_iter()
+                    .rev()
+                    .take(50)
+                    .map(|m| {
+                        serde_json::json!({
+                            "id": m.id,
+                            "from_device_id": m.from_device_id,
+                            "kind": m.kind,
+                            "text": String::from_utf8_lossy(&m.payload),
+                            "created_at": m.created_at,
+                        })
+                    })
+                    .collect();
+                Ok(serde_json::Value::Array(inbox))
+            }
+            "send_continuation" => {
+                let suid = params.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
+                let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
+                if suid.is_empty() || suid.len() > 128 {
+                    return Err("session_uid 无效。".into());
+                }
+                let remote_owner = self
+                    .harness
+                    .repository()
+                    .list_remote_sessions(500)?
+                    .into_iter()
+                    .find(|s| s.session_uid == suid)
+                    .map(|s| s.origin_device_id);
+                if let Some(owner) = remote_owner {
+                    if self.bridge_sync.device_uuid.as_deref() != Some(owner.as_str()) {
+                        let body = serde_json::json!({
+                            "session_uid": suid,
+                            "text": text,
+                            "from_device_id": self.bridge_sync.device_uuid,
+                        });
+                        let bytes = serde_json::to_vec(&body).map_err(|_| "序列化接续请求失败。".to_string())?;
+                        let eid = self.bridge_sync.queue_relay_send(&owner, "session-continue", &bytes)?;
+                        return Ok(serde_json::json!({ "routed": "relay", "envelope_id": eid }));
+                    }
+                }
+                let seed = format!(
+                    "ui-{}-{}",
+                    suid,
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos()
+                );
+                self.enqueue_continuation(suid, text, &seed)?;
+                self.pump_continuations();
+                Ok(serde_json::json!({ "routed": "local" }))
+            }
+            _ => Err(format!("未知的同步接口方法：{method}")),
+        }
+    }
+
+    fn peer_public_key_map(&self) -> std::collections::BTreeMap<String, String> {
+        self.bridge_sync.peer_pubkey_snapshot()
     }
 
     pub fn stopping(&self) -> bool {
@@ -511,6 +743,24 @@ impl Host {
             }
         }
         self.tick_coordinator().await;
+        for (key, name) in self.coord.local_agent_registrations() {
+            self.bridge_sync.ensure_agent_registered(&key, &name);
+        }
+        {
+            let local_cert = self.links.as_ref().map(|l| l.view().host_id).unwrap_or_default();
+            let repo = self.harness.repository();
+            let transport: Option<&dyn BridgeTransport> =
+                self.supabase.as_ref().map(|s| s as &dyn BridgeTransport);
+            self.bridge_sync.tick(
+                Instant::now(),
+                repo,
+                transport,
+                &local_cert,
+                self.supabase.is_some(),
+            );
+        }
+        self.process_relay_inbox();
+        self.pump_continuations();
         self.schedule_isolated();
         Ok(())
     }
@@ -704,25 +954,44 @@ mod tests {
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
         assert!(host.supabase.is_some());
-        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-one"));
+        assert_eq!(host.account_user_key.as_ref().map(|k| k.1.clone()), Some("00000000-0000-0000-0000-000000000001".into()));
+        let ptr1 = host.supabase.as_ref().unwrap().instance_id();
 
-        // Host persisting rotated access token with same refresh token is ignored.
-        write_session(&path, "rt-one", "at-updated");
+        // Self token rotation (both access and refresh token change) for same user
+        // must NOT replace AccountSync or reset coordinator jobs.
+        write_session(&path, "rt-rotated", "at-rotated");
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
-        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-one"));
+        let ptr2 = host.supabase.as_ref().unwrap().instance_id();
+        assert_eq!(ptr1, ptr2, "self refresh_token rotation must not rebuild AccountSync");
 
-        // External UI login with a new independent refresh token swaps session.
-        write_session(&path, "rt-two", "at-two");
+        // Different user_id (account switch) replaces session owner.
+        let mut switched: SessionFile = SessionFile::load(&path).unwrap();
+        switched.user_id = "00000000-0000-0000-0000-000000000099".into();
+        switched.save(&path).unwrap();
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
-        assert_eq!(host.account_refresh_token.as_deref(), Some("rt-two"));
-        assert!(host.supabase.is_some());
+        let ptr3 = host.supabase.as_ref().unwrap().instance_id();
+        assert_ne!(ptr2, ptr3, "account switch must rebuild AccountSync");
 
         fs::remove_file(&path).unwrap();
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
         assert!(host.supabase.is_none());
-        assert!(host.account_refresh_token.is_none());
+        assert!(host.account_user_key.is_none());
+    }
+
+    #[tokio::test]
+    async fn sync_rpc_methods_validate_and_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        let st = host.handle_sync_rpc(&serde_json::json!({"method": "status"})).unwrap();
+        assert_eq!(st["session_pushes"], 0);
+        let list = host.handle_sync_rpc(&serde_json::json!({"method": "list_remote_sessions", "params": {"limit": 10}})).unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 0);
+        let bad = host.handle_sync_rpc(&serde_json::json!({"method": "bogus"}));
+        assert!(bad.is_err());
+        let bad_relay = host.handle_sync_rpc(&serde_json::json!({"method": "relay_send", "params": {"to_device_id": "", "text": "hi"}}));
+        assert!(bad_relay.is_err());
     }
 }

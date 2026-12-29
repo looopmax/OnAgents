@@ -119,8 +119,14 @@ export class MemoryGroupStore implements GroupStore {
 
   async sweepExpired(limit = 100): Promise<unknown> {
     const now = Math.floor(Date.now() / 1000);
+    const bounded = Math.max(1, Math.min(Math.floor(limit) || 100, 500));
     const out = [];
-    for (const t of this.tasks.filter((x) => x.status === 'running' && x.lease_expires_at !== null && x.lease_expires_at < now).slice(0, limit)) {
+    const taskCandidates = this.tasks.filter((x) => x.status === 'running' && x.lease_expires_at !== null && x.lease_expires_at < now);
+    for (const t of taskCandidates) {
+      if (out.length >= bounded) break;
+      const hasLiveRunningStep = this.steps.some((s) => s.task_id === t.task_id && s.epoch === t.epoch
+        && s.status === 'running' && s.lease_expires_at !== null && s.lease_expires_at >= now);
+      if (hasLiveRunningStep) continue;
       const g = this.groups.find((x) => x.user_id === t.user_id && x.group_id === t.group_id)!;
       const oldEpoch = t.epoch;
       t.status = 'queued';
@@ -130,8 +136,11 @@ export class MemoryGroupStore implements GroupStore {
       t.revision += 1;
       const oldSteps = this.steps.filter((s) => s.task_id === t.task_id && s.epoch === oldEpoch);
       for (const s of oldSteps) {
-        this.steps.push({ ...s, id: `st-${++this.seqGen}`, epoch: t.epoch, attempt: 1, status: 'pending', result: {} });
-        s.status = 'failed';
+        this.steps.push({
+          ...s, id: `st-${++this.seqGen}`, epoch: t.epoch, attempt: 1, status: 'pending',
+          lease_expires_at: null, claimed_by_device_id: null, result: {},
+        });
+        if (s.status === 'pending' || s.status === 'assigned' || s.status === 'running') s.status = 'failed';
       }
       const ev = this.pushEvent(g, {
         event_id: `ev-${++this.seqGen}`,
@@ -139,11 +148,39 @@ export class MemoryGroupStore implements GroupStore {
         sender_kind: 'system',
         sender_id: 'coordinator',
         kind: 'task.requeued',
-        body: { task_id: t.task_id, from_epoch: oldEpoch, to_epoch: t.epoch },
+        body: { task_id: t.task_id, from_epoch: oldEpoch, to_epoch: t.epoch, reason: 'lease_expired' },
       });
+      g.last_seq += 1;
+      g.revision += 1;
       out.push({ task: { ...t }, event: ev });
     }
-    return { ok: true, requeued: out };
+
+    const stepOut = [];
+    for (const s of this.steps) {
+      if (stepOut.length >= bounded) break;
+      if ((s.status !== 'assigned' && s.status !== 'running') || s.lease_expires_at === null || s.lease_expires_at >= now) continue;
+      const t = this.tasks.find((x) => x.user_id === s.user_id && x.group_id === s.group_id && x.task_id === s.task_id);
+      if (!t || t.status !== 'running' || s.epoch !== t.epoch || t.lease_expires_at === null || t.lease_expires_at < now) continue;
+      const g = this.groups.find((x) => x.user_id === s.user_id && x.group_id === s.group_id)!;
+      const fromAttempt = s.attempt;
+      s.status = 'pending';
+      s.claimed_by_device_id = null;
+      s.lease_expires_at = null;
+      s.attempt += 1;
+      const ev = this.pushEvent(g, {
+        event_id: `ev-${++this.seqGen}`,
+        task_id: t.task_id,
+        sender_kind: 'system',
+        sender_id: 'coordinator',
+        kind: 'task.step_lease_expired',
+        body: { task_id: t.task_id, step_id: s.step_id, epoch: s.epoch, from_attempt: fromAttempt, to_attempt: s.attempt, reason: 'step_lease_expired' },
+      });
+      g.last_seq += 1;
+      g.revision += 1;
+      stepOut.push({ step: { ...s }, event: ev });
+    }
+
+    return { ok: true, requeued: out, step_leases_reset: stepOut };
   }
 
   private pushEvent(g: GroupRow, spec: NonNullable<CommitRequest['event']>, newMv?: number): EventRow {
@@ -297,7 +334,9 @@ export class MemoryGroupStore implements GroupStore {
       } else {
         const p = s.patch ?? {};
         if ('status' in p) row!.status = p.status as StepRow['status'];
+        if ('assignee_agent_id' in p) row!.assignee_agent_id = String(p.assignee_agent_id);
         if ('result' in p) row!.result = p.result as Record<string, unknown>;
+        if ('deadline_at' in p) row!.deadline_at = p.deadline_at === null || p.deadline_at === '' ? null : Number(p.deadline_at);
         if ('lease_expires_at' in p) row!.lease_expires_at = p.lease_expires_at === null || p.lease_expires_at === '' ? null : Number(p.lease_expires_at);
         if ('claimed_by_device_id' in p) row!.claimed_by_device_id = (p.claimed_by_device_id as string | null) || null;
       }

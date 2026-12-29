@@ -235,12 +235,43 @@ impl SupabaseClient {
             .send()
             .await
             .map_err(|_| "刷新令牌网络请求失败。".to_string())?;
-        let token = self.parse_token_response(resp).await?;
-        session.access_token = token.access_token;
-        session.refresh_token = token.refresh_token;
-        session.expires_at = now_unix() + token.expires_in;
-        session.user_id = token.user.id;
-        session.save(path)
+        let status = resp.status().as_u16();
+        let token = self
+            .parse_token_response(resp)
+            .await
+            .map_err(|e| format!("{e} (HTTP {status})"))?;
+        let mut next = session.clone();
+        next.access_token = token.access_token;
+        next.refresh_token = token.refresh_token;
+        next.expires_at = now_unix() + token.expires_in;
+        next.user_id = token.user.id;
+        // Persist rotated tokens to disk before replacing in-memory state.
+        next.save(path)?;
+        *session = next;
+        Ok(())
+    }
+
+    async fn refresh_with_disk_reload(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<(), String> {
+        match self.refresh(session, path).await {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                // An external writer may have rotated the session file; adopt the
+                // newer on-disk refresh token once for the same user if different.
+                if let Ok(disk) = SessionFile::load(path) {
+                    if disk.refresh_token != session.refresh_token
+                        && (session.user_id.is_empty() || disk.user_id == session.user_id)
+                    {
+                        *session = disk;
+                        return self.refresh(session, path).await;
+                    }
+                }
+                Err(err)
+            }
+        }
     }
 
     pub async fn access_token(
@@ -251,7 +282,7 @@ impl SupabaseClient {
         if !session.access_token.is_empty() && session.expires_at - now_unix() > 60 {
             return Ok(session.access_token.clone());
         }
-        self.refresh(session, path).await?;
+        self.refresh_with_disk_reload(session, path).await?;
         Ok(session.access_token.clone())
     }
 
@@ -287,27 +318,45 @@ impl SupabaseClient {
         session: &mut SessionFile,
         path: &Path,
     ) -> Result<reqwest::Response, String> {
+        for attempt in 0..2u8 {
+            if attempt == 1 {
+                self.refresh_with_disk_reload(session, path).await?;
+            }
+            let token = self.access_token(session, path).await?;
+            let mut req = self
+                .http
+                .request(method.clone(), url)
+                .header("apikey", &self.anon_key)
+                .header("Authorization", format!("Bearer {token}"));
+            if let Some(p) = prefer {
+                req = req.header("Prefer", p);
+            }
+            if let Some(b) = body {
+                req = req.json(b);
+            }
+            let resp = req
+                .send()
+                .await
+                .map_err(|_| "Supabase 数据请求网络失败。".to_string())?;
+            let status = resp.status();
+            if status.as_u16() == 401 && attempt == 0 {
+                continue;
+            }
+            if !status.is_success() {
+                return Err(Self::status_error(status.as_u16(), resp).await);
+            }
+            return Ok(resp);
+        }
+        Err("Supabase 请求鉴权重试失败。".into())
+    }
+
+    pub async fn public_ip_direct(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+    ) -> Result<std::net::Ipv4Addr, String> {
         let token = self.access_token(session, path).await?;
-        let mut req = self
-            .http
-            .request(method, url)
-            .header("apikey", &self.anon_key)
-            .header("Authorization", format!("Bearer {token}"));
-        if let Some(p) = prefer {
-            req = req.header("Prefer", p);
-        }
-        if let Some(b) = body {
-            req = req.json(b);
-        }
-        let resp = req
-            .send()
-            .await
-            .map_err(|_| "Supabase 数据请求网络失败。".to_string())?;
-        let status = resp.status();
-        if !status.is_success() {
-            return Err(Self::status_error(status.as_u16(), resp).await);
-        }
-        Ok(resp)
+        crate::direct::fetch_public_ip_direct(&self.base_url, &self.anon_key, &token).await
     }
 
     pub async fn upsert_device(
@@ -649,7 +698,7 @@ pub struct DeviceRow {
     pub space_id: String,
     #[serde(default)]
     pub last_seen_at: i64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revoked_at: Option<i64>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub created_at: i64,

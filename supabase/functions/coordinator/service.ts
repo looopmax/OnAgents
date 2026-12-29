@@ -14,7 +14,7 @@ export interface ServiceResult {
   body: Record<string, unknown>;
 }
 
-const RETRYABLE_CODES = new Set(['TASK_REVISION_CONFLICT', 'REVISION_CONFLICT']);
+const RETRYABLE_CODES = new Set(['TASK_REVISION_CONFLICT', 'REVISION_CONFLICT', 'STEP_CONFLICT']);
 const GROUP_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SPACE_ID_RE = /^[0-9a-f]{32}$/;
 
@@ -319,14 +319,31 @@ export class CoordinatorService {
           && JSON.stringify(b.result ?? {}) === JSON.stringify(body.result && typeof body.result === 'object' ? body.result : { value: body.result ?? null });
       case 'task.cancel':
         return prior.kind === 'task.cancelled';
-      case 'task.review':
-        return prior.kind === 'task.accepted' || prior.kind === 'task.changes_requested';
+      case 'task.review': {
+        const expectedKind = body.decision === 'accept'
+          ? 'task.accepted'
+          : body.decision === 'request_changes'
+            ? 'task.changes_requested'
+            : '';
+        return expectedKind !== '' && prior.kind === expectedKind;
+      }
       case 'task.pause':
         return prior.kind === 'task.paused';
       case 'task.resume':
         return prior.kind === 'task.resumed';
-      case 'group.members.update':
-        return prior.kind === 'group.members_changed';
+      case 'group.members.update': {
+        if (prior.kind !== 'group.members_changed') return false;
+        const norm = (list: unknown[], fromObj: boolean): string[] =>
+          list.map((x) => (fromObj && x && typeof x === 'object' ? str((x as Record<string, unknown>).agent_id) : str(x))).sort();
+        const hasSets = (Array.isArray(b.add) || Array.isArray(b.remove));
+        if (!hasSets) return true;
+        const priorAdd = Array.isArray(b.add) ? norm(b.add, false) : [];
+        const priorRemove = Array.isArray(b.remove) ? norm(b.remove, false) : [];
+        const reqAdd = Array.isArray(body.add) ? norm(body.add, true) : [];
+        const reqRemove = Array.isArray(body.remove) ? norm(body.remove, false) : [];
+        return JSON.stringify(priorAdd) === JSON.stringify(reqAdd)
+          && JSON.stringify(priorRemove) === JSON.stringify(reqRemove);
+      }
       default:
         return false;
     }

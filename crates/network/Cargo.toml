@@ -10,6 +10,9 @@ onagents-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 socket2 = { version = "0.6", features = ["all"] }
+libc = { workspace = true }
+sha2.workspace = true
+aws-lc-rs = "1.20"
 getrandom = "0.2"
 
 onagents-cluster.workspace = true

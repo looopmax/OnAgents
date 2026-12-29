@@ -13,7 +13,10 @@ const BINDING_REQUEST: u16 = 0x0001;
 const BINDING_SUCCESS: u16 = 0x0101;
 const ATTR_XOR_MAPPED: u16 = 0x0020;
 const MAX_DATAGRAM: usize = 512;
-const MAX_CANDIDATES: usize = 64;
+const MAX_CANDIDATES: usize = 1024;
+const TARGET_BATCH: usize = 16;
+const LEARNED_BATCH: usize = 8;
+const ROUND_INTERVAL: Duration = Duration::from_millis(120);
 
 /// Public STUN servers used when the user has no server of their own.
 pub const DEFAULT_STUN_SERVERS: &[&str] = &[
@@ -108,7 +111,11 @@ pub fn local_ipv4_candidates(port: u16) -> Vec<SocketAddrV4> {
     if let Ok(addrs) = if_addrs::get_if_addrs() {
         for iface in addrs {
             if let std::net::IpAddr::V4(ip) = iface.ip() {
-                if !ip.is_loopback() && !ip.is_unspecified() && iface.is_oper_up() {
+                let octets = ip.octets();
+                let is_fake_benchmark =
+                    octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
+                if !ip.is_loopback() && !ip.is_unspecified() && !is_fake_benchmark && iface.is_oper_up()
+                {
                     set.insert(SocketAddrV4::new(ip, port));
                 }
             }
@@ -216,8 +223,12 @@ pub async fn punch_udp(
     let deadline = started + budget;
     let mut confirmed: Vec<SocketAddrV4> = Vec::new();
     let mut first_confirmed: Option<std::time::Instant> = None;
+    let mut learned: Vec<SocketAddrV4> = Vec::new();
+    let mut target_cursor = 0usize;
+    let mut learned_cursor = 0usize;
     let mut last_send = std::time::Instant::now() - Duration::from_millis(200);
     let mut buf = [0u8; MAX_DATAGRAM];
+    let request = binding_request(&txid);
 
     while std::time::Instant::now() < deadline {
         if !confirmed.is_empty()
@@ -225,9 +236,34 @@ pub async fn punch_udp(
         {
             break;
         }
-        if last_send.elapsed() >= Duration::from_millis(120) {
-            for target in targets.iter().take(MAX_CANDIDATES) {
-                let _ = socket.send_to(&binding_request(&txid), target).await;
+        if last_send.elapsed() >= ROUND_INTERVAL {
+            // Pace probing to at most 24 packets per 120ms (<=200 pkt/s) while
+            // prioritizing peer-reflexive `learned` sources every round and
+            // advancing a contiguous target slice so every static target is
+            // reached within ceil(targets.len() / TARGET_BATCH) rounds.
+            let mut batch: Vec<SocketAddrV4> = Vec::new();
+            if !learned.is_empty() {
+                let count = LEARNED_BATCH.min(learned.len());
+                for i in 0..count {
+                    let addr = learned[(learned_cursor + i) % learned.len()];
+                    if !batch.contains(&addr) {
+                        batch.push(addr);
+                    }
+                }
+                learned_cursor = (learned_cursor + count) % learned.len();
+            }
+            if !targets.is_empty() {
+                let count = TARGET_BATCH.min(targets.len());
+                for i in 0..count {
+                    let addr = targets[(target_cursor + i) % targets.len()];
+                    if !batch.contains(&addr) {
+                        batch.push(addr);
+                    }
+                }
+                target_cursor = (target_cursor + count) % targets.len();
+            }
+            for target in &batch {
+                let _ = socket.send_to(&request, target).await;
             }
             last_send = std::time::Instant::now();
         }
@@ -235,7 +271,7 @@ pub async fn punch_udp(
         if let Ok(Ok((len, from))) = tokio::time::timeout(slice, socket.recv_from(&mut buf)).await {
             let packet = &buf[..len];
             if let SocketAddr::V4(sender) = from {
-                if sender.port() != 0 {
+                if sender.port() != 0 && sender != local {
                     if parse_mapped_response(packet, &txid).is_some() {
                         if !confirmed.contains(&sender) {
                             confirmed.push(sender);
@@ -244,6 +280,13 @@ pub async fn punch_udp(
                             }
                         }
                     } else if is_binding_request(packet) {
+                        if !learned.contains(&sender) {
+                            if learned.len() >= MAX_CANDIDATES {
+                                learned.remove(0);
+                            }
+                            learned.push(sender);
+                        }
+                        let _ = socket.send_to(&request, SocketAddr::V4(sender)).await;
                         if let Some(their_txid) = txid_of(packet) {
                             let _ = socket
                                 .send_to(
@@ -251,12 +294,6 @@ pub async fn punch_udp(
                                     SocketAddr::V4(sender),
                                 )
                                 .await;
-                        }
-                        if sender != local
-                            && !targets.contains(&sender)
-                            && targets.len() < MAX_CANDIDATES
-                        {
-                            targets.push(sender);
                         }
                     }
                 }
@@ -416,6 +453,63 @@ mod tests {
             }
         }
         assert!(got, "punched sockets did not deliver datagram");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn learned_peer_reflexive_address_survives_full_candidate_list() {
+        let a = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let b = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else { unreachable!() };
+        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else { unreachable!() };
+        // A is given MAX_CANDIDATES wrong candidate ports for B; B knows A's
+        // real address. Once B probes A, A must prioritize B's learned source
+        // address instead of starving it behind the static candidate cursor.
+        let mut a_cands: Vec<SocketAddrV4> = (0..1024u16)
+            .map(|i| SocketAddrV4::new(Ipv4Addr::LOCALHOST, 40000 + i))
+            .collect();
+        a_cands.retain(|addr| *addr != b_addr);
+        let b_cands = vec![a_addr];
+        let (ra, rb) = tokio::join!(
+            punch_udp(a, &a_cands, Duration::from_secs(3)),
+            punch_udp(b, &b_cands, Duration::from_secs(3)),
+        );
+        let ra = ra.unwrap();
+        let rb = rb.unwrap();
+        assert_eq!(ra.peer, b_addr);
+        assert_eq!(rb.peer, a_addr);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn round_robin_window_reaches_shifted_port_beyond_first_batches() {
+        let a = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let b = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else { unreachable!() };
+        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else { unreachable!() };
+        // Advertise a base port shifted by -5 from B's actual listening port and
+        // bury the +/-5 window behind 120 decoy ports so B's real port is only
+        // reached once the round-robin cursor advances past many batches.
+        let base_port = b_addr.port() - 5;
+        let mut a_cands: Vec<SocketAddrV4> = (0..120u16)
+            .map(|i| SocketAddrV4::new(Ipv4Addr::LOCALHOST, 20000 + i * 2))
+            .filter(|addr| *addr != b_addr)
+            .collect();
+        a_cands.push(SocketAddrV4::new(Ipv4Addr::LOCALHOST, base_port));
+        for delta in 1..=5u16 {
+            a_cands.push(SocketAddrV4::new(Ipv4Addr::LOCALHOST, base_port - delta));
+            a_cands.push(SocketAddrV4::new(Ipv4Addr::LOCALHOST, base_port + delta));
+        }
+        assert_eq!(a_cands.last().copied(), Some(b_addr));
+        let b_cands = [a_addr];
+        let started = std::time::Instant::now();
+        let (ra, rb) = tokio::join!(
+            punch_udp(a, &a_cands, Duration::from_secs(5)),
+            punch_udp(b, &b_cands, Duration::from_secs(5)),
+        );
+        let ra = ra.unwrap();
+        let rb = rb.unwrap();
+        assert_eq!(ra.peer, b_addr);
+        assert_eq!(rb.peer, a_addr);
+        assert!(started.elapsed() < Duration::from_secs(4));
     }
 
     #[tokio::test]

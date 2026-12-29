@@ -148,12 +148,25 @@ export function decideTaskPauseOrResume(snap: GroupSnapshot, body: Record<string
     };
   }
 
+  const stepOps: StepOp[] = latestAttemptPerStep(stepsAtEpoch(snap, task.task_id, task.epoch))
+    .filter((s) => s.status === 'assigned' || s.status === 'running')
+    .map((s) => ({
+      op: 'update',
+      task_id: task.task_id,
+      step_id: s.step_id,
+      epoch: s.epoch,
+      attempt: s.attempt,
+      expected_status: s.status,
+      patch: { status: 'pending', claimed_by_device_id: null, lease_expires_at: null },
+    }));
+
   return {
     ok: true,
     commit: makeCommit(snap, body, {
       task_ops: [
-        { op: 'update', task_id: task.task_id, expected_revision: task.revision, patch: { status: 'paused', lease_expires_at: null } },
+        { op: 'update', task_id: task.task_id, expected_revision: task.revision, patch: { status: 'paused', claimed_by_device_id: null, lease_expires_at: null } },
       ],
+      ...(stepOps.length ? { step_ops: stepOps } : {}),
       event: newEvent(ctx, {
         task_id: task.task_id,
         sender_kind: 'user',

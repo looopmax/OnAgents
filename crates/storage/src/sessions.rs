@@ -132,6 +132,7 @@ pub(super) fn start(
             params![id, id],
         )
         .map_err(db)?;
+        super::sync::mark_dirty(conn, id as i64)?;
         return Ok(());
     };
     let changed = conn
@@ -143,6 +144,7 @@ pub(super) fn start(
     if changed != 1 {
         return Err("会话已有后续内容，请从最新任务继续。".into());
     }
+    super::sync::mark_dirty(conn, session as i64)?;
     Ok(())
 }
 
@@ -161,6 +163,7 @@ pub(super) fn append(
          VALUES(?,?,?,?,?,?,?,?,?)",
         params![row.session_id,seq,row.id,row.revision,kind as i32,step as i32,now(),rec.task.attempts,rec.task.drafts.len()]
     ).map_err(db)?;
+    super::sync::mark_dirty(conn, row.session_id as i64)?;
     Ok(())
 }
 
@@ -177,6 +180,7 @@ pub(super) fn accept(
         [session],
     )
     .map_err(db)?;
+    super::sync::mark_dirty(conn, session as i64)?;
     Ok(())
 }
 

@@ -7,6 +7,9 @@ mod lease;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod session_tests;
 mod sessions;
+mod sync;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod team_tests;
 mod teams;
@@ -19,6 +22,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
+};
+pub use sync::{
+    PulledSession, PulledSessionEvent, SessionEventForPush, SessionPushBatch, SessionSummaryForPush,
 };
 pub use workspaces::{AgentWorkspaceInfo, AgentWorkspaces, DEFAULT_AGENT};
 const HISTORY: u32 = 40;
@@ -117,7 +123,7 @@ impl Sqlite {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if !(0..=3).contains(&version) {
+        if !(0..=4).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -138,6 +144,9 @@ impl Sqlite {
         }
         if version < 3 {
             sessions::migrate(&conn)?;
+        }
+        if version < 4 {
+            sync::migrate(&conn)?;
         }
         device::ensure(&conn)?;
         // Crashes leave the attempt charged. Never infer or access files on boot.

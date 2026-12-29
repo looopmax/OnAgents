@@ -25,6 +25,54 @@ fn pub_agent(h: &mut Links) {
     .unwrap();
 }
 
+#[tokio::test]
+async fn punched_join_relaxes_only_endpoint_address_check() {
+    let (mut a, mut b) = (node("A"), node("B"));
+    let code = invite(&mut a);
+    let mut inv = b.decode(&code).unwrap();
+    inv.endpoint = "203.0.113.9:47719".into();
+    let public_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(inv.encode_to_vec()));
+
+    // Default LAN JoinSpace / decode stay strict about public endpoints.
+    assert!(b.decode(&public_code).is_err());
+    assert!(b.control(&HostControl {
+        invitation: public_code.clone(),
+        ..cmd(&b, HostAction::JoinSpace)
+    }).is_err());
+    assert!(b.decode_inner(&public_code, true).is_ok());
+
+    // Expired, short-ticket, or wrong-certificate codes are still rejected on
+    // the punched path before any socket is consumed.
+    let mut bad_ticket = inv.clone();
+    bad_ticket.ticket = vec![7u8; 31];
+    let bad_ticket_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bad_ticket.encode_to_vec()));
+    assert!(b.decode_inner(&bad_ticket_code, true).is_err());
+    let mut expired = inv.clone();
+    expired.expires_at = now_secs() - 1;
+    let expired_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(expired.encode_to_vec()));
+    assert!(b.decode_inner(&expired_code, true).is_err());
+    assert!(b
+        .join_space_via_punched(
+            &expired_code,
+            "127.0.0.1:12345".parse().unwrap(),
+            std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
+        )
+        .is_err());
+    assert_eq!(b.view().role(), HostRole::Standalone);
+
+    // A foreign punched remote with a valid ticket starts joining in the
+    // punched remote map without ever dialing the invitation's LAN endpoint.
+    b.join_space_via_punched(
+        &public_code,
+        "127.0.0.1:12345".parse().unwrap(),
+        std::net::UdpSocket::bind("127.0.0.1:0").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(b.view().role(), HostRole::Joining);
+    assert_eq!(b.punch_endpoints.get(&a.book.local_id).map(|(a, _)| *a),
+        Some("127.0.0.1:12345".parse().unwrap()));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn punched_socket_carries_quic_exchange_and_rejects_foreign_certs() {
     let (mut a, mut b, mut c) = (node("管理"), node("书房"), node("客厅"));

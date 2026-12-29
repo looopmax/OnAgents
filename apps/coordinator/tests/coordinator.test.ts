@@ -334,3 +334,58 @@ test('HTTP handler enforces JWT via Supabase Auth and serves health/CORS', async
   assert.equal(good.status, 201, await good.text());
   assert.deepEqual(seenTokens, ['Bearer bad', 'Bearer good-user-token']);
 });
+
+test('net.whoami reports caller public IP from x-forwarded-for and requires auth', async () => {
+  const s = setup();
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/auth/v1/user')) {
+      const headers = new Headers(init?.headers);
+      if (headers.get('Authorization') === 'Bearer whoami-token') {
+        return new Response(JSON.stringify({ id: USER_A }), { status: 200 });
+      }
+      return new Response('{"msg":"invalid"}', { status: 401 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const handler = createHttpHandler({
+    store: s.store,
+    supabaseUrl: 'http://local.test:54321',
+    serviceKey: 'sb_secret_test',
+    fetchImpl: fakeFetch,
+  });
+
+  const ok = await handler(new Request('http://local/functions/v1/coordinator', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer whoami-token',
+      'x-forwarded-for': '117.143.105.63, 10.0.0.1',
+    },
+    body: '{"action":"net.whoami"}',
+  }));
+  assert.equal(ok.status, 200);
+  const body = await ok.json() as { ok: boolean; public_ip: string; server_time: number };
+  assert.equal(body.ok, true);
+  assert.equal(body.public_ip, '117.143.105.63');
+  assert.ok(Number.isInteger(body.server_time));
+
+  const ipv6 = await handler(new Request('http://local/functions/v1/coordinator', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer whoami-token', 'x-forwarded-for': '2001:db8::1, 10.0.0.2' },
+    body: '{"action":"net.whoami"}',
+  }));
+  assert.equal((await ipv6.json() as { public_ip: string }).public_ip, '2001:db8::1');
+
+  const garbage = await handler(new Request('http://local/functions/v1/coordinator', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer whoami-token', 'x-forwarded-for': '999.1.1.1' },
+    body: '{"action":"net.whoami"}',
+  }));
+  assert.equal((await garbage.json() as { public_ip: string }).public_ip, '');
+
+  const unauthorized = await handler(new Request('http://local/functions/v1/coordinator', {
+    method: 'POST',
+    body: '{"action":"net.whoami"}',
+  }));
+  assert.equal(unauthorized.status, 401);
+});
