@@ -433,8 +433,15 @@ class _SidebarState extends State<WorkspaceSidebar> {
                         builder: (_) => const RemoteSessionsPage(),
                       ),
                     ),
-                    icon: const Icon(LucideIcons.cloud, size: 18, color: navText),
-                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                    icon: const Icon(
+                      LucideIcons.cloud,
+                      size: 18,
+                      color: navText,
+                    ),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 34,
+                    ),
                     padding: EdgeInsets.zero,
                   ),
                   const SizedBox(width: 4),

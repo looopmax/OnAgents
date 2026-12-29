@@ -149,17 +149,27 @@ fn host_of(supabase_url: &str) -> Option<(String, u16, bool)> {
 async fn resolve_doh(host: &str) -> Vec<Ipv4Addr> {
     // DoH over the normal route returns real A records of the target even when
     // local system DNS is fake-IP. Only the whoami request itself must bypass TUN.
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(5)).build() {
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+    {
         Ok(c) => c,
         Err(_) => return Vec::new(),
     };
-    for base in ["https://dns.alidns.com/resolve", "https://223.5.5.5/resolve"] {
+    for base in [
+        "https://dns.alidns.com/resolve",
+        "https://223.5.5.5/resolve",
+    ] {
         let url = format!("{}?name={}&type=A", base, host);
-        let Ok(resp) = client.get(&url).send().await else { continue };
+        let Ok(resp) = client.get(&url).send().await else {
+            continue;
+        };
         if !resp.status().is_success() {
             continue;
         }
-        let Ok(parsed) = resp.json::<DohResponse>().await else { continue };
+        let Ok(parsed) = resp.json::<DohResponse>().await else {
+            continue;
+        };
         let mut out = Vec::new();
         for a in parsed.answer {
             if a.kind != 1 {
@@ -209,7 +219,9 @@ async fn fetch_whoami_with(
         };
         builder = builder.resolve(&host, SocketAddr::new(real_ip.into(), port));
     }
-    let http = builder.build().map_err(|_| "无法初始化直连 HTTP 客户端。".to_string())?;
+    let http = builder
+        .build()
+        .map_err(|_| "无法初始化直连 HTTP 客户端。".to_string())?;
     let url = format!(
         "{}/functions/v1/coordinator",
         supabase_url.trim().trim_end_matches('/')
@@ -255,16 +267,33 @@ mod tests {
     #[test]
     fn public_v4_filter_rejects_private_and_fake_ip() {
         assert!(routable_public_v4(Ipv4Addr::new(117, 143, 105, 63)));
-        for bad in ["192.168.1.1", "10.0.0.1", "127.0.0.1", "198.18.0.36", "169.254.1.1", "0.0.0.0", "203.0.113.1"] {
+        for bad in [
+            "192.168.1.1",
+            "10.0.0.1",
+            "127.0.0.1",
+            "198.18.0.36",
+            "169.254.1.1",
+            "0.0.0.0",
+            "203.0.113.1",
+        ] {
             assert!(!routable_public_v4(bad.parse().unwrap()), "{bad}");
         }
     }
 
     #[test]
     fn url_host_parsing() {
-        assert_eq!(host_of("https://abc.supabase.co"), Some(("abc.supabase.co".into(), 443, false)));
-        assert_eq!(host_of("https://abc.supabase.co/"), Some(("abc.supabase.co".into(), 443, false)));
-        assert_eq!(host_of("http://127.0.0.1:54321"), Some(("127.0.0.1".into(), 54321, true)));
+        assert_eq!(
+            host_of("https://abc.supabase.co"),
+            Some(("abc.supabase.co".into(), 443, false))
+        );
+        assert_eq!(
+            host_of("https://abc.supabase.co/"),
+            Some(("abc.supabase.co".into(), 443, false))
+        );
+        assert_eq!(
+            host_of("http://127.0.0.1:54321"),
+            Some(("127.0.0.1".into(), 54321, true))
+        );
         assert_eq!(host_of("http://evil.example.com"), None);
     }
 
@@ -344,7 +373,8 @@ mod tests {
         let path = std::env::var("ONAGENTS_LIVE_SESSION").expect("ONAGENTS_LIVE_SESSION");
         let session_path = std::path::PathBuf::from(path);
         let mut session = crate::account::SessionFile::load(&session_path).unwrap();
-        let client = crate::account::SupabaseClient::new(&session.supabase_url, &session.anon_key).unwrap();
+        let client =
+            crate::account::SupabaseClient::new(&session.supabase_url, &session.anon_key).unwrap();
         let ip = client.public_ip_direct(&mut session, &session_path).await;
         match ip {
             Ok(v4) => println!("LIVE_DIRECT_WHOAMI_IP={v4}"),

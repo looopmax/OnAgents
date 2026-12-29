@@ -18,55 +18,76 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
 
   @override
   Future<Map<String, dynamic>> status() async => {
-        'online': true,
-        'device_uuid': 'aaaaaaaa-1111',
-        'session_pushes': 2,
-        'session_events_pulled': 4,
-        'relay_sent': 1,
-        'relay_received': 1,
-      };
+    'online': true,
+    'device_uuid': 'aaaaaaaa-1111',
+    'session_pushes': 2,
+    'session_events_pulled': 4,
+    'relay_sent': 1,
+    'relay_received': 1,
+  };
 
   @override
   Future<List<RemoteSession>> listSessions({int limit = 100}) async => sessions;
 
   @override
-  Future<List<RemoteSessionEvent>> listEvents(String sessionUid, {int limit = 200}) async => [
-        RemoteSessionEvent(seq: 1, taskId: 1, created: 1700000000, taskData: const {
-          'task': {
-            'row': {'goal': '调研多设备同步方案'},
-            'drafts': [
-              {'text': '初步结论是使用 Supabase 做协调。'}
-            ],
-          }
-        }),
-      ];
+  Future<List<RemoteSessionEvent>> listEvents(
+    String sessionUid, {
+    int limit = 200,
+  }) async => [
+    RemoteSessionEvent(
+      seq: 1,
+      taskId: 1,
+      created: 1700000000,
+      taskData: const {
+        'task': {
+          'row': {'goal': '调研多设备同步方案'},
+          'drafts': [
+            {'text': '初步结论是使用 Supabase 做协调。'},
+          ],
+        },
+      },
+    ),
+  ];
 
   @override
-  Future<Map<String, dynamic>> sendContinuation(String sessionUid, String text) async {
+  Future<Map<String, dynamic>> sendContinuation(
+    String sessionUid,
+    String text,
+  ) async {
     sent.add('$sessionUid::$text');
     return {'routed': 'relay', 'envelope_id': 'e-test'};
   }
 }
 
 void main() {
-  testWidgets('RemoteSessionsPage lists synced sessions, opens events and sends continuation', (tester) async {
-    final fake = FakeRemoteSyncClient();
-    await tester.pumpWidget(MaterialApp(home: RemoteSessionsPage(client: fake)));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'RemoteSessionsPage lists synced sessions, opens events and sends continuation',
+    (tester) async {
+      final fake = FakeRemoteSyncClient();
+      await tester.pumpWidget(
+        MaterialApp(home: RemoteSessionsPage(client: fake)),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('跨设备会话'), findsOneWidget);
-    expect(find.textContaining('源设备'), findsOneWidget);
+      expect(find.text('跨设备会话'), findsOneWidget);
+      expect(find.textContaining('源设备'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('remote-session-s_aaaabbbbcccc')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('调研多设备同步方案'), findsOneWidget);
-    expect(find.textContaining('初步结论是使用 Supabase'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('remote-session-s_aaaabbbbcccc')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('调研多设备同步方案'), findsOneWidget);
+      expect(find.textContaining('初步结论是使用 Supabase'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const ValueKey('continuation-input')), '补充移动端离线场景');
-    await tester.tap(find.byKey(const ValueKey('continuation-send')));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('continuation-input')),
+        '补充移动端离线场景',
+      );
+      await tester.tap(find.byKey(const ValueKey('continuation-send')));
+      await tester.pumpAndSettle();
 
-    expect(fake.sent, ['s_aaaabbbbcccc::补充移动端离线场景']);
-    expect(find.textContaining('已通过端到端加密信封'), findsOneWidget);
-  });
+      expect(fake.sent, ['s_aaaabbbbcccc::补充移动端离线场景']);
+      expect(find.textContaining('已通过端到端加密信封'), findsOneWidget);
+    },
+  );
 }

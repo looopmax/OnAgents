@@ -89,7 +89,7 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 ### Android 正式客户端
 
-本轮工具链为 Flutter 3.38.9、Dart 3.10.8、JDK 21、Android SDK 36、NDK 28.2.13676358、Rust 1.85.1、protoc 3.21.12 和 Python 3.11+。Android 最低 API 24。安装对应的 Rust 标准库。只构建一个架构时可只安装对应目标。
+本轮工具链为 Flutter 3.41.0、Dart 3.11.0、JDK 21、Android SDK 36、NDK 28.2.13676358、Rust 1.85.1、protoc 3.21.12 和 Python 3.11+。Android 最低 API 24。安装对应的 Rust 标准库。只构建一个架构时可只安装对应目标。
 
 ```sh
 rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android

@@ -35,21 +35,29 @@ async fn punched_join_relaxes_only_endpoint_address_check() {
 
     // Default LAN JoinSpace / decode stay strict about public endpoints.
     assert!(b.decode(&public_code).is_err());
-    assert!(b.control(&HostControl {
-        invitation: public_code.clone(),
-        ..cmd(&b, HostAction::JoinSpace)
-    }).is_err());
+    assert!(b
+        .control(&HostControl {
+            invitation: public_code.clone(),
+            ..cmd(&b, HostAction::JoinSpace)
+        })
+        .is_err());
     assert!(b.decode_inner(&public_code, true).is_ok());
 
     // Expired, short-ticket, or wrong-certificate codes are still rejected on
     // the punched path before any socket is consumed.
     let mut bad_ticket = inv.clone();
     bad_ticket.ticket = vec![7u8; 31];
-    let bad_ticket_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bad_ticket.encode_to_vec()));
+    let bad_ticket_code = format!(
+        "{PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(bad_ticket.encode_to_vec())
+    );
     assert!(b.decode_inner(&bad_ticket_code, true).is_err());
     let mut expired = inv.clone();
     expired.expires_at = now_secs() - 1;
-    let expired_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(expired.encode_to_vec()));
+    let expired_code = format!(
+        "{PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(expired.encode_to_vec())
+    );
     assert!(b.decode_inner(&expired_code, true).is_err());
     assert!(b
         .join_space_via_punched(
@@ -69,8 +77,10 @@ async fn punched_join_relaxes_only_endpoint_address_check() {
     )
     .unwrap();
     assert_eq!(b.view().role(), HostRole::Joining);
-    assert_eq!(b.punch_endpoints.get(&a.book.local_id).map(|(a, _)| *a),
-        Some("127.0.0.1:12345".parse().unwrap()));
+    assert_eq!(
+        b.punch_endpoints.get(&a.book.local_id).map(|(a, _)| *a),
+        Some("127.0.0.1:12345".parse().unwrap())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

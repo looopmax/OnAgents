@@ -112,9 +112,11 @@ pub fn local_ipv4_candidates(port: u16) -> Vec<SocketAddrV4> {
         for iface in addrs {
             if let std::net::IpAddr::V4(ip) = iface.ip() {
                 let octets = ip.octets();
-                let is_fake_benchmark =
-                    octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
-                if !ip.is_loopback() && !ip.is_unspecified() && !is_fake_benchmark && iface.is_oper_up()
+                let is_fake_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
+                if !ip.is_loopback()
+                    && !ip.is_unspecified()
+                    && !is_fake_benchmark
+                    && iface.is_oper_up()
                 {
                     set.insert(SocketAddrV4::new(ip, port));
                 }
@@ -459,8 +461,12 @@ mod tests {
     async fn learned_peer_reflexive_address_survives_full_candidate_list() {
         let a = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let b = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else { unreachable!() };
-        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else { unreachable!() };
+        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else {
+            unreachable!()
+        };
+        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else {
+            unreachable!()
+        };
         // A is given MAX_CANDIDATES wrong candidate ports for B; B knows A's
         // real address. Once B probes A, A must prioritize B's learned source
         // address instead of starving it behind the static candidate cursor.
@@ -483,8 +489,12 @@ mod tests {
     async fn round_robin_window_reaches_shifted_port_beyond_first_batches() {
         let a = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let b = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else { unreachable!() };
-        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else { unreachable!() };
+        let SocketAddr::V4(a_addr) = a.local_addr().unwrap() else {
+            unreachable!()
+        };
+        let SocketAddr::V4(b_addr) = b.local_addr().unwrap() else {
+            unreachable!()
+        };
         // Advertise a base port shifted by -5 from B's actual listening port and
         // bury the +/-5 window behind 120 decoy ports so B's real port is only
         // reached once the round-robin cursor advances past many batches.

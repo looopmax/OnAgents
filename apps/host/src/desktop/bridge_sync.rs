@@ -39,7 +39,11 @@ const B64: base64::engine::general_purpose::GeneralPurpose =
     base64::engine::general_purpose::STANDARD;
 
 pub trait SessionStorePort {
-    fn pending_push(&self, origin_device_id: &str, max_sessions: usize) -> Result<SessionPushBatch, String>;
+    fn pending_push(
+        &self,
+        origin_device_id: &str,
+        max_sessions: usize,
+    ) -> Result<SessionPushBatch, String>;
     fn ack_push(&self, batch: &SessionPushBatch) -> Result<usize, String>;
     fn pull_cursor(&self) -> Result<i64, String>;
     fn apply_pull(
@@ -51,7 +55,11 @@ pub trait SessionStorePort {
 }
 
 impl SessionStorePort for onagents_storage::Sqlite {
-    fn pending_push(&self, origin_device_id: &str, max_sessions: usize) -> Result<SessionPushBatch, String> {
+    fn pending_push(
+        &self,
+        origin_device_id: &str,
+        max_sessions: usize,
+    ) -> Result<SessionPushBatch, String> {
         self.pending_session_push(origin_device_id, max_sessions)
     }
     fn ack_push(&self, batch: &SessionPushBatch) -> Result<usize, String> {
@@ -238,7 +246,9 @@ impl BridgeSyncRunner {
             return;
         }
         let name: String = display_name.trim().chars().take(80).collect();
-        self.desired_agents.entry(agent_key.to_owned()).or_insert(name);
+        self.desired_agents
+            .entry(agent_key.to_owned())
+            .or_insert(name);
     }
 
     pub fn ensure_default_agent(&mut self) {
@@ -261,7 +271,10 @@ impl BridgeSyncRunner {
         kind: &str,
         payload: &[u8],
     ) -> Result<String, String> {
-        let from_device = self.device_uuid.clone().ok_or("本机云端设备尚未就绪。".to_string())?;
+        let from_device = self
+            .device_uuid
+            .clone()
+            .ok_or("本机云端设备尚未就绪。".to_string())?;
         if !valid_kind(kind) {
             return Err("信封 kind 格式无效（1-32 位小写字母/数字/._-）。".into());
         }
@@ -269,7 +282,8 @@ impl BridgeSyncRunner {
             return Err("信封内容过大。".into());
         }
         let pub_b64 = if to_device_id == from_device {
-            self.relay_public_key_b64().ok_or("本机中继密钥未加载。".to_string())?
+            self.relay_public_key_b64()
+                .ok_or("本机中继密钥未加载。".to_string())?
         } else {
             self.peer_pubkeys
                 .get(to_device_id)
@@ -329,7 +343,9 @@ impl BridgeSyncRunner {
             if self.pending.len() >= MAX_PENDING {
                 break;
             }
-            let Some((req, _)) = self.queued_out.pop_front() else { break };
+            let Some((req, _)) = self.queued_out.pop_front() else {
+                break;
+            };
             self.dispatch(transport, req, now);
         }
 
@@ -342,10 +358,14 @@ impl BridgeSyncRunner {
                     body: None,
                     tag: BTag::FindDevice,
                 },
-                now,                transport,                );
+                now,
+                transport,
+            );
         }
 
-        let Some(device_uuid) = self.device_uuid.clone() else { return };
+        let Some(device_uuid) = self.device_uuid.clone() else {
+            return;
+        };
 
         if !self.relay_key_uploaded {
             if let Some(pub_b64) = self.relay_public_key_b64() {
@@ -357,7 +377,9 @@ impl BridgeSyncRunner {
                         body: Some(json!({ "relay_pubkey": pub_b64 })),
                         tag: BTag::UploadRelayKey,
                     },
-                    now,                    transport,                    );
+                    now,
+                    transport,
+                );
             }
         }
 
@@ -367,11 +389,14 @@ impl BridgeSyncRunner {
                 BTag::ListPeerDevices,
                 OutReq {
                     method: "GET",
-                    path: "/rest/v1/devices?revoked_at=is.null&select=id,relay_pubkey&limit=500".to_owned(),
+                    path: "/rest/v1/devices?revoked_at=is.null&select=id,relay_pubkey&limit=500"
+                        .to_owned(),
                     body: None,
                     tag: BTag::ListPeerDevices,
                 },
-                now,                transport,                );
+                now,
+                transport,
+            );
         }
 
         self.ensure_default_agent();
@@ -382,7 +407,9 @@ impl BridgeSyncRunner {
                 BTag::ListAgents,
                 OutReq {
                     method: "GET",
-                    path: format!("/rest/v1/agents?device_id=eq.{device_uuid}&select=agent_key&limit=500"),
+                    path: format!(
+                        "/rest/v1/agents?device_id=eq.{device_uuid}&select=agent_key&limit=500"
+                    ),
                     body: None,
                     tag: BTag::ListAgents,
                 },
@@ -418,11 +445,12 @@ impl BridgeSyncRunner {
             self.next_session_check = now + Duration::from_secs(SESSION_PUSH_CHECK_SECS);
             if self.active_push.is_none() && !self.in_flight(&BTag::SessionPush) {
                 if let Ok(batch) = store.pending_push(&device_uuid, 10) {
-                    let mut bodies: VecDeque<Value> = build_push_bodies(&device_uuid, &batch).into();
+                    let mut bodies: VecDeque<Value> =
+                        build_push_bodies(&device_uuid, &batch).into();
                     if let Some(first_body) = bodies.pop_front() {
                         self.active_push = Some(ActivePush {
                             full_batch: batch,
-                            remaining: bodies.into(),
+                            remaining: bodies,
                         });
                         self.dispatch(
                             transport,
@@ -440,12 +468,15 @@ impl BridgeSyncRunner {
         }
 
         if now >= self.next_session_pull {
-            let session_interval = if self.last_relay_activity.is_some_and(|t| now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS)) {
+            let session_interval = if self.last_relay_activity.is_some_and(|t| {
+                now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS)
+            }) {
                 SESSION_PULL_BURST_SECS
             } else {
                 SESSION_PULL_SECS
             };
-            self.next_session_pull = now + Duration::from_secs(session_interval);            if let Ok(cursor) = store.pull_cursor() {
+            self.next_session_pull = now + Duration::from_secs(session_interval);
+            if let Ok(cursor) = store.pull_cursor() {
                 self.push_if_due(
                     BTag::PullSessionEvents,
                     OutReq {
@@ -472,9 +503,9 @@ impl BridgeSyncRunner {
         }
 
         if now >= self.next_relay_pull {
-            let active_burst = self
-                .last_relay_activity
-                .is_some_and(|t| now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS));
+            let active_burst = self.last_relay_activity.is_some_and(|t| {
+                now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS)
+            });
             let interval = if active_burst {
                 RELAY_PULL_ACTIVE_SECS
             } else {
@@ -514,12 +545,7 @@ impl BridgeSyncRunner {
         self.dispatch(transport, req, now);
     }
 
-    fn dispatch(
-        &mut self,
-        transport: Option<&dyn BridgeTransport>,
-        req: OutReq,
-        now: Instant,
-    ) {
+    fn dispatch(&mut self, transport: Option<&dyn BridgeTransport>, req: OutReq, now: Instant) {
         let Some(t) = transport else { return };
         if let Some(rx) = t.send(req.method, &req.path, req.body) {
             self.pending.push(PendingCall {
@@ -530,7 +556,12 @@ impl BridgeSyncRunner {
         }
     }
 
-    fn drain<S: SessionStorePort>(&mut self, now: Instant, store: &S, transport: Option<&dyn BridgeTransport>) {
+    fn drain<S: SessionStorePort>(
+        &mut self,
+        now: Instant,
+        store: &S,
+        transport: Option<&dyn BridgeTransport>,
+    ) {
         let mut ready = Vec::new();
         let mut failed = Vec::new();
         let mut keep = Vec::new();
@@ -667,7 +698,9 @@ impl BridgeSyncRunner {
                         if !events.is_empty() {
                             if let Ok(cursor) = store.pull_cursor() {
                                 let max_id = events.iter().map(|e| e.id).max().unwrap_or(cursor);
-                                if let Ok(inserted) = store.apply_pull(&[], &events, max_id.max(cursor)) {
+                                if let Ok(inserted) =
+                                    store.apply_pull(&[], &events, max_id.max(cursor))
+                                {
                                     self.session_events_pulled += inserted as u64;
                                 }
                             }
@@ -711,7 +744,8 @@ impl BridgeSyncRunner {
                                 .get("payload_b64")
                                 .and_then(|x| x.as_str())
                                 .unwrap_or("");
-                            let created_at = row.get("created_at").and_then(|x| x.as_i64()).unwrap_or(0);
+                            let created_at =
+                                row.get("created_at").and_then(|x| x.as_i64()).unwrap_or(0);
                             if let Some(key) = &self.relay_key {
                                 if let Ok(raw) = B64.decode(payload_b64) {
                                     if let Ok(plain) = key.open(&raw) {
@@ -753,7 +787,9 @@ impl BridgeSyncRunner {
     }
 
     fn save_cursor(&self) {
-        let tmp = self.cursor_path.with_extension(format!("tmp-{}", std::process::id()));
+        let tmp = self
+            .cursor_path
+            .with_extension(format!("tmp-{}", std::process::id()));
         let body = serde_json::to_vec(&json!({ "cursor": self.relay_cursor })).unwrap_or_default();
         if fs::write(&tmp, body).is_ok() {
             #[cfg(unix)]
@@ -769,28 +805,37 @@ impl BridgeSyncRunner {
 fn valid_kind(kind: &str) -> bool {
     !kind.is_empty()
         && kind.len() <= 32
-        && kind
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-'))
+        && kind.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
+        })
 }
 
 fn valid_agent_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 64
-        && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 fn build_push_bodies(device_uuid: &str, batch: &SessionPushBatch) -> Vec<Value> {
     let mut events_by_session: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for ev in &batch.events {
         if let Ok(v) = serde_json::to_value(ev) {
-            events_by_session.entry(ev.session_uid.clone()).or_default().push(v);
+            events_by_session
+                .entry(ev.session_uid.clone())
+                .or_default()
+                .push(v);
         }
     }
     let mut out: Vec<(Vec<Value>, Vec<Value>)> = Vec::new();
     for session in &batch.sessions {
-        let Ok(sv) = serde_json::to_value(session) else { continue };
-        let evs = events_by_session.remove(&session.session_uid).unwrap_or_default();
+        let Ok(sv) = serde_json::to_value(session) else {
+            continue;
+        };
+        let evs = events_by_session
+            .remove(&session.session_uid)
+            .unwrap_or_default();
         if evs.len() > PUSH_CHUNK_MAX_EVENTS {
             for slice in evs.chunks(PUSH_CHUNK_MAX_EVENTS) {
                 out.push((vec![sv.clone()], slice.to_vec()));
@@ -807,8 +852,8 @@ fn build_push_bodies(device_uuid: &str, batch: &SessionPushBatch) -> Vec<Value> 
         last.0.push(sv);
         last.1.extend(evs);
     }
-    for (_, mut remaining) in events_by_session.into_iter().filter(|(_, v)| !v.is_empty()) {
-        for slice in remaining.drain(..).collect::<Vec<_>>().chunks(PUSH_CHUNK_MAX_EVENTS) {
+    for remaining in events_by_session.into_values() {
+        for slice in remaining.chunks(PUSH_CHUNK_MAX_EVENTS) {
             out.push((Vec::new(), slice.to_vec()));
         }
     }
@@ -838,7 +883,10 @@ fn new_envelope_id() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    { let h = format!("{:x}", Sha256::digest(format!("{nanos}-{seq}").as_bytes())); format!("e-{}", &h[..32]) }
+    {
+        let h = format!("{:x}", Sha256::digest(format!("{nanos}-{seq}").as_bytes()));
+        format!("e-{}", &h[..32])
+    }
 }
 
 #[cfg(test)]
@@ -873,7 +921,10 @@ mod tests {
             let mut added = 0;
             let mut guard = self.applied_events.borrow_mut();
             for e in events {
-                if !guard.iter().any(|old| old.session_uid == e.session_uid && old.seq == e.seq) {
+                if !guard
+                    .iter()
+                    .any(|old| old.session_uid == e.session_uid && old.seq == e.seq)
+                {
                     guard.push(e.clone());
                     added += 1;
                 }
@@ -883,7 +934,11 @@ mod tests {
     }
 
     fn clean_store() -> FakeStore {
-        FakeStore { batch: SessionPushBatch::default(), cursor: 0, applied_events: RefCell::new(Vec::new()) }
+        FakeStore {
+            batch: SessionPushBatch::default(),
+            cursor: 0,
+            applied_events: RefCell::new(Vec::new()),
+        }
     }
 
     struct Sent {
@@ -906,7 +961,12 @@ mod tests {
             body: Option<Value>,
         ) -> Option<oneshot::Receiver<Result<Value, String>>> {
             let (tx, rx) = oneshot::channel();
-            self.sent.borrow_mut().push(Sent { method: method.to_owned(), path: path.to_owned(), body, tx });
+            self.sent.borrow_mut().push(Sent {
+                method: method.to_owned(),
+                path: path.to_owned(),
+                body,
+                tx,
+            });
             Some(rx)
         }
     }
@@ -945,11 +1005,24 @@ mod tests {
 
     fn online_runner(dir: &Path, bridge: &MockBridge) -> BridgeSyncRunner {
         let mut r = BridgeSyncRunner::open(dir).unwrap();
-        r.tick(Instant::now(), &clean_store(), Some(bridge), &"a".repeat(64), true);
+        r.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(bridge),
+            &"a".repeat(64),
+            true,
+        );
         for s in bridge.take_matching(|s| s.path.contains("cert_sha256=eq.")) {
-            let _ = s.tx.send(Ok(json!({"http_status": 200, "data": [{"id": "dev-a"}]})));
+            let _ =
+                s.tx.send(Ok(json!({"http_status": 200, "data": [{"id": "dev-a"}]})));
         }
-        r.tick(Instant::now(), &clean_store(), Some(bridge), &"a".repeat(64), true);
+        r.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(bridge),
+            &"a".repeat(64),
+            true,
+        );
         assert_eq!(r.device_uuid.as_deref(), Some("dev-a"));
         r
     }
@@ -961,12 +1034,34 @@ mod tests {
         let mut r = online_runner(dir.path(), &bridge);
         bridge.sent.borrow_mut().clear();
         for i in 1..40 {
-            r.tick(Instant::now() + Duration::from_secs(i * 5), &clean_store(), Some(&bridge), &"a".repeat(64), true);
+            r.tick(
+                Instant::now() + Duration::from_secs(i * 5),
+                &clean_store(),
+                Some(&bridge),
+                &"a".repeat(64),
+                true,
+            );
         }
-        let fn_calls = bridge.sent.borrow().iter().filter(|s| s.path.starts_with("/functions/")).count();
-        assert_eq!(fn_calls, 0, "idle BridgeSyncRunner must not call Edge Function for polling");
-        assert!(bridge.sent.borrow().iter().any(|s| s.path.starts_with("/rest/v1/relay_envelopes")));
-        assert!(bridge.sent.borrow().iter().any(|s| s.path.starts_with("/rest/v1/agent_session_events")));
+        let fn_calls = bridge
+            .sent
+            .borrow()
+            .iter()
+            .filter(|s| s.path.starts_with("/functions/"))
+            .count();
+        assert_eq!(
+            fn_calls, 0,
+            "idle BridgeSyncRunner must not call Edge Function for polling"
+        );
+        assert!(bridge
+            .sent
+            .borrow()
+            .iter()
+            .any(|s| s.path.starts_with("/rest/v1/relay_envelopes")));
+        assert!(bridge
+            .sent
+            .borrow()
+            .iter()
+            .any(|s| s.path.starts_with("/rest/v1/agent_session_events")));
     }
 
     #[test]
@@ -975,7 +1070,11 @@ mod tests {
         let bridge = MockBridge::default();
         let mut r = online_runner(dir.path(), &bridge);
         bridge.sent.borrow_mut().clear();
-        let dirty = FakeStore { batch: sample_batch(), cursor: 0, applied_events: RefCell::new(Vec::new()) };
+        let dirty = FakeStore {
+            batch: sample_batch(),
+            cursor: 0,
+            applied_events: RefCell::new(Vec::new()),
+        };
         let t0 = Instant::now() + Duration::from_secs(10);
         r.next_session_check = t0;
         r.tick(t0, &dirty, Some(&bridge), &"a".repeat(64), true);
@@ -984,19 +1083,42 @@ mod tests {
         assert_eq!(pushes[0].method, "POST");
         assert_eq!(pushes[0].body.as_ref().unwrap()["action"], "session.push");
         let p = pushes.pop().unwrap();
-        let _ = p.tx.send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
+        let _ =
+            p.tx.send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
         r.tick(t0, &clean_store(), Some(&bridge), &"a".repeat(64), true);
         assert_eq!(r.session_pushes, 1);
         assert!(r.last_error.is_empty());
 
         // Failure triggers 30s backoff: no immediate retry storm.
         r.next_session_check = t0;
-        r.tick(t0 + Duration::from_secs(1), &dirty, Some(&bridge), &"a".repeat(64), true);
+        r.tick(
+            t0 + Duration::from_secs(1),
+            &dirty,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         let mut retry = bridge.take_matching(|s| s.path == FN_PATH);
         assert_eq!(retry.len(), 1);
-        let _ = retry.pop().unwrap().tx.send(Ok(json!({"http_status": 500, "data": {"ok": false}})));
-        r.tick(t0 + Duration::from_secs(1), &dirty, Some(&bridge), &"a".repeat(64), true);
-        r.tick(t0 + Duration::from_secs(20), &dirty, Some(&bridge), &"a".repeat(64), true);
+        let _ = retry
+            .pop()
+            .unwrap()
+            .tx
+            .send(Ok(json!({"http_status": 500, "data": {"ok": false}})));
+        r.tick(
+            t0 + Duration::from_secs(1),
+            &dirty,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
+        r.tick(
+            t0 + Duration::from_secs(20),
+            &dirty,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         assert!(bridge.sent.borrow().iter().all(|s| s.path != FN_PATH));
         assert!(!r.last_error.is_empty());
     }
@@ -1010,12 +1132,19 @@ mod tests {
         let mut rb = online_runner(dir_b.path(), &bridge);
         rb.device_uuid = Some("dev-b".into());
 
-        ra.peer_pubkeys.insert("dev-b".into(), rb.relay_public_key_b64().unwrap());
+        ra.peer_pubkeys
+            .insert("dev-b".into(), rb.relay_public_key_b64().unwrap());
 
         let msg = b"secret cross-nat payload";
         ra.queue_relay_send("dev-b", "msg", msg).unwrap();
         bridge.sent.borrow_mut().clear();
-        ra.tick(Instant::now(), &clean_store(), Some(&bridge), &"a".repeat(64), true);
+        ra.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         let pushes = bridge.take_matching(|s| s.path == FN_PATH);
         assert_eq!(pushes.len(), 1);
         let body = pushes[0].body.clone().unwrap();
@@ -1032,18 +1161,34 @@ mod tests {
             "created_at": now_secs(),
         }]);
         rb.next_relay_pull = Instant::now() - Duration::from_secs(1);
-        rb.tick(Instant::now(), &clean_store(), Some(&bridge), &"b".repeat(64), true);
+        rb.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(&bridge),
+            &"b".repeat(64),
+            true,
+        );
         let mut got_pull = 0;
-        for s in bridge.take_matching(|s| s.path.contains("/rest/v1/relay_envelopes") && s.path.contains("to_device_id=eq.dev-b")) {
+        for s in bridge.take_matching(|s| {
+            s.path.contains("/rest/v1/relay_envelopes") && s.path.contains("to_device_id=eq.dev-b")
+        }) {
             got_pull += 1;
             let _ = s.tx.send(Ok(json!({"http_status": 200, "data": row})));
         }
         assert!(got_pull > 0);
-        rb.tick(Instant::now(), &clean_store(), Some(&bridge), &"b".repeat(64), true);
+        rb.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(&bridge),
+            &"b".repeat(64),
+            true,
+        );
         assert_eq!(rb.inbox().len(), 1);
         assert_eq!(rb.inbox()[0].payload, msg);
         assert_eq!(rb.relay_received, 1);
-        assert!(!rb.replay_guard.accept("dev-a", body["envelope_id"].as_str().unwrap()));
+        assert!(!rb
+            .replay_guard
+            .accept("dev-a", body["envelope_id"].as_str().unwrap()));
         // Cursor persisted across restart.
         let rb2 = BridgeSyncRunner::open(dir_b.path()).unwrap();
         assert_eq!(rb2.relay_cursor, 42);
@@ -1092,7 +1237,11 @@ mod tests {
                 task_data: json!({"seq": seq}),
             });
         }
-        let store = FakeStore { batch: big, cursor: 0, applied_events: RefCell::new(Vec::new()) };
+        let store = FakeStore {
+            batch: big,
+            cursor: 0,
+            applied_events: RefCell::new(Vec::new()),
+        };
         let t0 = Instant::now();
         r.next_session_check = t0;
         r.tick(t0, &store, Some(&bridge), &"a".repeat(64), true);
@@ -1100,25 +1249,76 @@ mod tests {
         // Chunk 1 emitted (1000 events), no ack yet.
         let mut c1 = bridge.take_matching(|s| s.path == FN_PATH);
         assert_eq!(c1.len(), 1);
-        assert_eq!(c1[0].body.as_ref().unwrap()["events"].as_array().unwrap().len(), 1000);
+        assert_eq!(
+            c1[0].body.as_ref().unwrap()["events"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1000
+        );
         assert_eq!(r.session_pushes, 0);
-        let _ = c1.pop().unwrap().tx.send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
+        let _ = c1
+            .pop()
+            .unwrap()
+            .tx
+            .send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
 
-        r.tick(t0 + Duration::from_millis(10), &store, Some(&bridge), &"a".repeat(64), true);
+        r.tick(
+            t0 + Duration::from_millis(10),
+            &store,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         let mut c2 = bridge.take_matching(|s| s.path == FN_PATH);
         assert_eq!(c2.len(), 1);
-        assert_eq!(c2[0].body.as_ref().unwrap()["events"].as_array().unwrap().len(), 1000);
+        assert_eq!(
+            c2[0].body.as_ref().unwrap()["events"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1000
+        );
         assert_eq!(r.session_pushes, 0);
-        let _ = c2.pop().unwrap().tx.send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
+        let _ = c2
+            .pop()
+            .unwrap()
+            .tx
+            .send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
 
-        r.tick(t0 + Duration::from_millis(20), &store, Some(&bridge), &"a".repeat(64), true);
+        r.tick(
+            t0 + Duration::from_millis(20),
+            &store,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         let mut c3 = bridge.take_matching(|s| s.path == FN_PATH);
         assert_eq!(c3.len(), 1);
-        assert_eq!(c3[0].body.as_ref().unwrap()["events"].as_array().unwrap().len(), 305);
-        let _ = c3.pop().unwrap().tx.send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
+        assert_eq!(
+            c3[0].body.as_ref().unwrap()["events"]
+                .as_array()
+                .unwrap()
+                .len(),
+            305
+        );
+        let _ = c3
+            .pop()
+            .unwrap()
+            .tx
+            .send(Ok(json!({"http_status": 200, "data": {"ok": true}})));
 
-        r.tick(t0 + Duration::from_millis(30), &store, Some(&bridge), &"a".repeat(64), true);
-        assert_eq!(r.session_pushes, 1, "ack happens once after all chunks succeed");
+        r.tick(
+            t0 + Duration::from_millis(30),
+            &store,
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
+        assert_eq!(
+            r.session_pushes, 1,
+            "ack happens once after all chunks succeed"
+        );
     }
 
     #[test]
@@ -1130,17 +1330,49 @@ mod tests {
         r.ensure_agent_registered("bad key!", "无效");
         bridge.sent.borrow_mut().clear();
         r.next_agents_pull = Instant::now() - Duration::from_secs(1);
-        r.tick(Instant::now(), &clean_store(), Some(&bridge), &"a".repeat(64), true);
-        let mut gets = bridge.take_matching(|s| s.method == "GET" && s.path.starts_with("/rest/v1/agents?"));
+        r.tick(
+            Instant::now(),
+            &clean_store(),
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
+        let mut gets =
+            bridge.take_matching(|s| s.method == "GET" && s.path.starts_with("/rest/v1/agents?"));
         assert_eq!(gets.len(), 1);
-        let _ = gets.pop().unwrap().tx.send(Ok(json!({"http_status": 200, "data": [{"agent_key": "default_exec"}]})));
-        r.tick(Instant::now() + Duration::from_millis(10), &clean_store(), Some(&bridge), &"a".repeat(64), true);
+        let _ = gets.pop().unwrap().tx.send(Ok(
+            json!({"http_status": 200, "data": [{"agent_key": "default_exec"}]}),
+        ));
+        r.tick(
+            Instant::now() + Duration::from_millis(10),
+            &clean_store(),
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         let mut posts = bridge.take_matching(|s| s.method == "POST" && s.path == "/rest/v1/agents");
         assert_eq!(posts.len(), 1);
-        assert_eq!(posts[0].body.as_ref().unwrap()["agent_key"], "mac_exec_agent");
-        assert!(bridge.sent.borrow().iter().all(|s| !s.path.starts_with("/functions/")));
-        let _ = posts.pop().unwrap().tx.send(Ok(json!({"http_status": 201, "data": null})));
-        r.tick(Instant::now() + Duration::from_millis(20), &clean_store(), Some(&bridge), &"a".repeat(64), true);
+        assert_eq!(
+            posts[0].body.as_ref().unwrap()["agent_key"],
+            "mac_exec_agent"
+        );
+        assert!(bridge
+            .sent
+            .borrow()
+            .iter()
+            .all(|s| !s.path.starts_with("/functions/")));
+        let _ = posts
+            .pop()
+            .unwrap()
+            .tx
+            .send(Ok(json!({"http_status": 201, "data": null})));
+        r.tick(
+            Instant::now() + Duration::from_millis(20),
+            &clean_store(),
+            Some(&bridge),
+            &"a".repeat(64),
+            true,
+        );
         // No duplicate insert once acknowledged.
         assert!(bridge.sent.borrow().iter().all(|s| s.method != "POST"));
     }
@@ -1162,8 +1394,15 @@ mod live_tests {
     use onagents_storage::Sqlite;
     use std::sync::{Arc, Mutex};
 
+    type LiveRequest = (
+        String,
+        String,
+        Option<Value>,
+        oneshot::Sender<Result<Value, String>>,
+    );
+
     struct LiveBridge {
-        tx: tokio::sync::mpsc::UnboundedSender<(String, String, Option<Value>, oneshot::Sender<Result<Value, String>>)>,
+        tx: tokio::sync::mpsc::UnboundedSender<LiveRequest>,
     }
 
     impl BridgeTransport for LiveBridge {
@@ -1174,7 +1413,11 @@ mod live_tests {
             body: Option<Value>,
         ) -> Option<oneshot::Receiver<Result<Value, String>>> {
             let (tx, rx) = oneshot::channel();
-            if self.tx.send((method.to_owned(), path.to_owned(), body, tx)).is_err() {
+            if self
+                .tx
+                .send((method.to_owned(), path.to_owned(), body, tx))
+                .is_err()
+            {
                 return None;
             }
             Some(rx)
@@ -1199,7 +1442,9 @@ mod live_tests {
             "files": [],
             "spent_ms": 0,
         });
-        fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T { serde_json::from_value(v).unwrap() }
+        fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
+            serde_json::from_value(v).unwrap()
+        }
         let rec = typed(v);
         db.transaction(|j: &dyn Journal| {
             j.start_session(id, previous)?;
@@ -1215,21 +1460,29 @@ mod live_tests {
     async fn live_cloud_two_device_session_sync_and_e2e_relay() {
         let src_path = std::path::PathBuf::from(std::env::var("ONAGENTS_LIVE_SESSION").unwrap());
         let session = SessionFile::load(&src_path).unwrap();
-        assert!(session.expires_at > now_secs() + 180, "test session access token must have >180s remaining");
+        assert!(
+            session.expires_at > now_secs() + 180,
+            "test session access token must have >180s remaining"
+        );
         let tmp_dir = tempfile::tempdir().unwrap();
         let session_path = tmp_dir.path().join("live-session.json");
         session.save(&session_path).unwrap();
 
         let client = SupabaseClient::new(&session.supabase_url, &session.anon_key).unwrap();
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, Option<Value>, oneshot::Sender<Result<Value, String>>)>();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<LiveRequest>();
         let rest_paths = Arc::new(Mutex::new(Vec::<String>::new()));
         let rest_paths_worker = Arc::clone(&rest_paths);
         let session_path_w = session_path.clone();
         let worker = tokio::spawn(async move {
             let mut session = session;
             while let Some((method, path, body, reply)) = rx.recv().await {
-                rest_paths_worker.lock().unwrap().push(format!("{method} {path}"));
-                let res = client.bridge_request(&method, &path, body, &mut session, &session_path_w).await;
+                rest_paths_worker
+                    .lock()
+                    .unwrap()
+                    .push(format!("{method} {path}"));
+                let res = client
+                    .bridge_request(&method, &path, body, &mut session, &session_path_w)
+                    .await;
                 let _ = reply.send(res);
             }
         });
@@ -1244,9 +1497,19 @@ mod live_tests {
         let resp = drx.await.unwrap().unwrap();
         assert_eq!(resp["http_status"], 200, "{resp}");
         let rows = resp["data"].as_array().unwrap();
-        assert!(rows.len() >= 2, "need at least 2 active devices for two-device E2E, got {}", rows.len());
-        let (cert_a, id_a) = (rows[0]["cert_sha256"].as_str().unwrap().to_owned(), rows[0]["id"].as_str().unwrap().to_owned());
-        let (cert_b, id_b) = (rows[1]["cert_sha256"].as_str().unwrap().to_owned(), rows[1]["id"].as_str().unwrap().to_owned());
+        assert!(
+            rows.len() >= 2,
+            "need at least 2 active devices for two-device E2E, got {}",
+            rows.len()
+        );
+        let (cert_a, id_a) = (
+            rows[0]["cert_sha256"].as_str().unwrap().to_owned(),
+            rows[0]["id"].as_str().unwrap().to_owned(),
+        );
+        let (cert_b, id_b) = (
+            rows[1]["cert_sha256"].as_str().unwrap().to_owned(),
+            rows[1]["id"].as_str().unwrap().to_owned(),
+        );
 
         // Local SQLite databases with real local session writes on device A.
         let db_a_dir = tempfile::tempdir().unwrap();
@@ -1264,22 +1527,36 @@ mod live_tests {
             let now = Instant::now();
             r_a.tick(now, &db_a, Some(&bridge), &cert_a, true);
             r_b.tick(now, &db_b, Some(&bridge), &cert_b, true);
-            if r_a.device_uuid.is_some() && r_b.device_uuid.is_some() && !relay_queued && r_a.session_pushes >= 1 {
-                relay_queued = r_a.queue_relay_send(&id_b, "e2e-test", b"hello from A over supabase relay").is_ok();
+            if r_a.device_uuid.is_some()
+                && r_b.device_uuid.is_some()
+                && !relay_queued
+                && r_a.session_pushes >= 1
+            {
+                relay_queued = r_a
+                    .queue_relay_send(&id_b, "e2e-test", b"hello from A over supabase relay")
+                    .is_ok();
             }
             if !remote_found {
                 let sessions = db_b.list_remote_sessions(50).unwrap();
                 for s in &sessions {
                     if s.origin_device_id == id_a && s.sequence >= 2 {
                         let evs = db_b.list_remote_session_events(&s.session_uid, 50).unwrap();
-                        if evs.len() >= 2 && evs.iter().any(|e| serde_json::to_string(&e.task_data).unwrap().contains("来自A设备的跨内网同步目标")) {
+                        if evs.len() >= 2
+                            && evs.iter().any(|e| {
+                                serde_json::to_string(&e.task_data)
+                                    .unwrap()
+                                    .contains("来自A设备的跨内网同步目标")
+                            })
+                        {
                             remote_found = true;
                         }
                     }
                 }
             }
             if !relay_received {
-                relay_received = r_b.inbox().iter().any(|m| m.from_device_id == id_a && m.payload == b"hello from A over supabase relay");
+                relay_received = r_b.inbox().iter().any(|m| {
+                    m.from_device_id == id_a && m.payload == b"hello from A over supabase relay"
+                });
             }
             if remote_found && relay_received && step > 30 {
                 break;
@@ -1287,16 +1564,36 @@ mod live_tests {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
 
-        let fn_paths: Vec<String> = rest_paths.lock().unwrap().iter().filter(|p| p.contains("/functions/")).cloned().collect();
-        let postgrest_paths = rest_paths.lock().unwrap().iter().filter(|p| p.contains("/rest/v1/")).count();
+        let fn_paths: Vec<String> = rest_paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|p| p.contains("/functions/"))
+            .cloned()
+            .collect();
+        let postgrest_paths = rest_paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|p| p.contains("/rest/v1/"))
+            .count();
         println!("LIVE_E2E remote_found={remote_found} relay_received={relay_received} fn_calls={} rest_calls={postgrest_paths}", fn_paths.len());
         println!("LIVE_E2E fn call breakdown: {:?}", {
             let mut counts = std::collections::BTreeMap::new();
-            for p in &fn_paths { let k = p.split_whitespace().nth(1).unwrap_or(p).to_owned(); *counts.entry(k).or_insert(0u32) += 1; }
+            for p in &fn_paths {
+                let k = p.split_whitespace().nth(1).unwrap_or(p).to_owned();
+                *counts.entry(k).or_insert(0u32) += 1;
+            }
             counts
         });
-        assert!(remote_found, "remote session events must reach B mirror SQLite");
-        assert!(relay_received, "encrypted relay envelope must be decrypted by B");
+        assert!(
+            remote_found,
+            "remote session events must reach B mirror SQLite"
+        );
+        assert!(
+            relay_received,
+            "encrypted relay envelope must be decrypted by B"
+        );
         worker.abort();
     }
 }

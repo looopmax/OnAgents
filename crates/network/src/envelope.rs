@@ -41,7 +41,9 @@ impl RelayKeyPair {
         scalar.copy_from_slice(private);
         let key = agreement::PrivateKey::from_private_key(&agreement::X25519, &scalar)
             .map_err(|_| "中继私钥无效。".to_string())?;
-        let public_key = key.compute_public_key().map_err(|_| "无法计算中继公钥。".to_string())?;
+        let public_key = key
+            .compute_public_key()
+            .map_err(|_| "无法计算中继公钥。".to_string())?;
         let raw = public_key.as_ref();
         if raw.len() != 32 {
             return Err("中继公钥长度无效。".into());
@@ -103,7 +105,9 @@ impl RelayKeyPair {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
         }
-        let mut file = opts.open(&tmp).map_err(|_| "无法写入中继密钥临时文件。".to_string())?;
+        let mut file = opts
+            .open(&tmp)
+            .map_err(|_| "无法写入中继密钥临时文件。".to_string())?;
         let content = serde_json::to_vec(&serde_json::json!({
             "private_b64": B64.encode(pair.private),
         }))
@@ -119,9 +123,12 @@ impl RelayKeyPair {
         let private = agreement::PrivateKey::from_private_key(&agreement::X25519, &self.private)
             .map_err(|_| "中继私钥无效。".to_string())?;
         let unparsed = UnparsedPublicKey::new(&agreement::X25519, peer_public);
-        agreement::agree(&private, unparsed, "无法完成 X25519 密钥协商。".to_string(), |s| {
-            Ok(s.to_vec())
-        })
+        agreement::agree(
+            &private,
+            unparsed,
+            "无法完成 X25519 密钥协商。".to_string(),
+            |s| Ok(s.to_vec()),
+        )
     }
 
     /// Open an envelope produced by `seal_for` addressed to this keypair.
@@ -161,7 +168,8 @@ fn open_gcm<'a>(
     nonce: [u8; 12],
     buf: &'a mut [u8],
 ) -> Result<&'a mut [u8], String> {
-    let unbound = UnboundKey::new(&AES_256_GCM, key).map_err(|_| "无法初始化加密密钥。".to_string())?;
+    let unbound =
+        UnboundKey::new(&AES_256_GCM, key).map_err(|_| "无法初始化加密密钥。".to_string())?;
     let aead = LessSafeKey::new(unbound);
     aead.open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(DOMAIN), buf)
         .map_err(|_| "信封解密或完整性校验失败。".to_string())
@@ -191,8 +199,8 @@ pub fn seal_for(recipient_public_b64: &str, plaintext: &[u8]) -> Result<Vec<u8>,
 
     let mut nonce = [0u8; 12];
     getrandom::getrandom(&mut nonce).map_err(|_| "无法生成信封随机数。".to_string())?;
-    let unbound =
-        UnboundKey::new(&AES_256_GCM, &key_bytes).map_err(|_| "无法初始化加密密钥。".to_string())?;
+    let unbound = UnboundKey::new(&AES_256_GCM, &key_bytes)
+        .map_err(|_| "无法初始化加密密钥。".to_string())?;
     let aead = LessSafeKey::new(unbound);
     let mut body = plaintext.to_vec();
     aead.seal_in_place_append_tag(
@@ -267,7 +275,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         let mut guard = EnvelopeReplayGuard::default();
         assert!(guard.accept("dev1", "e1"));

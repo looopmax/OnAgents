@@ -25,13 +25,13 @@ class RemoteSession {
   final int updatedAt;
 
   factory RemoteSession.fromJson(Map<String, dynamic> j) => RemoteSession(
-        sessionUid: j['session_uid'] as String? ?? '',
-        originDeviceId: j['origin_device_id'] as String? ?? '',
-        latestTask: (j['latest_task'] as num?)?.toInt() ?? 0,
-        sequence: (j['sequence'] as num?)?.toInt() ?? 0,
-        accepted: (j['accepted'] as num?)?.toInt() ?? 0,
-        updatedAt: (j['updated_at'] as num?)?.toInt() ?? 0,
-      );
+    sessionUid: j['session_uid'] as String? ?? '',
+    originDeviceId: j['origin_device_id'] as String? ?? '',
+    latestTask: (j['latest_task'] as num?)?.toInt() ?? 0,
+    sequence: (j['sequence'] as num?)?.toInt() ?? 0,
+    accepted: (j['accepted'] as num?)?.toInt() ?? 0,
+    updatedAt: (j['updated_at'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class RemoteSessionEvent {
@@ -63,7 +63,9 @@ class RemoteSessionEvent {
       final drafts = task['drafts'] as List;
       for (var i = drafts.length - 1; i >= 0; i--) {
         final d = drafts[i];
-        if (d is Map && d['text'] is String && (d['text'] as String).isNotEmpty) {
+        if (d is Map &&
+            d['text'] is String &&
+            (d['text'] as String).isNotEmpty) {
           return d['text'] as String;
         }
       }
@@ -71,7 +73,8 @@ class RemoteSessionEvent {
     return '';
   }
 
-  factory RemoteSessionEvent.fromJson(Map<String, dynamic> j) => RemoteSessionEvent(
+  factory RemoteSessionEvent.fromJson(Map<String, dynamic> j) =>
+      RemoteSessionEvent(
         seq: (j['seq'] as num?)?.toInt() ?? 0,
         taskId: (j['task_id'] as num?)?.toInt() ?? 0,
         created: (j['created'] as num?)?.toInt() ?? 0,
@@ -82,19 +85,27 @@ class RemoteSessionEvent {
 abstract class RemoteSyncClient {
   Future<Map<String, dynamic>> status();
   Future<List<RemoteSession>> listSessions({int limit = 100});
-  Future<List<RemoteSessionEvent>> listEvents(String sessionUid, {int limit = 200});
+  Future<List<RemoteSessionEvent>> listEvents(
+    String sessionUid, {
+    int limit = 200,
+  });
   Future<Map<String, dynamic>> sendContinuation(String sessionUid, String text);
 }
 
 class UnixSyncRpcClient implements RemoteSyncClient {
-  UnixSyncRpcClient({String? socketPath, this.timeout = const Duration(seconds: 8)})
-      : socketPath = socketPath ?? defaultSyncSocketPath();
+  UnixSyncRpcClient({
+    String? socketPath,
+    this.timeout = const Duration(seconds: 8),
+  }) : socketPath = socketPath ?? defaultSyncSocketPath();
 
   final String socketPath;
   final Duration timeout;
 
   Future<dynamic> call(String method, [Map<String, dynamic>? params]) async {
-    final endpoint = InternetAddress(socketPath, type: InternetAddressType.unix);
+    final endpoint = InternetAddress(
+      socketPath,
+      type: InternetAddressType.unix,
+    );
     Socket? socket;
     try {
       socket = await Socket.connect(endpoint, 0, timeout: timeout);
@@ -117,7 +128,8 @@ class UnixSyncRpcClient implements RemoteSyncClient {
               break;
             }
           }
-          if ((foundEnd || buffer.length > 4 * 1024 * 1024) && !done.isCompleted) {
+          if ((foundEnd || buffer.length > 4 * 1024 * 1024) &&
+              !done.isCompleted) {
             done.complete();
           }
         },
@@ -128,7 +140,11 @@ class UnixSyncRpcClient implements RemoteSyncClient {
           if (!done.isCompleted) done.complete();
         },
       );
-      socket.add(utf8.encode('${jsonEncode({'method': method, 'params': params ?? {}})}\n'));
+      socket.add(
+        utf8.encode(
+          '${jsonEncode({'method': method, 'params': params ?? {}})}\n',
+        ),
+      );
       await socket.flush();
       await done.future.timeout(timeout);
     } on TimeoutException {
@@ -169,7 +185,10 @@ class UnixSyncRpcClient implements RemoteSyncClient {
   }
 
   @override
-  Future<List<RemoteSessionEvent>> listEvents(String sessionUid, {int limit = 200}) async {
+  Future<List<RemoteSessionEvent>> listEvents(
+    String sessionUid, {
+    int limit = 200,
+  }) async {
     final r = await call('list_remote_session_events', {
       'session_uid': sessionUid,
       'limit': limit,
@@ -182,7 +201,10 @@ class UnixSyncRpcClient implements RemoteSyncClient {
   }
 
   @override
-  Future<Map<String, dynamic>> sendContinuation(String sessionUid, String text) async {
+  Future<Map<String, dynamic>> sendContinuation(
+    String sessionUid,
+    String text,
+  ) async {
     final r = await call('send_continuation', {
       'session_uid': sessionUid,
       'text': text,

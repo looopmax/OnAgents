@@ -128,7 +128,8 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
     }
   }
 
-  String _short(String s, [int n = 12]) => s.length <= n ? s : s.substring(0, n);
+  String _short(String s, [int n = 12]) =>
+      s.length <= n ? s : s.substring(0, n);
 
   String _time(int secs) {
     if (secs <= 0) return '';
@@ -140,7 +141,8 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
   @override
   Widget build(BuildContext context) {
     final online = _status['online'] == true;
-    final notice = _notice ?? (_status['last_continuation_notice']?.toString() ?? '');
+    final notice =
+        _notice ?? (_status['last_continuation_notice']?.toString() ?? '');
     final lastError = _status['last_error']?.toString() ?? '';
     return Scaffold(
       backgroundColor: paper,
@@ -180,9 +182,13 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                               Row(
                                 children: [
                                   Icon(
-                                    online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                                    online
+                                        ? Icons.cloud_done_outlined
+                                        : Icons.cloud_off_outlined,
                                     size: 18,
-                                    color: online ? Colors.green.shade700 : subtle,
+                                    color: online
+                                        ? Colors.green.shade700
+                                        : subtle,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
@@ -205,7 +211,13 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                               ),
                               if (lastError.isNotEmpty) ...[
                                 const SizedBox(height: 6),
-                                Text(lastError, style: type(12, color: Colors.orange.shade800)),
+                                Text(
+                                  lastError,
+                                  style: type(
+                                    12,
+                                    color: Colors.orange.shade800,
+                                  ),
+                                ),
                               ],
                             ],
                           ),
@@ -213,7 +225,10 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                       ),
                       if (_error != null)
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 6,
+                          ),
                           child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -224,7 +239,10 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                             child: Row(
                               children: [
                                 Expanded(child: Text(_error!, style: type(12))),
-                                TextButton(onPressed: _refresh, child: const Text('重试')),
+                                TextButton(
+                                  onPressed: _refresh,
+                                  child: const Text('重试'),
+                                ),
                               ],
                             ),
                           ),
@@ -250,7 +268,11 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                             child: Text(
                                               '暂无其他设备同步来的会话。\n在有会话写入的另一台已登录设备上运行后，这里会自动出现。',
                                               textAlign: TextAlign.center,
-                                              style: type(12, color: subtle, height: 1.5),
+                                              style: type(
+                                                12,
+                                                color: subtle,
+                                                height: 1.5,
+                                              ),
                                             ),
                                           ),
                                         )
@@ -258,13 +280,19 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                           itemCount: _sessions.length,
                                           itemBuilder: (context, i) {
                                             final s = _sessions[i];
-                                            final selected = s.sessionUid == _selectedUid;
+                                            final selected =
+                                                s.sessionUid == _selectedUid;
                                             return ListTile(
-                                              key: ValueKey('remote-session-${s.sessionUid}'),
+                                              key: ValueKey(
+                                                'remote-session-${s.sessionUid}',
+                                              ),
                                               selected: selected,
                                               title: Text(
                                                 '会话 ${_short(s.sessionUid, 10)}',
-                                                style: type(13, weight: FontWeight.w600),
+                                                style: type(
+                                                  13,
+                                                  weight: FontWeight.w600,
+                                                ),
                                               ),
                                               subtitle: Text(
                                                 '源设备 ${_short(s.originDeviceId, 8)} · 轮次 ${s.sequence} · ${_time(s.updatedAt)}',
@@ -293,27 +321,69 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                           ),
                                         )
                                       : Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
                                           children: [
-                                            Text('会话 $_selectedUid', style: type(13, weight: FontWeight.w600)),
+                                            Text(
+                                              '会话 $_selectedUid',
+                                              style: type(
+                                                13,
+                                                weight: FontWeight.w600,
+                                              ),
+                                            ),
                                             const SizedBox(height: 8),
                                             Expanded(
                                               child: _events.isEmpty
-                                                  ? Center(child: Text('正在加载或暂无同步记录…', style: type(12, color: subtle)))
+                                                  ? Center(
+                                                      child: Text(
+                                                        '正在加载或暂无同步记录…',
+                                                        style: type(
+                                                          12,
+                                                          color: subtle,
+                                                        ),
+                                                      ),
+                                                    )
                                                   : ListView.builder(
                                                       itemCount: _events.length,
                                                       itemBuilder: (context, i) {
                                                         final e = _events[i];
                                                         return Padding(
-                                                          padding: const EdgeInsets.only(bottom: 10),
+                                                          padding:
+                                                              const EdgeInsets.only(
+                                                                bottom: 10,
+                                                              ),
                                                           child: Column(
-                                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
                                                             children: [
-                                                              Text('轮次 ${e.seq} · ${e.goal}', style: type(13, weight: FontWeight.w500)),
-                                                              if (e.replyText.isNotEmpty)
+                                                              Text(
+                                                                '轮次 ${e.seq} · ${e.goal}',
+                                                                style: type(
+                                                                  13,
+                                                                  weight:
+                                                                      FontWeight
+                                                                          .w500,
+                                                                ),
+                                                              ),
+                                                              if (e
+                                                                  .replyText
+                                                                  .isNotEmpty)
                                                                 Padding(
-                                                                  padding: const EdgeInsets.only(top: 4),
-                                                                  child: Text(e.replyText, style: type(12, color: subtle, height: 1.45)),
+                                                                  padding:
+                                                                      const EdgeInsets.only(
+                                                                        top: 4,
+                                                                      ),
+                                                                  child: Text(
+                                                                    e.replyText,
+                                                                    style: type(
+                                                                      12,
+                                                                      color:
+                                                                          subtle,
+                                                                      height:
+                                                                          1.45,
+                                                                    ),
+                                                                  ),
                                                                 ),
                                                             ],
                                                           ),
@@ -323,7 +393,9 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                             ),
                                             const Divider(height: 20),
                                             TextField(
-                                              key: const ValueKey('continuation-input'),
+                                              key: const ValueKey(
+                                                'continuation-input',
+                                              ),
                                               controller: _input,
                                               minLines: 1,
                                               maxLines: 3,
@@ -339,16 +411,26 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                                 Expanded(
                                                   child: Text(
                                                     notice,
-                                                    style: type(12, color: subtle),
+                                                    style: type(
+                                                      12,
+                                                      color: subtle,
+                                                    ),
                                                     maxLines: 2,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 10),
                                                 FilledButton(
-                                                  key: const ValueKey('continuation-send'),
-                                                  onPressed: _busy ? null : _sendContinuation,
-                                                  child: Text(_busy ? '发送中…' : '发送接续'),
+                                                  key: const ValueKey(
+                                                    'continuation-send',
+                                                  ),
+                                                  onPressed: _busy
+                                                      ? null
+                                                      : _sendContinuation,
+                                                  child: Text(
+                                                    _busy ? '发送中…' : '发送接续',
+                                                  ),
                                                 ),
                                               ],
                                             ),

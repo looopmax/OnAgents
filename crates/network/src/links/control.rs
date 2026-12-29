@@ -177,7 +177,11 @@ impl Links {
     // Only the punched-join path may pass `allow_punched = true`, after an
     // authenticated UDP hole punch to the manager established `peer_remote`.
     // Public callers keep strict private/loopback LAN invitation validation.
-    pub(super) fn decode_inner(&self, code: &str, allow_punched: bool) -> Result<Invitation, String> {
+    pub(super) fn decode_inner(
+        &self,
+        code: &str,
+        allow_punched: bool,
+    ) -> Result<Invitation, String> {
         if code.len() > MAX_CODE {
             return Err(BAD_CODE.into());
         }

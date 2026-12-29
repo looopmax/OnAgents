@@ -49,7 +49,7 @@ flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$c
 
 ## 验证
 
-验证版本为 Flutter 3.38.9、Dart 3.10.8。先执行 `flutter doctor -v`。Linux 需 GTK 3 开发包、Clang、CMake、Ninja、pkg-config、GLES 和中文字体。Debian 可用 `libgles2`、`libgles-dev` 和 `fonts-noto-cjk`。仓库根目录的 `./tool/check.sh` 同时检查所有 Dart 包、共享 Rust 库、两种协议和进程测试。只验证此应用可运行下列命令。
+当前锁文件已用 Flutter 3.41.0、Dart 3.11.0 验证。先执行 `flutter doctor -v`。Linux 需 GTK 3 开发包、Clang、CMake、Ninja、pkg-config、GLES 和中文字体。Debian 可用 `libgles2`、`libgles-dev` 和 `fonts-noto-cjk`。仓库根目录的 `./tool/check.sh` 同时检查所有 Dart 包、共享 Rust 库、两种协议和进程测试。只验证此应用可运行下列命令。
 
 ```sh
 cd apps/client

@@ -123,16 +123,23 @@ impl CoordinatorRunner {
 
     pub fn local_agent_registrations(&self) -> Vec<(String, String)> {
         let mut out = std::collections::BTreeMap::new();
-        let Some(device_uuid) = self.device_uuid.as_deref() else { return Vec::new() };
+        let Some(device_uuid) = self.device_uuid.as_deref() else {
+            return Vec::new();
+        };
         for snap in self.groups.values() {
             if let Some(members) = snap.get("members").and_then(|m| m.as_array()) {
                 for m in members {
-                    let bound = m.get("host_device_id").and_then(|x| x.as_str()) == Some(device_uuid);
-                    let left = m.get("left_at").and_then(|x| x.as_i64()).is_some_and(|v| v > 0);
+                    let bound =
+                        m.get("host_device_id").and_then(|x| x.as_str()) == Some(device_uuid);
+                    let left = m
+                        .get("left_at")
+                        .and_then(|x| x.as_i64())
+                        .is_some_and(|v| v > 0);
                     if bound && !left {
                         if let Some(agent_id) = m.get("agent_id").and_then(|x| x.as_str()) {
                             if !agent_id.is_empty() {
-                                out.entry(agent_id.to_owned()).or_insert_with(|| agent_id.to_owned());
+                                out.entry(agent_id.to_owned())
+                                    .or_insert_with(|| agent_id.to_owned());
                             }
                         }
                     }
@@ -247,12 +254,18 @@ impl CoordinatorRunner {
                     if let Some(arr) = data.as_array() {
                         let ids: std::collections::BTreeSet<String> = arr
                             .iter()
-                            .filter_map(|g| g.get("group_id").and_then(|x| x.as_str()).map(str::to_owned))
+                            .filter_map(|g| {
+                                g.get("group_id")
+                                    .and_then(|x| x.as_str())
+                                    .map(str::to_owned)
+                            })
                             .collect();
                         self.groups.retain(|gid, _| ids.contains(gid));
                         self.group_versions.retain(|gid, _| ids.contains(gid));
                         for gid in ids {
-                            self.groups.entry(gid).or_insert_with(|| json!({"members": [], "tasks": [], "steps": []}));
+                            self.groups.entry(gid).or_insert_with(
+                                || json!({"members": [], "tasks": [], "steps": []}),
+                            );
                         }
                     }
                 }
@@ -278,9 +291,18 @@ impl CoordinatorRunner {
                     self.group_versions.remove(gid.as_str());
                     self.sync_due_groups.remove(gid.as_str());
                 } else if status == 200 {
-                    let last_seq = data.get("group").and_then(|g| g.get("last_seq")).and_then(|x| x.as_i64()).unwrap_or(0);
-                    let revision = data.get("group").and_then(|g| g.get("revision")).and_then(|x| x.as_i64()).unwrap_or(0);
-                    self.group_versions.insert(gid.clone(), (last_seq, revision));
+                    let last_seq = data
+                        .get("group")
+                        .and_then(|g| g.get("last_seq"))
+                        .and_then(|x| x.as_i64())
+                        .unwrap_or(0);
+                    let revision = data
+                        .get("group")
+                        .and_then(|g| g.get("revision"))
+                        .and_then(|x| x.as_i64())
+                        .unwrap_or(0);
+                    self.group_versions
+                        .insert(gid.clone(), (last_seq, revision));
                     self.sync_due_groups.remove(gid.as_str());
                     self.groups.insert(gid.clone(), data);
                     self.check_active_fencing();
@@ -360,7 +382,9 @@ impl CoordinatorRunner {
         }
 
         if self.device_uuid.is_some() {
-            let list_due = self.last_list_groups.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(GROUP_LIST_INTERVAL_SECS));
+            let list_due = self.last_list_groups.is_none_or(|t| {
+                now.duration_since(t) >= Duration::from_secs(GROUP_LIST_INTERVAL_SECS)
+            });
             if list_due
                 && !self.in_flight(|t| matches!(t, CallTag::ListGroups))
                 && self.pending.len() + reqs.len() < MAX_BRIDGE_IN_FLIGHT
@@ -376,7 +400,9 @@ impl CoordinatorRunner {
             let mut gids: Vec<String> = self.groups.keys().cloned().collect();
             gids.sort();
             for gid in gids {
-                if self.pending.len() + reqs.len() >= MAX_BRIDGE_IN_FLIGHT { break; }
+                if self.pending.len() + reqs.len() >= MAX_BRIDGE_IN_FLIGHT {
+                    break;
+                }
                 if self.sync_due_groups.contains(&gid) {
                     if !self.in_flight(|t| matches!(t, CallTag::SyncGroup(g) if g == &gid)) {
                         self.sync_due_groups.remove(gid.as_str());
@@ -387,12 +413,21 @@ impl CoordinatorRunner {
                     }
                     continue;
                 }
-                let due = self.last_sync.get(&gid).map_or(true, |t| now.duration_since(*t) >= Duration::from_secs(POLL_INTERVAL_SECS));
-                if due && !self.in_flight(|t| matches!(t, CallTag::CheckGroup(g) if g == &gid) || matches!(t, CallTag::SyncGroup(g) if g == &gid)) {
+                let due = self.last_sync.get(&gid).is_none_or(|t| {
+                    now.duration_since(*t) >= Duration::from_secs(POLL_INTERVAL_SECS)
+                });
+                if due
+                    && !self.in_flight(|t| {
+                        matches!(t, CallTag::CheckGroup(g) if g == &gid)
+                            || matches!(t, CallTag::SyncGroup(g) if g == &gid)
+                    })
+                {
                     self.last_sync.insert(gid.clone(), now);
                     reqs.push(OutRequest {
                         method: "GET",
-                        path: format!("/rest/v1/groups?group_id=eq.{gid}&select=last_seq,revision&limit=1"),
+                        path: format!(
+                            "/rest/v1/groups?group_id=eq.{gid}&select=last_seq,revision&limit=1"
+                        ),
                         body: None,
                         tag: CallTag::CheckGroup(gid),
                     });
@@ -910,8 +945,15 @@ fn build_prompt(goal: &str, accept: &str, step_id: &str, all: &BTreeMap<String, 
     let mut upstream = String::from("上游已完成步骤成果：\n");
     let mut has_upstream = false;
     for (sid, s) in all {
-        if matches!(s.get("status").and_then(|x| x.as_str()), Some("submitted" | "completed")) {
-            if let Some(t) = s.get("result").and_then(|r| r.get("text")).and_then(|t| t.as_str()) {
+        if matches!(
+            s.get("status").and_then(|x| x.as_str()),
+            Some("submitted" | "completed")
+        ) {
+            if let Some(t) = s
+                .get("result")
+                .and_then(|r| r.get("text"))
+                .and_then(|t| t.as_str())
+            {
                 has_upstream = true;
                 upstream.push_str(&format!("- 步骤 {sid}：{}\n", truncate(t, 260)));
             }
@@ -996,8 +1038,14 @@ mod tests {
             self.reply(&CallTag::ListGroups, 200, json!([{"group_id": "g1"}]));
 
             let (_, reqs) = self.tick(true, true);
-            assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
-            self.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
+            assert!(reqs
+                .iter()
+                .any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
+            self.reply(
+                &CallTag::CheckGroup("g1".into()),
+                200,
+                json!([{"last_seq": 1, "revision": 1}]),
+            );
 
             let (_, reqs) = self.tick(true, true);
             assert!(reqs
@@ -1143,20 +1191,47 @@ mod tests {
         sim.start_running();
         sim.advance_secs(5);
         let (_, reqs) = sim.tick(true, false);
-        let check = reqs.iter().find(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")).expect("version check due after 5s");
-        assert!(check.path.starts_with("/rest/v1/groups"), "version check uses PostgREST directly");
-        sim.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
+        let check = reqs
+            .iter()
+            .find(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1"))
+            .expect("version check due after 5s");
+        assert!(
+            check.path.starts_with("/rest/v1/groups"),
+            "version check uses PostgREST directly"
+        );
+        sim.reply(
+            &CallTag::CheckGroup("g1".into()),
+            200,
+            json!([{"last_seq": 1, "revision": 1}]),
+        );
         let (_, reqs) = sim.tick(true, false);
-        assert!(!reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(_))), "unchanged version must not call group.sync");
+        assert!(
+            !reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(_))),
+            "unchanged version must not call group.sync"
+        );
         // Version bump triggers one sync.
         sim.advance_secs(5);
         let (_, reqs) = sim.tick(true, false);
-        assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
-        sim.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 2, "revision": 2}]));
+        assert!(reqs
+            .iter()
+            .any(|r| matches!(&r.tag, CallTag::CheckGroup(g) if g == "g1")));
+        sim.reply(
+            &CallTag::CheckGroup("g1".into()),
+            200,
+            json!([{"last_seq": 2, "revision": 2}]),
+        );
         let (_, reqs) = sim.tick(true, false);
-        assert!(reqs.iter().any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")), "version change triggers group.sync");
+        assert!(
+            reqs.iter()
+                .any(|r| matches!(&r.tag, CallTag::SyncGroup(g) if g == "g1")),
+            "version change triggers group.sync"
+        );
         // 404 on group removes stale local snapshot.
-        sim.runner.handle_bridge_response(&CallTag::CheckGroup("g1".into()), 404, json!({"code": "GROUP_NOT_FOUND"}));
+        sim.runner.handle_bridge_response(
+            &CallTag::CheckGroup("g1".into()),
+            404,
+            json!({"code": "GROUP_NOT_FOUND"}),
+        );
         assert!(!sim.runner.groups.contains_key("g1"));
     }
 
@@ -1183,7 +1258,11 @@ mod tests {
         sim2.tick(true, true);
         sim2.reply(&CallTag::ListGroups, 200, json!([{"group_id": "g1"}]));
         sim2.tick(true, true);
-        sim2.reply(&CallTag::CheckGroup("g1".into()), 200, json!([{"last_seq": 1, "revision": 1}]));
+        sim2.reply(
+            &CallTag::CheckGroup("g1".into()),
+            200,
+            json!([{"last_seq": 1, "revision": 1}]),
+        );
         sim2.tick(true, true);
         sim2.reply(
             &CallTag::SyncGroup("g1".into()),

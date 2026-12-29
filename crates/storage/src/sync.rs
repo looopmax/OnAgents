@@ -167,7 +167,10 @@ fn task_data(conn: &Connection, task_id: i64) -> Result<serde_json::Value, Strin
 impl Sqlite {
     /// Resolve a local session's latest continuable turn for follow-up continuation.
     /// Returns `(latest_task_id, revision)` only when locally owned and continuable.
-    pub fn local_session_continuation(&self, session_uid: &str) -> Result<Option<(u32, u32)>, String> {
+    pub fn local_session_continuation(
+        &self,
+        session_uid: &str,
+    ) -> Result<Option<(u32, u32)>, String> {
         let session_id: Option<i64> = self
             .conn
             .query_row(
@@ -177,7 +180,9 @@ impl Sqlite {
             )
             .optional()
             .map_err(db)?;
-        let Some(session_id) = session_id else { return Ok(None) };
+        let Some(session_id) = session_id else {
+            return Ok(None);
+        };
         let latest: i64 = self
             .conn
             .query_row(
@@ -197,7 +202,6 @@ impl Sqlite {
         }
         Ok(Some((latest as u32, rec.row().revision)))
     }
-
 
     pub fn session_uid(&self, session_id: u32) -> Result<String, String> {
         ensure_session_uid(&self.conn, session_id as i64)

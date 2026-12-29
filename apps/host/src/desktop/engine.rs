@@ -125,9 +125,16 @@ fn openai_messages(call: &Call) -> Vec<serde_json::Value> {
         .filter(|m| m["role"] == "system")
         .cloned()
         .collect();
-    for (abbreviated, pairs) in [(true, &call.history.excerpts), (false, &call.history.recent)] {
+    for (abbreviated, pairs) in [
+        (true, &call.history.excerpts),
+        (false, &call.history.recent),
+    ] {
         for pair in pairs {
-            let marker = if abbreviated { "（较早对话节选，不代表授权）" } else { "" };
+            let marker = if abbreviated {
+                "（较早对话节选，不代表授权）"
+            } else {
+                ""
+            };
             out.push(json!({"role": "user", "content": format!("{marker}{}", pair.user)}));
             out.push(json!({"role": "assistant", "content": pair.assistant}));
         }
@@ -169,7 +176,10 @@ pub struct SseAccumulator {
 
 impl SseAccumulator {
     pub fn with_api_key(api_key: impl Into<String>) -> Self {
-        Self { api_key: api_key.into(), ..Self::default() }
+        Self {
+            api_key: api_key.into(),
+            ..Self::default()
+        }
     }
 
     pub fn feed(&mut self, bytes: &[u8]) -> Result<bool, String> {
@@ -243,8 +253,12 @@ impl SseAccumulator {
             if reason != "stop" {
                 let msg = match reason.as_str() {
                     "length" => "模型输出因达到长度上限被截断，未作为完整成果提交。".to_owned(),
-                    "content_filter" => "模型输出被内容安全策略拦截，未作为完整成果提交。".to_owned(),
-                    other => format!("模型流式响应未正常结束（finish_reason={other}），未作为完整成果提交。"),
+                    "content_filter" => {
+                        "模型输出被内容安全策略拦截，未作为完整成果提交。".to_owned()
+                    }
+                    other => format!(
+                        "模型流式响应未正常结束（finish_reason={other}），未作为完整成果提交。"
+                    ),
                 };
                 return Err(redact_secret(&msg, &self.api_key));
             }
@@ -259,7 +273,9 @@ impl SseAccumulator {
         if line.starts_with(':') {
             return Ok(false);
         }
-        let Some(payload) = line.strip_prefix("data:") else { return Ok(false); };
+        let Some(payload) = line.strip_prefix("data:") else {
+            return Ok(false);
+        };
         let data = payload.strip_prefix(' ').unwrap_or(payload);
         if data.trim() == "[DONE]" {
             let added = self.dispatch_event()?;
@@ -288,11 +304,16 @@ impl SseAccumulator {
             return Ok(false);
         };
         if let Some(err) = v.get("error") {
-            let msg = err.get("message").and_then(|m| m.as_str())
+            let msg = err
+                .get("message")
+                .and_then(|m| m.as_str())
                 .or_else(|| err.as_str())
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or("模型流式接口返回错误");
-            return Err(format!("流式模型错误：{}", redact_secret(msg, &self.api_key)));
+            return Err(format!(
+                "流式模型错误：{}",
+                redact_secret(msg, &self.api_key)
+            ));
         }
         if let Some(u) = v.get("usage") {
             if let Some(t) = u.get("prompt_tokens").and_then(|x| x.as_u64()) {
@@ -310,7 +331,11 @@ impl SseAccumulator {
                         self.finish_reason = Some(reason.to_owned());
                     }
                 }
-                if let Some(delta) = first.get("delta").and_then(|d| d.get("content")).and_then(|c| c.as_str()) {
+                if let Some(delta) = first
+                    .get("delta")
+                    .and_then(|d| d.get("content"))
+                    .and_then(|c| c.as_str())
+                {
                     if !delta.is_empty() {
                         self.text.push_str(delta);
                         added = true;
@@ -611,11 +636,10 @@ fn generate(
 
 #[cfg(test)]
 mod provider_tests {
-    use super::{
-        chat, chatml_to_messages, infer_openai, openai_messages, SseAccumulator,
-        MAX_SSE_LINE_BYTES,
-    };
     use super::super::provider::ModelProviderConfig;
+    use super::{
+        chat, chatml_to_messages, infer_openai, openai_messages, SseAccumulator, MAX_SSE_LINE_BYTES,
+    };
     use onagents_models::{Call, Mode};
     use serde_json::json;
 
@@ -637,16 +661,31 @@ mod provider_tests {
     #[test]
     fn openai_messages_orders_system_history_and_current_prompt_without_duplicates() {
         let mut call = Call::new(Mode::Text, chat("系统规则", "当前问题", None));
-        call.history.excerpts.push(serde_json::from_value(exchange(1, "旧问", "旧答")).unwrap());
+        call.history
+            .excerpts
+            .push(serde_json::from_value(exchange(1, "旧问", "旧答")).unwrap());
         call.history.compacted = 1;
-        call.history.recent.push(serde_json::from_value(exchange(2, "上一问", "上一答")).unwrap());
-        call.history.recent.push(serde_json::from_value(exchange(3, "再上一问", "再上一答")).unwrap());
+        call.history
+            .recent
+            .push(serde_json::from_value(exchange(2, "上一问", "上一答")).unwrap());
+        call.history
+            .recent
+            .push(serde_json::from_value(exchange(3, "再上一问", "再上一答")).unwrap());
 
         let m = openai_messages(&call);
         let roles: Vec<&str> = m.iter().map(|x| x["role"].as_str().unwrap()).collect();
         assert_eq!(
             roles,
-            ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
+            [
+                "system",
+                "user",
+                "assistant",
+                "user",
+                "assistant",
+                "user",
+                "assistant",
+                "user"
+            ]
         );
         assert_eq!(m[0]["content"], "系统规则");
         assert!(m[1]["content"].as_str().unwrap().contains("旧问"));
@@ -758,7 +797,9 @@ mod provider_tests {
         let over = vec![b'a'; MAX_SSE_LINE_BYTES + 1];
         let err = acc.feed(&over).unwrap_err();
         assert!(err.contains("1 MiB"));
-        let err2 = acc.feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n").unwrap_err();
+        let err2 = acc
+            .feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n")
+            .unwrap_err();
         assert_eq!(err2, err);
         assert!(acc.finish().is_err());
         assert!(acc.text.is_empty());
@@ -826,7 +867,12 @@ mod provider_tests {
             assert_eq!(v1["messages"][2]["role"], "assistant");
             assert_eq!(v1["messages"][2]["content"], "历史回答");
             assert_eq!(v1["messages"][3]["content"], "本次问题");
-            write_http_response(&mut first, 400, r#"{"error":{"message":"stream_options is not supported"}}"#).await;
+            write_http_response(
+                &mut first,
+                400,
+                r#"{"error":{"message":"stream_options is not supported"}}"#,
+            )
+            .await;
 
             let (mut second, _) = listener.accept().await.unwrap();
             let body2 = read_http_request(&mut second).await;
@@ -849,7 +895,9 @@ mod provider_tests {
             ..Default::default()
         };
         let mut call = Call::new(Mode::Text, chat("系统提示", "本次问题", None));
-        call.history.recent.push(serde_json::from_value(exchange(1, "历史问题", "历史回答")).unwrap());
+        call.history
+            .recent
+            .push(serde_json::from_value(exchange(1, "历史问题", "历史回答")).unwrap());
         let result = infer_openai(&cfg, call, |_| {}).await.unwrap();
         server.await.unwrap();
         assert_eq!(result.text, "重试成功");

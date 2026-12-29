@@ -256,7 +256,8 @@ impl AccountSync {
             public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
         };
         let worker = tokio::spawn(run_bg(state, main_rx, event_tx));
-        static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
             instance_id: NEXT_SYNC_INSTANCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             main_tx,
@@ -341,10 +342,8 @@ impl AccountSync {
                                 Ok(()) => {
                                     self.punched_attached += 1;
                                     if !jp.invite_id.is_empty() {
-                                        self.pending_consume = Some((
-                                            jp.invite_id,
-                                            jp.manager_cert,
-                                        ));
+                                        self.pending_consume =
+                                            Some((jp.invite_id, jp.manager_cert));
                                     }
                                     self.last_notice.clear();
                                 }
@@ -564,7 +563,6 @@ impl AccountSync {
                 if let Err(err) = links.control(&cmd) {
                     self.retry_after = Some(Instant::now() + Duration::from_secs(5));
                     self.last_notice = err;
-                    return;
                 }
             }
             Some(PairAction::Confirm(id)) => {
@@ -660,7 +658,10 @@ fn maybe_refresh_public_ip(st: &BgState) {
     });
 }
 
-fn cached_public_ip(config: &SyncConfig, cache: &std::sync::Arc<std::sync::Mutex<PublicIpState>>) -> Option<Ipv4Addr> {
+fn cached_public_ip(
+    config: &SyncConfig,
+    cache: &std::sync::Arc<std::sync::Mutex<PublicIpState>>,
+) -> Option<Ipv4Addr> {
     if !config.edge_whoami {
         return None;
     }
@@ -818,7 +819,11 @@ impl BgState {
         {
             // A peer may punch before our cached device list includes its
             // freshly upserted row. Refresh once before dropping the offer.
-            if let Ok(devices) = self.client.list_devices(&mut self.session, &self.path).await {
+            if let Ok(devices) = self
+                .client
+                .list_devices(&mut self.session, &self.path)
+                .await
+            {
                 self.set_account_devices(&devices);
             }
         }
@@ -1612,10 +1617,7 @@ mod tests {
         let loopback: SocketAddrV4 = "127.0.0.1:8000".parse().unwrap();
         let expanded = expand_peer_candidates(&[public, private, loopback, public], 3);
         assert_eq!(&expanded[..3], &[public, private, loopback]);
-        assert_eq!(
-            expanded.iter().filter(|a| a.ip() == public.ip()).count(),
-            7
-        );
+        assert_eq!(expanded.iter().filter(|a| a.ip() == public.ip()).count(), 7);
         assert!(expanded.contains(&"203.0.113.7:4997".parse().unwrap()));
         assert!(expanded.contains(&"203.0.113.7:5003".parse().unwrap()));
         assert_eq!(
@@ -1698,7 +1700,10 @@ mod tests {
         periodic(&mut st, &bg_tx, &done_tx).await;
         let m = mock.state.lock().unwrap();
         assert_eq!(
-            m.signal_posts.iter().filter(|k| *k == "punch-offer").count(),
+            m.signal_posts
+                .iter()
+                .filter(|k| *k == "punch-offer")
+                .count(),
             1,
             "cooldown must prevent re-punching every heartbeat"
         );
@@ -1751,7 +1756,10 @@ mod tests {
         // Unroutable public test-net address: strict LAN JoinSpace must refuse
         // it, so pairing and Exchange can only succeed via the punched socket.
         invitation.endpoint = "192.0.2.1:47719".into();
-        let cross_code = format!("oa-space-1.{}", URL_SAFE_NO_PAD.encode(invitation.encode_to_vec()));
+        let cross_code = format!(
+            "oa-space-1.{}",
+            URL_SAFE_NO_PAD.encode(invitation.encode_to_vec())
+        );
 
         assert!(b
             .control(&HostControl {

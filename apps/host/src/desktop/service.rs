@@ -544,7 +544,13 @@ impl Host {
             return;
         }
         let opened = match self.links.as_mut() {
-            Ok(links) => AccountSync::open(links, &self.device, session, &self.account_path, SyncConfig::default()),
+            Ok(links) => AccountSync::open(
+                links,
+                &self.device,
+                session,
+                &self.account_path,
+                SyncConfig::default(),
+            ),
             Err(_) => return,
         };
         if let Ok(new_sync) = opened {
@@ -557,7 +563,12 @@ impl Host {
         }
     }
 
-    fn enqueue_continuation(&mut self, session_uid: &str, text: &str, dedupe_seed: &str) -> Result<(), String> {
+    fn enqueue_continuation(
+        &mut self,
+        session_uid: &str,
+        text: &str,
+        dedupe_seed: &str,
+    ) -> Result<(), String> {
         let text = text.trim();
         if text.is_empty() || text.chars().count() > 2000 {
             return Err("接续内容不能为空且不能超过 2000 字。".into());
@@ -569,7 +580,11 @@ impl Host {
             .ok_or("本机未找到该会话，或最新一轮尚未完成/不可接续。".to_owned())?;
         let hash = format!("{:x}", Sha256::digest(dedupe_seed.as_bytes()));
         let command_id = format!("cont-{}", &hash[..32]);
-        if self.pending_continuations.iter().any(|p| p.command_id == command_id) {
+        if self
+            .pending_continuations
+            .iter()
+            .any(|p| p.command_id == command_id)
+        {
             return Ok(());
         }
         if self.pending_continuations.len() >= 32 {
@@ -596,8 +611,15 @@ impl Host {
                     let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
                     if !suid.is_empty() {
                         match self.enqueue_continuation(suid, text, &msg.envelope_id) {
-                            Ok(()) => self.last_continuation_notice = format!("已接收对端设备接续请求：{}", &suid[..suid.len().min(16)]),
-                            Err(e) => self.last_continuation_notice = format!("对端接续请求未执行：{e}"),
+                            Ok(()) => {
+                                self.last_continuation_notice = format!(
+                                    "已接收对端设备接续请求：{}",
+                                    &suid[..suid.len().min(16)]
+                                )
+                            }
+                            Err(e) => {
+                                self.last_continuation_notice = format!("对端接续请求未执行：{e}")
+                            }
                         }
                     }
                 }
@@ -609,9 +631,12 @@ impl Host {
         if self.running.is_some() || self.harness.stopping() || !self.effective_model_ready() {
             return;
         }
-        let Some(mut item) = self.pending_continuations.pop_front() else { return };
+        let Some(mut item) = self.pending_continuations.pop_front() else {
+            return;
+        };
         if item.queued_at.elapsed() > Duration::from_secs(300) {
-            self.last_continuation_notice = format!("会话 {} 的接续请求已过期丢弃。", item.session_uid);
+            self.last_continuation_notice =
+                format!("会话 {} 的接续请求已过期丢弃。", item.session_uid);
             return;
         }
         let cmd = Command {
@@ -624,8 +649,11 @@ impl Host {
             ..Default::default()
         };
         let digest_bytes = Sha256::digest(
-            format!("{}|{}|{}|{}|{}", cmd.command_id, cmd.text, cmd.revision, cmd.continue_from, cmd.operation)
-                .as_bytes(),
+            format!(
+                "{}|{}|{}|{}|{}",
+                cmd.command_id, cmd.text, cmd.revision, cmd.continue_from, cmd.operation
+            )
+            .as_bytes(),
         );
         let mut digest = [0u8; 32];
         digest.copy_from_slice(&digest_bytes);
@@ -645,7 +673,8 @@ impl Host {
             Err(e) => {
                 item.attempts += 1;
                 if item.attempts >= 5 {
-                    self.last_continuation_notice = format!("接续会话 {} 失败：{e}", item.session_uid);
+                    self.last_continuation_notice =
+                        format!("接续会话 {} 失败：{e}", item.session_uid);
                 } else {
                     self.pending_continuations.push_back(item);
                 }
@@ -653,7 +682,10 @@ impl Host {
         }
     }
 
-    pub fn handle_sync_rpc(&mut self, req: &serde_json::Value) -> Result<serde_json::Value, String> {
+    pub fn handle_sync_rpc(
+        &mut self,
+        req: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         let method = req.get("method").and_then(|x| x.as_str()).unwrap_or("");
         let params = req.get("params").unwrap_or(req);
         match method {
@@ -675,27 +707,46 @@ impl Host {
                 }))
             }
             "list_remote_sessions" => {
-                let limit = params.get("limit").and_then(|x| x.as_u64()).unwrap_or(100).clamp(1, 200) as usize;
+                let limit = params
+                    .get("limit")
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(100)
+                    .clamp(1, 200) as usize;
                 let rows = self.harness.repository().list_remote_sessions(limit)?;
                 serde_json::to_value(rows).map_err(|_| "序列化会话列表失败。".into())
             }
             "list_remote_session_events" => {
-                let suid = params.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
+                let suid = params
+                    .get("session_uid")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
                 if suid.is_empty() || suid.len() > 128 {
                     return Err("session_uid 无效。".into());
                 }
-                let limit = params.get("limit").and_then(|x| x.as_u64()).unwrap_or(200).clamp(1, 500) as usize;
-                let rows = self.harness.repository().list_remote_session_events(suid, limit)?;
+                let limit = params
+                    .get("limit")
+                    .and_then(|x| x.as_u64())
+                    .unwrap_or(200)
+                    .clamp(1, 500) as usize;
+                let rows = self
+                    .harness
+                    .repository()
+                    .list_remote_session_events(suid, limit)?;
                 serde_json::to_value(rows).map_err(|_| "序列化会话事件失败。".into())
             }
             "relay_send" => {
-                let to = params.get("to_device_id").and_then(|x| x.as_str()).unwrap_or("");
+                let to = params
+                    .get("to_device_id")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
                 let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
                 let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
                 if to.is_empty() || text.trim().is_empty() {
                     return Err("to_device_id 和 text 不能为空。".into());
                 }
-                let eid = self.bridge_sync.queue_relay_send(to, kind, text.as_bytes())?;
+                let eid = self
+                    .bridge_sync
+                    .queue_relay_send(to, kind, text.as_bytes())?;
                 Ok(serde_json::json!({ "envelope_id": eid }))
             }
             "relay_inbox" => {
@@ -718,7 +769,10 @@ impl Host {
                 Ok(serde_json::Value::Array(inbox))
             }
             "send_continuation" => {
-                let suid = params.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
+                let suid = params
+                    .get("session_uid")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("");
                 let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
                 if suid.is_empty() || suid.len() > 128 {
                     return Err("session_uid 无效。".into());
@@ -737,8 +791,13 @@ impl Host {
                             "text": text,
                             "from_device_id": self.bridge_sync.device_uuid,
                         });
-                        let bytes = serde_json::to_vec(&body).map_err(|_| "序列化接续请求失败。".to_string())?;
-                        let eid = self.bridge_sync.queue_relay_send(&owner, "session-continue", &bytes)?;
+                        let bytes = serde_json::to_vec(&body)
+                            .map_err(|_| "序列化接续请求失败。".to_string())?;
+                        let eid = self.bridge_sync.queue_relay_send(
+                            &owner,
+                            "session-continue",
+                            &bytes,
+                        )?;
                         return Ok(serde_json::json!({ "routed": "relay", "envelope_id": eid }));
                     }
                 }
@@ -873,7 +932,11 @@ impl Host {
             self.bridge_sync.ensure_agent_registered(&key, &name);
         }
         {
-            let local_cert = self.links.as_ref().map(|l| l.view().host_id).unwrap_or_default();
+            let local_cert = self
+                .links
+                .as_ref()
+                .map(|l| l.view().host_id)
+                .unwrap_or_default();
             let repo = self.harness.repository();
             let transport: Option<&dyn BridgeTransport> =
                 self.supabase.as_ref().map(|s| s as &dyn BridgeTransport);
@@ -1249,7 +1312,10 @@ mod tests {
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
         assert!(host.supabase.is_some());
-        assert_eq!(host.account_user_key.as_ref().map(|k| k.1.clone()), Some("00000000-0000-0000-0000-000000000001".into()));
+        assert_eq!(
+            host.account_user_key.as_ref().map(|k| k.1.clone()),
+            Some("00000000-0000-0000-0000-000000000001".into())
+        );
         let ptr1 = host.supabase.as_ref().unwrap().instance_id();
 
         // Self token rotation (both access and refresh token change) for same user
@@ -1258,7 +1324,10 @@ mod tests {
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
         let ptr2 = host.supabase.as_ref().unwrap().instance_id();
-        assert_eq!(ptr1, ptr2, "self refresh_token rotation must not rebuild AccountSync");
+        assert_eq!(
+            ptr1, ptr2,
+            "self refresh_token rotation must not rebuild AccountSync"
+        );
 
         // Different user_id (account switch) replaces session owner.
         let mut switched: SessionFile = SessionFile::load(&path).unwrap();
@@ -1291,9 +1360,15 @@ mod tests {
     async fn sync_rpc_methods_validate_and_report() {
         let dir = tempfile::tempdir().unwrap();
         let mut host = Host::open(dir.path().to_path_buf()).unwrap();
-        let st = host.handle_sync_rpc(&serde_json::json!({"method": "status"})).unwrap();
+        let st = host
+            .handle_sync_rpc(&serde_json::json!({"method": "status"}))
+            .unwrap();
         assert_eq!(st["session_pushes"], 0);
-        let list = host.handle_sync_rpc(&serde_json::json!({"method": "list_remote_sessions", "params": {"limit": 10}})).unwrap();
+        let list = host
+            .handle_sync_rpc(
+                &serde_json::json!({"method": "list_remote_sessions", "params": {"limit": 10}}),
+            )
+            .unwrap();
         assert_eq!(list.as_array().unwrap().len(), 0);
         let bad = host.handle_sync_rpc(&serde_json::json!({"method": "bogus"}));
         assert!(bad.is_err());

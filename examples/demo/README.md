@@ -4,7 +4,7 @@
 
 ## 单独运行模拟客户端
 
-验证版本为 Flutter 3.38.9、Dart 3.10.8。先执行 `flutter doctor -v`，按目标平台安装工具。Linux 需 GTK 3 开发包、Clang、CMake、Ninja、pkg-config、GLES 和中文字体。Debian 可用 `libgles2`、`libgles-dev` 和 `fonts-noto-cjk`。以下命令从仓库根目录执行。
+当前锁文件已用 Flutter 3.41.0、Dart 3.11.0 验证。先执行 `flutter doctor -v`，按目标平台安装工具。Linux 需 GTK 3 开发包、Clang、CMake、Ninja、pkg-config、GLES 和中文字体。Debian 可用 `libgles2`、`libgles-dev` 和 `fonts-noto-cjk`。以下命令从仓库根目录执行。
 
 ```sh
 python3 tool/prepare_demo.py --platforms=linux,android
