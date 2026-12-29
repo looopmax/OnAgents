@@ -381,13 +381,10 @@ impl Host {
             return;
         }
         self.account_stamp = stamp;
-        if stamp.is_none() {
+        let Ok(session) = SessionFile::load(&self.account_path) else {
             self.supabase = None;
             self.account_refresh_token = None;
             self.coord.reset_account();
-            return;
-        }
-        let Ok(session) = SessionFile::load(&self.account_path) else {
             return;
         };
         if self.supabase.is_some()
@@ -395,6 +392,9 @@ impl Host {
         {
             return;
         }
+        self.supabase = None;
+        self.account_refresh_token = None;
+        self.coord.reset_account();
         let Some(links) = self.links.as_mut().ok() else {
             return;
         };
@@ -408,7 +408,6 @@ impl Host {
         ) {
             self.supabase = Some(new_sync);
             self.account_refresh_token = Some(token);
-            self.coord.reset_account();
         }
     }
 
@@ -660,6 +659,7 @@ mod tests {
 
     fn write_session(path: &std::path::Path, rt: &str, at: &str) {
         let s = SessionFile {
+            provider: onagents_network::account::LoginProvider::Github,
             supabase_url: "http://127.0.0.1:9".into(),
             anon_key: "key".into(),
             refresh_token: rt.into(),
@@ -717,6 +717,17 @@ mod tests {
         host.next_account_check = Instant::now();
         host.reload_account_if_changed();
         assert_eq!(host.account_refresh_token.as_deref(), Some("rt-two"));
+        assert!(host.supabase.is_some());
+
+        fs::write(&path, br#"{"provider":"email"}"#).unwrap();
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
+        assert!(host.supabase.is_none());
+        assert!(host.account_refresh_token.is_none());
+
+        write_session(&path, "rt-three", "at-three");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed();
         assert!(host.supabase.is_some());
 
         fs::remove_file(&path).unwrap();

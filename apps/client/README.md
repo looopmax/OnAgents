@@ -18,9 +18,9 @@ macOS 客户端保持原版本机工作台界面（`LocalPage`）与组件体系
   FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release   # 去掉 --release 则打 Debug 包
   ```
 
-- 客户端只连本地 Harness Unix socket（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
+- 桌面客户端通过 Unix socket 连接本地 Harness（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
 - 左侧菜单在原「本地模型」下方新增「模型接口设置」项，打开本机 Host 的模型提供方设置页（OpenAI `/chat/completions` SSE 流式接口或本地 GGUF），保存到数据目录 `model-provider.json`（0600 原子写入），本机 Host 每秒热加载，无需重启进程。
-- 若要让本机 Host 后台与线上协调器服务端同步和自动领任务执行，用 `tool/supabase_login.py` 在每台机器独立生成 0600 的 `supabase-account.json` 放入本机 Host 数据目录（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
+- 若要让本机 Host 后台与线上协调器服务端同步和自动领任务执行，从客户端使用 [GitHub 登录](../../docs/supabase-account.md)，客户端会在本机 Host 数据目录写入独立的 0600 会话（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
 
 ## Android 内测
 

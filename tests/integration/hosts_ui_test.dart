@@ -13,8 +13,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart' show OnAgents;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
+import 'package:onagents_platform/onagents_platform.dart';
 
 import 'hosts_smoke.dart' as hosts;
+
+// These tests use isolated temporary Host roots, never a cloud account.
+class SignedInFixture extends Fake implements GitHubAuth {
+  @override
+  GitHubAccount get account => const GitHubAccount('integration', '本地测试', 'integration');
+  @override
+  Stream<AuthProblem> get invalidations => const Stream.empty();
+  @override
+  Future<bool> restore() async => true;
+  @override
+  void resume() {}
+  @override
+  void dispose() {}
+}
 
 final env = Platform.environment;
 final frame = GlobalKey();
@@ -74,6 +89,7 @@ Future<void> open(WidgetTester t, hosts.Node n) async {
       key: frame,
       child: OnAgents(
         key: ValueKey(n.name),
+        auth: SignedInFixture(),
         transport: NativeTransport('', n.socket),
       ),
     ),

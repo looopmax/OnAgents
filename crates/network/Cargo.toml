@@ -24,6 +24,9 @@ tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
 # Newer time releases raise the minimum compiler above this workspace's Rust 1.85.
 time = "=0.3.45"
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 # Only the standalone integration test composes transport and execution.
 onagents-runtime.workspace = true

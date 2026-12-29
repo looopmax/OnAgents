@@ -6,30 +6,157 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import 'auth/login_page.dart';
 import 'local/page.dart';
 
-Future<void> main() async {
-  unawaited(ensureLocalHostStarted());
-  runApp(OnAgents(transport: applicationTransport()));
-}
+void main() => runApp(OnAgents(transport: applicationTransport()));
 
 class OnAgents extends StatelessWidget {
-  const OnAgents({super.key, required this.transport});
+  const OnAgents({super.key, required this.transport, this.auth});
 
   final LocalTransport? transport;
+  final GitHubAuth? auth;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: 'OnAgents',
-    theme: buildTheme(),
-    locale: const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: transport == null
-        ? const _Unavailable()
-        : LocalPage(transport: transport),
-  );
+  Widget build(BuildContext context) {
+    final link = transport;
+    return link == null
+        ? _app(const _Unavailable())
+        : _Client(key: ObjectKey(link), transport: link, auth: auth);
+  }
+}
+
+// A logout also discards the entire authenticated Navigator and its dialogs.
+Widget _app(Widget home, {bool signedIn = false}) => MaterialApp(
+  key: ValueKey(signedIn),
+  debugShowCheckedModeBanner: false,
+  title: 'OnAgents',
+  theme: buildTheme(),
+  locale: const Locale('zh', 'CN'),
+  supportedLocales: const [Locale('zh', 'CN')],
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: home,
+);
+
+class _Client extends StatefulWidget {
+  const _Client({super.key, required this.transport, this.auth});
+  final LocalTransport transport;
+  final GitHubAuth? auth;
+
+  @override
+  State<_Client> createState() => _ClientState();
+}
+
+class _ClientState extends State<_Client> with WidgetsBindingObserver {
+  late final LocalSession session;
+  late final GitHubAuth auth;
+  late final StreamSubscription<AuthProblem> invalidations;
+  LoginPhase phase = LoginPhase.restoring;
+  AuthProblem? problem;
+
+  @override
+  void initState() {
+    super.initState();
+    auth = widget.auth ?? GitHubAuth();
+    session = LocalSession(widget.transport);
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (session.embedded &&
+        (lifecycle == AppLifecycleState.paused ||
+            lifecycle == AppLifecycleState.hidden)) {
+      session.pause();
+    } else {
+      // connect() probes first and launches the adjacent Host only if absent.
+      unawaited(session.connect());
+    }
+    invalidations = auth.invalidations.listen(_failed);
+    unawaited(_login(restore: true));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        session.pause();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.resumed:
+        unawaited(session.resume());
+        if (state == AppLifecycleState.resumed) auth.resume();
+    }
+  }
+
+  void _failed(Object error) {
+    if (!mounted) return;
+    setState(() {
+      problem = error is AuthProblem ? error : AuthProblem.unavailable;
+      phase = LoginPhase.ready;
+    });
+  }
+
+  Future<void> _login({bool restore = false}) async {
+    setState(() {
+      problem = null;
+      phase = restore ? LoginPhase.restoring : LoginPhase.authorizing;
+    });
+    try {
+      final bool signedIn;
+      if (restore) {
+        signedIn = await auth.restore();
+      } else {
+        await auth.signIn();
+        signedIn = true;
+      }
+      if (!mounted) return;
+      setState(() {
+        phase = signedIn && auth.account != null
+            ? LoginPhase.signedIn
+            : LoginPhase.ready;
+      });
+    } catch (error) {
+      _failed(error);
+    }
+  }
+
+  Future<void> _signOut() async {
+    setState(() => phase = LoginPhase.signingOut);
+    try {
+      await auth.signOut();
+      if (mounted) setState(() => phase = LoginPhase.ready);
+    } catch (error) {
+      _failed(error);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(invalidations.cancel());
+    auth.dispose();
+    session.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (phase == LoginPhase.signedIn && auth.account != null) {
+      return _app(
+        LocalPage(session: session, onSignOut: _signOut),
+        signedIn: true,
+      );
+    }
+    return _app(
+      LoginPage(
+        session: session,
+        phase: phase,
+        problem: problem,
+        onLogin: _login,
+        onCancel: () => auth.cancel().catchError(_failed),
+        onRetry: () => _login(restore: true),
+      ),
+    );
+  }
 }
 
 class _Unavailable extends StatelessWidget {

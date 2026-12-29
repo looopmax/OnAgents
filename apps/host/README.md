@@ -26,7 +26,7 @@ CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py
 FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release
 ```
 
-需要兼容仓库锁定的 `lucide_icons 0.257.0` 的 Flutter（如 3.41；3.44 起 `IconData` 改为 final class 与该版本不兼容）。默认构建不编译 llama.cpp 推理组件；如需在 Apple Silicon 本机真实推理，用 `HOST_FEATURES=inference FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release`（arm64 llama.cpp 已从源码启用，模型固定 `Qwen3-1.7B-Q4_K_M.gguf` 并校验 SHA-256 后放进数据目录即 Ready）。同时本机 Host 已内置协调器任务自动执行器（`src/desktop/coordinator.rs`）：数据目录存在 `supabase-account.json` 时会自动上线认领分派给本机群成员的任务步骤并用本地 Harness 执行回传。若要让本机 Host 接入 Supabase 账号自动配对，将 `tool/supabase_login.py` 生成的 0600 会话写入 Host 数据目录的 `supabase-account.json`：沙盒 App 数据目录为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`，非沙盒直跑为 `$HOME/.local/share/onagents/`。
+需要兼容仓库锁定的 `lucide_icons 0.257.0` 的 Flutter（如 3.41；3.44 起 `IconData` 改为 final class 与该版本不兼容）。默认构建不编译 llama.cpp 推理组件；如需在 Apple Silicon 本机真实推理，用 `HOST_FEATURES=inference FLUTTER_BIN=/path/to/flutter bash tool/build_macos.sh --release`（arm64 llama.cpp 已从源码启用，模型固定 `Qwen3-1.7B-Q4_K_M.gguf` 并校验 SHA-256 后放进数据目录即 Ready）。同时本机 Host 已内置协调器任务自动执行器（`src/desktop/coordinator.rs`）：数据目录存在 `supabase-account.json` 时会自动上线认领分派给本机群成员的任务步骤并用本地 Harness 执行回传。若要让本机 Host 接入 Supabase 账号自动配对，在客户端完成 [GitHub 授权](../../docs/supabase-account.md)，会话将自动写入 Host 数据目录的 `supabase-account.json`：沙盒 App 数据目录为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`，非沙盒直跑为 `$HOME/.local/share/onagents/`。
 
 ## 模型提供方配置（OpenAI 兼容协议）
 

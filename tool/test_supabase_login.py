@@ -1,4 +1,4 @@
-"""Offline checks for project selection, login and session isolation."""
+"""Offline checks for project selection and GitHub-only authentication."""
 
 import io
 import json
@@ -11,6 +11,7 @@ from unittest.mock import call, patch
 from urllib.error import HTTPError
 
 import supabase_login as login
+import configure_github_auth as config
 
 
 class SupabaseLogin(unittest.TestCase):
@@ -30,7 +31,7 @@ class SupabaseLogin(unittest.TestCase):
         self.enterContext(redirect_stderr(self.console))
 
     def test_check_only_reads_public_endpoints(self):
-        self.http.side_effect = [{"external": {"email": True}}, {"ok": True, "service": "onagents-coordinator"}]
+        self.http.side_effect = [{"external": {"github": True, "email": False}}, {"ok": True, "service": "onagents-coordinator"}]
         self.assertEqual(login.main(["--check"]), 0)
         self.assertEqual(self.http.call_args_list, [
             call(self.base + "/auth/v1/settings", "test-key"),
@@ -40,7 +41,7 @@ class SupabaseLogin(unittest.TestCase):
         self.assertNotIn("test-key", self.console.getvalue())
 
     def test_unrelated_health_response_is_not_success(self):
-        self.http.side_effect = [{"external": {"email": True}}, {"ok": True, "service": "other"}]
+        self.http.side_effect = [{"external": {"github": True, "email": False}}, {"ok": True, "service": "other"}]
         self.assertEqual(login.main(["--check"]), 1)
 
     def test_missing_or_partial_config_does_not_send_any_credentials(self):
@@ -51,40 +52,69 @@ class SupabaseLogin(unittest.TestCase):
         self.assertEqual(login.main(["--check"]), 2)
         self.http.assert_not_called()
 
-    def test_prompt_and_separate_private_session(self):
-        self.http.return_value = {"user": {"id": "u"}, "access_token": "access-value",
-                                  "refresh_token": "refresh-value", "expires_in": 600}
-        before = self.project.read_bytes()
-        with patch("sys.stdin.isatty", return_value=True), patch("getpass.getpass", return_value="test-pass"):
-            self.assertEqual(login.main(["--email", "u@example.invalid", *self.output]), 0)
-        self.http.assert_called_once_with(self.base + "/auth/v1/token?grant_type=password", "test-key",
-                                          {"email": "u@example.invalid", "password": "test-pass"})
-        saved = json.loads(self.session.read_text())
-        self.assertEqual(saved["refresh_token"], "refresh-value")
-        self.assertNotIn("password", saved)
-        self.assertEqual(self.session.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(before, self.project.read_bytes())
-        for secret in ("test-key", "test-pass", "access-value", "refresh-value"):
-            self.assertNotIn(secret, self.console.getvalue())
+    def test_disabled_or_additional_provider_is_not_github_only(self):
+        for providers in [{}, {"github": False}, {"email": True, "github": True},
+                          {"github": True, "google": True}]:
+            self.http.side_effect = [{"external": providers}, {"ok": True, "service": "onagents-coordinator"}]
+            self.assertEqual(login.main(["--check"]), 1)
 
-    def test_explicit_pair_wins_and_failed_refresh_keeps_old_session(self):
-        self.session.parent.mkdir()
-        self.session.write_text("old")
-        local = "http://127.0.0.1:54321"
-        self.http.side_effect = HTTPError(local, 401, "error", {}, io.BytesIO(b"private-error"))
-        args = ["--url", local, "--anon-key", "local-key", "--refresh-token", "token", *self.output]
-        self.assertEqual(login.main(args), 1)
-        self.http.assert_called_once_with(local + "/auth/v1/token?grant_type=refresh_token",
-                                          "local-key", {"refresh_token": "token"})
-        self.assertEqual(self.session.read_text(), "old")
+    def test_check_never_logs_remote_error_bodies(self):
+        self.http.side_effect = HTTPError(self.base, 401, "error", {}, io.BytesIO(b"private-error"))
+        self.assertEqual(login.main(["--check"]), 1)
         self.assertNotIn("private-error", self.console.getvalue())
 
-    def test_cannot_write_a_session_over_project_or_during_check(self):
-        for args in (["--check", *self.output], ["--refresh-token", "token", "--output", str(self.project)]):
-            with self.assertRaises(SystemExit) as err:
-                login.main(args)
-            self.assertEqual(err.exception.code, 2)
+    def test_credentials_and_session_options_are_not_supported(self):
+        for args in (["--email", "u@example.invalid"], ["--password", "password"],
+                     ["--refresh-token", "token"], self.output):
+            with self.assertRaises(SystemExit):
+                login.main(["--check", *args])
         self.http.assert_not_called()
+
+
+class GitHubProjectConfig(unittest.TestCase):
+    def setUp(self):
+        self.current = {"external_github_enabled": True, "external_email_enabled": True,
+                        "uri_allow_list": "https://example.invalid/a," + config.RETURNS[1],
+                        "external_github_secret": "must-not-log"}
+        self.patch = {"external_email_enabled": False, "uri_allow_list":
+                      self.current["uri_allow_list"] + "," + config.RETURNS[0]}
+        self.enterContext(patch.dict(os.environ, SUPABASE_ACCESS_TOKEN="test-token"))
+        self.request = self.enterContext(patch.object(config, "auth_config", return_value=self.current))
+        self.output = io.StringIO()
+        self.enterContext(redirect_stdout(self.output))
+        self.enterContext(redirect_stderr(self.output))
+
+    def tearDown(self):
+        for value in ["test-token", "must-not-log"]:
+            self.assertNotIn(value, self.output.getvalue())
+
+    def test_dry_run_does_not_write(self):
+        self.assertEqual(config.main([]), 0)
+        self.request.assert_called_once_with("test-token")
+
+    def test_preserves_existing_callbacks_and_updates_only_intended_fields(self):
+        applied = {**self.current, **self.patch}
+        self.request.side_effect = [self.current, {}, applied, applied]
+        self.assertEqual(config.main(["--apply"]), 0)
+        self.assertEqual(config.main(["--apply"]), 0)
+        self.assertEqual(self.request.call_args_list, [call("test-token"), call("test-token", self.patch),
+                                                      call("test-token"), call("test-token")])
+
+    def test_no_change_without_github_or_complete_settings(self):
+        for field, value in [("external_github_enabled", False), ("uri_allow_list", []),
+                             ("external_email_enabled", None)]:
+            self.request.reset_mock()
+            self.request.return_value = {**self.current, field: value}
+            self.assertEqual(config.main(["--apply"]), 1)
+            self.request.assert_called_once_with("test-token")
+
+    def test_does_not_report_success_if_readback_did_not_change(self):
+        self.assertEqual(config.main(["--apply"]), 1)
+
+    def test_no_request_without_management_access(self):
+        with patch.dict(os.environ, SUPABASE_ACCESS_TOKEN=""):
+            self.assertEqual(config.main(["--apply"]), 2)
+        self.request.assert_not_called()
 
 
 if __name__ == "__main__":

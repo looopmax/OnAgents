@@ -9,7 +9,7 @@ import 'package:onagents_platform/native.dart';
 
 import 'delivery_smoke.dart' show DirectHost, Phase, installFixture;
 import 'hosts_smoke.dart' as hosts;
-import 'hosts_ui_test.dart' show tap, visible, capture, env, frame, fonts;
+import 'hosts_ui_test.dart' show tap, visible, capture, env, frame, fonts, SignedInFixture;
 
 Future<void> desk(WidgetTester t, hosts.Node node) async {
   await t.pumpWidget(const SizedBox());
@@ -19,6 +19,7 @@ Future<void> desk(WidgetTester t, hosts.Node node) async {
       key: frame,
       child: OnAgents(
         key: ValueKey(node.name),
+        auth: SignedInFixture(),
         transport: NativeTransport('', node.socket),
       ),
     ),
