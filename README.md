@@ -2,7 +2,7 @@
 
 用自己的电脑和手机，组建一支个人智能体团队。在群里说出目标，成员之间可以提问、分工、互相审阅，最后交付一份可追溯的成果。
 
-下载[开发待办与验收清单](docs/todo.html)，用浏览器打开即可按优先级、模块和状态筛选。勾选进度保存在本机，换设备时可用「保存副本」导出完整清单。
+查看[七阶段进度与复验步骤](docs/roadmap.md)和[签名升级记录](docs/release.md)。下载[开发待办与验收清单](docs/todo.html)，用浏览器打开即可按优先级、模块和状态筛选。勾选进度保存在本机，换设备时可用「保存副本」导出完整清单。
 
 **打开 OnAgents，使用 GitHub 登录。** 启动页显示本机 Harness 状态。登录后，在 Agents 下按设备查看智能体和在线状态，点击智能体进入私聊，或从 Groups 选择不同设备上的智能体建群。右上角齿轮打开智能体设置，左下角可以管理账户、设备和模型。查看[工作台截图和使用说明](docs/workspace.md)。
 
@@ -56,7 +56,7 @@ B、C 在核验身份后通过 QUIC 直连，这条链路上的正文和结果�
 
 **Android 内测版**可用手机查看同账号电脑上的智能体、发起私聊、跨设备建群和提交协作目标。Flutter 工作台连接独立的 `:harness` 服务进程。服务持有 [Rust Harness](docs/engineering.md) 和工作区写锁。手机创建的群由手机调度，请在协作期间保持前台。退到后台会暂停投递，返回时重新同步。已经送达电脑的推理可独立完成。模型、资料授权和附近发现仍由桌面端提供。详见[移动端构建、生命周期与验证](docs/mobile.md)。
 
-[共享成员规则](crates/cluster)已和运行时一起通过六个 Rust 目标的编译检查。Linux 有局域网配对与账号中继两条通路。[macOS](apps/client/README.md#macos-桌面体验) 同用独立桌面 Host，ARM64 和 Intel 通过交叉检查。Android 和 [Windows](docs/windows.md) 使用账号中继，Windows 已在 Wine 中运行 Flutter 窗口和独立 Harness。iOS 已接入前台控制端及系统钥匙串，Swift 队列在 Linux 上通过回归，待 Xcode 与真机验收。[鸿蒙](docs/ohos.md) 已接入前台控制端并构建 OpenHarmony ARM64 未签名 HAP，待商业版 SDK 与真机验收。
+[共享成员规则](crates/cluster)已和运行时一起通过六个 Rust 目标的编译检查。Linux 有局域网配对与账号中继两条通路。[macOS](apps/client/README.md#macos-桌面体验) 同用独立桌面 Host，ARM64 和 Intel 通过交叉检查。Android 和 [Windows](docs/windows.md) 使用账号中继，Windows 已在 Wine 中运行 Flutter 窗口和独立 Harness。iOS 已接入前台控制端及系统钥匙串，Swift 队列在 Linux 上通过回归，待 Xcode 与真机验收。[鸿蒙](docs/ohos.md) 已构建 OpenHarmony ARM64 未签名 HAP，后续工作暂缓。
 
 ## 任务与记录
 

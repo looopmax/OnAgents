@@ -42,3 +42,51 @@ python3 tool/sign_android.py --certificate-sha256 "$CERT_SHA256" check "$NEW_DIS
 - 本次运行使用独立临时测试证书。ARMv7、ARM64、x86_64 分别生成 `1009`、`2009`、`4009`。错误指纹会在写出安装包前失败。日常调试签名不能通过分发检查。
 - Android 7.1 x86_64 模拟器在临时磁盘中拒绝了不同证书的覆盖安装。用本次源码和同一把测试密钥生成 `4008`、`4009`，依序安装。升级前后应用 UID、首次安装时间不变。GitHub 登录页和独立 Harness 均可用，拒绝回调、重新激活和退后台恢复通过。尝试安装 `4008` 返回 `INSTALL_FAILED_VERSION_DOWNGRADE`，当前版本保持 `4009`。
 - 这次测试验证系统安装策略。未验证历史数据迁移、生产证书、应用商店签名、真实 GitHub 授权或所有 Android 设备。真实回退应使用原签名和更高版本代码发布兼容的修复包，保留现有数据。不要靠卸载或强制降级处理。
+
+## Linux 离线签名与升级
+
+适用于 Linux x86-64 上的完整桌面包。客户端和独立 Harness 一起切换。检查与安装需要 Python 3.11 以上版本及 `cryptography`（本轮使用 50.0.0）。更新工具不联网下载。发布方通过可信渠道预置更新工具和 Ed25519 公钥。接收方不应把随待测下载一起收到的公钥视为独立的信任依据。
+
+### 构建和签名
+
+在构建机使用只含项目地址与可发布密钥的[登录配置](supabase-account.md)。每次发布都增加 `apps/client/pubspec.yaml` 的构建号。将完整归档交给签名机，归档内的 `data/release.json` 记录应用、平台、版本、构建号、工作区版本和登录配置状态。未配置 GitHub 的开发包无法发布。
+
+```sh
+python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json
+python3 tool/test_linux_release.py
+```
+
+签名机核对来源、版本和测试记录。以下示例的 `$PACKAGE` 是传入的完整归档，`$MANIFEST` 是新文件。预览版和正式版使用不同的密钥与安装目录。私钥为仓库外仅属主可读的 PEM 文件。正式通道必须使用加密密钥，只在签名进程中注入 `ONAGENTS_RELEASE_PASSPHRASE`。清单最长有效 90 天。
+
+```sh
+python3 tool/release_linux.py sign --channel preview --days 30 \
+  --private-key "$PRIVATE_KEY" --package "$PACKAGE" --manifest "$MANIFEST"
+```
+
+### 核验、安装与恢复
+
+将 `$PUBLIC_KEY` 指向独立取得的受信公钥。先验签。等待任务完成，在「设置 → 设备与 Harness」停止本机服务，关闭应用后再安装。已运行的服务和客户端都会阻止版本切换。
+
+```sh
+python3 tool/release_linux.py verify --channel preview --public-key "$PUBLIC_KEY" \
+  --package "$PACKAGE" --manifest "$MANIFEST"
+python3 tool/release_linux.py install --channel preview --public-key "$PUBLIC_KEY" \
+  --package "$PACKAGE" --manifest "$MANIFEST"
+"$HOME/.local/opt/onagents/current/onagents"
+```
+
+安装包大小限制为 256 MiB，解压后最多 512 MiB。安装器核验签名、通道、时间、包哈希和应用标识，将新版本放入独立私有目录。它用临时 HOME 启动候选 Harness 并检查进程身份与 v3 快照，成功后原子切换 `current`。运行数据不经过更新目录。自定义安装位置时，为安装与回滚指定同一个 `--root`。
+
+如果新版本有问题，等任务结束后再次停服务并关窗口。下面的命令只允许回到上一次成功安装且签名仍有效的包。它从已验签的归档重新解压和试启动，保留历史最高构建号。回滚后修复版必须比历史最高构建号更高。工具保留旧版本目录，不自动清理。丢失 `current` 或历史损坏时停止更新，应核对备份后恢复完整安装目录。
+
+```sh
+python3 tool/release_linux.py rollback --channel preview --public-key "$PUBLIC_KEY"
+```
+
+目前只接受工作区 v5，回滚仅切换程序文件。数据库迁移和备份见[工作区升级](harness.md#工作区升级到-v5)。本轮未验证生产密钥、签名轮换、跨数据库版本回退、后台分发或同一系统用户篡改本机状态后的恢复。
+
+### 已复核的结果
+
+- 使用临时预览密钥、独立 HOME 和网络命名空间，从 `0.6.0+8` 的测试构建升级到实际的 `0.6.0+9`，重新启动并回滚到 `+8`。核对 Flutter 运行文件，重复安装 `+9` 被拒绝，未打开用户工作区。
+- 从 `current` 实际启动新版桌面客户端，有无 D-Bus 两种情况下均通过启动竞争、最小化、唤回、冻结及终止客户端、重连和服务恢复测试。
+- [异常测试](../tool/test_linux_release.py)覆盖篡改、过期、错误公钥和通道、危险归档、缺失入口、运行锁冲突、启动失败和原子切换前后中断。

@@ -62,6 +62,13 @@ python3 tool/check_architecture.py
 python3 tool/test_architecture.py
 python3 tool/test_supabase_login.py
 python3 tool/test_android_signing.py
+if [[ "$(uname -s)" == Linux ]]; then
+  if python3 -c 'import sys, cryptography; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+    python3 tool/test_linux_release.py
+  else
+    echo 'Skipping signed Linux update checks (install Python 3.11+ and cryptography per docs/release.md).'
+  fi
+fi
 python3 tool/test_ohos_build.py
 case "$(uname -s)" in
   Linux|Darwin) python3 tool/test_macos_build.py ;;

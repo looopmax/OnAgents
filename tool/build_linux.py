@@ -16,7 +16,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from client_config import validate_config
+from client_config import client_version, validate_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,10 +85,15 @@ def main() -> None:
         shutil.copyfile(args.gles, BUNDLE / "lib/libGLESv2.so.2")
         shutil.copyfile(args.gles_license, BUNDLE / "licenses/libgles2.txt")
 
-    version = next(
-        line.split()[1].split("+")[0]
-        for line in (CLIENT / "pubspec.yaml").read_text(encoding="utf-8").splitlines()
-        if line.startswith("version:")
+    version, build = client_version()
+    # The signed update manifest is bound to this identity and schema.
+    receipt = {
+        "application": "dev.looopmax.onagents", "target": "linux-x64",
+        "version": version, "build": build, "workspace": 5,
+        "login": bool(args.auth_config),
+    }
+    (BUNDLE / "data/release.json").write_text(
+        json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8"
     )
     DIST.mkdir(exist_ok=True)
     archive = DIST / f"OnAgents-{version}-linux-x64.tar.gz"
