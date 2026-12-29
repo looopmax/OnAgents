@@ -40,10 +40,23 @@ fn keys(value: &serde_json::Value) -> BTreeSet<String> {
 fn assert_uid_shape(uid: &str) {
     assert!(uid.starts_with("s_"), "unexpected uid: {uid}");
     assert!((1..=128).contains(&uid.len()));
-    assert!(
-        uid.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-    );
+    assert!(uid
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+}
+
+// A pre-v4 fixture must not carry current sync tables or pending uploads.
+pub(super) fn restore_v3_schema(conn: &Connection) {
+    conn.execute_batch(
+        "DROP TABLE sync_session_uids;
+         DROP TABLE sync_dirty;
+         DROP TABLE sync_clock;
+         DROP TABLE sync_remote_sessions;
+         DROP TABLE sync_remote_events;
+         DROP TABLE sync_pull_state;
+         PRAGMA user_version=3;",
+    )
+    .unwrap();
 }
 
 #[test]
@@ -58,17 +71,7 @@ fn v3_database_migrates_to_v4_and_backfills_session_uids() {
             Ok(())
         })
         .unwrap();
-        db.conn
-            .execute_batch(
-                "DROP TABLE sync_session_uids;
-                 DROP TABLE sync_dirty;
-                 DROP TABLE sync_clock;
-                 DROP TABLE sync_remote_sessions;
-                 DROP TABLE sync_remote_events;
-                 DROP TABLE sync_pull_state;
-                 PRAGMA user_version=3;",
-            )
-            .unwrap();
+        restore_v3_schema(&db.conn);
     }
     let db = Sqlite::open(&path).unwrap();
     let version: i32 = db
@@ -87,6 +90,35 @@ fn v3_database_migrates_to_v4_and_backfills_session_uids() {
     assert_uid_shape(&uid20);
     assert_ne!(uid10, uid20);
     assert_eq!(uid10, db.session_uid(10).unwrap());
+    drop(db);
+    let db = Sqlite::open(&path).unwrap();
+    assert_eq!(uid10, db.session_uid(10).unwrap());
+    let backups = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("workspace.v3-")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(backups.len(), 1);
+    let backup =
+        Connection::open_with_flags(&backups[0], rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    assert_eq!(
+        backup
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        backup
+            .query_row("SELECT COUNT(*) FROM sessions", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
 }
 
 #[test]
@@ -279,13 +311,11 @@ fn pull_writes_only_mirror_tables_and_survives_reopen() {
             .query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
             .unwrap();
         assert_eq!((local_tasks, local_sessions, dirty), (0, 0, 0));
-        assert!(
-            target
-                .pending_session_push("target", 10)
-                .unwrap()
-                .sessions
-                .is_empty()
-        );
+        assert!(target
+            .pending_session_push("target", 10)
+            .unwrap()
+            .sessions
+            .is_empty());
     }
 
     let reopened = Sqlite::open(&target_path).unwrap();
@@ -316,7 +346,10 @@ fn local_session_continuation_requires_eligible_latest_turn() {
     })
     .unwrap();
     let uid = db.session_uid(1).unwrap();
-    assert!(db.local_session_continuation(&uid).unwrap().is_none(), "running task is not continuable");
+    assert!(
+        db.local_session_continuation(&uid).unwrap().is_none(),
+        "running task is not continuable"
+    );
     rec.task.row.as_mut().unwrap().stage = Stage::Accepted as i32;
     db.transaction(|j| {
         j.save(&rec)?;
@@ -324,5 +357,8 @@ fn local_session_continuation_requires_eligible_latest_turn() {
     })
     .unwrap();
     assert_eq!(db.local_session_continuation(&uid).unwrap(), Some((1, 1)));
-    assert!(db.local_session_continuation("s_nonexistent").unwrap().is_none());
+    assert!(db
+        .local_session_continuation("s_nonexistent")
+        .unwrap()
+        .is_none());
 }

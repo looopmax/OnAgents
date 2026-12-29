@@ -138,7 +138,7 @@ impl Sqlite {
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
         }
-        if version == 1 || version == 2 {
+        if (1..=3).contains(&version) {
             backup_before_upgrade(&conn, path, version)?;
         }
         if version < 2 {

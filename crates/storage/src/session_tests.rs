@@ -666,11 +666,22 @@ fn v2_imports_remain_independent_and_only_explicit_continuation_seeds_the_cache(
             .unwrap();
         originals.push(bytes);
     }
+    super::sync_tests::restore_v3_schema(&store.storage().conn);
     store.storage().conn.execute_batch(
         "DROP TABLE session_events;DROP TABLE sessions;DROP TABLE local_device;PRAGMA user_version=2;"
     ).unwrap();
     drop(store);
     let mut store = open(&path).unwrap();
+    let db = store.storage();
+    assert_ne!(
+        db.session_uid(first.0).unwrap(),
+        db.session_uid(second.0).unwrap()
+    );
+    assert!(db
+        .pending_session_push("device", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
     for (id, _) in [first, second] {
         let view = store.snapshot(id, 0).unwrap();
         let imported = view.session.unwrap();
