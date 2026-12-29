@@ -2,9 +2,9 @@
 
 Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立的 `dev.looopmax.onagents:harness` 进程运行共享 Rust Harness，独占工作区写锁。两者使用同一应用 UID。进程隔离让服务可以在 UI 无响应时完成已接收的工作，两端仍共享应用沙箱。
 
-手机可以离线管理本机、成员和小组。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
+手机启动后展示[登录与本机 Harness 状态](screenshots/github-android.png)。登录与恢复会话需要联网。登录有效期间可以在本地管理设备、智能体和群组，保存聊天草稿。正常退到后台时释放写锁，回来后重新读取工作区。手机端还没有接入模型推理、文件授权、附近发现或多 Host 联网。
 
-| 工作区打开后 | 主动停止后 |
+| 历史版本的任务工作区 | 主动停止后 |
 | --- | --- |
 | <img src="screenshots/android-harness-042.png" alt="Android 本机工作台展示已保存的成员" width="264"> | <img src="screenshots/android-harness-stop-042.png" alt="手动停止后只能显式重启服务" width="264"> |
 
@@ -36,7 +36,7 @@ flowchart LR
 - [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。主线程只处理可见性、绑定和回执。串行 IPC 队列等待 [Binder 连接](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessBinding.kt)，跨引擎保持发送顺序。连接意外指向本地对象时拒绝调用。
 - [服务](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt)在[清单](../apps/client/android/app/src/main/AndroidManifest.xml)中设为非导出。只有[服务端](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessEndpoint.kt)加载 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。[IHarness.aidl](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl)传递最多 64 KiB 的命令。`exchange` 执行一次并返回长度。客户端用 `read` 每次拉取最多 48 KiB，整条回执不超过 1 MiB。每次读取都检查凭据和偏移，新命令或新凭据会使上一条回执失效。服务不会持锁等待 UI 消费数据。
 - [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
-- `Snapshot.capabilities` 声明推理、模型管理与附近发现三项集成。旧版 v3 桌面服务缺少此字段时保留原入口，嵌入端缺少时默认关闭。能力只控制展示。每个请求仍由 Harness 在事务内核验，缺少能力的请求不会占用额度或写入成功回执。
+- `Snapshot.capabilities` 声明推理、模型管理、附近发现与本机会话。旧版 v3 服务未声明 `conversations` 时保留原任务入口。能力只控制展示。每个请求仍由 Harness 核验，缺少能力的请求不会占用额度或写入成功回执。
 
 ## 生命周期与单例
 

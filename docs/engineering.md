@@ -6,6 +6,8 @@
 
 | 要改什么 | 入口 | 哪一层拥有决定权 |
 | --- | --- | --- |
+| GitHub 登录和会话恢复 | [登录页](../apps/client/lib/auth/login_page.dart)、[平台适配](../packages/platform/lib/src/auth) | 客户端拉起浏览器并验证 GitHub 身份。桌面端令牌由独立 Host 续期，Android 凭据仅由客户端管理 |
+| 按设备查看智能体、私聊和群组 | [工作台](../apps/client/lib/workspace)、[会话存储](../crates/storage/src/conversations.rs) | 客户端管理交互，Harness 通过本机协议管理记录、修订和模型调用，禁止从 P2P 直接提交本机会话命令 |
 | 任务、设备、会话或控件的消息格式 | [protocols](../protocols/README.md) | Protobuf 定义是唯一来源。Rust 构建时生成，Dart 生成文件随源码提交 |
 | 类型、交互定义和回答校验 | [core](../crates/core/src) | 校验控件与表单身份，拒绝未知行为 |
 | 一次运行的开始、推进、取消、暂停和结束 | [runtime](../crates/runtime/src) | Harness 持有活动任务，验证每次模型回调的归属 |
@@ -22,7 +24,7 @@
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
 | 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
 | Android Client 与服务 | [Android 原生端](../apps/client/android/app/src/main) | 客户端串行处理 Binder 请求。独立服务取得私有目录、调用 JNI、维护写锁，详见[移动端接入](mobile.md) |
-| 单例、进程、IPC、模型安装、子进程、定时器 | [apps/host/src/linux](../apps/host/src/linux) | Linux 进程负责系统资源与调用方身份，实际推理由隔离的工作进程执行 |
+| 单例、进程、IPC、模型安装、子进程、定时器 | [apps/host/src/desktop](../apps/host/src/desktop) | Linux 进程负责系统资源与调用方身份，实际推理由隔离的工作进程执行 |
 | 协议、命令、连接、重连和回执 | [client_sdk](../packages/client_sdk/lib) | 纯 Dart，向上提供状态流，向下依赖可注入的传输接口 |
 | 系统通信、原生文件选择与导出 | [platform](../packages/platform/lib) | Linux Unix 套接字、相邻进程启动、移动通道和系统选择器。文件选择不代表读取许可 |
 | 主题、插画、头像、通用面板 | [ui](../packages/ui/lib) | 只接收展示数据。设备分工示例有独立模拟标识，无法提交真实命令 |
@@ -77,7 +79,7 @@ flowchart TB
 
 ## 给新的宿主接入 Harness
 
-可执行参考是 [进程内调用与回执](../tests/embedded/harness.rs)、[文档提供方与授权测试](../tests/embedded/grants.rs)和 [Linux 异步驱动](../apps/host/src/linux/service.rs)。
+可执行参考是 [进程内调用与回执](../tests/embedded/harness.rs)、[文档提供方与授权测试](../tests/embedded/grants.rs)和 [Linux 异步驱动](../apps/host/src/desktop/service.rs)。
 
 1. 宿主在私有工作区打开一个写入器，接入 `Harness::new(repository, files)`。默认用 `NoFiles`，未接入权限机制时拒绝所有资料操作。每个工作区串行提交，禁止一个窗口或一个成员自行创建执行器。
 2. 对已验证调用方的命令正文执行 `Request::decode`。将 `Environment` 和可变 Harness 交给 `request.submit`。进程内接入可从 `Environment::embedded` 开始，显式声明模型可用性。此配置关闭安装和附近发现。

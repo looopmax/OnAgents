@@ -36,12 +36,12 @@ flowchart TB
     N <-->|授权文本、回执与已分享结果| B["另一台 Host"]
 ```
 
-同名模块在各进程内分别装配，图中共享的是库代码。每台设备有自己的数据目录和写入者。Linux 上的 Host 负责启动和取消推理进程。网络层只能交出已记录为获准的文本任务，执行入口在[受信宿主](../apps/host/src/linux/service.rs)。这条路径不携带本机工具、资料、历史或动态表单。
+同名模块在各进程内分别装配，图中共享的是库代码。每台设备有自己的数据目录和写入者。Linux 上的 Host 负责启动和取消推理进程。网络层只能交出已记录为获准的文本任务，执行入口在[受信宿主](../apps/host/src/desktop/service.rs)。这条路径不携带本机工具、资料、历史或动态表单。
 
 | 领域 | 实现证据 | 当前边界 |
 | --- | --- | --- |
 | 运行时独立性 | [runtime](../crates/runtime/src/lib.rs)、[仓库接口](../crates/scheduler/src/repository.rs)、[无界面接入测试](../tests/embedded/harness.rs) | 运行时、桥和集群规则可单独构建。SQLite、网络、推理后端由宿主装配。启动无 Bun、TypeScript、Wasm 或第三方智能体依赖 |
-| 进程与单例 | [Linux 入口](../apps/host/src/linux/mod.rs)、[客户端唤回](../apps/client/linux/runner/my_application.cc)、[Android 生命周期](mobile.md) | 以同一操作系统用户为范围。Linux 同用户 IPC、独占写锁、自动连接或启动，关闭 UI 后可继续执行。Android 服务受系统回收约束 |
+| 进程与单例 | [Linux 入口](../apps/host/src/desktop/mod.rs)、[客户端唤回](../apps/client/linux/runner/my_application.cc)、[Android 生命周期](mobile.md) | 以同一操作系统用户为范围。Linux 同用户 IPC、独占写锁、自动连接或启动，关闭 UI 后可继续执行。Android 服务受系统回收约束 |
 | 运行循环 | [调度决策](../crates/scheduler/src/agent_loop.rs)、[执行凭据](../crates/runtime/src/run.rs)、[单次文本执行](../crates/runtime/src/isolated.rs) | 本机与远端共用一个执行位置。本机任务累计最多 12 次调用和 15 分钟执行时间。支持等待用户、恢复、取消、拒绝迟到回调。当前只支持受限流程 |
 | 会话与压缩 | [事件存储](../crates/storage/src/sessions.rs)、[上下文选取](../crates/memory/src/lib.rs) | 按完整问答对选取近期内容和较早节选，可从原文重建。节选可能丢细节。远端收件箱没有写入本机群史的权限 |
 | 自定义交互 | [UI 协议](../protocols/agent_ui.proto)、[校验](../crates/core/src/agent_ui.rs)、[渲染](../packages/chat/lib/src/surface.dart) | 6 类字段，每次最多 6 个字段和 3 个动作。校验表单身份和回答，文件审批走独立路径。模型不能下发任意代码，结构合法也不保证提问合理 |

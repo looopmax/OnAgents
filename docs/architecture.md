@@ -6,7 +6,11 @@
 
 ## 运行边界与选型
 
-采用 [Flutter 六端客户端](clients.md)。Rust Harness 负责调度和授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite（WAL）保存数据。Linux 把私钥保存在私有目录的独立信任库中，尚需接入系统安全存储。首版不依赖云端控制服务。单机即可起步，见[设备互联与网络边界](connectivity.md)。
+采用 [Flutter 六端客户端](clients.md)。Rust Harness 负责调度和授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite（WAL）保存数据。Linux 把私钥保存在私有目录的独立信任库中，尚需接入系统安全存储。
+
+生产客户端通过 [Supabase Auth](supabase-account.md) 完成 GitHub 登录和会话核验。冷启动恢复登录需要联网。桌面 Host 可用账号目录协调同账号设备的自动配对与打洞。已配对 Host 的局域网直连和本机执行独立于登录服务，详见[设备互联与网络边界](connectivity.md)。
+
+[工作台](workspace.md)通过本机协议操作按账户划分的私聊、群组和草稿。存储与任务库、设备信任库分开。跨设备开放智能体时只发布可见目录，群历史和私聊记录不随目录分发。远端处理仍需经过直连投递、接收端授权及回传审核。
 
 ### 目标部署方式
 
