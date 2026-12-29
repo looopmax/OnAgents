@@ -158,7 +158,7 @@ cargo test --locked -p onagents-network
 
 ## 6. 边界与失败模式（如实说明）
 
-- **对称型 NAT（Symmetric NAT）与严格 CGNAT**：这类 NAT 给不同目的地址分配不同源端口，仅靠 STUN 观测到的映射端口无法预测对端真实端口，UDP 打洞大概率超时。由于本方案明确不引入 TURN 中继或任何中转服务器，打洞会在预算超时（默认 8s）后放弃并记录「NAT 打洞超时，已保留局域网直连路径」，不会自动回退到第三方代理。两台设备处于同一局域网时，局域网直连始终可用，不受 NAT 类型影响。
+- **对称型 NAT 与严格 CGNAT** 可能针对不同目的地址分配不同源端口。UDP 打洞超时后保留局域网直连路径。当前没有通用 TURN 中继，跨设备会话接续可通过第 8 节的 Supabase 加密信封传输。
 - **NAT 非端口保留（外部端口与内网端口不同）**：无第三方 STUN 时默认只上报 `公网IP:本地端口`；端口保留型 NAT 可直接命中，端口重排型 NAT 单地址端口互探可能猜不中。对端真实映射地址一旦收到对端探测包，会通过 peer-reflexive 学习（`punch.rs` 中高优先级 `learned` 队列不受候选上限挤占，主动重传探测）快速收敛；端口完全不保留且无法首轮互达时需显式配置 `stun_servers` 或走中继/协调器队列兜底。
 - **运营商/企业防火墙拦截非 47719 端口 UDP**：打洞使用临时 UDP 端口，若网络仅放行固定端口出站则无法建立。局域网原有监听端口规则不变。
 - **已建立连接的 IP 迁移**：QUIC 配置禁用了连接迁移（`migration(false)`），Wi-Fi 切换到蜂窝网后需重新触发打洞；旧连接在 12 秒空闲超时后自动回收。
@@ -166,9 +166,9 @@ cargo test --locked -p onagents-network
 - **本机代理提示**：macOS 系统代理若指向未运行的本地代理（如 `127.0.0.1:7890`），Python `urllib` 会自动读取该代理导致 `Connection refused`（`curl` 默认不走系统代理所以正常）。可关闭系统代理，或运行登录脚本时禁用代理 opener。
 
 
-## 8. 单 Edge Function 加密信封中继与 Session 增量同步（`work` 分支已落地）
+## 8. 单 Edge Function 加密信封中继与会话增量同步
 
-在“只有 Supabase 一个中心化 Edge Function（`coordinator`）”的前提下，跨内网互联拆成两层：P2P UDP 打洞直连优先，打不通时走 Supabase 原生的加密信封通道兜底。不引入自建 VPS、第三方 STUN 依赖或 FRPM 中心中继。
+桌面 Host 可以通过局域网或 UDP 打洞建立 P2P 连接。跨设备任务接续通过 Supabase 的 `coordinator` 函数传递加密信封。任务记录与会话记忆另行增量同步，云端可读取这些 JSON 内容，客户端读取受账号行级权限限制。信封中继仅覆盖接入它的消息类型。
 
 ### 8.1 数据库迁移与权限
 
@@ -206,7 +206,7 @@ cargo test --locked -p onagents-network
   - **session 拉取**：每 15 秒用 PostgREST GET 直接读 `agent_session_events`（`id > cursor`）与 `agent_sessions` 写入本地镜像，**0 次 Edge Function 调用**。
   - **加密信封收发**：发送由 Host 内部调用 `queue_relay_send(to_device_id, kind, payload)`（封装 `relay.push`，每次真实发送 1 次函数调用）；收件通过 PostgREST GET `relay_envelopes`（空闲 20 秒、近 60 秒内有信封活动时 4 秒自适应间隔），解密后入 `inbox()`，游标持久化到 `relay-cursor.json` 跨重启不重复拉取。尚未为 Flutter UI 新增中继面板（保持原版 `LocalPage` 工作台边界），调用入口保留在 Host Rust 层供后续接入。
 
-### 8.5 协调器配额瘦身（代码在 `work` 分支已通过测试，需用新 Host 二进制重启后生效）
+### 8.5 降低协调器调用频率
 
 - 修复了 `coordinator.rs` 中 `group.list` 200 后把 `last_list_groups` 置 `None` 导致每 120ms（约 8.3 次/秒）狂调 Edge Function 的缺陷：该循环一台机器一个月原本会烧掉约 **2,100 万次**函数调用。
 - 现在 `group.list` 改为 PostgREST `GET /rest/v1/groups?select=group_id`（15 秒一次，0 次 Edge Function）；每个群的 `group.sync` 前先用 PostgREST 轻量查 `groups.last_seq,revision`，与上次成功同步的版本一致就跳过 `group.sync`（0 次函数调用、不读大表），版本变化才调 `group.sync`；404 自动清除本地陈旧群快照。
@@ -220,11 +220,11 @@ cargo test --locked -p onagents-network
 
 ### 8.7 已知边界
 
-- **跨公网“首次配对”仍限局域网**：`Links` 的邀请码与首次 `Claim` 仍要求私网 IP 和 `47719` 端口（安全约束 `allowed()`），跨公网打洞目前面向同账号已配对/已互信设备的直连链路增强；跨公网首次加入空间尚未放开公网邀请端点。
+- **首次配对**保留 `Links` 对局域网邀请地址的检查。同账号跨网设备可通过第 9.2 节的信令和打洞流程发起配对，仍需在不同公网实测。
 - **对称型 NAT 无 UDP 中继**：对称 NAT 下裸 UDP 打洞本身不可保证，且 Edge Function 不支持 UDP socket，无法做 TURN；此类网络下跨设备协作通过协调器任务队列（HTTPS）与上述加密信封通道兜底。
 
 
-## 9. 第二批加固与跨设备接续闭环（`work` 分支，实机验证）
+## 9. 跨公网配对与跨设备会话接续
 
 ### 9.1 代码审查 P1/P2 修复清单
 
