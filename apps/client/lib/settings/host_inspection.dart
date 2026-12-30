@@ -7,6 +7,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
 import '../workspace/devices.dart';
+import 'acp_details.dart';
 
 /// An account route is independent of direct pairing. Opening the sheet only
 /// checks the local Harness. Asking the peer is always a separate action.
@@ -291,6 +292,7 @@ class _HostInspectionState extends State<_HostInspection> {
           ),
           detail('模型接口', info.apiConfigured ? '已配置' : '未配置'),
           detail('当前工作', workload(info.work)),
+          AcpDetails(service: info.hasAcp() ? info.acp : null),
           const SizedBox(height: 6),
         ],
         Text(

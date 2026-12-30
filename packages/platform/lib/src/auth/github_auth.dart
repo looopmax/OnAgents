@@ -204,6 +204,15 @@ class GitHubLogin implements GitHubAuth {
         }
         rethrow;
       }
+      // Window activation is best effort. A missing native handler must
+      // never revoke a session that has already been committed.
+      if (_epoch == epoch && _session != null) {
+        try {
+          await platform.signInCompleted();
+        } catch (_) {
+          // The user can still return to the signed-in window manually.
+        }
+      }
     } on TimeoutException {
       throw AuthProblem.timeout;
     } on AuthProblem {

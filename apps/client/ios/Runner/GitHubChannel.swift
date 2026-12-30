@@ -138,9 +138,11 @@ final class GitHubChannel: NSObject, SFSafariViewControllerDelegate {
     browser = nil
   }
 
-  func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-    guard controller === browser else { return }
-    browser = nil
-    channel.invokeMethod("browserClosed", arguments: nil)
+  nonisolated func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+    Task { @MainActor [weak self] in
+      guard let self = self, controller === self.browser else { return }
+      self.browser = nil
+      self.channel.invokeMethod("browserClosed", arguments: nil)
+    }
   }
 }

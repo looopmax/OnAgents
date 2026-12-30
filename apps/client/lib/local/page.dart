@@ -4,10 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/model_settings_page.dart';
-import '../settings/remote_sessions_page.dart';
 import '../devices/devices.dart';
-import '../collaboration/desk.dart';
-import '../collaboration/status.dart' show collaborationCaption;
 import 'setup.dart';
 import 'task.dart';
 import 'team_form.dart';
@@ -25,16 +22,6 @@ class LocalPage extends StatefulWidget {
 class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   late final LocalSession session;
   bool drafting = false;
-  String? activeSpace;
-  bool get collaborating =>
-      session.online &&
-      activeSpace != null &&
-      session.view?.hosts.hasCollaboration() == true &&
-      activeSpace == session.view?.hosts.spaceId;
-  void openSpace() {
-    closeMenu();
-    setState(() => activeSpace = session.view?.hosts.spaceId);
-  }
 
   int? composingFor;
   final entries = <int, LocalEntry>{};
@@ -120,7 +107,6 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     if (mounted && session.task?.row.id == id) {
       setState(() {
         drafting = false;
-        activeSpace = null;
       });
     }
   }
@@ -133,7 +119,6 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     }
     closeMenu();
     setState(() {
-      activeSpace = null;
       drafting = true;
       composingFor = team?.id;
     });
@@ -164,7 +149,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   Widget _sidebar() {
     final view = session.online ? session.view : null;
     final member = view?.hasMember() == true ? view!.member : null;
-    final current = drafting || collaborating ? null : session.task?.row.id;
+    final current = drafting ? null : session.task?.row.id;
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -240,21 +225,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         trailing: LucideIcons.chevronRight,
                         onTap: () {
                           closeMenu();
-                          showDevices(context, session, openSpace: openSpace);
+                          showDevices(context, session);
                         },
-                      ),
-                    if (view.hosts.hasCollaboration())
-                      _Nav(
-                        key: const ValueKey('collaboration'),
-                        leading: const Icon(
-                          LucideIcons.messagesSquare,
-                          color: navText,
-                          size: 22,
-                        ),
-                        title: '跨设备协作',
-                        caption: collaborationCaption(view.hosts),
-                        selected: collaborating,
-                        onTap: openSpace,
                       ),
                     if (session.supportsModels)
                       _Nav(
@@ -286,22 +258,6 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         );
                       },
                     ),
-                    if (!session.embedded)
-                      _Nav(
-                        key: const ValueKey('remote-sessions'),
-                        leading: const Icon(LucideIcons.cloud, color: navText),
-                        title: '跨设备会话',
-                        caption: '同步查看 / 接续输入',
-                        trailing: LucideIcons.chevronRight,
-                        onTap: () {
-                          closeMenu();
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const RemoteSessionsPage(),
-                            ),
-                          );
-                        },
-                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 16,
@@ -350,11 +306,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           key: ValueKey('team-${team.id}'),
                           leading: TeamPortrait(team),
                           title: team.name,
-                          selected:
-                              !collaborating &&
-                              (drafting
-                                  ? composingFor == team.id
-                                  : session.task?.row.teamId == team.id),
+                          selected: drafting
+                              ? composingFor == team.id
+                              : session.task?.row.teamId == team.id,
                           caption: view.pendingByTeam.containsKey(team.id)
                               ? '继续任务'
                               : '3 位成员',
@@ -513,13 +467,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               icon: const Icon(LucideIcons.menu),
               tooltip: '打开导航',
             ),
-          if (collaborating)
-            IconButton(
-              onPressed: () => setState(() => activeSpace = null),
-              tooltip: '返回本机工作台',
-              icon: const Icon(LucideIcons.arrowLeft),
-            )
-          else if ((task != null || group != null) && !compact) ...[
+          if ((task != null || group != null) && !compact) ...[
             if (group != null)
               TeamPortrait(group, size: 39)
             else
@@ -532,9 +480,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  collaborating
-                      ? '跨设备协作'
-                      : group?.name ?? task?.member.name ?? '本机工作台',
+                  group?.name ?? task?.member.name ?? '本机工作台',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: type(18, weight: FontWeight.w700),
@@ -568,15 +514,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
           if (online) ...[
             if (compact && session.view!.hasDevice())
               IconButton(
-                onPressed: () =>
-                    showDevices(context, session, openSpace: openSpace),
+                onPressed: () => showDevices(context, session),
                 tooltip: '我的设备',
                 icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
               ),
-            if (compact &&
-                !collaborating &&
-                session.ready &&
-                session.view!.hasMember())
+            if (compact && session.ready && session.view!.hasMember())
               IconButton(
                 onPressed: () => compose(),
                 icon: const Icon(LucideIcons.plus),
@@ -656,13 +598,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     ),
                   Expanded(
-                    child: collaborating
-                        ? CollaborationDesk(
-                            session,
-                            key: ValueKey(activeSpace),
-                            create: () => editMember(context, session),
-                          )
-                        : task != null
+                    child: task != null
                         ? LocalTaskPage(
                             session,
                             task,

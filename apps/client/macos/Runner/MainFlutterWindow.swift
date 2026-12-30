@@ -13,7 +13,22 @@ class MainFlutterWindow: NSWindow {
   private func registerGitHub(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/github.v1", binaryMessenger: messenger)
-    channel.setMethodCallHandler { call, result in
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "activate" {
+        guard let self, call.arguments == nil else {
+          result(FlutterError(code: "invalid", message: nil, details: nil))
+          return
+        }
+        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        self.restoreMainWindow()
+        if #available(macOS 14.0, *) {
+          _ = NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+        } else {
+          NSApp.activate(ignoringOtherApps: true)
+        }
+        result(nil)
+        return
+      }
       guard call.method == "open" else {
         result(FlutterMethodNotImplemented)
         return

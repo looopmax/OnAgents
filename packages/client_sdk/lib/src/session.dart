@@ -13,10 +13,17 @@ const _workingStages = {
 };
 
 class LocalSession {
-  LocalSession(this.transport, {this.requireDeviceOnly = false});
+  LocalSession(this.transport, {this.requireDeviceOnly = false}) {
+    if (transport case DeviceProfileChangeSource source) {
+      _deviceProfileSubscription = source.deviceProfileChanges.listen(
+        _applyDeviceProfile,
+      );
+    }
+  }
   final bool requireDeviceOnly;
   final LocalTransport transport;
   final _changes = StreamController<void>.broadcast();
+  StreamSubscription<DeviceProfile>? _deviceProfileSubscription;
 
   /// Listen for invalidations and read the current snapshot from this session.
   Stream<void> get changes => _changes.stream;
@@ -195,6 +202,19 @@ class LocalSession {
       online = false;
       _stopped = embedded;
     }
+  }
+
+  void _applyDeviceProfile(DeviceProfile profile) {
+    final current = view;
+    if (_disposed ||
+        current == null ||
+        !current.hasDevice() ||
+        profile.id != current.device.id ||
+        profile.revision <= current.device.revision) {
+      return;
+    }
+    view = current.deepCopy()..device = profile.deepCopy();
+    _notify();
   }
 
   /// The primary client probes first. Only a missing listener permits one
@@ -459,6 +479,7 @@ class LocalSession {
     _disposed = true;
     if (embedded) (transport as ForegroundTransport).pauseSync();
     _timer?.cancel();
+    unawaited(_deviceProfileSubscription?.cancel());
     unawaited(_changes.close());
   }
 }

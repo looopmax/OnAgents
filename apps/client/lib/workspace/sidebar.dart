@@ -3,7 +3,6 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../settings/remote_sessions_page.dart';
 import 'chat_search.dart';
 import 'controller.dart';
 import 'devices.dart';
@@ -20,8 +19,6 @@ class WorkspaceSidebar extends StatefulWidget {
     required this.devices,
     required this.openRemote,
     required this.remote,
-    required this.history,
-    required this.inbox,
     required this.onRemoteDevice,
   });
   final WorkspaceController state;
@@ -33,9 +30,7 @@ class WorkspaceSidebar extends StatefulWidget {
       createGroup,
       openSettings,
       openAccount,
-      devices,
-      history,
-      inbox;
+      devices;
   @override
   State<WorkspaceSidebar> createState() => _SidebarState();
 }
@@ -364,8 +359,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
 
   @override
   Widget build(BuildContext context) {
-    final hosts = state.session.view?.hosts;
-    final hub = hosts?.collaboration;
+    final hub = state.session.view?.hosts.collaboration;
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -476,21 +470,6 @@ class _SidebarState extends State<WorkspaceSidebar> {
                 ],
               ),
             ),
-            if (hub != null &&
-                hosts!.hasCollaboration() &&
-                (hosts.peers.isNotEmpty || hub.entries.isNotEmpty))
-              _entry(
-                const ValueKey('collaboration'),
-                LucideIcons.messagesSquare,
-                '跨设备协作',
-                widget.inbox,
-              ),
-            _entry(
-              const ValueKey('history'),
-              LucideIcons.history,
-              '任务与记录',
-              widget.history,
-            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(15, 8, 15, 0),
               child: Divider(color: Color(0x33ffffff)),
@@ -522,26 +501,6 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       ),
                     ),
                   ),
-                  if (state.book.hasTaskSync() && !state.session.embedded)
-                    IconButton(
-                      key: const ValueKey('remote-sessions-entry'),
-                      tooltip: '跨设备会话',
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const RemoteSessionsPage(),
-                        ),
-                      ),
-                      icon: const Icon(
-                        LucideIcons.cloud,
-                        size: 18,
-                        color: navText,
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 34,
-                        height: 34,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
                   const SizedBox(width: 4),
                   Container(
                     width: 1,
@@ -568,27 +527,4 @@ class _SidebarState extends State<WorkspaceSidebar> {
       ),
     );
   }
-
-  Widget _entry(Key key, IconData icon, String title, VoidCallback action) =>
-      InkWell(
-        key: key,
-        onTap: action,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 10),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: navSecondary),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  title,
-                  style: type(13, color: navText),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
 }

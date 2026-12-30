@@ -148,6 +148,22 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  testWidgets('local workspace keeps task history without extra sync entries', (
+    t,
+  ) async {
+    await show(t, MemoryLink(fixture(Stage.REVIEW)));
+
+    expect(find.text('任务记录'), findsOneWidget);
+    expect(find.text('整理本周进展'), findsWidgets);
+    expect(find.byKey(const ValueKey('collaboration')), findsNothing);
+    expect(find.byKey(const ValueKey('remote-sessions')), findsNothing);
+    expect(find.text('跨设备协作'), findsNothing);
+    expect(find.text('跨设备会话'), findsNothing);
+    expect(find.text('任务与记录'), findsNothing);
+
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final size in [const Size(390, 790), const Size(1320, 860)]) {
     testWidgets(
       'tool access and file approvals bind the visible model at $size',

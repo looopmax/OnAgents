@@ -15,14 +15,9 @@ import 'group_activity.dart';
 import 'private_facts.dart';
 
 class ThreadPane extends StatefulWidget {
-  const ThreadPane({
-    super.key,
-    required this.state,
-    required this.models,
-    required this.tasks,
-  });
+  const ThreadPane({super.key, required this.state, required this.models});
   final WorkspaceController state;
-  final VoidCallback models, tasks;
+  final VoidCallback models;
 
   @override
   State<ThreadPane> createState() => _ThreadPaneState();
@@ -791,19 +786,6 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ),
-                            )
-                          else
-                            TextButton.icon(
-                              onPressed: widget.tasks,
-                              style: TextButton.styleFrom(
-                                backgroundColor: surface,
-                              ),
-                              icon: const Icon(
-                                LucideIcons.flag,
-                                size: 15,
-                                color: forest,
-                              ),
-                              label: const Text('任务与记录'),
                             ),
                           if (state.privateFacts != null) FactButton(state),
                           if (group != null &&

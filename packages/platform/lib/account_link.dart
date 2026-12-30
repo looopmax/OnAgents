@@ -17,11 +17,22 @@ typedef _Request = Future<Reply> Function(Command);
 
 /// One sync worker per foreground transport. A new login never inherits the
 /// previous lease, outstanding HTTP responses, socket or retry timer.
-abstract class AccountTransport extends ForegroundTransport {
+abstract class AccountTransport extends ForegroundTransport
+    implements DeviceProfileChangeSource {
   _Worker? _worker;
   DeviceProfile? _device;
+  final _deviceProfileChanges = StreamController<DeviceProfile>.broadcast(
+    sync: true,
+  );
+  String? _deviceOwner;
+  AuthProject? _deviceProject;
+  int _snapshotGeneration = 0;
   bool _paused = false;
   int _foreground = 0;
+
+  @override
+  Stream<DeviceProfile> get deviceProfileChanges =>
+      _deviceProfileChanges.stream;
 
   void bindAccount({
     required String owner,
@@ -46,29 +57,84 @@ abstract class AccountTransport extends ForegroundTransport {
       current.wake();
       return;
     }
-    unawaited(unbindAccount());
-    final worker = _worker = _Worker(
+    final seedFirstAccount =
+        current == null && _device != null && _deviceOwner == null;
+    final previous = _worker;
+    _worker = null;
+    if (seedFirstAccount) {
+      _deviceOwner = owner;
+      _deviceProject = project;
+    } else {
+      _clearDevice();
+    }
+    if (previous != null) unawaited(previous.close());
+    late final _Worker worker;
+    worker = _Worker(
       super.request,
       owner,
       project,
       access,
       client ?? http.Client.new,
+      (device) {
+        if (_worker != worker ||
+            _paused ||
+            _deviceOwner != owner ||
+            !_sameProject(_deviceProject, project)) {
+          return;
+        }
+        final currentDevice = _device;
+        if (currentDevice == null ||
+            currentDevice.id != device.id ||
+            device.revision <= currentDevice.revision) {
+          return;
+        }
+        _device = device.deepCopy();
+        _deviceProfileChanges.add(device.deepCopy());
+      },
     );
+    _worker = worker;
     final device = _device;
-    if (!_paused && device != null) worker.start(device);
+    if (!_paused &&
+        device != null &&
+        _deviceOwner == owner &&
+        _sameProject(_deviceProject, project)) {
+      worker.start(device);
+    }
   }
 
   Future<void> unbindAccount() async {
     final previous = _worker;
     _worker = null;
+    _clearDevice();
+    _snapshotGeneration++;
     if (previous != null) await previous.close();
+  }
+
+  void _clearDevice() {
+    _device = null;
+    _deviceOwner = null;
+    _deviceProject = null;
+  }
+
+  bool _sameProject(AuthProject? a, AuthProject b) =>
+      a?.origin == b.origin && a?.key == b.key;
+
+  bool _acceptDevice(
+    DeviceProfile incoming,
+    DeviceProfile? current, {
+    required bool allowIdentityChange,
+  }) {
+    if (current == null) return true;
+    if (incoming.id != current.id) return allowIdentityChange;
+    if (incoming.revision < current.revision) return false;
+    return incoming.revision != current.revision ||
+        incoming.name == current.name;
   }
 
   @override
   void pauseSync() {
     _foreground++;
     _paused = true;
-    _device = null;
     _worker?.pause();
   }
 
@@ -86,10 +152,18 @@ abstract class AccountTransport extends ForegroundTransport {
     }
     final worker = _worker;
     final foreground = _foreground;
+    final snapshotGeneration = command.operation == Operation.SYNC
+        ? ++_snapshotGeneration
+        : null;
     if (_paused) throw const HarnessInactive();
     final inspecting = command.operation == Operation.INSPECT_HOST;
-    if (command.operation == Operation.CONVERSATION || inspecting) {
-      final owner = inspecting
+    final naming = command.operation == Operation.DEVICE_NAME;
+    final accountCommand =
+        command.operation == Operation.CONVERSATION || inspecting || naming;
+    if (accountCommand) {
+      final owner = naming
+          ? command.deviceName.owner
+          : inspecting
           ? command.inspection.owner
           : command.conversation.owner;
       if (worker == null || worker.owner != owner) {
@@ -101,19 +175,46 @@ abstract class AccountTransport extends ForegroundTransport {
       }
     }
     final reply = await super.request(command);
-    if (foreground != _foreground) throw const HarnessInactive();
+    if (foreground != _foreground || worker != _worker) {
+      throw const HarnessInactive();
+    }
+    if (snapshotGeneration != null &&
+        snapshotGeneration != _snapshotGeneration) {
+      return request(command);
+    }
     if (reply.stopping) {
       _foreground++;
       _worker?.pause();
-      _device = null;
+      _clearDevice();
     } else if (reply.hasSnapshot() &&
         reply.snapshot.capabilities.accountLink &&
         reply.snapshot.hasDevice()) {
-      _device = reply.snapshot.device.deepCopy();
-      _worker?.start(_device!);
-    } else if (command.operation == Operation.CONVERSATION || inspecting) {
+      final incoming = reply.snapshot.device;
+      final current =
+          _deviceOwner == worker?.owner &&
+              worker != null &&
+              _sameProject(_deviceProject, worker.project)
+          ? _device
+          : null;
+      if (_acceptDevice(
+        incoming,
+        current,
+        allowIdentityChange: snapshotGeneration != null,
+      )) {
+        _device = incoming.deepCopy();
+        _deviceOwner = worker?.owner;
+        _deviceProject = worker?.project;
+        worker?.start(_device!);
+      } else if (current != null && incoming.id == current.id) {
+        // LocalSession also owns a snapshot. Keep its view monotonic when an
+        // older command reply finishes after a rename.
+        reply.snapshot.device = current.deepCopy();
+      }
+    } else if (accountCommand) {
       if (worker != _worker) throw const HarnessInactive();
-      if (inspecting
+      if (naming
+          ? command.deviceName.action != DeviceNameAction.CHECK_DEVICE_NAME
+          : inspecting
           ? command.inspection.action == InspectionAction.REQUEST_HOST_STATUS
           : command.conversation.action != ConversationAction.READ_CHAT) {
         worker?.wake();
@@ -124,12 +225,20 @@ abstract class AccountTransport extends ForegroundTransport {
 }
 
 class _Worker {
-  _Worker(this.send, this.owner, this.project, this.access, this.makeClient);
+  _Worker(
+    this.send,
+    this.owner,
+    this.project,
+    this.access,
+    this.makeClient,
+    this.onDeviceRenamed,
+  );
   final _Request send;
   final String owner;
   final AuthProject project;
   String? Function() access;
   final http.Client Function() makeClient;
+  final void Function(DeviceProfile) onDeviceRenamed;
   DeviceProfile? _device;
   http.Client? _client;
   LinkState? _identity;
@@ -149,10 +258,27 @@ class _Worker {
   int _activeUntil = 0;
 
   void start(DeviceProfile device) {
-    if (_device?.name != device.name || _device?.revision != device.revision) {
-      _heartbeat = 0;
+    final current = _device;
+    if (current != null &&
+        current.id == device.id &&
+        (device.revision < current.revision ||
+            (device.revision == current.revision &&
+                device.name != current.name))) {
+      return;
     }
-    _device = device;
+    final identityChanged = current != null && current.id != device.id;
+    if (identityChanged) {
+      _dropLive();
+      _identity = null;
+      _roster = null;
+    }
+    if (identityChanged ||
+        _device?.name != device.name ||
+        _device?.revision != device.revision) {
+      _heartbeat = 0;
+      _directory = 0;
+    }
+    _device = device.deepCopy();
     if (_client == null) {
       _client = makeClient();
       wake();
@@ -498,6 +624,20 @@ class _Worker {
       _check(epoch);
       if (state.refreshDirectory) _directory = 0;
       if (state.localDeviceId != local) throw const FormatException();
+      if (state.hasRenamedDevice()) {
+        final applied = state.renamedDevice;
+        final current = _device;
+        if (current == null || applied.id != current.id) {
+          throw const FormatException();
+        }
+        if (applied.revision > current.revision) {
+          _device = applied.deepCopy();
+          onDeviceRenamed(_device!);
+          _heartbeat = 0;
+          _directory = 0;
+          _soon = true;
+        }
+      }
       if (channel == null || !channel.ready || !channel.matches(access())) {
         return;
       }

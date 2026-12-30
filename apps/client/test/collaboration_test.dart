@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents/collaboration/desk.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart';
 import 'local_test.dart' show MemoryLink, fixture, show, tap;
 
 final me = '1' * 64;
@@ -88,11 +90,47 @@ class _Peer extends MemoryLink {
   }
 }
 
+class _DeskFixture extends StatefulWidget {
+  const _DeskFixture(this.port);
+
+  final _Peer port;
+
+  @override
+  State<_DeskFixture> createState() => _DeskFixtureState();
+}
+
+class _DeskFixtureState extends State<_DeskFixture> {
+  late final session = LocalSession(widget.port)..connect();
+
+  @override
+  void dispose() {
+    session.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: StreamBuilder<void>(
+      stream: session.changes,
+      builder: (context, _) => session.view == null
+          ? const SizedBox.shrink()
+          : CollaborationDesk(session, create: () {}),
+    ),
+  );
+}
+
 Future<_Peer> _openDesk(WidgetTester t, Size size) async {
   final port = _Peer();
-  await show(t, port, size: size);
-  if (size.width < 790) await tap(t, find.byTooltip('打开导航'));
-  await tap(t, find.byKey(const ValueKey('collaboration')));
+  // Exercise delivery and approval widgets in isolation. The workspace no
+  // longer has a separate navigation destination for same-account sessions.
+  t.view.devicePixelRatio = 1;
+  t.view.physicalSize = size;
+  addTearDown(t.view.resetPhysicalSize);
+  addTearDown(t.view.resetDevicePixelRatio);
+  await t.pumpWidget(
+    MaterialApp(theme: buildTheme(), home: _DeskFixture(port)),
+  );
+  await t.pumpAndSettle();
   expect(find.text('往来记录'), findsOneWidget);
   return port;
 }
@@ -242,6 +280,16 @@ void main() {
     expect(reply.target, target);
     expect(reply.text, '收到。');
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('same-account access has no separate navigation destination', (
+    t,
+  ) async {
+    await show(t, _Peer());
+    expect(find.byKey(const ValueKey('collaboration')), findsNothing);
+    for (final title in ['跨设备会话', '跨设备协作', '任务与记录']) {
+      expect(find.text(title), findsNothing);
+    }
   });
 
   testWidgets('a presence-only Host does not advertise direct actions', (

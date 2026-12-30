@@ -23,6 +23,12 @@ abstract interface class LocalTransport {
   Future<Reply> request(Command command);
 }
 
+/// Optional transport event for a confirmed change to this installation's
+/// device profile. Consumers still validate identity and revision locally.
+abstract interface class DeviceProfileChangeSource {
+  Stream<DeviceProfile> get deviceProfileChanges;
+}
+
 const maxCommandBytes = 64 * 1024;
 const maxReplyBytes = 1024 * 1024;
 
@@ -61,6 +67,7 @@ abstract class BinaryTransport implements LocalTransport {
               reply.hasConversation(),
               reply.hasAccountLink(),
               reply.hasInspection(),
+              reply.hasDeviceName(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
@@ -69,6 +76,9 @@ abstract class BinaryTransport implements LocalTransport {
         (reply.error.isEmpty &&
             reply.hasAccountLink() !=
                 (command.operation == Operation.ACCOUNT_LINK)) ||
+        (reply.error.isEmpty &&
+            reply.hasDeviceName() !=
+                (command.operation == Operation.DEVICE_NAME)) ||
         (reply.error.isEmpty &&
             reply.hasInspection() !=
                 (command.operation == Operation.INSPECT_HOST)) ||

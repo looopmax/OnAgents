@@ -6,6 +6,8 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../collaboration/agents.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
+import 'acp_details.dart';
+import 'device_naming.dart';
 import 'host_inspection.dart';
 import 'model_overview.dart';
 import 'rows.dart';
@@ -56,7 +58,7 @@ enum SettingsSection {
     '资料与授权',
     LucideIcons.shield,
     '了解智能体可以使用哪些资料',
-    '文件 权限 访问范围 开放',
+    '文件 权限 访问范围 开放 任务同步 记录 共享',
   ),
   sync(
     '数据与隐私',
@@ -419,7 +421,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final work = [
       if (session.installing) '模型安装',
       if (snapshot.busyTask != 0) '任务 #${snapshot.busyTask}',
-      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '跨设备协作',
+      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '设备间请求处理中',
       if (state.book.pending != 0) '正在生成的聊天回复',
     ];
     final hint = work.isEmpty
@@ -612,6 +614,14 @@ class _SettingsPageState extends State<SettingsPage> {
               value: state.localStatus,
               valueColor: session.online ? teal : amber,
             ),
+            AcpDetails(
+              service: session.online && session.view?.hasAcp() == true
+                  ? session.view!.acp
+                  : null,
+              controller:
+                  session.view?.capabilities.deviceOnly == true &&
+                  !session.supportsInference,
+            ),
           ]),
           SettingsBlock('已关联设备', [
             if (state.hasDirectory)
@@ -637,6 +647,27 @@ class _SettingsPageState extends State<SettingsPage> {
                 other.name,
                 other.details,
                 key: ValueKey('settings-host-${other.id}'),
+                control:
+                    other.account != null &&
+                        canNameDevice(state, other.account!)
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              other.status,
+                              style: type(14, color: other.busy ? amber : teal),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '修改设备名称',
+                            onPressed: () =>
+                                editDeviceName(context, state, other.account!),
+                            icon: const Icon(LucideIcons.pencil, size: 16),
+                          ),
+                        ],
+                      )
+                    : null,
                 value: other.status,
                 action:
                     session.online &&
@@ -729,6 +760,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.permissions:
         return [
+          SettingsBlock('任务数据与隐私', [TaskSyncSettings(state)]),
           SettingsBlock('授权范围', [
             const SettingsRow(
               '私聊和群聊',
@@ -750,7 +782,6 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
-          SettingsBlock('任务与记录', [TaskSyncSettings(state)]),
           const SettingsBlock('工作台', [
             SettingsRow(
               '草稿和聊天记录',

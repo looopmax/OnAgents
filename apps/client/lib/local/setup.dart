@@ -75,7 +75,7 @@ Future<void> editMember(BuildContext context, LocalSession session) async {
                 session.view!.hosts.collaboration.local.any(
                       (a) => a.slot == 'primary' && a.address.isNotEmpty,
                     )
-                    ? '修改会停止开放这位智能体，使其未完成的跨设备协作失效。'
+                    ? '修改后，这位智能体将不再对配对设备开放，未完成的配对任务会失效。'
                     : '修改只对新任务生效。',
                 style: type(13, color: subtle),
               ),

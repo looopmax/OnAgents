@@ -7,7 +7,6 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/compose.dart';
-import '../collaboration/desk.dart';
 import '../collaboration/detail.dart';
 import '../collaboration/status.dart';
 import '../devices/devices.dart';
@@ -177,50 +176,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (!state.session.online || state.session.view?.hasDevice() != true) {
       return;
     }
-    showDevices(from, widget.session, openSpace: () => _inbox(from));
-  }
-
-  void _inbox(BuildContext from) {
-    closeMenu();
-    if (!state.session.online ||
-        state.session.view?.hosts.hasCollaboration() != true) {
-      return;
-    }
-    panel<void>(
-      from,
-      '跨设备协作',
-      StreamBuilder<void>(
-        stream: state.session.changes,
-        builder: (context, _) => state.session.online
-            ? SizedBox(
-                height: MediaQuery.sizeOf(from).height * .66,
-                child: CollaborationDesk(
-                  state.session,
-                  create: () {
-                    Navigator.of(context).pop();
-                    if (from != this.context && Navigator.of(from).canPop()) {
-                      Navigator.of(from).pop();
-                    }
-                    unawaited(agentPanel());
-                  },
-                ),
-              )
-            : const Text('本机服务未连接'),
-      ),
-      width: 860,
-      scrollBody: false,
-    );
-  }
-
-  void tasks() {
-    closeMenu();
-    unawaited(state.flushDraft());
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => LocalPage(session: state.session),
-      ),
-    );
+    showDevices(from, widget.session);
   }
 
   Future<void> _openRemote(AgentCard agent) async {
@@ -247,8 +203,6 @@ class _WorkspacePageState extends State<WorkspacePage>
     },
     openRemote: _openRemote,
     remote: remote,
-    history: tasks,
-    inbox: () => _inbox(context),
     onRemoteDevice: (peer) {
       closeMenu();
       _openDevices(context);
@@ -567,7 +521,6 @@ class _WorkspacePageState extends State<WorkspacePage>
         key: ValueKey(state.selected),
         state: state,
         models: models,
-        tasks: tasks,
       );
     }
     return WorkspaceWelcome(

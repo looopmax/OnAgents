@@ -45,11 +45,33 @@ private final class Suspension {
   }
 }
 
+// Flutter's SafeArea uses the rectangular view insets. On a windowed iPad
+// the system controls can instead occupy just the top-left corner. Request
+// the vertical layout region on the window so the new inset cannot feed
+// back into its own calculation, or hide the first navigation button.
+@objc(OnAgentsViewController)
+final class OnAgentsViewController: FlutterViewController {
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *), let window = view.window,
+        traitCollection.userInterfaceIdiom == .pad
+      {
+        let region = window.layoutGuide(for: .safeArea(cornerAdaptation: .vertical))
+        let extra = max(0, region.layoutFrame.minY - window.safeAreaInsets.top)
+        if additionalSafeAreaInsets.top != extra {
+          additionalSafeAreaInsets.top = extra
+        }
+      }
+    #endif
+  }
+}
+
 // Only one application scene is enabled. A disconnect from an old scene
 // must never close the new scene's writer, even on a rapid reconnection.
 @MainActor
 final class SceneDelegate: FlutterSceneDelegate {
-  private static let harness = ForegroundHarness { try workspaceDirectory() }
+  private static let harness = ForegroundHarness(systemName: { UIDevice.current.name }) { try workspaceDirectory() }
   private static weak var owner: SceneDelegate?
   private var channel: FlutterMethodChannel?
   private var github: GitHubChannel?

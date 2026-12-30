@@ -56,6 +56,7 @@ Future<_Space> _open(WidgetTester t, HostDirectory directory, Size size) async {
         : find.byKey(const ValueKey('devices')),
   );
   expect(find.text('个人空间'), findsOneWidget);
+  expect(find.text('进入跨设备协作'), findsNothing);
   expect(find.text('查看多设备示例'), findsNothing);
   expect(link.edits, isEmpty);
   return link;

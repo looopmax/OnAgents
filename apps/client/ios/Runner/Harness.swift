@@ -30,14 +30,21 @@ private final class Writer: @unchecked Sendable {
     self.directory = directory
   }
 
-  func enter() throws {
+  private func withName<T>(_ name: String?, _ call: (UnsafePointer<UInt8>?, Int) -> T) -> T {
+    guard let name, !name.isEmpty, name.utf8.count <= OA_MOBILE_MAX_DEVICE_NAME,
+      !name.utf8.contains(0)
+    else { return call(nil, 0) }
+    return Array(name.utf8).withUnsafeBufferPointer { call($0.baseAddress, $0.count) }
+  }
+
+  func enter(_ name: String?) throws {
     if owner > 0 { return }
     let bytes = Array(try directory().path.utf8)
     guard !bytes.isEmpty, bytes.count <= OA_MOBILE_MAX_PATH else {
       throw HarnessFailure.storage
     }
-    let token = bytes.withUnsafeBufferPointer {
-      oa_mobile_v1_enter($0.baseAddress, $0.count)
+    let token = bytes.withUnsafeBufferPointer { path in
+      withName(name) { oa_mobile_v1_enter_with_device_name(path.baseAddress, path.count, $0, $1) }
     }
     guard token > 0 else { throw HarnessFailure(Int32(clamping: token)) }
     owner = token
@@ -50,12 +57,12 @@ private final class Writer: @unchecked Sendable {
     }
   }
 
-  func call(_ action: HarnessAction) -> Result<Data?, HarnessFailure> {
+  func call(_ action: HarnessAction, name: String?) -> Result<Data?, HarnessFailure> {
     do {
-      try enter()
+      try enter(name)
       switch action {
       case .restart:
-        let status = oa_mobile_v1_restart(owner)
+        let status = withName(name) { oa_mobile_v1_restart_with_device_name(owner, $0, $1) }
         return status == 0 ? .success(nil) : .failure(HarnessFailure(status))
       case .exchange(let data):
         guard !data.isEmpty, data.count <= OA_MOBILE_MAX_COMMAND else {
@@ -88,6 +95,11 @@ private final class Writer: @unchecked Sendable {
 private final class Visibility: @unchecked Sendable {
   private let lock = NSLock()
   private var visible = true
+  let name: String?
+
+  init(name: String?) {
+    self.name = name
+  }
 
   var active: Bool {
     lock.lock()
@@ -107,21 +119,26 @@ final class ForegroundHarness {
   typealias Completion = @MainActor @Sendable (Result<Data?, HarnessFailure>) -> Void
   private let queue = DispatchQueue(label: "dev.looopmax.onagents.harness", qos: .userInitiated)
   private let writer: Writer
+  private let systemName: @MainActor () -> String?
   private var visibility: Visibility?
   private var pending = 0
 
-  init(directory: @escaping @Sendable () throws -> URL) {
+  init(
+    systemName: @escaping @MainActor () -> String? = { nil },
+    directory: @escaping @Sendable () throws -> URL
+  ) {
+    self.systemName = systemName
     writer = Writer(directory: directory)
   }
 
   func enter() {
     guard visibility == nil else { return }
-    let current = Visibility()
+    let current = Visibility(name: systemName())
     visibility = current
     queue.async { [writer] in
       // A locked device can reject startup. A later command may try to open
       // the same directory, but the command itself only ever runs once.
-      if current.active { try? writer.enter() }
+      if current.active { try? writer.enter(current.name) }
     }
   }
 
@@ -142,9 +159,15 @@ final class ForegroundHarness {
     {
       return completion(.failure(.invalid))
     }
+    // UIKit stays on the main actor. Only the immutable snapshot crosses the queue.
+    let name: String?
+    switch action {
+    case .restart: name = systemName()
+    case .exchange: name = current.name
+    }
     pending += 1
     queue.async { [writer] in
-      let result = current.active ? writer.call(action) : .failure(.inactive)
+      let result = current.active ? writer.call(action, name: name) : .failure(.inactive)
       DispatchQueue.main.async { [self] in
         pending -= 1
         completion(current === visibility ? result : .failure(.inactive))

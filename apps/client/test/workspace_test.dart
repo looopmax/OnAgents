@@ -126,6 +126,16 @@ class _ChatLink extends MemoryLink {
           report: state == InspectionState.INSPECTION_READY
               ? HostReport(
                   defaultModel: 'sample-model',
+                  acp: AcpService(
+                    title: 'OnAgents Harness',
+                    version: '0.6.0',
+                    name: 'onagents-harness',
+                    transport: 'stdio',
+                    protocolVersion: 1,
+                    textPrompt: true,
+                    cancellation: true,
+                    modelReady: true,
+                  ),
                   apiDefault: true,
                   apiConfigured: true,
                   work: HostWork.WORK_GROUP,
@@ -666,6 +676,84 @@ void main() {
     );
   }
 
+  testWidgets(
+    'group session, draft and reading anchor survive window resizing',
+    (t) async {
+      final link = _withSharedGroup(count: 14);
+      await _start(t, link, size: const Size(1320, 860));
+      expect(link.confirmed, [14]);
+
+      final list = find
+          .descendant(
+            of: find.byType(ThreadPane),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await t.drag(list, const Offset(0, 360));
+      await t.pumpAndSettle();
+      final visibleRows = t
+          .widgetList<SelectableText>(
+            find.descendant(
+              of: find.byType(ThreadPane),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .map((row) => row.textSpan?.toPlainText())
+          .whereType<String>()
+          .where((text) => text.startsWith('群内第 '))
+          .toList();
+      expect(visibleRows, isNotEmpty);
+      final anchorText = visibleRows.first;
+      final anchor = find.text(anchorText, findRichText: true);
+      expect(anchor, findsOneWidget);
+
+      void expectAnchorVisible() {
+        expect(t.getRect(anchor).overlaps(t.getRect(list)), isTrue);
+      }
+
+      expectAnchorVisible();
+
+      await t.enterText(_input, '尺寸变化期间保留的群聊草稿');
+      link.messages[_shared]!.add(_groupRow(15));
+      link.unread[_shared] = 1;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(link.confirmed, [14]);
+      expect(link.last, _shared);
+      expect(find.text('1 条新消息'), findsOneWidget);
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+
+      t.view.physicalSize = const Size(520, 780);
+      t.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await t.pumpAndSettle();
+      expect(find.text('阅读小组'), findsWidgets);
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+      expect(find.text('1 条新消息'), findsOneWidget);
+
+      await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, find.byKey(const ValueKey('group-book')));
+      expect(find.text('阅读小组'), findsWidgets);
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(link.last, _shared);
+      expectAnchorVisible();
+
+      t.view.physicalSize = const Size(1320, 860);
+      t.view.viewInsets = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(find.text('1 条新消息'), findsOneWidget);
+      expect(link.confirmed, [14]);
+      expect(link.last, _shared);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
   final remoteName = find.byKey(const ValueKey('remote-agent-name'));
   final permission = find.byKey(const ValueKey('allow-remote-settings'));
   final settings = find.byTooltip('智能体设置');
@@ -702,11 +790,13 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('对方未授权'), findsOneWidget);
       expect(find.text('sample-model'), findsNothing);
+      expect(find.textContaining('onagents-harness'), findsNothing);
       link.statusAllowed = true;
       await _tap(t, query);
       await t.pump(const Duration(seconds: 1));
       await t.pumpAndSettle();
       expect(find.text('sample-model'), findsOneWidget);
+      expect(find.textContaining('onagents-harness'), findsOneWidget);
       expect(find.text('群聊回复'), findsOneWidget);
       expect(
         link.inspections.where(
@@ -718,6 +808,7 @@ void main() {
       await t.pump(const Duration(seconds: 31));
       await t.pumpAndSettle();
       expect(find.text('sample-model'), findsNothing);
+      expect(find.textContaining('onagents-harness'), findsNothing);
       expect(find.textContaining('状态已过期'), findsOneWidget);
       expect(link.inspections, hasLength(count));
       expect(link.last, 'remote/editor');
@@ -1737,8 +1828,8 @@ void main() {
     t,
   ) async {
     final link = _ChatLink();
-    const pairedHost = 'paired-host';
-    const accountOnlyHost = 'account-only-host';
+    final pairedHost = String.fromCharCodes(List.filled(64, 0x61));
+    final accountOnlyHost = String.fromCharCodes(List.filled(64, 0x62));
     link.snapshot.hosts = HostDirectory(
       peers: [LinkedHost(hostId: pairedHost, name: '客厅', online: false)],
       collaboration: Collaboration(
@@ -1792,8 +1883,8 @@ void main() {
 
     // The paired and account entries with the same host identity render one
     // device row. A same-name device with another identity stays separate.
-    expect(find.byKey(const ValueKey('host-$pairedHost')), findsOneWidget);
-    expect(find.byKey(const ValueKey('host-$accountOnlyHost')), findsOneWidget);
+    expect(find.byKey(ValueKey('host-$pairedHost')), findsOneWidget);
+    expect(find.byKey(ValueKey('host-$accountOnlyHost')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
       findsOneWidget,
@@ -1808,17 +1899,11 @@ void main() {
     expect(find.text('another-private-device-uuid'), findsNothing);
 
     expect(
-      t
-          .widget<Text>(find.byKey(const ValueKey('host-status-$pairedHost')))
-          .data,
+      t.widget<Text>(find.byKey(ValueKey('host-status-$pairedHost'))).data,
       '在线',
     );
     expect(
-      t
-          .widget<Text>(
-            find.byKey(const ValueKey('host-status-$accountOnlyHost')),
-          )
-          .data,
+      t.widget<Text>(find.byKey(ValueKey('host-status-$accountOnlyHost'))).data,
       '离线',
     );
     expect(find.byTooltip('Linux · 同账号在线 · 直连离线'), findsOneWidget);
@@ -1857,6 +1942,18 @@ void main() {
     await _tap(t, find.byTooltip('发送消息'));
     expect(link.sent.single.conversation.thread, 'remote/cloud-agent-paired');
     expect(link.sent.single.conversation.text, '从设备 A 发给设备 B');
+    expect(
+      link.sent.every(
+        (command) =>
+            command.hasConversation() &&
+            !command.hasHosts() &&
+            !command.hasInspection() &&
+            !command.conversation.allowFiles &&
+            !command.conversation.hasGoalOptions() &&
+            !command.conversation.hasFactSelection(),
+      ),
+      isTrue,
+    );
 
     // A known offline account device can receive a locally queued message.
     await _tap(
@@ -1971,6 +2068,21 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('workspace has no separate collaboration or task-history entry', (
+    t,
+  ) async {
+    await _start(t, _ChatLink());
+
+    expect(find.byKey(const ValueKey('collaboration')), findsNothing);
+    expect(find.byKey(const ValueKey('history')), findsNothing);
+    expect(find.byKey(const ValueKey('remote-sessions-entry')), findsNothing);
+    expect(find.text('跨设备协作'), findsNothing);
+    expect(find.text('跨设备会话'), findsNothing);
+    expect(find.text('任务与记录'), findsNothing);
+
+    await _close(t);
+  });
+
   testWidgets(
     'a paused account directory retains drafts without sending on recovery',
     (t) async {
@@ -2050,7 +2162,7 @@ void main() {
       await _tap(t, _settings);
       await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
       await t.pumpAndSettle();
-      await _tap(t, find.text('会话与同步').first);
+      await _tap(t, find.text('资料与授权').first);
       final open = find.byKey(const ValueKey('check-task-copies'));
       final clear = find.byKey(const ValueKey('delete-task-copies'));
       final close = find.byKey(const ValueKey('close-task-copies'));
@@ -2122,7 +2234,7 @@ void main() {
         await _tap(t, _settings);
         await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
         await t.pumpAndSettle();
-        await _tap(t, find.text('会话与同步').first);
+        await _tap(t, find.text('资料与授权').first);
         final toggle = find.byKey(const ValueKey('task-sync'));
         expect(t.widget<Switch>(toggle).value, isFalse);
         await _tap(t, toggle);
@@ -2166,6 +2278,9 @@ void main() {
       await _tap(t, _settings);
       await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
       await t.pumpAndSettle();
+      await _tap(t, find.text('资料与授权').first);
+      expect(find.text('任务数据与隐私'), findsOneWidget);
+      await _tap(t, find.text('设置').first);
       await _tap(t, find.text('会话与同步').first);
       expect(find.textContaining('未发送的草稿不会自动投递'), findsOneWidget);
       expect(find.text('临时共享'), findsOneWidget);
@@ -2176,9 +2291,6 @@ void main() {
       await t.ensureVisible(find.text('模型调用'));
       await t.pumpAndSettle();
       expect(find.text('同账号可见'), findsOneWidget);
-      expect(find.textContaining('旧版桌面服务可能自动上传任务'), findsOneWidget);
-      expect(find.byKey(const ValueKey('task-sync')), findsNothing);
-      expect(find.textContaining('获准的资料摘录'), findsOneWidget);
       expect(t.takeException(), isNull);
       await _close(t);
     },

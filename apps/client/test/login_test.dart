@@ -183,6 +183,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a timed out browser attempt returns to a retryable login page', (
+    tester,
+  ) async {
+    final auth = FakeAuth(signedIn: false);
+    await tester.pumpWidget(
+      OnAgents(transport: MemoryLink(fixture(null)), auth: auth),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('使用 GitHub 登录'));
+    auth.login!.completeError(AuthProblem.timeout);
+    await tester.pumpAndSettle();
+
+    expect(find.text('授权等待超时，请重新登录。'), findsOneWidget);
+    expect(find.text('使用 GitHub 登录'), findsOneWidget);
+    expect(find.byType(LocalPage), findsNothing);
+    expect(find.byType(EditableText), findsNothing);
+
+    await tester.tap(find.text('使用 GitHub 登录'));
+    await tester.pump();
+    expect(auth.attempts, 2);
+    expect(find.text('正在等待 GitHub 授权'), findsOneWidget);
+    expect(find.text('授权等待超时，请重新登录。'), findsNothing);
+    auth.login!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'cancelled login with pending cleanup offers logout before retry',
     (tester) async {

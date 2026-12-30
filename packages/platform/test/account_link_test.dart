@@ -19,6 +19,15 @@ class _Harness extends AccountTransport {
   final paused = Completer<void>();
   bool post = true;
   Completer<void>? delaySnapshot;
+  DeviceProfile profile = DeviceProfile(
+    id: 'phone',
+    name: '平板',
+    platform: 'Android',
+    revision: 3,
+  );
+  DeviceProfile? renameOnPoll;
+  Completer<void>? renameEventSent;
+  bool _sentRename = false;
 
   @override
   Future<void> start() async {}
@@ -27,12 +36,13 @@ class _Harness extends AccountTransport {
     wire.add(body);
     final c = Command.fromBuffer(body);
     if (c.operation == Operation.SYNC) {
+      final profile = this.profile.deepCopy();
       await delaySnapshot?.future;
       return Reply(
         version: 3,
         snapshot: Snapshot(
           capabilities: HostCapabilities(accountLink: true),
-          device: DeviceProfile(name: '平板', platform: 'Android', revision: 3),
+          device: profile,
         ),
       ).writeToBuffer();
     }
@@ -68,6 +78,15 @@ class _Harness extends AccountTransport {
         ),
       );
       // Simulate an unacknowledged, still pending native delivery.
+    }
+    if (frame.action == LinkAction.LINK_POLL_LIVE &&
+        renameOnPoll != null &&
+        !_sentRename) {
+      view.renamedDevice = renameOnPoll!.deepCopy();
+      _sentRename = true;
+      if (renameEventSent != null && !renameEventSent!.isCompleted) {
+        renameEventSent!.complete();
+      }
     }
     if (frame.action == LinkAction.LINK_SENT && !sent.isCompleted) {
       sent.complete();
@@ -312,6 +331,75 @@ void main() {
   });
 
   test(
+    'a live rename updates the snapshot used by later sync replies',
+    () async {
+      final port = _Harness()
+        ..post = false
+        ..renameOnPoll = DeviceProfile(
+          id: 'phone',
+          name: '随身设备',
+          platform: 'Android',
+          revision: 4,
+        )
+        ..renameEventSent = Completer<void>();
+      addTearDown(port.unbindAccount);
+      final renamedHeartbeat = Completer<void>();
+      port.attach(
+        MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path == '/rest/v1/devices' &&
+              (jsonDecode(request.body) as Map)['name'] == '随身设备' &&
+              !renamedHeartbeat.isCompleted) {
+            renamedHeartbeat.complete();
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+
+      await port.request(Command(version: 3));
+      await port.renameEventSent!.future.timeout(wait);
+      await renamedHeartbeat.future.timeout(wait);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final reply = await port.request(Command(version: 3));
+
+      expect(reply.snapshot.device.name, '随身设备');
+      expect(reply.snapshot.device.revision, 4);
+    },
+  );
+
+  test(
+    'a delayed reply from the previous account cannot seed a new worker',
+    () async {
+      final delay = Completer<void>();
+      final port = _Harness()..delaySnapshot = delay;
+      addTearDown(port.unbindAccount);
+      final client = MockClient((_) async => http.Response('[]', 200));
+      port.profile = DeviceProfile(
+        id: 'old-phone',
+        name: '旧设备',
+        platform: 'Android',
+        revision: 8,
+      );
+      port.attach(client, owner: 'old-user');
+      final stale = port.request(Command(version: 3));
+
+      port.profile = DeviceProfile(
+        id: 'new-phone',
+        name: '新设备',
+        platform: 'Android',
+        revision: 1,
+      );
+      port.attach(client, owner: 'new-user');
+      delay.complete();
+      await expectLater(stale, throwsA(isA<HarnessInactive>()));
+
+      final fresh = await port.request(Command(version: 3));
+      expect(fresh.snapshot.device.id, 'new-phone');
+      expect(fresh.snapshot.device.name, '新设备');
+    },
+  );
+
+  test(
     'a token change keeps one lease and uses the current credential',
     () async {
       final port = _Harness()..post = false;
@@ -420,6 +508,7 @@ void main() {
       await started.future.timeout(wait);
       final second = MockClient((r) async => http.Response('[]', 200));
       port.attach(second, owner: 'new');
+      await port.request(Command(version: 3));
       pending.complete(http.Response('[]', 200));
       await port.directory.future.timeout(wait);
       expect(
