@@ -2,6 +2,14 @@ use super::*;
 use onagents_memory::Memory;
 use std::collections::BTreeSet;
 
+fn opt_in(db: &Sqlite, scope: &str) -> TaskSyncPolicy {
+    db.set_sync_scope(scope).unwrap();
+    let mut policy = db.task_sync_policy().unwrap().unwrap();
+    assert!(!policy.enabled);
+    policy.enabled = true;
+    db.set_task_sync(&policy, "enable", &[1; 32]).unwrap()
+}
+
 fn record(id: u32, session_id: u32, goal: &str) -> Record {
     Record {
         task: Task {
@@ -53,7 +61,10 @@ fn assert_uid_shape(uid: &str) {
 // A pre-v4 fixture must not carry current sync tables or pending uploads.
 pub(super) fn restore_v3_schema(conn: &Connection) {
     conn.execute_batch(
-        "DROP TABLE sync_session_owners;
+        "DROP VIEW sync_allowed;
+         DROP TABLE sync_policy_receipts;
+         DROP TABLE sync_policy;
+         DROP TABLE sync_session_owners;
          DROP TABLE sync_session_uids;
          DROP TABLE sync_dirty;
          DROP TABLE sync_clock;
@@ -70,7 +81,7 @@ fn account_switch_keeps_queues_mirrors_and_cursors_separate() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     let db = Sqlite::open(&path).unwrap();
-    db.set_sync_scope("project-a").unwrap();
+    opt_in(&db, "project-a");
     append_turn(&db, 1, 1, "只属于 A");
     let first = db.pending_session_push("a", 10).unwrap();
     let write = |scope: &str, cursor| {
@@ -101,7 +112,7 @@ fn account_switch_keeps_queues_mirrors_and_cursors_separate() {
         db.apply_session_pull(&[session], &[event], cursor).unwrap();
     };
     write("a", 31);
-    db.set_sync_scope("project-b").unwrap();
+    opt_in(&db, "project-b");
     assert!(db.list_remote_sessions(10).unwrap().is_empty());
     assert!(db
         .list_remote_session_events("collision", 10)
@@ -198,7 +209,7 @@ fn upgrading_v4_never_attributes_unknown_rows_to_the_first_login() {
 }
 
 #[test]
-fn v3_database_migrates_to_v5_and_backfills_session_uids() {
+fn v3_database_migrates_to_v6_and_backfills_session_uids() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     {
@@ -216,7 +227,7 @@ fn v3_database_migrates_to_v5_and_backfills_session_uids() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
     let backfilled: i64 = db
         .conn
         .query_row("SELECT COUNT(*) FROM sync_session_uids", [], |r| r.get(0))
@@ -264,6 +275,7 @@ fn local_writes_mark_dirty_and_push_batch_matches_wire_contract() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     let db = Sqlite::open(&path).unwrap();
+    opt_in(&db, "account");
     append_turn(&db, 1, 1, "第一问");
     append_turn(&db, 2, 1, "第二问");
     db.transaction(|j| j.accept(1, Some(&Memory::default())))
@@ -281,8 +293,7 @@ fn local_writes_mark_dirty_and_push_batch_matches_wire_contract() {
     assert_eq!(batch.sessions[0].latest_task, 2);
     assert_eq!(batch.sessions[0].accepted, 1);
     assert_eq!(batch.sessions[0].sequence, 2);
-    let memory = batch.sessions[0].memory.as_deref().unwrap();
-    serde_json::from_str::<serde_json::Value>(memory).unwrap();
+    assert_eq!(batch.sessions[0].memory, None);
 
     let summary_json = serde_json::to_value(&batch.sessions[0]).unwrap();
     let expected_summary: BTreeSet<String> = [
@@ -324,7 +335,7 @@ fn local_writes_mark_dirty_and_push_batch_matches_wire_contract() {
     assert_eq!(batch.events[1].task_id, 2);
     assert_eq!(
         batch.events[0].task_data,
-        serde_json::to_value(record(1, 1, "第一问")).unwrap()
+        serde_json::json!({"task":{"row":{"goal":"第一问"},"drafts":[]}})
     );
     assert_eq!(
         batch.events[1].task_data["task"]["row"]["goal"],
@@ -337,6 +348,7 @@ fn concurrent_write_during_push_keeps_session_dirty() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     let db = Sqlite::open(&path).unwrap();
+    opt_in(&db, "account");
     append_turn(&db, 1, 1, "第一轮");
 
     let first = db.pending_session_push("device-a", 10).unwrap();
@@ -365,6 +377,7 @@ fn pull_writes_only_mirror_tables_and_survives_reopen() {
 
     let batch = {
         let source = Sqlite::open(&source_path).unwrap();
+        opt_in(&source, "account");
         append_turn(&source, 1, 1, "源会话第一问");
         append_turn(&source, 2, 1, "源会话第二问");
         let batch = source.pending_session_push("origin-device", 10).unwrap();
@@ -474,6 +487,7 @@ fn pull_writes_only_mirror_tables_and_survives_reopen() {
 fn local_session_continuation_requires_eligible_latest_turn() {
     let dir = tempfile::tempdir().unwrap();
     let db = Sqlite::open(&dir.path().join("ws.sqlite3")).unwrap();
+    opt_in(&db, "account");
     let mut rec = record(1, 1, "第一轮问题");
     rec.task.member = Some(Member::default());
     db.transaction(|j| {
@@ -499,4 +513,175 @@ fn local_session_continuation_requires_eligible_latest_turn() {
         .local_session_continuation("s_nonexistent")
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn changing_consent_only_shares_new_sessions_and_is_project_local() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let db = Sqlite::open(&path).unwrap();
+    assert!(db.task_sync_policy().unwrap().is_none());
+    append_turn(&db, 1, 1, "本机资料");
+    db.set_sync_scope("a").unwrap();
+    let disabled = db.task_sync_policy().unwrap().unwrap();
+    append_turn(&db, 2, 2, "未授权");
+    // Only a terminal turn may be followed by another run in a session.
+    let mut private = super::record(&db.conn, 2).unwrap();
+    private
+        .task
+        .row
+        .as_mut()
+        .unwrap()
+        .set_stage(Stage::Accepted);
+    db.transaction(|j| j.save(&private)).unwrap();
+    assert!(db.pending_session_push("A", 5).unwrap().sessions.is_empty());
+    let on = opt_in(&db, "a");
+    append_turn(&db, 3, 2, "延续私有任务");
+    append_turn(&db, 4, 4, "分享这个");
+    let pending = db.pending_session_push("A", 5).unwrap();
+    assert_eq!(pending.events.len(), 1);
+    assert_eq!(pending.events[0].task_id, 4);
+    let stop = TaskSyncPolicy {
+        enabled: false,
+        ..on.clone()
+    };
+    db.set_sync_scope("b").unwrap();
+    assert!(!db.task_sync_policy().unwrap().unwrap().enabled);
+    assert!(db.set_task_sync(&stop, "stop", &[2; 32]).is_err());
+    assert!(db.pending_session_push("B", 5).unwrap().sessions.is_empty());
+    drop(db);
+    let db = Sqlite::open(&path).unwrap();
+    assert!(db.task_sync_policy().unwrap().is_none());
+    db.set_sync_scope("a").unwrap();
+    assert_eq!(db.task_sync_policy().unwrap().unwrap(), on);
+    let after = db.set_task_sync(&stop, "stop", &[2; 32]).unwrap();
+    assert!(!after.enabled);
+    assert_eq!(db.ack_session_push(&pending).unwrap(), 0);
+    let original = TaskSyncPolicy {
+        enabled: true,
+        ..disabled
+    };
+    assert!(db.set_task_sync(&original, "stale", &[3; 32]).is_err());
+    assert!(db.set_task_sync(&original, "enable", &[9; 32]).is_err());
+    assert_eq!(
+        db.set_task_sync(&original, "enable", &[1; 32]).unwrap(),
+        after
+    );
+    append_turn(&db, 5, 4, "关闭期间不上传");
+    let new = db
+        .set_task_sync(
+            &TaskSyncPolicy {
+                enabled: true,
+                ..after
+            },
+            "enable2",
+            &[4; 32],
+        )
+        .unwrap();
+    assert!(new.enabled);
+    append_turn(&db, 6, 4, "重新授权仍不回填");
+    append_turn(&db, 7, 7, "新会话");
+    let batch = db.pending_session_push("A", 20).unwrap();
+    assert_eq!(batch.events.len(), 1);
+    assert_eq!(batch.events[0].task_id, 7);
+    assert_eq!(
+        super::record(&db.conn, 5).unwrap().row().goal,
+        "关闭期间不上传"
+    );
+}
+
+#[test]
+fn v5_pending_data_is_kept_local_even_if_account_later_enables_uploads() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    {
+        let db = Sqlite::open(&path).unwrap();
+        opt_in(&db, "legacy");
+        append_turn(&db, 1, 1, "升级前未上传的任务");
+        db.conn
+            .execute_batch(
+                "DROP VIEW sync_allowed;
+             DROP TABLE sync_policy_receipts;
+             DROP TABLE sync_policy;
+             ALTER TABLE sync_session_owners DROP COLUMN consent_revision;
+             PRAGMA user_version=5;",
+            )
+            .unwrap();
+    }
+    let db = Sqlite::open(&path).unwrap();
+    opt_in(&db, "legacy");
+    append_turn(&db, 2, 1, "升级后续写");
+    assert!(db
+        .pending_session_push("A", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
+    assert_eq!(
+        super::record(&db.conn, 1).unwrap().row().goal,
+        "升级前未上传的任务"
+    );
+    let backups = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(|e| {
+            let file = e.unwrap();
+            file.file_name()
+                .to_string_lossy()
+                .starts_with("workspace.v5-")
+                .then(|| file.path())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(backups.len(), 1);
+    let backup =
+        Connection::open_with_flags(&backups[0], rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    assert_eq!(
+        backup
+            .query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn only_goal_and_accepted_text_cross_the_task_boundary() {
+    let db = Sqlite::open(Path::new(":memory:")).unwrap();
+    opt_in(&db, "a");
+    let mut rec = record(1, 1, "指定目标");
+    rec.task.instruction = "private-instruction".into();
+    rec.task.sources.push(Source {
+        path: "/private/input".into(),
+        bytes: 2,
+    });
+    rec.task.member.as_mut().unwrap().instructions = "private-system".into();
+    rec.task.drafts.push(Draft {
+        text: "private-draft".into(),
+        ..Default::default()
+    });
+    rec.task.drafts.push(Draft {
+        text: "最终文本".into(),
+        instruction: "private-edit".into(),
+        ..Default::default()
+    });
+    rec.task.row.as_mut().unwrap().set_stage(Stage::Review);
+    db.transaction(|j| {
+        j.start_session(1, None)?;
+        j.save(&rec)?;
+        j.append(&rec, SessionEventKind::Started, Step::Collect)
+    })
+    .unwrap();
+    let before = db.pending_session_push("A", 5).unwrap();
+    assert_eq!(
+        before.events[0].task_data,
+        serde_json::json!({"task":{"row":{"goal":"指定目标"},"drafts":[]}})
+    );
+    rec.task.row.as_mut().unwrap().set_stage(Stage::Accepted);
+    db.transaction(|j| j.save(&rec)).unwrap();
+    let after = db.pending_session_push("A", 5).unwrap();
+    assert_eq!(
+        after.events[0].task_data,
+        serde_json::json!({"task":{"row":{"goal":"指定目标"},"drafts":[{"text":"最终文本"}]}})
+    );
+    assert!(!serde_json::to_string(&after).unwrap().contains("private"));
+    assert!(after.sessions[0].memory.is_none());
 }

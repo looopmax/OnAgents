@@ -48,6 +48,19 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
     _refreshing = true;
     try {
       final status = await _client.status();
+      if (status['task_sync_enabled'] == false) {
+        if (!mounted) return;
+        setState(() {
+          _status = status;
+          _selectedUid = null;
+          _sessions = const [];
+          _events = const [];
+          _loading = false;
+          _notice = _error = null;
+          _input.clear();
+        });
+        return;
+      }
       final sessions = await _client.listSessions(limit: 100);
       List<RemoteSessionEvent> events = const [];
       if (_selectedUid != null) {
@@ -116,7 +129,7 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
       _input.clear();
       setState(() {
         _notice = routed == 'relay'
-            ? '已通过端到端加密信封发送给主写设备执行，结果会自动同步回来（约几秒到十几秒）。'
+            ? '已通过端到端加密信封发送接续请求。原设备确认执行并验收后，答复将同步到这里。'
             : '已在本机开始接续执行。';
       });
       await _refresh();
@@ -161,6 +174,27 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
+            : _status['task_sync_enabled'] == false
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '本机未开启任务同步',
+                        style: type(18, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '前往「设置 → 会话与同步」查看共享范围。\n私聊和群组依然可用。',
+                        style: type(14, color: subtle, height: 1.6),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              )
             : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 980),
@@ -266,7 +300,7 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                           child: Padding(
                                             padding: const EdgeInsets.all(20),
                                             child: Text(
-                                              '暂无其他设备同步来的会话。\n在有会话写入的另一台已登录设备上运行后，这里会自动出现。',
+                                              '暂无其他设备同步来的会话。\n另一台桌面设备开启任务同步并创建新任务后，记录会显示在这里。',
                                               textAlign: TextAlign.center,
                                               style: type(
                                                 12,

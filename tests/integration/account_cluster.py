@@ -46,6 +46,8 @@ def main():
         ("group reply", "请仅回复“收到”"),
         ("group member instructions", "只用一句中文回答"),
         ("offline draft", "暂时断网，等我确认后再发"),
+        ("unsynced task", "禁止上传的任务"),
+        ("private task instructions", "只在本机生效的任务指令"),
     ):
         audit.protect(category, marker)
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \

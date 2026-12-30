@@ -71,6 +71,8 @@ class _ChatLink extends MemoryLink {
   bool supportsControllers = false;
   bool supportsTransfer = false;
   GroupTransfer? transfer;
+  TaskSyncPolicy? syncPolicy;
+  final syncChanges = <ConversationCommand>[];
   final moves = <ConversationCommand>[];
   bool supportsVisibility = true;
   bool supportsSettings = true;
@@ -176,6 +178,14 @@ class _ChatLink extends MemoryLink {
         } else {
           agents[existing] = a;
         }
+      case ConversationAction.SET_TASK_SYNC:
+        expect(cmd.thread, isEmpty);
+        expect(cmd.confirmTaskUpload, cmd.taskSync.enabled);
+        expect(cmd.taskSync.binding, syncPolicy!.binding);
+        expect(cmd.taskSync.revision, syncPolicy!.revision);
+        syncChanges.add(cmd.deepCopy());
+        syncPolicy = cmd.taskSync.deepCopy()
+          ..revision = cmd.taskSync.revision + 1;
       case ConversationAction.TRANSFER_GROUP:
         moves.add(cmd.deepCopy());
         transfer = GroupTransfer(
@@ -230,6 +240,7 @@ class _ChatLink extends MemoryLink {
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
       supportsGroupTransfer: supportsTransfer,
+      taskSync: syncPolicy,
       transfer: thread == _shared ? transfer : null,
       supportsRemoteSettings: supportsSettings,
       remoteSettings: thread == 'remote/editor' ? latestSettings : null,
@@ -1657,6 +1668,50 @@ void main() {
     },
   );
 
+  for (final size in const [Size(390, 780), Size(1320, 860)]) {
+    testWidgets(
+      'task sync requires scoped opt-in and preserves chat at $size',
+      (t) async {
+        final link = _ChatLink()
+          ..last = 'agent/one'
+          ..syncPolicy = TaskSyncPolicy(binding: 'a' * 32, revision: 1);
+        link.drafts['agent/one'] = '本地草稿';
+        await _start(t, link, size: size);
+        if (size.width < 600) await _tap(t, find.byTooltip('打开导航'));
+        await _tap(t, _settings);
+        await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
+        await t.pumpAndSettle();
+        await _tap(t, find.text('会话与同步').first);
+        final toggle = find.byKey(const ValueKey('task-sync'));
+        expect(t.widget<Switch>(toggle).value, isFalse);
+        await _tap(t, toggle);
+        expect(find.textContaining('账号服务能读取这些正文'), findsOneWidget);
+        expect(link.syncChanges, isEmpty);
+        await _tap(t, find.text('保持关闭'));
+        expect(link.syncChanges, isEmpty);
+        await _tap(t, toggle);
+        await _tap(t, find.text('仅同步新任务'));
+        expect(t.widget<Switch>(toggle).value, isTrue);
+        expect(link.syncChanges.single.confirmTaskUpload, isTrue);
+        await _tap(t, toggle);
+        expect(t.widget<Switch>(toggle).value, isFalse);
+        expect(link.syncChanges.length, 2);
+        expect(link.syncChanges.last.confirmTaskUpload, isFalse);
+        await _tap(t, toggle);
+        link.syncPolicy = TaskSyncPolicy(binding: 'b' * 32, revision: 1);
+        await t.pump(const Duration(seconds: 4));
+        await t.pumpAndSettle();
+        await _tap(t, find.text('仅同步新任务'));
+        expect(link.syncChanges, hasLength(2));
+        expect(t.widget<Switch>(toggle).value, isFalse);
+        expect(link.drafts['agent/one'], '本地草稿');
+        expect(link.sent, isEmpty);
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+  }
+
   testWidgets(
     'sync settings explain local drafts, relay, direct transport and task sync',
     (t) async {
@@ -1676,8 +1731,8 @@ void main() {
       await t.ensureVisible(find.text('模型调用'));
       await t.pumpAndSettle();
       expect(find.text('同账号可见'), findsOneWidget);
-      expect(find.text('云端同步'), findsOneWidget);
-      expect(find.textContaining('内容可能包含正文'), findsOneWidget);
+      expect(find.textContaining('旧版桌面服务可能自动上传任务'), findsOneWidget);
+      expect(find.byKey(const ValueKey('task-sync')), findsNothing);
       expect(find.textContaining('获准的资料摘录'), findsOneWidget);
       expect(t.takeException(), isNull);
       await _close(t);

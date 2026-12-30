@@ -4,6 +4,8 @@ import 'package:onagents/settings/remote_sessions_page.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
 class FakeRemoteSyncClient implements RemoteSyncClient {
+  bool enabled = true;
+  int reads = 0;
   final List<String> sent = [];
   final List<RemoteSession> sessions = [
     RemoteSession(
@@ -19,6 +21,7 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
   @override
   Future<Map<String, dynamic>> status() async => {
     'online': true,
+    'task_sync_enabled': enabled,
     'device_uuid': 'aaaaaaaa-1111',
     'session_pushes': 2,
     'session_events_pulled': 4,
@@ -27,7 +30,10 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
   };
 
   @override
-  Future<List<RemoteSession>> listSessions({int limit = 100}) async => sessions;
+  Future<List<RemoteSession>> listSessions({int limit = 100}) async {
+    reads++;
+    return sessions;
+  }
 
   @override
   Future<List<RemoteSessionEvent>> listEvents(
@@ -60,6 +66,33 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
 }
 
 void main() {
+  testWidgets('disabled task sync never queries or displays the old mirror', (
+    tester,
+  ) async {
+    final fake = FakeRemoteSyncClient()..enabled = false;
+    await tester.pumpWidget(
+      MaterialApp(home: RemoteSessionsPage(client: fake)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('本机未开启任务同步'), findsOneWidget);
+    expect(fake.reads, 0);
+    fake.enabled = true;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(fake.reads, 1);
+    await tester.tap(
+      find.byKey(const ValueKey('remote-session-s_aaaabbbbcccc')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('调研多设备同步方案'), findsOneWidget);
+    fake.enabled = false;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(fake.reads, 1);
+    expect(find.textContaining('调研多设备同步方案'), findsNothing);
+    expect(find.byKey(const ValueKey('continuation-send')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets(
     'RemoteSessionsPage lists synced sessions, opens events and sends continuation',
     (tester) async {

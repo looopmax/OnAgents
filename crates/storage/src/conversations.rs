@@ -354,6 +354,9 @@ impl ConversationStore {
             groups::handoff::writable(&tx, &cmd.owner, &cmd.thread)?;
         }
         match action {
+            ConversationAction::SetTaskSync => {
+                return Err("请在支持任务同步的桌面设备上调整。".into());
+            }
             ConversationAction::TransferGroup => {
                 if self
                     .reviews

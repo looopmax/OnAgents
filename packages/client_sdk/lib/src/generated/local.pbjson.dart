@@ -333,6 +333,7 @@ const ConversationAction$json = {
     {'1': 'ACCEPT_GOAL', '2': 15},
     {'1': 'ADJUST_GOAL', '2': 16},
     {'1': 'TRANSFER_GROUP', '2': 17},
+    {'1': 'SET_TASK_SYNC', '2': 18},
   ],
 };
 
@@ -344,7 +345,7 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'wQCBIQCgxQUkVQQVJFX0dPQUwQCRIQCgxBUFBST1ZFX0dPQUwQChIQCgxESVNDQVJEX0dPQUwQ'
     'CxIYChRGRVRDSF9BR0VOVF9TRVRUSU5HUxAMEhkKFVVQREFURV9BR0VOVF9TRVRUSU5HUxANEg'
     '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
-    'QU5TRkVSX0dST1VQEBE=');
+    'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxAS');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -1906,6 +1907,21 @@ const ConversationCommand$json = {
       '10': 'adjustment'
     },
     {'1': 'group_revision', '3': 21, '4': 1, '5': 13, '10': 'groupRevision'},
+    {
+      '1': 'task_sync',
+      '3': 22,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskSyncPolicy',
+      '10': 'taskSync'
+    },
+    {
+      '1': 'confirm_task_upload',
+      '3': 23,
+      '4': 1,
+      '5': 8,
+      '10': 'confirmTaskUpload'
+    },
   ],
   '8': [
     {'1': '_visible_through'},
@@ -1930,7 +1946,24 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'oMZ29hbF92ZXJzaW9uGBIgASgNUgtnb2FsVmVyc2lvbhIjCg1hbGxvd19jb25zdWx0GBMgASgI'
     'UgxhbGxvd0NvbnN1bHQSQQoKYWRqdXN0bWVudBgUIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLk'
     'dvYWxBZGp1c3RtZW50UgphZGp1c3RtZW50EiUKDmdyb3VwX3JldmlzaW9uGBUgASgNUg1ncm91'
-    'cFJldmlzaW9uQhIKEF92aXNpYmxlX3Rocm91Z2g=');
+    'cFJldmlzaW9uEj4KCXRhc2tfc3luYxgWIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tTeW'
+    '5jUG9saWN5Ugh0YXNrU3luYxIuChNjb25maXJtX3Rhc2tfdXBsb2FkGBcgASgIUhFjb25maXJt'
+    'VGFza1VwbG9hZEISChBfdmlzaWJsZV90aHJvdWdo');
+
+@$core.Deprecated('Use taskSyncPolicyDescriptor instead')
+const TaskSyncPolicy$json = {
+  '1': 'TaskSyncPolicy',
+  '2': [
+    {'1': 'binding', '3': 1, '4': 1, '5': 9, '10': 'binding'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'enabled', '3': 3, '4': 1, '5': 8, '10': 'enabled'},
+  ],
+};
+
+/// Descriptor for `TaskSyncPolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List taskSyncPolicyDescriptor = $convert.base64Decode(
+    'Cg5UYXNrU3luY1BvbGljeRIYCgdiaW5kaW5nGAEgASgJUgdiaW5kaW5nEhoKCHJldmlzaW9uGA'
+    'IgASgNUghyZXZpc2lvbhIYCgdlbmFibGVkGAMgASgIUgdlbmFibGVk');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -2114,6 +2147,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.GroupTransfer',
       '10': 'transfer'
     },
+    {
+      '1': 'task_sync',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskSyncPolicy',
+      '10': 'taskSync'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2167,9 +2208,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     '9udHJvbGxlcnMSNAoWc3VwcG9ydHNfZ29hbF9jb250cm9scxgXIAEoCFIUc3VwcG9ydHNHb2Fs'
     'Q29udHJvbHMSNgoXc3VwcG9ydHNfZ3JvdXBfdHJhbnNmZXIYGCABKAhSFXN1cHBvcnRzR3JvdX'
     'BUcmFuc2ZlchI8Cgh0cmFuc2ZlchgZIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwVHJh'
-    'bnNmZXJSCHRyYW5zZmVyGjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbH'
-    'VlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5'
-    'EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
+    'bnNmZXJSCHRyYW5zZmVyEj4KCXRhc2tfc3luYxgaIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLl'
+    'Rhc2tTeW5jUG9saWN5Ugh0YXNrU3luYxo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tl'
+    'eRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbHNFbnRyeRIQCgNrZXkYAS'
+    'ABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

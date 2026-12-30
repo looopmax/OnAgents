@@ -52,12 +52,18 @@ def parse(raw: bytes) -> dict:
     return result
 
 
-def identity(meta: dict) -> None:
+CURRENT_WORKSPACE = 6
+
+
+def identity(meta: dict, *, historical: bool = False) -> None:
     require(set(meta) == IDENTITY, "Unexpected release fields.")
     require(meta["application"] == APP and meta["target"] == TARGET, "Wrong application or target.")
     require(type(meta["build"]) is int and 0 < meta["build"] <= 2**31 - 1, "Invalid build number.")
-    require(type(meta["workspace"]) is int and meta["workspace"] == 5,
-            "This updater only supports workspace schema 5.")
+    # Read the previous manifest to preserve the anti-downgrade floor.
+    # Never activate a release that would open v6 data without consent.
+    schemas = (5, CURRENT_WORKSPACE) if historical else (CURRENT_WORKSPACE,)
+    require(type(meta["workspace"]) is int and meta["workspace"] in schemas,
+            "Unsupported workspace schema. Install a release that supports task sync consent.")
     require(meta["login"] is True, "Release builds must include the public GitHub configuration.")
     require(isinstance(meta["version"], str) and
             re.fullmatch(r"(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}", meta["version"], re.ASCII),
@@ -164,7 +170,7 @@ def validate(raw: bytes, key: Ed25519PublicKey, channel: str, *, historical: boo
     require(body["channel"] == channel and channel in ("preview", "stable") and
             body["key"] == key_id(key), "Wrong update channel or key.")
     require(type(body["package"]) is dict, "Missing release receipt.")
-    identity(body["package"])
+    identity(body["package"], historical=historical)
     require(type(body["size"]) is int and 0 < body["size"] <= MAX_ARCHIVE and
             isinstance(body["sha256"], str) and re.fullmatch("[0-9a-f]{64}", body["sha256"]),
             "Invalid package size or SHA-256.")

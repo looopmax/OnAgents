@@ -4584,6 +4584,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.bool? allowConsult,
     GoalAdjustment? adjustment,
     $core.int? groupRevision,
+    TaskSyncPolicy? taskSync,
+    $core.bool? confirmTaskUpload,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4607,6 +4609,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (allowConsult != null) result.allowConsult = allowConsult;
     if (adjustment != null) result.adjustment = adjustment;
     if (groupRevision != null) result.groupRevision = groupRevision;
+    if (taskSync != null) result.taskSync = taskSync;
+    if (confirmTaskUpload != null) result.confirmTaskUpload = confirmTaskUpload;
     return result;
   }
 
@@ -4656,6 +4660,9 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: GoalAdjustment.create)
     ..aI(21, _omitFieldNames ? '' : 'groupRevision',
         fieldType: $pb.PbFieldType.OU3)
+    ..aOM<TaskSyncPolicy>(22, _omitFieldNames ? '' : 'taskSync',
+        subBuilder: TaskSyncPolicy.create)
+    ..aOB(23, _omitFieldNames ? '' : 'confirmTaskUpload')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4882,6 +4889,105 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasGroupRevision() => $_has(20);
   @$pb.TagNumber(21)
   void clearGroupRevision() => $_clearField(21);
+
+  @$pb.TagNumber(22)
+  TaskSyncPolicy get taskSync => $_getN(21);
+  @$pb.TagNumber(22)
+  set taskSync(TaskSyncPolicy value) => $_setField(22, value);
+  @$pb.TagNumber(22)
+  $core.bool hasTaskSync() => $_has(21);
+  @$pb.TagNumber(22)
+  void clearTaskSync() => $_clearField(22);
+  @$pb.TagNumber(22)
+  TaskSyncPolicy ensureTaskSync() => $_ensure(21);
+
+  @$pb.TagNumber(23)
+  $core.bool get confirmTaskUpload => $_getBF(22);
+  @$pb.TagNumber(23)
+  set confirmTaskUpload($core.bool value) => $_setBool(22, value);
+  @$pb.TagNumber(23)
+  $core.bool hasConfirmTaskUpload() => $_has(22);
+  @$pb.TagNumber(23)
+  void clearConfirmTaskUpload() => $_clearField(23);
+}
+
+class TaskSyncPolicy extends $pb.GeneratedMessage {
+  factory TaskSyncPolicy({
+    $core.String? binding,
+    $core.int? revision,
+    $core.bool? enabled,
+  }) {
+    final result = create();
+    if (binding != null) result.binding = binding;
+    if (revision != null) result.revision = revision;
+    if (enabled != null) result.enabled = enabled;
+    return result;
+  }
+
+  TaskSyncPolicy._();
+
+  factory TaskSyncPolicy.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TaskSyncPolicy.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TaskSyncPolicy',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'binding')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'enabled')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskSyncPolicy clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskSyncPolicy copyWith(void Function(TaskSyncPolicy) updates) =>
+      super.copyWith((message) => updates(message as TaskSyncPolicy))
+          as TaskSyncPolicy;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TaskSyncPolicy create() => TaskSyncPolicy._();
+  @$core.override
+  TaskSyncPolicy createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TaskSyncPolicy getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TaskSyncPolicy>(create);
+  static TaskSyncPolicy? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get binding => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set binding($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBinding() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBinding() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get enabled => $_getBF(2);
+  @$pb.TagNumber(3)
+  set enabled($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasEnabled() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearEnabled() => $_clearField(3);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -5076,6 +5182,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.bool? supportsGoalControls,
     $core.bool? supportsGroupTransfer,
     GroupTransfer? transfer,
+    TaskSyncPolicy? taskSync,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5109,6 +5216,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (supportsGroupTransfer != null)
       result.supportsGroupTransfer = supportsGroupTransfer;
     if (transfer != null) result.transfer = transfer;
+    if (taskSync != null) result.taskSync = taskSync;
     return result;
   }
 
@@ -5169,6 +5277,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOB(24, _omitFieldNames ? '' : 'supportsGroupTransfer')
     ..aOM<GroupTransfer>(25, _omitFieldNames ? '' : 'transfer',
         subBuilder: GroupTransfer.create)
+    ..aOM<TaskSyncPolicy>(26, _omitFieldNames ? '' : 'taskSync',
+        subBuilder: TaskSyncPolicy.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5400,6 +5510,17 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearTransfer() => $_clearField(25);
   @$pb.TagNumber(25)
   GroupTransfer ensureTransfer() => $_ensure(24);
+
+  @$pb.TagNumber(26)
+  TaskSyncPolicy get taskSync => $_getN(25);
+  @$pb.TagNumber(26)
+  set taskSync(TaskSyncPolicy value) => $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasTaskSync() => $_has(25);
+  @$pb.TagNumber(26)
+  void clearTaskSync() => $_clearField(26);
+  @$pb.TagNumber(26)
+  TaskSyncPolicy ensureTaskSync() => $_ensure(25);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

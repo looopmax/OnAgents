@@ -609,7 +609,13 @@ impl Host {
             ) {
                 let scope = sync_scope(&key);
                 self.harness.repository().set_sync_scope(&scope)?;
+                let policy = self
+                    .harness
+                    .repository()
+                    .task_sync_policy()?
+                    .ok_or("无法读取本机的任务同步设置。")?;
                 self.bridge_sync.bind_scope(&scope);
+                self.bridge_sync.set_task_sync(policy.enabled);
                 self.supabase = Some(sync);
                 self.account_user_key = Some(key);
             }
@@ -676,7 +682,7 @@ impl Host {
                         .retry_inbox(std::iter::once(msg).chain(messages));
                     return;
                 }
-            } else if msg.kind == "session-continue" {
+            } else if msg.kind == "session-continue" && self.bridge_sync.task_sync_enabled() {
                 if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&msg.payload) {
                     let suid = v.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
                     let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
@@ -774,6 +780,15 @@ impl Host {
                 _ => Err("请先使用 GitHub 登录。".into()),
             };
         }
+        if !self.bridge_sync.task_sync_enabled() {
+            match method {
+                "list_remote_sessions" | "list_remote_session_events" => {
+                    return Ok(serde_json::json!([]))
+                }
+                "send_continuation" => return Err("本机已关闭任务同步。".into()),
+                _ => {}
+            }
+        }
         match method {
             "status" => {
                 let peer_keys: std::collections::BTreeMap<String, String> =
@@ -782,6 +797,7 @@ impl Host {
                     "online": self.supabase.is_some(),
                     "device_uuid": self.bridge_sync.device_uuid,
                     "relay_public_key_b64": self.bridge_sync.relay_public_key_b64(),
+                    "task_sync_enabled": self.bridge_sync.task_sync_enabled(),
                     "session_pushes": self.bridge_sync.session_pushes,
                     "session_events_pulled": self.bridge_sync.session_events_pulled,
                     "relay_sent": self.bridge_sync.relay_sent,
@@ -826,7 +842,7 @@ impl Host {
                     .and_then(|x| x.as_str())
                     .unwrap_or("");
                 let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
-                if onagents_storage::account_message(kind) {
+                if onagents_storage::account_message(kind) || kind == "session-continue" {
                     return Err("请使用会话接口向智能体发送消息。".into());
                 }
                 let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
@@ -1150,8 +1166,26 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
-        let handled =
-            self.review_goal(op, id, digest).await? || self.account_chat(op, id, digest)?;
+        let bound = self.account_user_key.as_ref() == Some(&session_key(&session))
+            && self.supabase.is_some();
+        let handled = if op.action() == ConversationAction::SetTaskSync {
+            let requested = op.task_sync.as_ref().ok_or("缺少任务同步设置。")?;
+            if !bound || requested.enabled != op.confirm_task_upload || !op.thread.is_empty() {
+                return Err("请在本机确认账号和任务同步范围。".into());
+            }
+            let policy = self
+                .harness
+                .repository()
+                .set_task_sync(requested, id, digest)?;
+            self.bridge_sync.set_task_sync(policy.enabled);
+            if !policy.enabled {
+                self.pending_continuations.clear();
+                self.last_continuation_notice.clear();
+            }
+            true
+        } else {
+            self.review_goal(op, id, digest).await? || self.account_chat(op, id, digest)?
+        };
         if !handled && op.action == ConversationAction::CancelReply as i32 {
             let matches = matches!(&self.running, Some(Run {
                 worker: Worker::Conversation{job,..}, ..
@@ -1210,6 +1244,9 @@ impl Host {
             }
         }
         view.supports_goal_review = true;
+        if bound {
+            view.task_sync = self.harness.repository().task_sync_policy()?;
+        }
         view.supports_account_visibility = true;
         view.supports_remote_settings = true;
         view.account_directory = Some(
@@ -1425,6 +1462,71 @@ mod tests {
         fs::remove_file(&path).unwrap();
         host.refresh_catalog();
         assert_eq!(pinned, host.directory().change);
+    }
+
+    #[tokio::test]
+    async fn local_task_consent_survives_rotation_but_not_account_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        let path = host.account_path.clone();
+        write_session(&path, "rt", "at");
+        let mut op = ConversationCommand {
+            owner: "00000000-0000-0000-0000-000000000001".into(),
+            ..Default::default()
+        };
+        let initial = host
+            .conversation(&op, "read", &[0; 32])
+            .await
+            .unwrap()
+            .conversation
+            .unwrap()
+            .task_sync
+            .unwrap();
+        assert!(!initial.enabled);
+        op.set_action(ConversationAction::SetTaskSync);
+        op.task_sync = Some(TaskSyncPolicy {
+            enabled: true,
+            ..initial.clone()
+        });
+        assert!(host.conversation(&op, "on", &[1; 32]).await.is_err());
+        assert!(!host.bridge_sync.task_sync_enabled());
+        op.confirm_task_upload = true;
+        let granted = host
+            .conversation(&op, "on", &[2; 32])
+            .await
+            .unwrap()
+            .conversation
+            .unwrap()
+            .task_sync
+            .unwrap();
+        assert!(granted.enabled && host.bridge_sync.task_sync_enabled());
+        write_session(&path, "rotated", "second");
+        host.next_account_check = Instant::now();
+        host.reload_account_if_changed().unwrap();
+        assert!(host.bridge_sync.task_sync_enabled());
+        let mut switched = SessionFile::load(&path).unwrap();
+        switched.user_id = "00000000-0000-0000-0000-000000000099".into();
+        switched.save(&path).unwrap();
+        assert!(host.conversation(&op, "x", &[3; 32]).await.is_err());
+        assert!(!host.bridge_sync.task_sync_enabled());
+        op.owner.clone_from(&switched.user_id);
+        assert!(host.conversation(&op, "x", &[3; 32]).await.is_err());
+        let current = host
+            .harness
+            .repository()
+            .task_sync_policy()
+            .unwrap()
+            .unwrap();
+        assert_ne!(current.binding, initial.binding);
+        assert!(!current.enabled);
+        let follow = serde_json::json!({"method":"send_continuation","params":{"session_uid":"s_1","text":"test"}});
+        assert!(host
+            .handle_sync_rpc(&follow)
+            .unwrap_err()
+            .contains("关闭任务同步"));
+        fs::remove_file(&path).unwrap();
+        assert!(host.conversation(&op, "old", &[4; 32]).await.is_err());
+        assert!(!host.bridge_sync.task_sync_enabled());
     }
 
     #[tokio::test]

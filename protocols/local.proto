@@ -468,6 +468,7 @@ enum ConversationAction {
   ACCEPT_GOAL = 15; // Terminal acknowledgement, never invokes a model.
   ADJUST_GOAL = 16; // Pause or explicitly resume the observed checkpoint.
   TRANSFER_GROUP = 17; // Planned release to an existing device under the same account.
+  SET_TASK_SYNC = 18; // Only local clients may change this installation's task sync policy.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -549,6 +550,13 @@ message ConversationCommand {
   bool allow_consult = 19; // START/PREPARE only. One bounded public question + response + continuation.
   GoalAdjustment adjustment = 20; // ADJUST_GOAL only.
   uint32 group_revision = 21; // TRANSFER_GROUP only. The target is a device ID.
+  TaskSyncPolicy task_sync = 22; // SET_TASK_SYNC. Desired state with displayed binding + revision.
+  bool confirm_task_upload = 23; // Required only when enabling task sync.
+}
+message TaskSyncPolicy {
+  string binding = 1; // Opaque local reference. Changes with the project, user or installation.
+  uint32 revision = 2;
+  bool enabled = 3;
 }
 enum ChatState {
   POSTED = 0;
@@ -598,6 +606,7 @@ message ConversationView {
   bool supports_goal_controls = 23;
   bool supports_group_transfer = 24;
   GroupTransfer transfer = 25; // Local status on the device initiating a handoff.
+  TaskSyncPolicy task_sync = 26; // Present only when supported and bound to this account.
 }
 message GroupTransfer {
   string device_id = 1;

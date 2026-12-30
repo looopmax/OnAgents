@@ -25,6 +25,20 @@ class AccountAuditTests(unittest.TestCase):
             "violations": ["draft", "file", "prompt", "unexpected agent field"],
         })
 
+    def test_task_sync_detects_unrequested_fields_and_memory(self):
+        audit = AccountAudit()
+        audit.observe("GET", "/rest/v1/agent_sessions?select=updated_at", {})
+        audit.observe("POST", "/functions/v1/coordinator", {
+            "action": "session.push",
+            "sessions": [{"memory": "unwanted"}],
+            "events": [{"task_data": {"task": {"row": {"goal": "allowed"}, "drafts": []},
+                                      "files": ["private"]}}],
+        })
+        self.assertEqual(audit.report(), {
+            "observed": ["session.pull", "session.push"],
+            "violations": ["session memory", "unexpected task field"],
+        })
+
     def test_empty_or_malformed_relay_is_not_counted_as_evidence(self):
         audit = AccountAudit()
         for value in (None, "", "%%%"):

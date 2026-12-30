@@ -574,6 +574,8 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(16, _omitEnumNames ? '' : 'ADJUST_GOAL');
   static const ConversationAction TRANSFER_GROUP =
       ConversationAction._(17, _omitEnumNames ? '' : 'TRANSFER_GROUP');
+  static const ConversationAction SET_TASK_SYNC =
+      ConversationAction._(18, _omitEnumNames ? '' : 'SET_TASK_SYNC');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -594,10 +596,11 @@ class ConversationAction extends $pb.ProtobufEnum {
     ACCEPT_GOAL,
     ADJUST_GOAL,
     TRANSFER_GROUP,
+    SET_TASK_SYNC,
   ];
 
   static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 17);
+      $pb.ProtobufEnum.$_initByValueList(values, 18);
   static ConversationAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

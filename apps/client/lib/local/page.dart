@@ -283,21 +283,22 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         );
                       },
                     ),
-                    _Nav(
-                      key: const ValueKey('remote-sessions'),
-                      leading: const Icon(LucideIcons.cloud, color: navText),
-                      title: '跨设备会话',
-                      caption: '同步查看 / 接续输入',
-                      trailing: LucideIcons.chevronRight,
-                      onTap: () {
-                        closeMenu();
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const RemoteSessionsPage(),
-                          ),
-                        );
-                      },
-                    ),
+                    if (!session.embedded)
+                      _Nav(
+                        key: const ValueKey('remote-sessions'),
+                        leading: const Icon(LucideIcons.cloud, color: navText),
+                        title: '跨设备会话',
+                        caption: '同步查看 / 接续输入',
+                        trailing: LucideIcons.chevronRight,
+                        onTap: () {
+                          closeMenu();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const RemoteSessionsPage(),
+                            ),
+                          );
+                        },
+                      ),
                     const Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 16,

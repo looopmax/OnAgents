@@ -1267,6 +1267,13 @@ async fn run_bg(
                 let Some(cmd) = cmd else { break; };
                 match cmd {
                     MainCmd::Bridge { method, path, body, reply } => {
+                        // Dropping a queued task request on opt-out or logout
+                        // must not send a stale payload from the worker queue.
+                        if reply.is_closed() && (path.starts_with("/rest/v1/agent_session")
+                            || body.as_ref().and_then(|b| b["action"].as_str()) == Some("session.push"))
+                        {
+                            continue;
+                        }
                         let res = st.client.bridge_request(&method, &path, body, &mut st.session, &st.path).await;
                         let _ = reply.send(res);
                     }

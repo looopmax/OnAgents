@@ -115,6 +115,19 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::SetTaskSync => {
+                let policy = op.task_sync.as_ref().ok_or("缺少任务同步设置。")?;
+                if !op.thread.is_empty()
+                    || policy.revision == 0
+                    || policy.binding.len() != 32
+                    || !policy.binding.bytes().all(|b| b.is_ascii_hexdigit())
+                    || policy.enabled != op.confirm_task_upload
+                {
+                    return Err("请在本机确认任务同步范围。".into());
+                }
+                expected.task_sync.clone_from(&op.task_sync);
+                expected.confirm_task_upload = op.confirm_task_upload;
+            }
             ConversationAction::TransferGroup => {
                 expected.target.clone_from(&op.target);
                 expected.group_revision = op.group_revision;
@@ -291,6 +304,48 @@ mod tests {
         assert!(parse(&cmd).host_control().unwrap().is_none());
         cmd.operation = Operation::ManageHosts.into();
         assert!(parse(&cmd).host_control().is_err());
+    }
+
+    #[test]
+    fn task_sync_requires_an_explicit_local_choice_and_cannot_mix_with_chat() {
+        let mut op = ConversationCommand {
+            owner: "owner".into(),
+            action: ConversationAction::SetTaskSync.into(),
+            task_sync: Some(onagents_core::wire::TaskSyncPolicy {
+                binding: "a".repeat(32),
+                revision: 1,
+                enabled: true,
+            }),
+            ..Default::default()
+        };
+        let allows = |op: &ConversationCommand| {
+            let command = Command {
+                command_id: "set-sync".into(),
+                version: PROTOCOL_VERSION,
+                operation: Operation::Conversation.into(),
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            Request::decode(&command.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok()
+        };
+        assert!(!allows(&op));
+        op.confirm_task_upload = true;
+        assert!(allows(&op));
+        op.thread = "agent/owner".into();
+        assert!(!allows(&op));
+        op.thread.clear();
+        op.task_sync.as_mut().unwrap().enabled = false;
+        assert!(!allows(&op));
+        op.confirm_task_upload = false;
+        assert!(allows(&op));
+        op.text = "payload".into();
+        assert!(!allows(&op));
+        op.text.clear();
+        op.set_action(ConversationAction::ReadChat);
+        assert!(!allows(&op));
     }
 
     #[test]

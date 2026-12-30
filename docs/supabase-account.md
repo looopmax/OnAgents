@@ -7,7 +7,7 @@ OnAgents 使用 Supabase 处理 GitHub 登录、账号目录、中继和部分�
 - **登录和目录**　客户端完成授权。每台设备单独持有会话，登记设备、在线状态和公开的 Agent 信息。配对票据与打洞信令由 Supabase 提供。TLS 私钥、模型密钥与工具授权保留在设备上。
 - **桌面直连**　附近发现和手工配对沿用本机成员信任记录、证书指纹与密钥持有证明。同一局域网可用 QUIC 双向认证直连，跨网打洞受到 NAT 和防火墙限制。默认使用协调器提供的公网地址信息，第三方 STUN 可以选配。
 - **工作台私聊、群组和目标**　当前经同账号加密信封送达执行设备。服务器可见路由、时间、长度等元数据。群顺序和目标分工由建群设备管理。此通道与第 7 节的云端任务协调器各有独立的状态和调度规则。
-- **历史与记忆**　部分桌面任务记录、会话和记忆以 JSON 同步到云端，云协调器也可保存步骤和成果。行级策略限制账号访问，云端服务仍可读取这部分正文。具体数据范围见[第 8 节](#8-单-edge-function-加密信封中继与会话增量同步)和[本机存储边界](workspace.md#账号与数据边界)。
+- **任务记录**　桌面任务同步默认关闭。开启后，账号服务可以读取新会话的目标、已验收答复和事件。云协调器也可保存步骤和成果。设备发现、局域网投递、工作台聊天及分组都不要求开启此项。
 
 - `User`（`auth.users`）→ 多个 `Device`（`public.devices`，以 `cert_sha256` 即 `host_id` 区分）→ 多个 `Agent`（`public.agents`，以 `device_id + agent_key` 归属到具体设备）。
 - 存储层的 `AgentWorkspaces` 支持为独立任务分配工作目录。设备的默认工作区使用 `<root>/workspace.sqlite3`，额外工作区使用 `<root>/agents/<id>/workspace.sqlite3`，目录权限为 `0700` 并持有独占写锁。该接口与工作台群内的消息隔离是不同机制。
@@ -170,15 +170,15 @@ cargo test --locked -p onagents-network
 
 ## 8. 单 Edge Function 加密信封中继与会话增量同步
 
-桌面 Host 可以通过局域网或 UDP 打洞建立 P2P 连接。跨设备任务接续通过 Supabase 的 `coordinator` 函数传递加密信封。任务记录与会话记忆另行增量同步，云端可读取这些 JSON 内容，客户端读取受账号行级权限限制。信封中继仅覆盖接入它的消息类型。
+桌面 Host 可以通过局域网或 UDP 打洞建立 P2P 连接。跨设备任务接续通过 Supabase 的 `coordinator` 函数传递加密信封。桌面任务记录在明确开启后另行增量同步，云端可读取这些 JSON 内容，客户端读取受账号行级权限限制。信封中继仅覆盖接入它的消息类型。
 
 ### 8.1 数据库迁移与权限
 
 迁移 `supabase/migrations/20261229000500_relay_and_session_sync.sql`（已应用到线上项目并实测，单测覆盖 SQL 结构）：
 
 - `public.relay_envelopes`：加密信封表，`(user_id, from_device_id, envelope_id)` 唯一保证幂等，`expires_at` 带 TTL 索引。
-- `public.agent_sessions`：主写设备推上来的会话元数据，主键 `(user_id, session_uid)`，`memory` 为 JSON 文本。
-- `public.agent_session_events`：全局递增 `id`（作为拉取游标）+ 唯一约束 `(user_id, session_uid, seq)`，`task_data` 保存 `Record` JSON，`origin_device_id` 记录主写设备。
+- `public.agent_sessions`：主写设备推上来的会话元数据，主键 `(user_id, session_uid)`，`memory` 为旧版字段，新版固定发送 `null`。
+- `public.agent_session_events`：全局递增 `id`（作为拉取游标）+ 唯一约束 `(user_id, session_uid, seq)`，`task_data` 的新版格式只包含目标和已验收文本，`origin_device_id` 记录主写设备。
 - 三张表均开启 RLS：`authenticated` **仅授予 `SELECT`** 且 `auth.uid() = user_id`；**客户端直写一律 403（已实测 42501）**，写入只能经 `coordinator` Edge Function 以 `service_role` 调用。
 - `public.devices` 新增 `relay_pubkey text` 列（X25519 公钥 base64），由各设备 Host 启动后用 PostgREST `PATCH` 上报自己的公钥，供同账号其他设备加密信封使用。
 
@@ -199,9 +199,20 @@ cargo test --locked -p onagents-network
 - 写入上传安全：`pending_session_push` 记录读取时的 `(session_id, generation)`；`ack_session_push` 只在 `generation` 未变时清除 dirty。上传 HTTP 期间本地又有新写入时，新写入保持 dirty，下一轮必会被再次同步。
 - 执行归属：一个会话的正式记录由**主写 Host（执行它的那台设备）**写入，其他设备通过镜像表读取并可发起新的任务/步骤给主写方，避免多写者并发改同一 SQLite。
 
+#### v6 按设备授权任务同步
+
+`+21` 起，「设置 → 会话与同步 → 同步本机新任务」默认关闭。每个桌面工作区的 Supabase 项目和账号分别授权，切换身份时会取消未完成的同步。退出不撤销该设备上已保存的偏好。开启后可以查看同账号桌面设备已同步的记录，并请求在原设备接续。发起和接收接续都要求启用同步，原设备还要核对会话是否属于当前授权。
+
+- `sync_policy` 保存设备本地的随机绑定标识、开关和修订号。确认操作只能针对原绑定和原修订号。相同请求的迟到重放无法恢复已经撤回的权限。
+- `sync_session_owners` 在创建会话时记录授权版本。关闭或换账号不会让新写入获得历史授权。关闭后不再接收远端事件，取消尚未发送的同步请求与后续分片。已经发出的请求可能完成。重新开启时只允许新会话上传。
+- 上传内容包括会话与设备标识、任务目标、最后验收的一版答复、事件编号、类型、时间、步骤和计数。应用按字段组装内容。不会上传工作区文件绑定、系统指令、未验收草稿、模型配置或会话记忆。用户或模型已写入目标与答复的敏感文字也会进入云端。
+- `+20` 及更早的桌面 Host 可能自动上传完整任务记录及记忆，包含路径、指令或历史草稿。先等任务结束，在设备设置中停止旧 Harness 并退出客户端，然后升级各台执行设备。关闭开关不会自动清除云端副本和其他设备已经下载的数据。
+
+隔离复验在仓库根目录运行 `cargo build --locked -p onagents-host`，进入 `tests/integration` 运行 `dart run task_sync_smoke.dart ../../target/debug/onagents-host`。测试启动独立 PostgreSQL、PostgREST、协调器和三个桌面进程，使用临时账号与模拟推理服务。
+
 #### v5 同步范围与同账号目录
 
-桌面 Host 根据 Supabase 项目与用户 ID 在本机选择同步范围。退出时销毁旧同步器，清除内存中的目录、收件箱和待执行指令。每个账号有自己的会话镜像、回执检查和增量位置。没有可核验归属的旧数据保留在本机，登录后按账号重新拉取。
+桌面 Host 根据 Supabase 项目与用户 ID 在本机选择同步范围。退出时销毁旧同步器，清除内存中的目录、收件箱和待执行指令。每个账号有自己的会话镜像、回执检查和增量位置。没有可核验归属的旧数据保留在本机，在本机开启任务同步后按账号重新拉取。
 
 工作台智能体使用现有 `agents` 表登记。每个设备仅管理自己生成的 `chat_` 标识，按设备与标识更新名称。目录对设备撤销状态、用户归属和心跳做检查。模型配置、行为指令、私聊和草稿不会随目录发布。原有配对和用户主动开放的 P2P 投递权限保持独立。
 

@@ -42,6 +42,20 @@ class AccountAudit:
                         self._observed.add("published name")
                     if row.get("workspace_id") == "retired":
                         self._observed.add("withdrawal")
+            if path in ("/rest/v1/agent_sessions", "/rest/v1/agent_session_events"):
+                self._observed.add("session.pull")
+            if isinstance(body, dict) and body.get("action") == "session.push":
+                self._observed.add("session.push")
+                if any(row.get("memory") is not None for row in body.get("sessions", [])):
+                    self._violations.add("session memory")
+                for event in body.get("events", []):
+                    data = event.get("task_data", {})
+                    task = data.get("task", {})
+                    drafts = task.get("drafts", [])
+                    if (set(data) != {"task"} or set(task) != {"row", "drafts"} or
+                            set(task["row"]) != {"goal"} or len(drafts) > 1 or
+                            any(set(d) != {"text"} for d in drafts)):
+                        self._violations.add("unexpected task field")
             if isinstance(body, dict) and body.get("action") == "relay.push":
                 # Encoding alone must not hide cleartext from the check.
                 try:

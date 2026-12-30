@@ -94,7 +94,7 @@ def main() -> None:
     # The signed update manifest is bound to this identity and schema.
     receipt = {
         "application": "dev.looopmax.onagents", "target": "linux-x64",
-        "version": version, "build": build, "workspace": 5,
+        "version": version, "build": build, "workspace": 6,
         "login": bool(args.auth_config),
     }
     (BUNDLE / "data/release.json").write_text(

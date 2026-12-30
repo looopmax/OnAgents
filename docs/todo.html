@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-20">
+<html lang="zh-CN" data-edition="2026-12-30-21">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">81</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">50</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">29</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">2</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">57</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">81</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">50</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">30</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">57</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -497,7 +497,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-05">登录页只保留 GitHub 与本机 Harness 状态</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 发布包和 Android 模拟器已运行。应用内部管理项目配置与令牌。</p><p><b>验收</b>桌面和窄屏都没有邮箱、密码、配置、手动刷新或跳过入口。启动时能看到本机服务状态。</p>
+      <p><b>现状</b>Android 从 +19 原地升级到 +20，启动后只显示 GitHub 与本机服务状态。慢启动自动恢复，拒绝回调和前后台恢复仍是同一窗口。登录授权由账号本人完成。</p><p><b>验收</b>桌面和窄屏都没有邮箱、密码、配置、手动刷新或跳过入口。启动时能看到本机服务状态。</p>
       <div class="sources"><span class="id">AUTH-05</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -843,13 +843,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <div class="section-title"><h2 id="heading-bound"><span class="module-name">云端与本地数据边界</span><span class="priority p0">P0</span></h2><p class="desc">明确哪些内容能进入云端，哪些只能留在设备上，并测试服务中断。</p></div>
   <div class="section-numbers"><span><span class="counter">6 / 8</span><span class="suffix"> 已完成</span></span><progress value="6" max="8" aria-label="云端与本地数据边界已完成"></progress></div>
 </header>
-<article class="task" data-id="BOUND-01" data-stage="1" data-base="hold" data-view="hold" data-label="待决策">
+<article class="task" data-id="BOUND-01" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-BOUND-01"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-01">确定云端内容、同步开关与保留期限</span><span class="status">待决策</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-01">确定云端内容、同步开关与保留期限</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>现有任务同步可把记忆和任务记录以 JSON 写入云端，群协调器也能保存成果。加密信封只覆盖经该通道发送的内容。</p><p><b>验收</b>明确哪些会话、记忆、步骤输入、正文和元数据允许同步。用户可查看范围、选择是否启用，并能删除云端副本。</p>
-      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>桌面「设置 → 会话与同步」新增确认开关。三个独立 Host、隔离账号、PostgreSQL 和协调器实测，默认任务请求为零，开启后只同步新任务的目标、已验收答复与事件元数据，关闭再开启不补传。云端清除待验收。</p><p><b>验收</b>明确哪些会话、记忆、步骤输入、正文和元数据允许同步。用户可查看范围、选择是否启用，并能删除云端副本。</p>
+      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/supabase-account.md#v6-按设备授权任务同步">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -898,7 +898,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-06">按项目和账号隔离远端镜像与队列</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>v5 工作区按项目及用户分开，退出重置目录和同步器。设备级原始数据仍由系统账户保护。</p><p><b>验收</b>切换用户后旧目录和远端镜像不可见，原账号的任务不混入新账号的上传队列。</p>
+      <p><b>现状</b>工作区按项目及用户隔离同步权限、镜像和队列。v6 迁移先备份，旧任务不会自动加入新的上传队列。原设备的历史仍受操作系统账号保护。</p><p><b>验收</b>切换用户后旧目录和远端镜像不可见，原账号的任务不混入新账号的上传队列。</p>
       <div class="sources"><span class="id">BOUND-06</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1674,7 +1674,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-PLAT-01">验证 Linux 长时间运行与窗口恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux x64 +19 已通过有无 D-Bus 两种环境下的启动竞争、窗口恢复、客户端冻结、进程退出和 Harness 重连验证。长期运行仍需观察。</p><p><b>验收</b>用完整包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
+      <p><b>现状</b>Linux x64 +20 在有无 D-Bus 两种环境下通过启动竞争、窗口恢复、客户端冻结、进程退出和 Harness 重连验证。长期运行仍需观察。</p><p><b>验收</b>用完整包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
       <div class="sources"><span class="id">PLAT-01</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

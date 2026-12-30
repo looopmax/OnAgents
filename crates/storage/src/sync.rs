@@ -2,6 +2,7 @@
 //! Pulls write only the mirror tables so remote session/task IDs never collide
 //! with local ones and never re-enter the upload queue.
 use super::*;
+pub(crate) mod consent;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct SessionSummaryForPush {
@@ -180,11 +181,22 @@ pub(crate) fn mark_dirty(conn: &Connection, session_id: i64) -> Result<(), Strin
     // Bind on creation, never at upload time. Late completions retain their
     // original owner even if the UI has logged in as somebody else.
     conn.execute(
-        "INSERT OR IGNORE INTO sync_session_owners(session_id,scope)
-         SELECT ?1,scope FROM temp.sync_context",
+        "INSERT OR IGNORE INTO sync_session_owners(session_id,scope,consent_revision)
+         SELECT ?1,c.scope,coalesce(p.revision,0) FROM temp.sync_context c
+         LEFT JOIN sync_policy p ON c.scope=p.scope AND p.enabled=1",
         [session_id],
     )
     .map_err(db)?;
+    let allowed: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_allowed WHERE session_id=?1)",
+            [session_id],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    if !allowed {
+        return Ok(());
+    }
     conn.execute("UPDATE sync_clock SET value=value+1 WHERE id=1", [])
         .map_err(db)?;
     conn.execute(
@@ -197,16 +209,32 @@ pub(crate) fn mark_dirty(conn: &Connection, session_id: i64) -> Result<(), Strin
     Ok(())
 }
 
+// Project only the two strings the remote history UI can display. The
+// stored Record also holds file bindings, prompts, private drafts, turns and
+// tools. Never serialize it or use it as a fallback for malformed input.
 fn task_data(conn: &Connection, task_id: i64) -> Result<serde_json::Value, String> {
-    let data: Option<Vec<u8>> = conn
+    let data: Vec<u8> = conn
         .query_row("SELECT data FROM tasks WHERE id=?1", [task_id], |r| {
             r.get(0)
         })
-        .optional()
         .map_err(db)?;
-    Ok(data
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .unwrap_or_else(|| serde_json::json!({})))
+    let record: Record = serde_json::from_slice(&data).map_err(|_| DB)?;
+    let task = record.task;
+    let row = task.row.ok_or(DB)?;
+    if i64::from(row.id) != task_id {
+        return Err(DB.into());
+    }
+    let drafts = if row.stage() == Stage::Accepted {
+        task.drafts
+            .last()
+            .map(|draft| serde_json::json!({"text": draft.text}))
+    } else {
+        None
+    };
+    Ok(serde_json::json!({"task": {
+        "row": {"goal": row.goal},
+        "drafts": drafts.into_iter().collect::<Vec<_>>(),
+    }}))
 }
 
 impl Sqlite {
@@ -219,6 +247,12 @@ impl Sqlite {
             [scope],
         )
         .map_err(db)?;
+        if !scope.is_empty() {
+            tx.execute(
+                "INSERT OR IGNORE INTO sync_policy(scope,binding) VALUES(?1,lower(hex(randomblob(16))))",
+                [scope],
+            ).map_err(db)?;
+        }
         tx.execute("UPDATE temp.sync_context SET scope=?1 WHERE id=1", [scope])
             .map_err(db)?;
         tx.commit().map_err(db)
@@ -233,7 +267,7 @@ impl Sqlite {
         let session_id: Option<i64> = self
             .conn
             .query_row(
-                "SELECT session_id FROM sync_session_uids JOIN sync_session_owners USING(session_id)
+                "SELECT session_id FROM sync_session_uids JOIN sync_allowed USING(session_id)
                  WHERE session_uid=?1 AND scope=(SELECT scope FROM temp.sync_context)",
                 params![session_uid],
                 |r| r.get(0),
@@ -275,7 +309,7 @@ impl Sqlite {
         let tx = self.conn.unchecked_transaction().map_err(db)?;
         let mut stmt = tx
             .prepare(
-                "SELECT session_id,generation FROM sync_dirty JOIN sync_session_owners USING(session_id)
+                "SELECT session_id,generation FROM sync_dirty JOIN sync_allowed USING(session_id)
                  WHERE scope=(SELECT scope FROM temp.sync_context) ORDER BY generation ASC LIMIT ?1",
             )
             .map_err(db)?;
@@ -291,7 +325,7 @@ impl Sqlite {
         for (session_id, generation) in dirty {
             let row = tx
                 .query_row(
-                    "SELECT latest_task,accepted,compacted,sequence,memory FROM sessions WHERE id=?1",
+                    "SELECT latest_task,accepted,compacted,sequence FROM sessions WHERE id=?1",
                     [session_id],
                     |r| {
                         Ok((
@@ -299,17 +333,15 @@ impl Sqlite {
                             r.get::<_, i64>(1)?,
                             r.get::<_, i64>(2)?,
                             r.get::<_, i64>(3)?,
-                            r.get::<_, Option<Vec<u8>>>(4)?,
                         ))
                     },
                 )
                 .optional()
                 .map_err(db)?;
-            let Some((latest_task, accepted, compacted, sequence, memory)) = row else {
+            let Some((latest_task, accepted, compacted, sequence)) = row else {
                 continue;
             };
             let session_uid = ensure_session_uid(&tx, session_id)?;
-            let memory = memory.and_then(|bytes| String::from_utf8(bytes).ok());
             batch.marks.push((session_id, generation));
             batch.sessions.push(SessionSummaryForPush {
                 session_uid: session_uid.clone(),
@@ -318,7 +350,7 @@ impl Sqlite {
                 accepted,
                 compacted,
                 sequence,
-                memory,
+                memory: None,
                 updated_at: now() as i64,
             });
 
@@ -377,7 +409,7 @@ impl Sqlite {
             deleted += tx
                 .execute(
                     "DELETE FROM sync_dirty WHERE session_id=?1 AND generation=?2 AND EXISTS(
-                        SELECT 1 FROM sync_session_owners WHERE session_id=?1
+                        SELECT 1 FROM sync_allowed WHERE session_id=?1
                         AND scope=(SELECT scope FROM temp.sync_context))",
                     params![session_id, generation],
                 )

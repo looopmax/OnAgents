@@ -6,6 +6,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
 import 'src/desktop_socket.dart';
 
+export 'src/remote_sessions.dart';
+
 String get _host =>
     '${File(Platform.resolvedExecutable).parent.path}/onagents-host';
 

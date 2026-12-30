@@ -498,25 +498,26 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey('remote-sessions-entry'),
-                    tooltip: '跨设备会话',
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const RemoteSessionsPage(),
+                  if (state.book.hasTaskSync() && !state.session.embedded)
+                    IconButton(
+                      key: const ValueKey('remote-sessions-entry'),
+                      tooltip: '跨设备会话',
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RemoteSessionsPage(),
+                        ),
                       ),
+                      icon: const Icon(
+                        LucideIcons.cloud,
+                        size: 18,
+                        color: navText,
+                      ),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 34,
+                        height: 34,
+                      ),
+                      padding: EdgeInsets.zero,
                     ),
-                    icon: const Icon(
-                      LucideIcons.cloud,
-                      size: 18,
-                      color: navText,
-                    ),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 34,
-                      height: 34,
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
                   const SizedBox(width: 4),
                   Container(
                     width: 1,

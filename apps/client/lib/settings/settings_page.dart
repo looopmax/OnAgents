@@ -9,6 +9,7 @@ import '../workspace/controller.dart';
 import 'host_inspection.dart';
 import 'model_overview.dart';
 import 'rows.dart';
+import 'task_sync.dart';
 
 enum SettingsSection {
   account(
@@ -62,7 +63,7 @@ enum SettingsSection {
     '会话与同步',
     LucideIcons.refreshCw,
     '查看哪些内容保存在设备上，哪些会发送到其他地方',
-    '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端',
+    '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端 记忆 隐私',
   ),
   storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
 
@@ -749,6 +750,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
+          SettingsBlock('任务与记录', [TaskSyncSettings(state)]),
           const SettingsBlock('工作台', [
             SettingsRow(
               '草稿和聊天记录',
@@ -782,11 +784,6 @@ class _SettingsPageState extends State<SettingsPage> {
               '同账号目录',
               '同步设备名称、系统、连接信息和开放的智能体名称。关闭成员可见性会将其从目录移除，保留既有记录。',
               value: '同账号可见',
-            ),
-            SettingsRow(
-              '任务与记录',
-              '桌面设备会把任务会话、事件和记忆同步到账号服务，内容可能包含正文。',
-              value: '云端同步',
             ),
             SettingsRow(
               '模型调用',

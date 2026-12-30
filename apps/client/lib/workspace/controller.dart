@@ -627,6 +627,16 @@ class WorkspaceController extends ChangeNotifier {
       if (_disposed || !online || generation != _generation) return;
       // A different device may have changed a local Agent while its
       // conversation is open. Refresh the list without replacing the draft.
+      final syncChanged =
+          book.hasTaskSync() != next.hasTaskSync() ||
+          book.taskSync != next.taskSync;
+      if (syncChanged) {
+        if (next.hasTaskSync()) {
+          book.taskSync = next.taskSync;
+        } else {
+          book.clearTaskSync();
+        }
+      }
       final agentsChanged = !listEquals(book.agents, next.agents);
       if (agentsChanged) {
         book.agents
@@ -648,7 +658,8 @@ class WorkspaceController extends ChangeNotifier {
           ..clear()
           ..addAll(next.unread);
       }
-      if (agentsChanged ||
+      if (syncChanged ||
+          agentsChanged ||
           groupsChanged ||
           unreadChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
@@ -862,6 +873,53 @@ class WorkspaceController extends ChangeNotifier {
     } finally {
       saving = false;
       _notify();
+    }
+  }
+
+  Future<bool> setTaskSync(TaskSyncPolicy shown, bool enabled) async {
+    if (!ready ||
+        !book.hasTaskSync() ||
+        book.taskSync != shown ||
+        shown.enabled == enabled) {
+      return false;
+    }
+    // Account-wide setting with no thread. Never flush, replace or
+    // acknowledge an open chat just to update the privacy switch.
+    final generation = ++_generation;
+    saving = true;
+    error = '';
+    _notify();
+    try {
+      final updated = await client.request(
+        ConversationCommand(
+          action: ConversationAction.SET_TASK_SYNC,
+          taskSync: shown.deepCopy()..enabled = enabled,
+          confirmTaskUpload: enabled,
+        ),
+      );
+      if (_disposed || generation != _generation) return false;
+      if (!updated.hasTaskSync() ||
+          updated.taskSync.binding != shown.binding ||
+          updated.taskSync.revision <= shown.revision ||
+          updated.taskSync.enabled != enabled) {
+        error = '任务同步设置已变化，请重新查看。';
+        return false;
+      }
+      book.taskSync = updated.taskSync;
+      return true;
+    } catch (e) {
+      if (generation == _generation) error = _message(e);
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+      if (!_disposed && generation == _generation) {
+        if (book.pending != 0 || goalActive || review != null) {
+          _poll?.cancel();
+          _poll = Timer(const Duration(milliseconds: 400), _updateReply);
+        }
+        unawaited(refreshDirectory());
+      }
     }
   }
 

@@ -259,7 +259,7 @@ packages:
       path: "../../apps/client"
       relative: true
     source: path
-    version: "0.6.0+20"
+    version: "0.6.0+21"
   onagents_chat:
     dependency: transitive
     description:

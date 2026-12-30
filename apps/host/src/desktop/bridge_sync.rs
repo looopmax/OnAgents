@@ -144,6 +144,7 @@ pub struct BridgeSyncRunner {
     was_online: bool,
     pending: Vec<PendingCall>,
     queued_out: VecDeque<(OutReq, Option<SessionPushBatch>)>,
+    task_sync_enabled: bool,
     next_session_check: Instant,
     next_session_pull: Instant,
     next_relay_pull: Instant,
@@ -194,6 +195,7 @@ impl BridgeSyncRunner {
             was_online: false,
             pending: Vec::new(),
             queued_out: VecDeque::new(),
+            task_sync_enabled: false,
             next_session_check: now,
             next_session_pull: now,
             next_relay_pull: now,
@@ -224,7 +226,35 @@ impl BridgeSyncRunner {
         self.inbox.iter().cloned().collect()
     }
 
+    pub fn task_sync_enabled(&self) -> bool {
+        self.task_sync_enabled
+    }
+
+    pub fn set_task_sync(&mut self, enabled: bool) {
+        if self.task_sync_enabled == enabled {
+            return;
+        }
+        self.task_sync_enabled = enabled;
+        if enabled {
+            self.next_session_check = Instant::now();
+            self.next_session_pull = Instant::now();
+        } else {
+            // A request already sent may still be committed remotely.
+            // Retire its reply, subsequent chunks and any queued reads.
+            let session = |tag: &BTag| {
+                matches!(
+                    tag,
+                    BTag::SessionPush | BTag::PullSessionEvents | BTag::PullSessionMeta
+                )
+            };
+            self.pending.retain(|p| !session(&p.tag));
+            self.queued_out.retain(|(r, _)| !session(&r.tag));
+            self.active_push = None;
+        }
+    }
+
     pub fn reset_account(&mut self) {
+        self.task_sync_enabled = false;
         self.pending.clear();
         self.queued_out.clear();
         self.device_uuid = None;
@@ -528,7 +558,7 @@ impl BridgeSyncRunner {
         }
 
         // Local dirty check runs every second on local SQLite (zero network when clean).
-        if now >= self.next_session_check {
+        if self.task_sync_enabled && now >= self.next_session_check {
             self.next_session_check = now + Duration::from_secs(SESSION_PUSH_CHECK_SECS);
             if self.active_push.is_none() && !self.in_flight(&BTag::SessionPush) {
                 if let Ok(batch) = store.pending_push(&device_uuid, 10) {
@@ -554,7 +584,7 @@ impl BridgeSyncRunner {
             }
         }
 
-        if now >= self.next_session_pull {
+        if self.task_sync_enabled && now >= self.next_session_pull {
             let session_interval = if self.last_relay_activity.is_some_and(|t| {
                 now.duration_since(t) < Duration::from_secs(RELAY_BURST_WINDOW_SECS)
             }) {
@@ -581,7 +611,7 @@ impl BridgeSyncRunner {
                 OutReq {
                     method: "GET",
                     path: format!(
-                        "/rest/v1/agent_sessions?origin_device_id=neq.{device_uuid}&order=updated_at.desc&limit=200&select=session_uid,origin_device_id,latest_task,accepted,compacted,sequence,memory,updated_at"
+                        "/rest/v1/agent_sessions?origin_device_id=neq.{device_uuid}&order=updated_at.desc&limit=200&select=session_uid,origin_device_id,latest_task,accepted,compacted,sequence,updated_at"
                     ),
                     body: None,
                     tag: BTag::PullSessionMeta,
@@ -1100,6 +1130,7 @@ mod tests {
 
     fn online_runner(dir: &Path, bridge: &MockBridge) -> BridgeSyncRunner {
         let mut r = BridgeSyncRunner::open(dir).unwrap();
+        r.set_task_sync(true);
         r.tick(
             Instant::now(),
             &clean_store(),
@@ -1157,6 +1188,55 @@ mod tests {
             .borrow()
             .iter()
             .any(|s| s.path.starts_with("/rest/v1/agent_session_events")));
+    }
+
+    #[test]
+    fn task_sync_defaults_off_and_revocation_retires_only_task_requests() {
+        let dir = tempfile::tempdir().unwrap();
+        let bridge = MockBridge::default();
+        let mut r = BridgeSyncRunner::open(dir.path()).unwrap();
+        assert!(!r.task_sync_enabled());
+        r.device_uuid = Some("dev-a".into());
+        let dirty = FakeStore {
+            batch: sample_batch(),
+            ..clean_store()
+        };
+        let cert = "a".repeat(64);
+        let tick = |r: &mut BridgeSyncRunner| {
+            r.tick(
+                Instant::now() + Duration::from_secs(1),
+                &dirty,
+                Some(&bridge),
+                &cert,
+                true,
+            );
+        };
+        let is_task = |s: &Sent| {
+            s.path.starts_with("/rest/v1/agent_session")
+                || s.body
+                    .as_ref()
+                    .is_some_and(|b| b["action"] == "session.push")
+        };
+        tick(&mut r);
+        assert!(bridge.take_matching(is_task).is_empty());
+        assert!(r.in_flight(&BTag::PullRelay));
+        r.set_task_sync(true);
+        tick(&mut r);
+        let calls = bridge.take_matching(is_task);
+        assert_eq!(calls.len(), 3);
+        assert!(r.active_push.is_some());
+        assert!(calls.iter().all(|s| !s.tx.is_closed()));
+        r.set_task_sync(false);
+        assert!(calls.iter().all(|s| s.tx.is_closed()));
+        assert!(r.active_push.is_none());
+        assert!(r.in_flight(&BTag::PullRelay));
+        r.request_immediate_sync();
+        tick(&mut r);
+        assert!(bridge.take_matching(is_task).is_empty());
+        assert_eq!(r.session_pushes, 0);
+        r.set_task_sync(true);
+        r.reset_account();
+        assert!(!r.task_sync_enabled());
     }
 
     #[test]
@@ -1639,6 +1719,13 @@ mod live_tests {
         let db_b_dir = tempfile::tempdir().unwrap();
         let db_a = Sqlite::open(&db_a_dir.path().join("ws.sqlite3")).unwrap();
         let db_b = Sqlite::open(&db_b_dir.path().join("ws.sqlite3")).unwrap();
+        for (db, runner) in [(&db_a, &mut r_a), (&db_b, &mut r_b)] {
+            db.set_sync_scope("isolated-live-test").unwrap();
+            let mut policy = db.task_sync_policy().unwrap().unwrap();
+            policy.enabled = true;
+            db.set_task_sync(&policy, "enable", &[0; 32]).unwrap();
+            runner.set_task_sync(true);
+        }
         append_turn(&db_a, 1, 1, "来自A设备的跨内网同步目标");
         append_turn(&db_a, 2, 1, "第二轮对话内容");
 
