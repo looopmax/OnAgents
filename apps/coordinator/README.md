@@ -74,7 +74,7 @@ python3 tool/configure_github_auth.py --verify-returns
 
 在 `apps/coordinator` 中也可用 `npm run plan:cloud` 与 `npm run verify:cloud` 只读检查。默认项目的 `npm run deploy:cloud` 使用上述定向发布流程，必要时在 `$HOME/onagents-backups` 生成结构快照。单独指定其他项目或设置 `SKIP_DB_PUSH=1` 仍沿用原有 Supabase CLI 流程，不用于本次复核。
 
-旧项目的 `0003` 和 `0004` 曾拆分发布。通过 [系统目录查询](../../tool/supabase_rollout.sql) 同时核对权限、策略、函数体、约束和迁移记录，版本号由管理 API 分配。只应用尚未执行且前置条件完整的 `0006` 至 `0008`。发现历史和实际结构冲突时先调查，不自动修复迁移记录。全新项目须先按[迁移清单](../../docs/supabase-account.md)初始化。
+旧项目的 `0003` 和 `0004` 曾拆分发布。通过 [系统目录查询](../../tool/supabase_rollout.sql) 同时核对权限、策略、函数体、约束和迁移记录，版本号由管理 API 分配。只应用尚未执行且前置条件完整的 `0006` 至 `0009`。发现历史和实际结构冲突时先调查，不自动修复迁移记录。全新项目须先按[迁移清单](../../docs/supabase-account.md)初始化。
 
 授权白名单保留旧值，确认两条返回地址有效后再迁移。管理 API 每次提交一项迁移。每项完成后重新读取结构。协调器只上传与源码完全一致的 16 个 TypeScript 文件，禁用网关旧版 JWT 校验，由函数逐请求向 Auth 核实用户和 GitHub 来源。新建版本后比对 `/health` 的 `build` 和本地源码 SHA-256，最后关闭 Email。发布器在边缘节点传播期间只重查函数和登录状态，不重发写请求。`--verify` 在配置和版本一致后还会测试两条拒绝授权回调。若复查失败，先运行只读 `--verify`，确认缺失项后再重试。不要在网络超时后盲目重复发布。
 

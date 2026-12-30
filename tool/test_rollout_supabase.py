@@ -89,7 +89,8 @@ class Rollout(unittest.TestCase):
         cls.pg.bootstrap()
 
     def setUp(self):
-        self.pg.psql("drop schema public cascade; create schema public; grant usage on schema public to public;")
+        self.pg.psql("drop schema if exists onagents_task_private cascade; "
+                     "drop schema public cascade; create schema public; grant usage on schema public to public;")
         for migration in MIGRATIONS[:5]:
             self.pg.psql(Path(migration).read_text())
         self.admin = Sandbox(self.pg)
@@ -104,7 +105,7 @@ class Rollout(unittest.TestCase):
         self.assertFalse(self.run_plan(apply=False))
         self.assertFalse(self.admin.writes)
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes, ["/config/auth"] + ["/database/migrations"] * 3 +
+        self.assertEqual(self.admin.writes, ["/config/auth"] + ["/database/migrations"] * 4 +
                          ["/functions/deploy?slug=coordinator", "/config/auth"])
         self.assertEqual(self.admin.config["uri_allow_list"].split(","),
                          ["https://example.invalid/old", *release.RETURNS])
@@ -172,7 +173,27 @@ class Rollout(unittest.TestCase):
         self.pg.psql(Path(MIGRATIONS[5]).read_text())
         self.assertEqual(self.admin.pending(), release.MIGRATIONS[1:])
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes.count("/database/migrations"), 2)
+        self.assertEqual(self.admin.writes.count("/database/migrations"), 3)
+
+    def test_only_copy_migration_pending_and_malformed_guard_fails_closed(self):
+        for migration in MIGRATIONS[5:8]:
+            self.pg.psql(Path(migration).read_text())
+        self.assertEqual(self.admin.pending(), release.MIGRATIONS[-1:])
+        self.assertTrue(self.run_plan())
+        self.assertEqual(self.admin.writes.count("/database/migrations"), 1)
+        self.admin.writes.clear()
+        self.pg.psql("alter table public.agent_sessions disable trigger onagents_guard_task_copy;")
+        with self.assertRaises(release.Stop):
+            self.run_plan()
+        self.assertFalse(self.admin.writes)
+
+    def test_unexpected_copy_permissions_stop_before_writes(self):
+        self.assertTrue(self.run_plan())
+        self.admin.writes.clear()
+        self.pg.psql("grant execute on function public.onagents_task_copies(uuid,jsonb) to anon;")
+        with self.assertRaises(release.Stop):
+            self.run_plan()
+        self.assertFalse(self.admin.writes)
 
     def test_reported_migration_without_schema_stops(self):
         self.admin.history.append({"version": "20261229000600"})

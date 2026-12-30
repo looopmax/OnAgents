@@ -23,7 +23,9 @@ with wanted(name) as (
   from pg_catalog.pg_proc p where p.oid in (
     to_regprocedure('public.coordinator_commit(jsonb)'),
     to_regprocedure('public.coordinator_sweep_expired(integer)'),
-    to_regprocedure('public.onagents_github_session()')
+    to_regprocedure('public.onagents_github_session()'),
+    to_regprocedure('public.onagents_task_copies(uuid,jsonb)'),
+    to_regprocedure('onagents_task_private.guard_copy()')
   )
 ), devices as (
   select column_name, data_type, column_default, is_nullable
@@ -60,4 +62,28 @@ select
     or (column_name = 'activity_at' and data_type = 'bigint' and column_default = '0')
   )) and exists (select from checks where expr = '(activity_at >= 0)')
     and exists (select from checks where expr = $c$(activity = ANY (ARRAY['unknown'::text, 'idle'::text, 'busy'::text, 'suspending'::text]))$c$)
-  as activity_ready;
+  as activity_ready,
+  (to_regnamespace('onagents_task_private') is null
+    and not exists (select from pg_catalog.pg_proc where proname = 'onagents_task_copies'
+        and pronamespace = 'public'::regnamespace)
+    and not exists (select from pg_catalog.pg_trigger where tgname='onagents_guard_task_copy'
+        and tgrelid in ('public.agent_sessions'::regclass,'public.agent_session_events'::regclass))
+  ) as copy_absent,
+  (select body_hash from funcs where proname = 'onagents_task_copies') as copy_hash,
+  (select body_hash from funcs where proname = 'guard_copy') as guard_hash,
+  (exists (select from funcs where proname = 'onagents_task_copies'
+      and client and not anon and not service and prosecdef and 'search_path=""' = any(proconfig))
+   and (select count(*) = 1 from pg_catalog.pg_proc where proname = 'onagents_task_copies'
+      and pronamespace = 'public'::regnamespace)
+   and exists (select from funcs where proname = 'guard_copy'
+      and not client and not anon and not service and prosecdef and 'search_path=""' = any(proconfig))
+   and exists (select from pg_catalog.pg_class c
+      where c.oid = to_regclass('onagents_task_private.generations') and c.relrowsecurity
+      and not exists (select from unnest(array['anon','authenticated','service_role']) as x(role_name)
+        where has_schema_privilege(x.role_name, c.relnamespace, 'usage,create') or
+              has_table_privilege(x.role_name, c.oid, 'select,insert,update,delete,truncate')))
+   and (select count(*)=2 from pg_catalog.pg_trigger
+       where tgname='onagents_guard_task_copy' and tgenabled='O' and tgtype=23 and tgqual is null
+       and tgfoid = to_regprocedure('onagents_task_private.guard_copy()')
+       and tgrelid in ('public.agent_sessions'::regclass,'public.agent_session_events'::regclass))
+  ) as copy_ready;

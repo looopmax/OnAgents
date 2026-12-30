@@ -339,9 +339,9 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </svg>
   </div>
   <section id="rollout" aria-labelledby="rollout-title">
-    <header><h2 id="rollout-title">本轮验收</h2><time datetime="2026-12-30T08:12:00Z">更新于 2026-12-30 08:12 UTC</time></header>
+    <header><h2 id="rollout-title">本轮验收</h2><time datetime="2026-12-30T08:24:00Z">更新于 2026-12-30 08:24 UTC</time></header>
     <dl>
-      <div data-check="BOUND-07"><dt><small>01</small>Supabase 迁移与部署<i>已部署</i></dt><dd>生产库已补齐 0006–0008，合计 11 条迁移记录。协调器 v4 与本地源码匹配。线上只读复核通过，暂无待部署项。</dd></div>
+      <div data-check="BOUND-07"><dt><small>01</small>Supabase 迁移与部署<i>线上至 0008</i></dt><dd>生产保留 11 条迁移记录和协调器 v4。0009 在隔离数据库中通过权限、重复部署和并发写入检查，尚未上线。</dd></div>
       <div data-check="AUTH-02 AUTH-03"><dt><small>02</small>GitHub 登录<i>线上配置通过</i></dt><dd>线上只启用 GitHub，两条拒绝授权回调均通过。隔离联测中手机退出不影响电脑重启和续期，手机再次登录恢复原群。真机授权待验。</dd></div>
       <div data-check="AUTH-04 HOST-11"><dt><small>03</small>设备互相发现<i>隔离联测通过</i></dt><dd>使用本地测试身份独立授权。Android 模拟器在进程被回收后恢复登录，列出 Linux 的两名成员。桌面能看到手机上下线，重登未出现重复设备。</dd></div>
       <div data-check="GROUP-13"><dt><small>04</small>跨 Host 私聊<i>隔离联测通过</i></dt><dd>手机给出代号 PINE7，切到后台再回来追问，Linux +17 上的 Qwen3-1.7B 回答正确。另一轮中文代号「蓝松」也通过了。断线重试和过期行为已在隔离环境验证。</dd></div>
@@ -349,7 +349,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       <div data-check="GROUP-09 SURFACE-08"><dt><small>06</small>群成果与版本对比<i>两组联测通过</i></dt><dd>手机与一台或两台 Linux Host 的 19 项隔离检查通过。电脑可邀请没有智能体的手机，加入前的内容不随邀请同步。两台电脑分别提交修改与验收，三端都只保留一条验收记录。</dd></div>
       <div data-check="UX-04 HOST-09"><dt><small>07</small>桌面与本地模型<i>实测通过</i></dt><dd>两台 Linux Host 使用 Qwen3-1.7B 完成分工、修订和验收。手机控制端恢复后可以确认电脑交付的成果。Linux 包已通过有、无 D-Bus 时的窗口卡死与恢复测试。</dd></div>
       <div data-check="GROUP-05 GROUP-07 GROUP-08"><dt><small>08</small>并行与中途调整<i>跨进程通过</i></dt><dd>两台桌面 Host 的推理请求同时进入测试服务，一次求助连同分工和汇总共六次调用。手机暂停后确认费用，重复提交只恢复一次。用 +19 Linux 内测包内的 Harness 运行本地 Qwen3，完成两轮私聊、双向群聊和跨端验收。三种 Android 预览包及 Linux 包均已校验，真机同账号验收待进行。</dd></div>
-      <div data-check="GROUP-16"><dt><small>09</small>群调度转交<i>三端联测通过</i></dt><dd>两个独立桌面进程与移动桥接在隔离账号服务下完成交接。覆盖断线和重启的七项存储测试通过。新设备可以在首次发言前转回，等待 Linux 和 Android 交付包检查。</dd></div>
+      <div data-check="GROUP-16"><dt><small>09</small>群调度转交<i>三端联测通过</i></dt><dd>两个独立桌面进程和移动桥接完成交接。覆盖离线、重启和首次发言前的转回。+21 Linux 与三种 Android 包已构建和校验。</dd></div>
       <div data-check="BOUND-01"><dt><small>10</small>任务同步授权<i>三进程通过</i></dt><dd>使用隔离账号、真实 PostgreSQL 和协调器，核对初始零同步请求、逐台授权、重启保留、验收后显示、旧记录不补传与账号隔离。+21 之前的桌面版本可能自动上传任务。</dd></div>
     </dl>
   </section>

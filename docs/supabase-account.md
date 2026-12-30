@@ -43,6 +43,7 @@ Supabase Free 套餐面向个人/原型场景免费。关键配额与对应设�
    - `supabase/migrations/20261229000600_step_leases_and_device_revocation.sql` 收紧设备撤销和步骤租约。
    - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
    - `supabase/migrations/20261229000800_device_activity.sql` 在设备表增加状态与心跳对应时间。原有身份和撤销策略继续生效。见[设备状态的判断规则](devices.md#如何判断远端状态)。
+   - `supabase/migrations/20261229000900_task_copy_control.sql` 增加[任务副本核对与清除](#核对和清除云端任务副本)。安装时不清理数据。
    - 新建项目按顺序执行迁移。已有 OnAgents 云项目的早期历史包含拆分版本，先对照[结构核对和发布流程](../apps/coordinator/README.md#云端部署)，避免重写迁移记录。
    - 2026-12-30 已部署至 `0008`。生产库共 11 条记录，含早期拆分迁移。协调器 v4 的源码指纹前 12 位为 `fa28af94df06`，详见[服务端验收](release.md#账号与服务)。
 3. 共 14 张表开启 RLS。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
@@ -209,6 +210,15 @@ cargo test --locked -p onagents-network
 - `+20` 及更早的桌面 Host 可能自动上传完整任务记录及记忆，包含路径、指令或历史草稿。先等任务结束，在设备设置中停止旧 Harness 并退出客户端，然后升级各台执行设备。关闭开关不会自动清除云端副本和其他设备已经下载的数据。
 
 隔离复验在仓库根目录运行 `cargo build --locked -p onagents-host`，进入 `tests/integration` 运行 `dart run task_sync_smoke.dart ../../target/debug/onagents-host`。测试启动独立 PostgreSQL、PostgREST、协调器和三个桌面进程，使用临时账号与模拟推理服务。
+
+#### 核对和清除云端任务副本
+
+`0009` 在数据库中提供 `onagents_task_copies`。它要求 GitHub 会话，身份取自 `auth.uid()`。RPC 接收一台仍有效的来源设备，验证它属于登录账号。账号是服务端的授权边界，同账号的持有人可直接指定该账号下的设备。桌面 Harness 的本机接口只使用自己已登记的设备，不接受客户指定其他来源。
+
+1. 不传确认内容时，仅返回设备标识、当前代次、会话数、事件数及 `deleted=false`。核对不会读取正文。
+2. 删除操作必须完整提交服务器上次返回的核对结果。服务器持有设备行锁，重新核对归属、两项计数与代次，任何一项变化都会拒绝本次操作。核对粒度是来源设备和条数，不提供单条选择或内容快照。
+3. 清除后在同一事务中切换该设备的代次。会话和事件写入触发器都要等待同一把锁，延迟到达的旧请求无法恢复已清理的内容。保留的代次标识不含任务文本。
+4. 清除只影响活动数据库中该设备的任务会话和事件。本机原件、其他设备已下载的内容、群记录、私聊、信封和历史备份各有独立的存储周期。没有配置定期清理任务副本，操作前按持续保留理解。
 
 #### v5 同步范围与同账号目录
 

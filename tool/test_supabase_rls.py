@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 def find_pg_bin():
     env_bin = os.environ.get("PG_BIN")
@@ -40,6 +41,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000600_step_leases_and_device_revocation.sql"),
     os.path.join(MIGRATION_DIR, "20261229000700_github_sessions.sql"),
     os.path.join(MIGRATION_DIR, "20261229000800_device_activity.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000900_task_copy_control.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -108,15 +110,17 @@ class Cluster(object):
             self.started = False
         shutil.rmtree(self.base, ignore_errors=True)
 
-    def psql(self, sql, expect_ok=True):
-        cmd = [
+    def psql_cmd(self):
+        return [
             self.bin("psql"), "-X", "-q", "-A", "-t",
             "-v", "ON_ERROR_STOP=1",
             "-h", "127.0.0.1", "-p", str(self.port),
             "-U", "postgres", "-d", "postgres",
         ]
+
+    def psql(self, sql, expect_ok=True):
         proc = subprocess.run(
-            cmd, input=sql, capture_output=True, text=True, timeout=30, env=self.env()
+            self.psql_cmd(), input=sql, capture_output=True, text=True, timeout=30, env=self.env()
         )
         if expect_ok and proc.returncode != 0:
             raise AssertionError(
@@ -143,6 +147,10 @@ class Cluster(object):
         )
 
     def as_role(self, role, sub, body, expect_ok=True, claims=None):
+        return self.psql(self.role_sql(role, sub, body, claims) + "COMMIT;\n", expect_ok=expect_ok)
+
+    @staticmethod
+    def role_sql(role, sub, body, claims=None):
         claim = "SET LOCAL request.jwt.claim.sub = '{}';\n".format(sub) if sub else ""
         if sub:
             token = {
@@ -156,9 +164,42 @@ class Cluster(object):
             "SET LOCAL ROLE {};\n"
             "{}\n"
             "{}\n"
-            "COMMIT;\n"
         ).format(role, claim, body)
-        return self.psql(sql, expect_ok=expect_ok)
+        return sql
+
+    def race_erase_and_push(self, erase, push):
+        """Hold the real DELETE transaction until another connection is waiting."""
+        pipes = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                     text=True, env=self.env())
+        with subprocess.Popen(self.psql_cmd(), **pipes) as writer, \
+                subprocess.Popen(self.psql_cmd(), **pipes) as uploader:
+            try:
+                writer.stdin.write(self.role_sql("authenticated", USER_A, erase))
+                writer.stdin.flush()
+                result = json.loads(writer.stdout.readline())
+                uploader.stdin.write("set application_name = 'oa_late_push';\n" +
+                                     self.role_sql("service_role", None, push) + "commit;\n")
+                uploader.stdin.flush()
+                limit = time.monotonic() + 8
+                while time.monotonic() < limit:
+                    blocked = self.psql("select count(*) from pg_stat_activity "
+                                        "where application_name='oa_late_push' "
+                                        "and cardinality(pg_blocking_pids(pid))>0;")
+                    if lines(blocked) == ["1"]:
+                        break
+                    if uploader.poll() is not None:
+                        raise AssertionError("late upload completed before erasure committed")
+                else:
+                    raise AssertionError("late upload did not wait for the same device lock")
+                writer.communicate("commit;\n", timeout=8)
+                _, error = uploader.communicate(timeout=8)
+                check(result["deleted"] and writer.returncode == 0 and uploader.returncode != 0
+                      and "retired task copy generation" in error,
+                      "12h: concurrent upload waits for erasure then rejects the old generation")
+            finally:
+                for process in (writer, uploader):
+                    if process.poll() is None:
+                        process.kill()
 
 
 def check(cond, label):
@@ -215,12 +256,12 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0008 in one transaction")
+        check(True, "the coordinator deployment script reapplies 0003-0009 in one transaction")
         c.psql(
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;\n"
             "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;"
         )
-        check(True, "full migration chain (0001-0008) applied unchanged via psql ON_ERROR_STOP=1")
+        check(True, "full migration chain (0001-0009) applied unchanged via psql ON_ERROR_STOP=1")
 
         expected_tables = [
             "agent_session_events", "agent_sessions", "agents", "artifacts", "devices",
@@ -631,7 +672,7 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0008 in one transaction")
+        check(True, "the coordinator deployment script reapplies 0003-0009 in one transaction")
         check(True, "10: re-applying full migration chain a second time succeeds cleanly")
 
         # Verify hardened devices_update_own policy survived full chain re-apply
@@ -674,6 +715,80 @@ def main():
                       "VALUES ('{}', 'sess-b', '{}', 1700000001);".format(USER_B, dev_b1))
         check(p.returncode == 0, "11e: service_role can insert into agent_sessions")
 
+        # Task erasure must never affect another source or re-create a
+        # deleted session via an in-flight page of late events.
+        origin = lines(c.psql(f"""
+            insert into public.devices(user_id,name,platform,cert_sha256)
+              values('{USER_A}','preserved','linux','{'a7'*32}') returning id;
+        """))[0]
+        c.psql(f"""
+            insert into public.agent_sessions(user_id,session_uid,origin_device_id,updated_at)
+              values('{USER_A}','keep-me','{origin}',404);
+        """)
+        inspect = f"select public.onagents_task_copies('{dev_a1}');"
+        review = json.loads(c.as_role("authenticated", USER_A, inspect).stdout)
+        check(review == {"device_id":dev_a1, "generation":"initial",
+                         "sessions":1, "events":1, "deleted":False},
+              "12a: owner sees only counts for the selected origin")
+        erase = f"select public.onagents_task_copies('{dev_a1}','{json.dumps(review)}'::jsonb);"
+        for role, owner, claims in [
+            ("anon", None, None), ("service_role", None, None), ("authenticated", USER_B, None),
+            ("authenticated", USER_A, {"amr":[{"method":"password"}]}),
+            ("authenticated", USER_A, {"client_id":"third-party"}),
+        ]:
+            p = c.as_role(role, owner, erase, expect_ok=False, claims=claims)
+            check(p.returncode != 0, "12b: erasure requires the owner's own GitHub session")
+        c.psql(f"""
+            insert into public.agent_sessions(user_id,session_uid,origin_device_id,updated_at)
+              values('{USER_A}','also-remove','{dev_a1}',101);
+        """)
+        p = c.as_role("authenticated", USER_A, erase, expect_ok=False)
+        check(p.returncode != 0 and 'refresh task copy review' in p.stderr,
+              "12c: changed counts invalidate the review and preserve all rows")
+        review = json.loads(c.as_role("authenticated", USER_A, inspect).stdout)
+        erase = f"select public.onagents_task_copies('{dev_a1}','{json.dumps(review)}'::jsonb);"
+        deleted = json.loads(c.as_role("authenticated", USER_A, erase).stdout)
+        generation = deleted["generation"]
+        counts = lines(c.psql("""
+            select (select count(*) from public.agent_sessions),
+                   (select count(*) from public.agent_session_events),
+                   (select count(*) from public.relay_envelopes);
+        """))
+        check(deleted["deleted"] and len(generation) == 32 and deleted["sessions"] == 2 and
+              deleted["events"] == 1 and counts == ["2|0|1"],
+              "12d: atomic cleanup leaves another user, another device and encrypted mail intact")
+        insert_late = f"""
+            insert into public.agent_sessions(user_id,session_uid,origin_device_id,updated_at)
+              values('{USER_A}','new-but-late','{dev_a1}',808);
+        """
+        insert_event = f"""
+            insert into public.agent_session_events(user_id,origin_device_id,session_uid,seq,
+                task_id,revision,kind,step,created,attempt,draft,task_data)
+              values('{USER_A}','{dev_a1}','sess-1',4,1,2,1,2,333,0,0,'{{}}');
+        """
+        for sql in (insert_late, insert_event):
+            p = c.as_role("service_role", None, sql, expect_ok=False)
+            check(p.returncode != 0 and 'retired task copy generation' in p.stderr,
+                  "12e: a delayed upload cannot restore an erased session or event")
+        fresh_uid = 's_' + generation + '_' + 'd' * 32
+        c.as_role("service_role", None, insert_late.replace('new-but-late',fresh_uid) +
+                  insert_event.replace('sess-1',fresh_uid))
+        p = c.as_role("authenticated", USER_A, erase, expect_ok=False)
+        check(p.returncode != 0 and
+              json.loads(c.as_role("authenticated", USER_A, inspect).stdout)["events"] == 1,
+              "12f: old confirmation cannot erase freshly authorized content")
+        for role in ("authenticated", "anon", "service_role"):
+            p = c.as_role(role, USER_A if role == 'authenticated' else None,
+                          "select * from onagents_task_private.generations;",expect_ok=False)
+            check(p.returncode != 0, "12g: copy generations cannot be queried or changed directly")
+
+        review = json.loads(c.as_role("authenticated", USER_A, inspect).stdout)
+        c.race_erase_and_push(
+            f"select public.onagents_task_copies('{dev_a1}','{json.dumps(review)}'::jsonb);",
+            insert_late.replace('new-but-late', 's_' + generation + '_' + 'e' * 32))
+        check(json.loads(c.as_role("authenticated", USER_A, inspect).stdout)["sessions"] == 0,
+              "12i: a concurrent, previously valid upload leaves no task copies")
+
         # 11f. devices revocation: active update allowed; revoked row cannot be updated/un-revoked by owner
         p = c.as_role("authenticated", USER_A, (
             "UPDATE public.devices SET name = 'active-ok' WHERE id = '{}';"
@@ -708,6 +823,8 @@ def main():
             "SELECT revoked_at FROM public.devices WHERE id = '{}';".format(dev_a1))) == ["1700000456"],
             "11f-d: service_role can still update revoked_at on a revoked device")
 
+        check(c.as_role("authenticated", USER_A, inspect, expect_ok=False).returncode != 0,
+              "12j: an inactive device cannot manage task copies")
         print("\nALL SUPABASE RLS CHECKS PASSED")
         return 0
     finally:

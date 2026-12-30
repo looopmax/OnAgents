@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan or apply the existing OnAgents project's 0006–0008 and coordinator update.
+"""Plan or apply the existing OnAgents project's 0006–0009 and coordinator update.
 
 The Cloud HTTP secret is used only at api.supabase.com. Database credentials,
 user sessions and service-role keys are neither needed nor read.
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API = f"https://api.supabase.com/v1/projects/{PROJECT}"
 PUBLIC = f"https://{PROJECT}.supabase.co"
 PROBE = Path(__file__).with_name("supabase_rollout.sql").read_text()
-MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("20261229000[6-8]00_*.sql"))
+MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("20261229000[6-9]00_*.sql"))
 FUNCTION = ROOT / "supabase/functions/coordinator"
 # The original SQL Editor deployment used different spacing around INSERT
 # column lists. Its body was compared with 0004 before adding this exact hash.
@@ -37,14 +37,14 @@ class Stop(Exception):
     """Only messages constructed locally may be displayed to the operator."""
 
 
-def function_hash(migration: Path, function: str) -> str:
-    sql = migration.read_text().split(f"function public.{function}(", 1)[1]
+def function_hash(migration: Path, function: str, schema: str = "public") -> str:
+    sql = migration.read_text().split(f"function {schema}.{function}(", 1)[1]
     return hashlib.sha256(sql.split("as $$", 1)[1].split("$$;", 1)[0].encode()).hexdigest()
 
 
 def plan(row: dict, history: list[dict]) -> list[Path]:
     """Use catalog state as well as history. Never edit the remote ledger."""
-    if len(MIGRATIONS) != 3 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
+    if len(MIGRATIONS) != 4 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
         raise Stop("基础表、RLS、服务权限或 0005 结构未通过，请先核对。")
     sweep = "coordinator_sweep_expired"
     old = ROOT / "supabase/migrations/20261229000400_global_coordinator.sql"
@@ -58,6 +58,9 @@ def plan(row: dict, history: list[dict]) -> list[Path]:
          row["github_policies"] and row["github_grants"]
          and row["github_hash"] == function_hash(MIGRATIONS[1], "onagents_github_session")),
         (row["activity_count"] == 0, row["activity_ready"]),
+        (row["copy_absent"], row["copy_ready"]
+         and row["copy_hash"] == function_hash(MIGRATIONS[3], "onagents_task_copies")
+         and row["guard_hash"] == function_hash(MIGRATIONS[3], "guard_copy", "onagents_task_private")),
     ]
     pending = []
     for path, (original, installed) in zip(MIGRATIONS, states):
@@ -159,7 +162,7 @@ def snapshot_schema(admin: Admin, directory: Path) -> None:
     """Keep the pre-change DDL outside the checkout. No user rows or Auth secrets."""
     if directory.resolve().is_relative_to(ROOT):
         raise Stop("请使用仓库之外的私人备份目录。")
-    # 0006 replaces this policy and function. 0007/0008 are additive and the
+    # 0006 replaces this policy and function. 0007–0009 are additive and the
     # plan has already excluded unexpected definitions of those new objects.
     sql = """
         select pg_get_functiondef('public.coordinator_sweep_expired(integer)'::regprocedure) as sweep,
