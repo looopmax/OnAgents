@@ -108,18 +108,259 @@ class _Port extends AccountTransport {
   }
 }
 
+String _groupGoalShape(ConversationView view) => jsonEncode({
+  'objective': view.goal.objective,
+  'state': view.goal.state.value,
+  'current': view.goal.current,
+  'steps': view.goal.steps
+      .map(
+        (step) => [
+          step.name,
+          step.role.value,
+          step.assignment,
+          step.attempts,
+          step.resultSeq,
+          step.pendingSeq,
+          step.dispatches
+              .map((dispatch) => [dispatch.state.value, dispatch.sequence])
+              .toList(),
+        ],
+      )
+      .toList(),
+  'editions': view.goal.editions
+      .map((edition) => [edition.request, edition.body])
+      .toList(),
+});
+
+Future<void> _exerciseMobileRevisionCap(
+  ConversationClient client,
+  ConversationClient a,
+  ConversationClient b,
+  String lead,
+  String editor,
+  Future<dynamic> Function(Map<String, dynamic>) control,
+) async {
+  const thread = 'group/mobile-revision-cap';
+  await client.request(
+    ConversationCommand(
+      action: ConversationAction.SAVE_GROUP,
+      thread: thread,
+      group: ChatGroup(
+        id: 'mobile-revision-cap',
+        name: '版本验收联测',
+        agentIds: [lead, editor],
+        lead: lead,
+      ),
+    ),
+  );
+  final callsA = await control({'action': 'inferences', 'host': 'A'}) as int;
+  final callsB = await control({'action': 'inferences', 'host': 'B'}) as int;
+  final goalId = client.newId();
+  final started = await client.request(
+    ConversationCommand(
+      action: ConversationAction.START_GOAL,
+      thread: thread,
+      text: '比较多台设备提交的六版成果',
+    ),
+    id: goalId,
+  );
+  check(started.goal.id == goalId, 'revision-cap goal did not start');
+
+  Future<ConversationView> snapshot(
+    ConversationClient peer, {
+    required int editions,
+    required int messages,
+    bool accepted = false,
+  }) async {
+    final role = identical(peer, client)
+        ? 'mobile'
+        : identical(peer, a)
+        ? 'A'
+        : 'B';
+    try {
+      return await until<
+        ConversationView
+      >('revision cap $editions on $role', () async {
+        if (!(await peer.read(
+          '',
+        )).groups.any((g) => g.id == 'mobile-revision-cap')) {
+          return null;
+        }
+        final view = await peer.read(thread, visibleThrough: 0);
+        if (view.goal.id == goalId &&
+            view.goal.state == GoalState.GOAL_FAILED) {
+          throw StateError(
+            'revision-cap goal failed on $role at step ${view.goal.current}, rows=${view.messages.length}',
+          );
+        }
+        if (view.goal.id != goalId ||
+            view.goal.state != GoalState.GOAL_SUCCEEDED ||
+            view.goal.editions.length != editions ||
+            view.messages.length != messages ||
+            view.pending != 0 ||
+            view.messages.any((m) => m.state == ChatState.PUBLISHING) ||
+            view.goal.accepted != accepted) {
+          return null;
+        }
+        return view;
+      }, seconds: 35);
+    } on TimeoutException {
+      final groups = (await peer.read('')).groups.length;
+      final view = await peer.read(thread, visibleThrough: 0);
+      throw StateError(
+        'revision-cap timeout on $role: groups=$groups state=${view.goal.state} '
+        'step=${view.goal.current} editions=${view.goal.editions.length} '
+        'rows=${view.messages.length} pending=${view.pending}',
+      );
+    }
+  }
+
+  await Future.wait([
+    snapshot(client, editions: 1, messages: 4),
+    snapshot(a, editions: 1, messages: 4),
+    snapshot(b, editions: 1, messages: 4),
+  ]);
+  check(
+    await control({'action': 'inferences', 'host': 'A'}) == callsA + 2 &&
+        await control({'action': 'inferences', 'host': 'B'}) == callsB + 1,
+    'initial revision-cap goal did not execute once across A and B',
+  );
+  final revisionSubmitters = <String>{};
+  log(
+    'PASS  mobile started a goal that completed once across A and B with one edition',
+  );
+
+  for (var version = 1; version < 6; version++) {
+    final request = '第 ${version + 1} 版补充要求';
+    final command = ConversationCommand(
+      action: ConversationAction.REVISE_GOAL,
+      thread: thread,
+      goalId: goalId,
+      goalVersion: version,
+      text: request,
+    );
+    final submitter = switch (version % 3) {
+      1 => b,
+      2 => a,
+      _ => client,
+    };
+    final submitterName = identical(submitter, a)
+        ? 'A'
+        : identical(submitter, b)
+        ? 'B'
+        : 'mobile';
+    revisionSubmitters.add(submitterName);
+    final requestId = submitter.newId();
+    final before = await control({'action': 'inferences', 'host': 'A'}) as int;
+    await submitter.request(command, id: requestId);
+    await submitter.request(command, id: requestId);
+    final edition = version + 1;
+    final rows = 4 + version * 2;
+    final views = await Future.wait([
+      snapshot(client, editions: edition, messages: rows),
+      snapshot(a, editions: edition, messages: rows),
+      snapshot(b, editions: edition, messages: rows),
+    ]);
+    check(
+      views.every(
+            (view) =>
+                view.goal.editions.last.request == request &&
+                view.goal.editions.last.body == view.messages.last.text &&
+                _groupGoalShape(view) == _groupGoalShape(views.first),
+          ) &&
+          await control({'action': 'inferences', 'host': 'A'}) == before + 1,
+      'revision $edition duplicated or diverged across phone, A and B',
+    );
+    log(
+      'PASS  $submitterName submitted revision $edition; target and all editions/steps match',
+    );
+  }
+  check(
+    revisionSubmitters.containsAll({'A', 'B', 'mobile'}),
+    'not every authorized participant submitted a revision',
+  );
+  final beforeRejected =
+      await control({'action': 'inferences', 'host': 'A'}) as int;
+  final latest = await snapshot(client, editions: 6, messages: 14);
+  Future<bool> rejected(int version, String request) async {
+    try {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.REVISE_GOAL,
+          thread: thread,
+          goalId: goalId,
+          goalVersion: version,
+          text: request,
+        ),
+      );
+      return false;
+    } on ChatFailure {
+      return true;
+    }
+  }
+
+  check(
+    await rejected(5, '过期版次') &&
+        await rejected(6, '第七版不应创建') &&
+        await control({'action': 'inferences', 'host': 'A'}) == beforeRejected,
+    'stale or seventh revision was accepted or started model work',
+  );
+  for (final device in [client, a, b]) {
+    final unchanged = await snapshot(device, editions: 6, messages: 14);
+    check(
+      unchanged.goal.editions.last.body == latest.goal.editions.last.body &&
+          unchanged.messages.length == latest.messages.length,
+      'rejected revision changed a replica',
+    );
+  }
+  final accept = ConversationCommand(
+    action: ConversationAction.ACCEPT_GOAL,
+    thread: thread,
+    goalId: goalId,
+    goalVersion: 6,
+  );
+  final acceptId = client.newId();
+  await client.request(accept, id: acceptId);
+  await client.request(accept, id: acceptId);
+  for (final device in [client, a, b]) {
+    final accepted = await snapshot(
+      device,
+      editions: 6,
+      messages: 15,
+      accepted: true,
+    );
+    check(
+      accepted.messages.where((m) => m.text == '已验收第 6 版成果').length == 1,
+      'sixth-edition acceptance was not unique on every replica',
+    );
+  }
+  check(
+    await control({'action': 'inferences', 'host': 'A'}) == beforeRejected,
+    'acceptance triggered model inference',
+  );
+  log(
+    'PASS  B, A, mobile, B and A submitted revisions 2–6 in order. '
+    'Stale and seventh versions were rejected. '
+    'One sixth-edition acceptance reached all replicas.',
+  );
+}
+
 Future<void> main(List<String> args) async {
   final single = args.length == 3 && args[1] == '--one-desktop';
-  if (!single && args.length != 2) {
+  final revisionOnly = args.length == 3 && args[1] == '--revision-only';
+  if (!single && !revisionOnly && args.length != 2) {
     throw ArgumentError(
-      'usage: controller_smoke.dart HOST [--one-desktop] ABI',
+      'usage: controller_smoke.dart HOST [--one-desktop|--revision-only] ABI',
     );
   }
   final dir = await Directory.systemTemp.createTemp('oa-device-');
   final process = await Process.start(
     'python3',
     ['-B', 'account_cluster.py', File(args.first).absolute.path],
-    environment: {'ONAGENTS_TEST_SINGLE_DESKTOP': single ? '1' : '0'},
+    environment: {
+      'ONAGENTS_TEST_SINGLE_DESKTOP': single ? '1' : '0',
+      'ONAGENTS_TEST_GROUP_MEMBERS': revisionOnly ? '1' : '0',
+    },
   );
   final port = _Port(await Process.start(args.last, [dir.path]));
   final stderrPump = process.stderr
@@ -195,6 +436,17 @@ Future<void> main(List<String> args) async {
             : null;
       },
     );
+    if (revisionOnly) {
+      await _exerciseMobileRevisionCap(
+        client,
+        a,
+        b,
+        lead,
+        editor,
+        (request) => response(request),
+      );
+      return;
+    }
     log(
       'PASS  native foreground controller sees both desktop Agents, no fake profile is advertised',
     );
@@ -487,6 +739,15 @@ Future<void> main(List<String> args) async {
     }
     log(
       'PASS  B requested a revision, A accepted once and the mobile home retained both editions',
+    );
+
+    await _exerciseMobileRevisionCap(
+      client,
+      a,
+      b,
+      lead,
+      editor,
+      (request) => response(request),
     );
 
     await port.unbindAccount();

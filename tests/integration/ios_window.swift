@@ -1,0 +1,59 @@
+// UI test target generated in a temporary directory by check_ios_peers.py.
+// Attach without launching. The peer driver already has an authenticated session.
+import XCTest
+
+@MainActor
+final class Window: XCTestCase {
+  private let app = XCUIApplication(bundleIdentifier: "dev.looopmax.onagents.uitest")
+
+  private func foregroundWindow() throws -> XCUIElement {
+    guard app.wait(for: .runningForeground, timeout: 8) else {
+      throw NSError(domain: "Missing test app", code: 1)
+    }
+    let window = app.windows.firstMatch
+    XCTAssertTrue(window.waitForExistence(timeout: 10))
+    return window
+  }
+
+  private func verify(_ window: XCUIElement, narrow: Bool) {
+    let resized = NSPredicate { _, _ in
+      narrow ? window.frame.width < 600 : window.frame.width >= 795
+    }
+    let change = XCTNSPredicateExpectation(predicate: resized, object: nil)
+    XCTAssertEqual(XCTWaiter.wait(for: [change], timeout: 8), .completed)
+    print("Window frame after gesture: \(window.frame)")
+  }
+
+  func testNarrow() throws {
+    let window = try foregroundWindow()
+    XCTAssertGreaterThanOrEqual(window.frame.width, 795)
+    let handle = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+      .withOffset(CGVector(dx: -10, dy: -10))
+    let target = window.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.76))
+    handle.press(forDuration: 0.15, thenDragTo: target, withVelocity: .slow,
+                 thenHoldForDuration: 0.2)
+    verify(window, narrow: true)
+  }
+
+  func testOpenNavigation() throws {
+    let window = try foregroundWindow()
+    XCTAssertLessThan(window.frame.width, 600)
+    let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "打开导航")).firstMatch
+    guard menu.waitForExistence(timeout: 8) else {
+      return XCTFail("Navigation is not accessible")
+    }
+    print("Window navigation frame: \(menu.frame)")
+    menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  }
+
+  func testExpand() throws {
+    let window = try foregroundWindow()
+    XCTAssertLessThan(window.frame.width, 600)
+    // The collapsed iPadOS window controls belong to the system. Expand the
+    // traffic lights first, then press the green button to return to full size.
+    let corner = window.coordinate(withNormalizedOffset: .zero)
+    corner.withOffset(CGVector(dx: 42, dy: 32)).tap()
+    corner.withOffset(CGVector(dx: 103, dy: 32)).tap()
+    verify(window, narrow: false)
+  }
+}

@@ -261,7 +261,7 @@ packages:
     source: path
     version: "0.6.0+26"
   onagents_chat:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../../packages/chat"
       relative: true

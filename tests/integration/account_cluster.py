@@ -1,4 +1,4 @@
-"""Private Linux Host processes for the real Dart IPC smoke driver."""
+"""Isolated desktop Host processes for the real Dart IPC smoke driver."""
 import contextlib
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from account_audit import AccountAudit
-from account_fixture import AccountFixture
+from account_fixture import ANON_KEY, AccountFixture
 from inference_fixture import InferenceFixture
 
 
@@ -41,6 +41,11 @@ def main():
         ("group draft", "本机草稿"),
         ("mobile draft", "未发送的草稿"),
         ("mobile message", "检查这个测试句子"),
+        ("mobile resend", "我会停止这次生成再重发一次"),
+        ("mobile foreground", "切回应用后核对这次回复"),
+        ("mobile goal", "核对活动安排并汇总"),
+        ("mobile ACP query", "onagents-harness"),
+        ("mobile group", "跨端协作"),
         ("private passphrase", "蓝松"),
         ("private follow-up", "刚才的代号是什么"),
         ("group reply", "请仅回复“收到”"),
@@ -132,6 +137,16 @@ def main():
             elif action == "configure":
                 configure(request["host"])
                 result = True
+            elif action == "safari":
+                if "A" not in sessions:
+                    sessions["A"] = json.loads(fx.sign_in(Path(tmp) / "safari-owner", "shared").read_text())
+                    owners["A"] = sessions["A"]["user_id"]
+                safari_url = fx.start_safari(request["cert"], request["key"], "shared",
+                                             interrupt_first=request.get("interrupt_first", False))
+                result = {"url": fx.url, "safari": safari_url,
+                          "owner": owners["A"], "publishable": ANON_KEY}
+            elif action == "safari_status":
+                result = fx.safari_status()
             elif action == "hold":
                 ai.release.clear()
                 ai.hold_next = True
@@ -150,12 +165,36 @@ def main():
                         raise RuntimeError("Host is already online")
                     start(name)
                 result = True
+            elif action == "expire_desktop" and request["host"] in ("A", "B"):
+                name = request["host"]
+                if processes[name].poll() is None:
+                    raise RuntimeError("Stop the isolated test Host before expiring its session")
+                path = homes[name] / ".local/share/onagents/supabase-account.json"
+                profile = json.loads(path.read_text())
+                profile["expires_at"] = int(time.time()) - 10
+                path.write_text(json.dumps(profile))
+                result = True
+            elif action == "desktop_refreshed":
+                name = request["host"]
+                path = homes[name] / ".local/share/onagents/supabase-account.json"
+                profile = json.loads(path.read_text())
+                result = profile["user_id"] == owners[name] and profile["expires_at"] > time.time() + 1800
             elif action == "sample" and os.environ.get("ONAGENTS_TEST_SOAK") == "1":
                 from host_metrics import sample
                 result = {key: sample(child, homes[key]) for key, child in processes.items()}
                 result["renewed"] = fx.renewal_count()
             elif action == "seed_legacy":
                 result = fx.seed_legacy(request["device"])
+            elif action == "completed_phone_turn":
+                from contextlib import closing
+                import sqlite3
+                db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
+                with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+                    result = conn.execute(
+                        "select count(*) from chat_incoming where request=? and peer=? "
+                        "and state='done' and answer=?",
+                        (request["turn"], request["phone"], request["answer"]),
+                    ).fetchone()[0]
             elif action == "chat_queue":
                 from contextlib import closing
                 import sqlite3
@@ -184,8 +223,13 @@ def main():
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "interrupt_next_receipt":
-                fx.live.interrupt()
+                fx.live.interrupt(phone_only=request.get("phone_only", False))
                 result = True
+            elif action == "reconnect_phone":
+                fx.live.reconnect_phone()
+                result = True
+            elif action == "delivery_interrupted":
+                result = fx.live.disconnected
             elif action == "delivery_recovered":
                 result = fx.live.recovered
             elif action == "duplicate_live":

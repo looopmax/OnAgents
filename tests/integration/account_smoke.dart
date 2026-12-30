@@ -82,15 +82,19 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final groupRevisionOnly =
+      args.length == 2 && args.first == '--group-revision-only';
   final offline = args.length == 2 && args.first == '--offline';
   final soak = args.length == 2 && args.first.startsWith('--soak=');
   final seconds = soak ? int.tryParse(args.first.substring(7)) : null;
   if (soak &&
-      (!Platform.isLinux ||
+      (!(Platform.isLinux || Platform.isMacOS) ||
           seconds == null ||
           seconds < 60 ||
           seconds > 14400)) {
-    throw ArgumentError('Use --soak=60..14400 with a Linux desktop Host.');
+    throw ArgumentError(
+      'Use --soak=60..14400 with a Linux or macOS desktop Host.',
+    );
   }
   if (soak &&
       [
@@ -99,7 +103,7 @@ Future<void> main(List<String> args) async {
         'ONAGENTS_TEST_SINGLE_DESKTOP',
       ].any((key) => Platform.environment[key]?.isNotEmpty == true)) {
     throw ArgumentError(
-      'Use the same three Linux Hosts and loopback inference for soak testing.',
+      'Use the same three desktop Hosts and loopback inference for soak testing.',
     );
   }
   final process = await Process.start(
@@ -107,7 +111,9 @@ Future<void> main(List<String> args) async {
     [
       '-B',
       'account_cluster.py',
-      File(offline || soak ? args.last : args.single).absolute.path,
+      File(
+        offline || soak || groupRevisionOnly ? args.last : args.single,
+      ).absolute.path,
     ],
     environment: soak
         ? {
@@ -115,6 +121,8 @@ Future<void> main(List<String> args) async {
             'ONAGENTS_TEST_POSTGREST': '1',
             'ONAGENTS_TEST_GROUP_MEMBERS': '1',
           }
+        : groupRevisionOnly
+        ? {'ONAGENTS_TEST_GROUP_MEMBERS': '1'}
         : null,
   );
   final stderrPump = process.stderr
@@ -145,6 +153,22 @@ Future<void> main(List<String> args) async {
       owner ?? owners[n]!,
     );
     final a = client('A'), b = client('B'), c = client('C');
+    if (groupRevisionOnly) {
+      await save(a, '主编');
+      await save(b, '审阅');
+      final atB = await findAgent(a, '审阅');
+      await control({'action': 'configure', 'host': 'A'});
+      await until<bool>('Host A provider loaded', () async {
+        final status = await a.transport.request(
+          Command(version: protocolVersion, operation: Operation.SYNC),
+        );
+        return status.snapshot.apiDefault && status.snapshot.apiReady
+            ? true
+            : null;
+      });
+      await exerciseGoalReview(a, b, atB, control);
+      return;
+    }
     await Future.wait([save(a, '同名编辑'), save(b, '同名编辑'), save(c, '其他用户')]);
     final both = await Future.wait([
       findAgent(a, '同名编辑'),

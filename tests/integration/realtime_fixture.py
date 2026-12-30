@@ -54,6 +54,8 @@ class LiveHub:
         self.frames = self.duplicates = self.rejoins = 0
         self.cut_sender = None
         self.armed = False
+        self.phone_only = False
+        self.phone_offline = False
         self.repeat = 0
         self.disconnected = False
         self.recovered = False
@@ -71,12 +73,17 @@ class LiveHub:
         with self.lock:
             self.repeat = 6
 
-    def interrupt(self):
+    def reconnect_phone(self):
+        with self.lock:
+            self.phone_offline = False
+
+    def interrupt(self, *, phone_only=False):
         # Probe, proof of presence, then ciphertext. Drop the data sender
         # before the peer can return a receipt. No access to sealed headers.
         with self.lock:
             self.cut_sender = None
             self.armed = True
+            self.phone_only = phone_only
             self.disconnected = self.recovered = False
 
     def serve(self, handler, fixture, key):
@@ -101,6 +108,7 @@ class LiveHub:
             if not isinstance(join, dict) or join.get("event") != "phx_join":
                 return
             payload = join["payload"]
+            phone = payload.get("access_token") in getattr(fixture, "_safari_access", ())
             principal = fixture._tokens.get(payload.get("access_token"))
             if not principal:
                 return
@@ -113,8 +121,10 @@ class LiveHub:
             }:
                 return
             with self.lock:
+                if phone and self.phone_offline:
+                    return
                 self.peers[sock] = topic
-                if self.disconnected:
+                if self.disconnected and (phone or not self.phone_only):
                     self.rejoins += 1
                 write(sock, {"event": "phx_reply", "topic": topic, "ref": join["ref"],
                              "payload": {"status": "ok", "response": {}}})
@@ -133,7 +143,7 @@ class LiveHub:
                     if fixture._audit:
                         fixture._audit.observe("WS", "/realtime/v1/websocket", data)
                     self.frames += 1
-                    if self.disconnected and self.rejoins:
+                    if self.disconnected and self.rejoins and (phone or not self.phone_only):
                         self.recovered = True
                     copies = 1 + int(self.repeat > 0)
                     if self.repeat:
@@ -150,12 +160,15 @@ class LiveHub:
                     del data
                     # Other connections may also be probing. Count frames
                     # from the initiating connection, never the whole room.
+                    if self.armed and self.phone_only and not phone:
+                        continue
                     if self.armed and self.cut_sender is None:
                         self.cut_sender = sock
                     elif self.armed and self.cut_sender is sock:
                         self.cut_sender = None
                         self.armed = False
                         self.disconnected = True
+                        self.phone_offline = self.phone_only
                         self.rejoins = 0
                         self.peers.pop(sock, None)
                         return

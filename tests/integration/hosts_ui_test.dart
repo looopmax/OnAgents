@@ -21,9 +21,11 @@ import 'hosts_smoke.dart' as hosts;
 
 // These tests use isolated temporary Host roots, never a cloud account.
 class SignedInFixture extends Fake implements GitHubAuth {
+  SignedInFixture([String owner = 'integration', String displayName = '本地测试'])
+    : account = GitHubAccount(owner, displayName, 'integration');
+
   @override
-  GitHubAccount get account =>
-      const GitHubAccount('integration', '本地测试', 'integration');
+  final GitHubAccount account;
   @override
   Stream<AuthProblem> get invalidations => const Stream.empty();
   @override
@@ -36,6 +38,24 @@ class SignedInFixture extends Fake implements GitHubAuth {
 
 final env = Platform.environment;
 final frame = GlobalKey();
+
+Future<void> renameFixtureDevice(ConversationClient client, String name) async {
+  final reply = await client.transport.request(
+    Command(version: protocolVersion, operation: Operation.SYNC),
+  );
+  final profile = reply.snapshot.device;
+  final renamed = await client.transport.request(
+    Command(
+      version: protocolVersion,
+      operation: Operation.RENAME_DEVICE,
+      deviceId: profile.id,
+      revision: profile.revision,
+      text: name,
+      commandId: client.newId(),
+    ),
+  );
+  expect(renamed.error, isEmpty);
+}
 
 Future<void> installTestAccount(hosts.Node node) async {
   final root = Directory('${node.home}/.local/share/onagents');
@@ -60,6 +80,10 @@ Future<void> fonts() async {
   // Optional evidence on machines with CJK fonts. The tests need no fonts.
   for (final (family, path) in [
     ('Roboto', env['OA_TEST_FONT']),
+    if (Platform.isMacOS) ...[
+      ('.AppleSystemUIFont', env['OA_TEST_FONT']),
+      ('PingFang SC', env['OA_TEST_FONT']),
+    ],
     ('Noto Sans CJK SC', env['OA_TEST_FONT']),
     ('monospace', env['OA_TEST_MONO']),
     ('MaterialIcons', env['OA_TEST_MATERIAL_ICONS']),

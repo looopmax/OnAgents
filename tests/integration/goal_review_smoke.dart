@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
@@ -58,22 +59,30 @@ Future<void> exerciseGoalReview(
     return view.groups.any((g) => g.id == 'evidence') ? view : null;
   });
 
-  final path =
+  final fixturePath =
       await control({
             'action': 'create-review-file',
             'contents': '$oldFile\n这份内容仅在文件授权后可进入模型上下文。',
           })
           as String;
+  // Darwin temp roots can be returned through /var -> /private/var. The
+  // Host's file selector rejects symlinked path components by design.
+  final path = await File(fixturePath).resolveSymbolicLinks();
   final countBeforePrepare =
       await control({'action': 'inferences', 'host': 'A'}) as int;
-  final prepared = await a.request(
-    ConversationCommand(
-      action: ConversationAction.PREPARE_GOAL,
-      thread: thread,
-      text: objective,
-      goalOptions: GoalOptions(ask: true, paths: [path]),
-    ),
-  );
+  late final ConversationView prepared;
+  try {
+    prepared = await a.request(
+      ConversationCommand(
+        action: ConversationAction.PREPARE_GOAL,
+        thread: thread,
+        text: objective,
+        goalOptions: GoalOptions(ask: true, paths: [path]),
+      ),
+    );
+  } on ChatFailure catch (error) {
+    throw StateError('PREPARE_GOAL failed: ${error.message}');
+  }
   final review = await _until<GoalReview>('goal review form', () async {
     final view = await a.read(thread);
     if (!view.hasReview() ||
@@ -368,7 +377,54 @@ Future<void> exerciseGoalReview(
     await control({'action': 'inferences', 'host': 'A'}) == beforeRecall,
     'recall preview or discard ran inference',
   );
+  final beforeRevision =
+      await control({'action': 'inferences', 'host': 'A'}) as int;
+  final revision = ConversationCommand(
+    action: ConversationAction.REVISE_GOAL,
+    thread: thread,
+    goalId: approvalId,
+    goalVersion: 1,
+    text: '只调整段落顺序。',
+  );
+  final revisionId = a.newId();
+  await a.request(revision, id: revisionId);
+  await a.request(revision, id: revisionId);
+  Future<ConversationView> revised(ConversationClient client) =>
+      _until<ConversationView>(
+        'revision after one-time file approval',
+        () async {
+          final view = await client.read(thread, visibleThrough: 0);
+          return view.goal.id == approvalId &&
+                  view.goal.state == GoalState.GOAL_SUCCEEDED &&
+                  view.goal.editions.length == 2
+              ? view
+              : null;
+        },
+      );
+  final afterRevision = await Future.wait([revised(a), revised(b)]);
+  final revisionPrompt =
+      (await control({
+                'action': 'inference-at',
+                'host': 'A',
+                'request': beforeRevision + 1,
+              })
+              as List)
+          .join('\n');
+  check(
+    await control({'action': 'inferences', 'host': 'A'}) ==
+            beforeRevision + 1 &&
+        await control({'action': 'inferences', 'host': 'B'}) ==
+            countsBeforeReplay['B'] &&
+        afterRevision.every(
+          (view) =>
+              view.goal.editions.length == 2 &&
+              view.goal.editions.last.body == view.messages.last.text,
+        ) &&
+        !revisionPrompt.contains(fileSecret) &&
+        !revisionPrompt.contains(path),
+    'revision reused file approval, duplicated inference, or diverged across A/B',
+  );
   log(
-    'PASS  local goal review, one-time file approval, account isolation, and recall preview',
+    'PASS  local goal review, one-time file approval, file-free revision, account isolation, and recall preview',
   );
 }

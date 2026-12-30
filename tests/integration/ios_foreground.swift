@@ -42,7 +42,11 @@ struct ForegroundTest {
   static func main() async throws {
     checkSignInURL()
     let home = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-    let bridge = ForegroundHarness { home }
+    var samples = 0
+    let bridge = ForegroundHarness(systemName: {
+      samples += 1
+      return "测试设备"
+    }) { home }
     assertError(await call(bridge, sync), .inactive)
     bridge.enter()
     bridge.enter()
@@ -72,6 +76,7 @@ struct ForegroundTest {
     precondition(restarted == nil)
     let restored = try await call(bridge, sync).get()
     precondition(restored == first)
+    precondition(samples == 4) // Three foreground sessions plus explicit restart.
     await withCheckedContinuation { result in
       bridge.leave { result.resume() }
     }

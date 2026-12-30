@@ -1,4 +1,4 @@
-// Two isolated Linux Hosts, real group delivery and Flutter client, fixture
+// Independent desktop Hosts, real group delivery and Flutter client, fixture
 // GitHub identity and HTTP coordinator. The screenshot uses test messages.
 import 'dart:async';
 import 'dart:convert';
@@ -13,36 +13,10 @@ import 'package:onagents/workspace/group_members.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
-import 'package:onagents_platform/onagents_platform.dart';
 
 import 'account_smoke.dart' show findAgent, save, until;
 import 'hosts_ui_test.dart' as ui;
 import 'smoke_support.dart' as smoke;
-
-class _SignedIn extends ui.SignedInFixture {
-  _SignedIn(this.id);
-  final String id;
-  @override
-  GitHubAccount get account => GitHubAccount(id, '林彦', 'local-test');
-}
-
-Future<void> rename(ConversationClient client, String name) async {
-  final reply = await client.transport.request(
-    Command(version: protocolVersion, operation: Operation.SYNC),
-  );
-  final profile = reply.snapshot.device;
-  final renamed = await client.transport.request(
-    Command(
-      version: protocolVersion,
-      operation: Operation.RENAME_DEVICE,
-      deviceId: profile.id,
-      revision: profile.revision,
-      text: name,
-      commandId: client.newId(),
-    ),
-  );
-  expect(renamed.error, isEmpty);
-}
 
 void main() {
   final binding = LiveTestWidgetsFlutterBinding();
@@ -66,7 +40,9 @@ void main() {
       const thread = 'group/studio';
       const title = '城市声音采集';
       try {
-        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        debugDefaultTargetPlatformOverride = Platform.isMacOS
+            ? TargetPlatform.macOS
+            : TargetPlatform.linux;
         await ui.fonts();
         await binding.setSurfaceSize(const Size(1220, 740));
         expect(
@@ -79,8 +55,8 @@ void main() {
           info['owners'][name] as String,
         );
         final a = client('A'), b = client('B');
-        await rename(a, '书房电脑');
-        await rename(b, '客厅工作站');
+        await ui.renameFixtureDevice(a, '书房电脑');
+        await ui.renameFixtureDevice(b, '客厅工作站');
         await save(a, '林间');
         final homeAgent = await findAgent(b, '林间');
         await save(b, '听雨', avatar: homeAgent.avatar == 2 ? 3 : 2);
@@ -133,14 +109,23 @@ void main() {
             }, seconds: 100);
         final initial = await replica(10);
         expect(initial.unread[thread], 10);
-        await t.pumpWidget(
-          RepaintBoundary(
-            key: ui.frame,
-            child: OnAgents(auth: _SignedIn(b.owner), transport: b.transport),
-          ),
-        );
-        await ui.visible(t, find.byType(ThreadPane));
-        await ui.visible(t, find.text(title));
+        Future<void> openWindow(ConversationClient client) async {
+          await t.pumpWidget(const SizedBox.shrink());
+          await t.pumpAndSettle();
+          await t.pumpWidget(
+            RepaintBoundary(
+              key: ui.frame,
+              child: OnAgents(
+                auth: ui.SignedInFixture(client.owner, '林彦'),
+                transport: client.transport,
+              ),
+            ),
+          );
+          await ui.visible(t, find.byType(ThreadPane));
+          await ui.visible(t, find.text(title));
+        }
+
+        await openWindow(b);
         await until<bool>(
           'first actual UI read',
           () async =>
@@ -271,6 +256,32 @@ void main() {
         final finished = await a.read(thread, visibleThrough: 0);
         expect(finished.goal.state, GoalState.GOAL_SUCCEEDED);
         expect(finished.goal.current, 3);
+        final completed = t
+            .widget<ThreadPane>(find.byType(ThreadPane))
+            .state
+            .goal!;
+        expect(completed.current, finished.goal.current);
+        expect(
+          completed.steps.map((s) => s.name),
+          finished.goal.steps.map((s) => s.name),
+        );
+        expect(
+          completed.steps.map((s) => s.assignment),
+          finished.goal.steps.map((s) => s.assignment),
+        );
+        expect(
+          completed.editions.single.body,
+          finished.goal.editions.single.body,
+        );
+        if (!simulate) {
+          final task = completed.steps[1];
+          expect(task.assignment, isNotEmpty);
+          // A model may legitimately choose the bounded fallback on malformed
+          // input. Record whether this run actually used a parsed assignment.
+          debugPrint(
+            'GGUF group assignment parsed: ${task.requires.isNotEmpty}',
+          );
+        }
         await ui.capture('group-members-done');
         await ui.tap(t, find.byKey(const ValueKey('goal-result')));
         await ui.tap(t, find.text('要求修改'));
@@ -378,9 +389,16 @@ void main() {
         await ui.tap(t, find.byKey(const ValueKey('settings')));
         await ui.tap(t, find.text('会话与同步').first);
         await ui.capture('data-boundaries');
-        await ui.tap(t, find.byKey(const ValueKey('task-sync')));
+        // Account chat is available without enabling task history uploads.
+        expect(find.byKey(const ValueKey('task-sync')), findsNothing);
+        await ui.tap(t, find.text('资料与授权').first);
+        final toggle = find.byKey(const ValueKey('task-sync'));
+        expect(t.widget<Switch>(toggle).value, isFalse);
+        await ui.tap(t, toggle);
         await ui.capture('task-sync-consent');
         await ui.tap(t, find.text('保持关闭'));
+        expect(t.widget<Switch>(toggle).value, isFalse);
+        expect((await b.read('')).taskSync.enabled, isFalse);
         if (ui.env['ONAGENTS_TEST_POSTGREST'] == '1') {
           final device = (await b.read('')).accountDirectory.localDeviceId;
           process.stdin.writeln(
@@ -393,6 +411,34 @@ void main() {
           expect(jsonDecode(output.current), isTrue);
           await checkTaskCopies(t, info['sockets']['B'] as String, b);
         }
+
+        // Reopen the originating Host without inheriting B's Navigator,
+        // scroll state or cached revision. Both clients must see the same
+        // accepted versions even after transferring ownership twice.
+        final guestView = await b.read(thread, visibleThrough: 0);
+        await openWindow(a);
+        await ui.tap(t, find.text(title).first);
+        await ui.visible(t, find.text('查看第 2 版成果'));
+        final homeView = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+        expect(homeView.goal!.accepted, isTrue);
+        expect(
+          homeView.goal!.editions.map((e) => e.body),
+          guestView.goal.editions.map((e) => e.body),
+        );
+        expect(
+          homeView.book.messages.where((m) => m.text == '已验收第 2 版成果'),
+          hasLength(1),
+        );
+        expect(
+          guestView.messages.where((m) => m.text == '已验收第 2 版成果'),
+          hasLength(1),
+        );
+        await ui.tap(t, find.text('查看第 2 版成果'));
+        await ui.visible(t, find.text('第 2 版已验收'));
+        await ui.tap(t, find.text('对比上一版'));
+        expect(find.text('v1'), findsOneWidget);
+        expect(find.text('v2'), findsOneWidget);
+        await ui.capture('group-home-difference');
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());

@@ -17,7 +17,16 @@ Future<void> exerciseSoak(
   final turnTimes = <int>[];
   final samples = <Map>[];
   const hosts = ['A', 'B', 'C'];
-  const counters = ['rss_kib', 'fds', 'sockets', 'threads', 'retained'];
+  const counters = [
+    'rss_kib',
+    'fds',
+    'sockets',
+    'threads',
+    'retained',
+    'waiting',
+    'incoming',
+    'outbox',
+  ];
   final ab = 'remote/${atB.id}', ba = 'remote/${atA.id}';
   Future<void> turn(
     ConversationClient client,
@@ -84,7 +93,7 @@ Future<void> exerciseSoak(
       'local-only data in account traffic',
     );
     log(
-      'SAMPLE ${jsonEncode({'elapsed_s': clock.elapsed.inSeconds, 'rounds': rounds, ...sample})}',
+      'SAMPLE ${jsonEncode({'elapsed_s': clock.elapsed.inSeconds, 'rounds': rounds, 'turns': rounds * 2, 'restarts': interruptions, ...sample})}',
     );
   }
 
@@ -171,6 +180,7 @@ Future<void> exerciseSoak(
       'median': data[data.length ~/ 2],
       'peak': data.last,
       'end': end,
+      'growth': end - start,
     };
   }
 
