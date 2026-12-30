@@ -2,6 +2,7 @@
 //! request and its placeholder are reserved in the same SQLite commit as the
 //! step cursor. Other participants receive display-only progress.
 use super::*;
+pub(super) mod editions;
 use onagents_scheduler::goals as plan;
 
 pub(super) const ACTIVE: &str = "本群正在协作，请先完成或停止当前目标。";
@@ -14,6 +15,16 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         "CREATE TABLE IF NOT EXISTS chat_goals(
         owner TEXT NOT NULL,thread TEXT NOT NULL,authority INTEGER NOT NULL,active INTEGER NOT NULL,
         pending INTEGER NOT NULL,goal BLOB NOT NULL,PRIMARY KEY(owner,thread));
+        CREATE TABLE IF NOT EXISTS group_message_index(
+        owner TEXT NOT NULL,thread TEXT NOT NULL,home_seq INTEGER NOT NULL,local_seq INTEGER NOT NULL,
+        PRIMARY KEY(owner,thread,home_seq));
+        CREATE TABLE IF NOT EXISTS goal_artifacts(
+            owner TEXT NOT NULL, thread TEXT NOT NULL, id TEXT NOT NULL, goal BLOB NOT NULL,
+            PRIMARY KEY(owner,thread,id));
+        CREATE TABLE IF NOT EXISTS goal_links(
+            owner TEXT NOT NULL, thread TEXT NOT NULL, seq INTEGER NOT NULL,
+            goal_id TEXT NOT NULL, version INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread,seq), UNIQUE(owner,thread,goal_id,version));
         CREATE INDEX IF NOT EXISTS goal_work ON chat_goals(owner,authority,active);",
     )
     .map_err(db)
@@ -66,6 +77,7 @@ fn persist(
         ],
     )
     .map_err(db)?;
+    editions::remember(conn, owner, thread, goal, authority)?;
     if authority {
         if goal.state() != GoalState::GoalActive {
             briefs::terminal(conn, owner, thread, goal)?;
@@ -83,6 +95,7 @@ pub(super) fn replica(
     goal: ChatGoal,
 ) -> Result<(), String> {
     if !key(&goal.id)
+        || !editions::valid(&goal, group)
         || !valid_text(&goal.objective, plan::MAX_OBJECTIVE)
         || !valid_text(&goal.error, 240)
         || GoalState::try_from(goal.state).is_err()
@@ -158,7 +171,8 @@ pub(super) fn begin(
         return Err(ACTIVE.into());
     }
     let members = team(conn, &cmd.owner, group, dir)?;
-    let goal = plan::start(id, &cmd.text, &group.lead, &members, now())?;
+    let mut goal = plan::start(id, &cmd.text, &group.lead, &members, now())?;
+    goal.group_revision = group.revision;
     conn.execute(
         "INSERT INTO chat_messages(owner,thread,created,body) VALUES(?,?,?,?)",
         params![
@@ -251,6 +265,13 @@ fn advance(
             }
             ChatState::Posted => {
                 plan::complete_step(&mut goal, pending, &text)?;
+                if goal.state() == GoalState::GoalSucceeded && goal.group_revision != 0 {
+                    goal.editions.push(GoalEdition {
+                        result_seq: pending,
+                        request: std::mem::take(&mut goal.revision_request),
+                        ..Default::default()
+                    });
+                }
                 pending = 0;
                 persist(conn, owner, thread, &goal, true, 0)?;
                 if goal.state() == GoalState::GoalSucceeded {

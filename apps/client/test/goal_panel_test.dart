@@ -58,6 +58,25 @@ class _State extends WorkspaceController {
   bool? approvedFiles;
   bool? approvedSkipQuestions;
   String? discarded;
+  (int, String?)? decision;
+  @override
+  bool get canPostGroup => true;
+  @override
+  bool canDecideGoal(String thread, String id, int version) =>
+      thread == selected &&
+      id == activeGoal?.id &&
+      version == activeGoal?.editions.length;
+  @override
+  Future<bool> decideGoal(
+    String thread,
+    String id,
+    int version, {
+    String? request,
+  }) async {
+    if (!canDecideGoal(thread, id, version)) return false;
+    decision = (version, request);
+    return true;
+  }
 
   void updateGoal(ChatGoal goal) {
     activeGoal = goal;
@@ -431,6 +450,85 @@ void main() {
     expect(find.text('当前会话已切换，此协作目标不再显示。'), findsOneWidget);
     expect(find.text('另一个目标，不应串入'), findsNothing);
     expect(find.text('原目标'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('在窄屏查看三版成果，比较非相邻版本并提交修改', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final state = _State()
+      ..allowStop = false
+      ..selected = 'group/g'
+      ..activeGoal = ChatGoal(
+        id: 'result',
+        state: GoalState.GOAL_SUCCEEDED,
+        objective: '发布安排',
+        editions: [
+          GoalEdition(body: '周一'),
+          GoalEdition(body: '周二', request: '修改日期'),
+          GoalEdition(body: '周三', request: '再次修改日期'),
+        ],
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: true)),
+      ),
+    );
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('成果'));
+    await tap(find.text('第 1 版'));
+    expect(find.textContaining('这是历史版本'), findsOneWidget);
+    expect(find.text('要求修改'), findsNothing);
+    await tap(find.text('第 3 版'));
+    await tap(find.byTooltip('选择对比版本'));
+    await tap(find.text('与第 1 版对比'));
+    expect(find.text('v1'), findsOneWidget);
+    expect(find.text('v3'), findsOneWidget);
+    await tap(find.byTooltip('关闭').last);
+    await tap(find.text('要求修改'));
+    await tester.enterText(
+      find.byKey(const ValueKey('revision-request')),
+      '补上时间',
+    );
+    await tester.pumpAndSettle();
+    await tap(find.text('提交修改'));
+    expect(state.decision, (3, '补上时间'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('审阅时出现新版本不允许误验收', (tester) async {
+    final state = _State()
+      ..allowStop = false
+      ..selected = 'group/g'
+      ..activeGoal = ChatGoal(
+        id: 'result',
+        state: GoalState.GOAL_SUCCEEDED,
+        editions: [GoalEdition(body: '第一版')],
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: false)),
+      ),
+    );
+    await tester.tap(find.text('查看成果'));
+    await tester.pumpAndSettle();
+    expect(find.text('验收第 1 版'), findsOneWidget);
+    state.updateGoal(
+      state.goal!.deepCopy()..editions.add(GoalEdition(body: '第二版')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请关闭后查看最新版本'), findsOneWidget);
+    expect(find.text('验收第 1 版'), findsNothing);
+    expect(state.decision, isNull);
     expect(tester.takeException(), isNull);
   });
 

@@ -205,9 +205,9 @@ fn active(group: &ChatGroup, local: &str, peer: &str) -> bool {
         && local != peer
         && !local.is_empty()
         && if group.home_device_id == local {
-            group.participants.iter().any(|m| m.device_id == peer)
+            invited(group, peer)
         } else {
-            group.home_device_id == peer && group.participants.iter().any(|m| m.device_id == local)
+            group.home_device_id == peer && invited(group, local)
         }
 }
 

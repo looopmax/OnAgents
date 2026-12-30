@@ -197,6 +197,100 @@ Future<void> _exercisePhoneDesktop(
         (await desktop.read(group)).messages.length == 4,
     'removed member accepted a mention',
   );
+  // The desktop client goes away after submitting a goal. Only its independent
+  // Harness and an explicitly invited, agent-less phone are used until acceptance.
+  const takeover = 'group/takeover';
+  Future<void> shareWithPhone(int revision, bool share) async {
+    await desktop.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_GROUP,
+        thread: takeover,
+        group: ChatGroup(
+          id: 'takeover',
+          revision: revision,
+          name: '移动审阅',
+          agentIds: ['writer', 'review'],
+          lead: 'writer',
+          controllers: share ? [directory.localDeviceId] : [],
+        ),
+      ),
+    );
+  }
+
+  await shareWithPhone(0, false);
+  await desktop.send(takeover, '不向后来设备同步的旧消息', id: desktop.newId());
+  await shareWithPhone(1, true);
+  final initialRun = await desktop.request(
+    ConversationCommand(
+      action: ConversationAction.START_GOAL,
+      thread: takeover,
+      text: '用两句话介绍观星活动。',
+    ),
+  );
+  final ready = await until<ConversationView>(
+    'mobile attendee received result',
+    () async {
+      if (!(await phone.read('')).groups.any((g) => g.id == 'takeover'))
+        return null;
+      final v = await phone.read(takeover, visibleThrough: 0);
+      return v.goal.state == GoalState.GOAL_SUCCEEDED &&
+              v.goal.editions.isNotEmpty
+          ? v
+          : null;
+    },
+    seconds: real ? 400 : 110,
+  );
+  check(
+    ready.goal.id == initialRun.goal.id &&
+        ready.messages.length == 4 &&
+        ready.messages.last.resultGoalId == ready.goal.id &&
+        ready.messages.last.resultVersion == 1 &&
+        ready.messages.last.text == ready.goal.editions.single.body,
+    'phone received a private pre-invite row or a wrong edition',
+  );
+  final request = ConversationCommand(
+    action: ConversationAction.ACCEPT_GOAL,
+    thread: takeover,
+    goalId: ready.goal.id,
+    goalVersion: 1,
+  );
+  final id = phone.newId();
+  await phone.request(request, id: id);
+  await port.suspend();
+  port.resumeSync();
+  await port.sync();
+  await locate();
+  await phone.request(request, id: id);
+  await until<bool>('mobile acceptance committed', () async {
+    final v = await phone.read(takeover, visibleThrough: 0);
+    return v.goal.accepted &&
+            v.messages.length == 5 &&
+            v.messages.last.state == ChatState.POSTED
+        ? true
+        : null;
+  }, seconds: 100);
+  final reopened = await desktop.read(takeover);
+  check(
+    reopened.goal.accepted &&
+        reopened.messages.length == 6 &&
+        reopened.messages.where((m) => m.resultVersion == 1).length == 1 &&
+        reopened.messages.where((m) => m.text == '已验收第 1 版成果').length == 1,
+    'returning client saw duplicate results or missing acceptance',
+  );
+  await shareWithPhone(2, false);
+  await until<bool>(
+    'removed mobile review device',
+    () async =>
+        (await phone.read(
+          takeover,
+        )).groups.singleWhere((g) => g.id == 'takeover').archived
+        ? true
+        : null,
+  );
+  log(
+    'PASS  desktop Harness completed without client polling, invited phone accepted once after resume, old rows stayed private',
+  );
+
   final audit = await control({'action': 'account_audit'}) as Map;
   final observed = (audit['observed'] as List).cast<String>().toSet();
   check(

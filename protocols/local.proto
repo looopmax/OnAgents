@@ -464,6 +464,8 @@ enum ConversationAction {
   DISCARD_GOAL = 11;
   FETCH_AGENT_SETTINGS = 12; // remote/<account-agent-id>, read an authorized projection.
   UPDATE_AGENT_SETTINGS = 13; // Only the two fields in AgentSettings. Requires a fresh read.
+  REVISE_GOAL = 14; // One more synthesis, against a specific completed edition.
+  ACCEPT_GOAL = 15; // Terminal acknowledgement, never invokes a model.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -510,6 +512,8 @@ message ChatGroup {
   string home_device_id = 6; // Empty until the group spans account devices.
   bool archived = 7; // Removed member devices retain a read-only transcript.
   repeated AccountAgent participants = 8; // Aligned with agent_ids for shared groups.
+  // Explicit same-account guests. No agent or inference capability is implied.
+  repeated string controllers = 9;
 }
 message ChatPreferences {
   string display_name = 1;
@@ -529,7 +533,7 @@ message ConversationCommand {
   uint32 before = 8; // Exclusive sequence cursor for earlier messages.
   ChatPreferences preferences = 9;
   uint32 pending = 10; // CANCEL_REPLY targets the displayed pending row.
-  string goal_id = 11; // Existing goal for stop, review ID for approve/discard.
+  string goal_id = 11; // Pin a goal control or a read-only result query. Review ID for approve/discard.
   GoalOptions goal_options = 12; // PREPARE_GOAL only.
   onagents.ui.v1.UiEvent answer = 13; // APPROVE_GOAL only, separate from the grant.
   bool allow_files = 14; // One read of exactly the reviewed versions.
@@ -539,6 +543,7 @@ message ConversationCommand {
   // Zero previews without clearing badges. A positive value must match the
   // last committed row displayed at the bottom of the foreground thread.
   optional uint32 visible_through = 17;
+  uint32 goal_version = 18; // One-based, compared with the current edition on the ordering Host.
 }
 enum ChatState {
   POSTED = 0;
@@ -557,6 +562,8 @@ message ChatMessage {
   string text = 6;
   ChatState state = 7;
   string target = 8;
+  string result_goal_id = 9; // Local-only link to an edition in this group.
+  uint32 result_version = 10;
 }
 message ConversationView {
   repeated ChatAgent agents = 1;
@@ -582,6 +589,7 @@ message ConversationView {
   // Local sequence of the newest row in each group, including zero on empty.
   // The UI can detect new data even if another device already read it.
   map<string,uint32> group_tails = 21;
+  bool supports_group_controllers = 22;
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,
@@ -625,6 +633,11 @@ message GoalStep {
   string assignment = 4;
   uint32 result_seq = 5; // Home's ordered chat sequence.
 }
+message GoalEdition {
+  uint32 result_seq = 1; // Stable home sequence, never interpreted as a guest's local sequence.
+  string request = 2; // Empty on the original edition.
+  string body = 3; // Local view only. Resolved from this participant's delivered transcript.
+}
 message ChatGoal {
   string id = 1;
   string objective = 2;
@@ -634,6 +647,10 @@ message ChatGoal {
   string error = 6;
   uint32 started = 7;
   uint32 deadline = 8;
+  uint32 group_revision = 9; // Freeze every control to its original membership.
+  repeated GoalEdition editions = 10;
+  bool accepted = 11;
+  string revision_request = 12; // Non-empty while revising the last delivered edition.
 }
 
 

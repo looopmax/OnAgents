@@ -3,6 +3,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'devices.dart';
 
 Future<bool> editGroup(
   BuildContext context,
@@ -39,6 +40,11 @@ class _GroupEditorState extends State<_GroupEditor> {
     ...?widget.group?.agentIds,
     if (widget.group == null && widget.initial != null) widget.initial!.id,
   };
+  late final controllers = <String>{...?widget.group?.controllers};
+  bool includesMember(AccountDevice d) =>
+      d.agents.any((a) => people.contains('remote/${a.id}'));
+  Iterable<AccountDevice> get invitedDevices =>
+      widget.state.accountDevices.where((d) => !includesMember(d));
   late String? lead = widget.group?.lead ?? widget.initial?.id;
   String? error;
   bool busy = false;
@@ -87,6 +93,7 @@ class _GroupEditorState extends State<_GroupEditor> {
   }
 
   bool get shared =>
+      controllers.isNotEmpty ||
       widget.group?.homeDeviceId.isNotEmpty == true ||
       people.any((id) => id.startsWith('remote/'));
 
@@ -123,6 +130,7 @@ class _GroupEditorState extends State<_GroupEditor> {
         revision: widget.group?.revision ?? 0,
         name: name.text.trim(),
         agentIds: people,
+        controllers: controllers,
         lead: lead,
         homeDeviceId: widget.group?.homeDeviceId ?? widget.state.localDeviceId,
         archived: widget.group?.archived ?? false,
@@ -241,12 +249,65 @@ class _GroupEditorState extends State<_GroupEditor> {
                           : (checked) => setState(() {
                               if (checked == true) {
                                 people.add(agent.id);
+                                for (final d
+                                    in widget.state.accountDevices.where(
+                                      includesMember,
+                                    )) {
+                                  controllers.remove(d.id);
+                                }
                                 lead ??= agent.id;
                               } else {
                                 people.remove(agent.id);
                                 if (lead == agent.id) lead = people.firstOrNull;
                               }
                             }),
+                    ),
+                ],
+                if (widget.state.book.supportsGroupControllers &&
+                    (invitedDevices.isNotEmpty || controllers.isNotEmpty)) ...[
+                  const SizedBox(height: 14),
+                  Text('额外接入设备', style: type(14, weight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(
+                    '群成员所在设备已自动加入。额外勾选的设备可以查看加入后的群消息、发言、发起目标和验收成果，不会增加智能体。',
+                    style: type(12, color: subtle),
+                  ),
+                  for (final device in invitedDevices)
+                    CheckboxListTile(
+                      key: ValueKey('group-controller-${device.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      secondary: const Icon(Icons.devices_outlined, size: 20),
+                      title: Text(widget.state.accountDeviceLabel(device)),
+                      subtitle: Text(device.reachable() ? '在线' : '离线'),
+                      value: controllers.contains(device.id),
+                      onChanged:
+                          busy ||
+                              (!controllers.contains(device.id) &&
+                                  (hasHiddenMember ||
+                                      !device.reachable() ||
+                                      controllers.length >= 8))
+                          ? null
+                          : (checked) => setState(() {
+                              if (checked == true) {
+                                controllers.add(device.id);
+                              } else {
+                                controllers.remove(device.id);
+                              }
+                            }),
+                    ),
+                  for (final removed in controllers.where(
+                    (id) => !widget.state.accountDevices.any((d) => d.id == id),
+                  ))
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: true,
+                      title: const Text('已撤销的设备'),
+                      subtitle: const Text('取消勾选以移除'),
+                      onChanged: busy
+                          ? null
+                          : (_) => setState(() => controllers.remove(removed)),
                     ),
                 ],
                 if (people.isNotEmpty) ...[

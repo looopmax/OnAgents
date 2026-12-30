@@ -58,7 +58,7 @@ pub(super) fn terminal(
         params![owner, thread, goal.id],
     )
     .map_err(db)?;
-    if goal.state() != GoalState::GoalSucceeded {
+    if goal.state() != GoalState::GoalSucceeded || goal.accepted {
         return Ok(());
     }
     let group: ChatGroup = record(conn, owner, thread)?;
@@ -70,6 +70,14 @@ pub(super) fn terminal(
             |r| r.get::<_, String>(0),
         )
         .map_err(db)?;
+    // Retain the latest edition per goal in the optional group recall.
+    for prior in goal.editions.iter().filter(|v| v.result_seq != seq) {
+        conn.execute(
+            "DELETE FROM goal_memory WHERE owner=? AND thread=? AND seq=?",
+            params![owner, thread, prior.result_seq],
+        )
+        .map_err(db)?;
+    }
     let exchange = Exchange {
         task: seq,
         user: goal.objective.clone(),

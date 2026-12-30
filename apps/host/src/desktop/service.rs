@@ -1168,6 +1168,8 @@ impl Host {
                     ConversationAction::SaveGroup
                         | ConversationAction::SendChat
                         | ConversationAction::StartGoal
+                        | ConversationAction::ReviseGoal
+                        | ConversationAction::AcceptGoal
                         | ConversationAction::StopGoal
                 ) {
                 self.next_chat_check = Instant::now();
@@ -1191,11 +1193,7 @@ impl Host {
                 self.launch_workbench_chat(job)?;
             }
         }
-        let mut view = self
-            .chats
-            .as_ref()
-            .map_err(Clone::clone)?
-            .view(&op.owner, &op.thread, op.before)?;
+        let mut view = self.chats.as_ref().map_err(Clone::clone)?.view_for(op)?;
         if let Some(Run {
             worker: Worker::Conversation { job, .. },
             partial,

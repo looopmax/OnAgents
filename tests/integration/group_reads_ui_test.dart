@@ -271,6 +271,50 @@ void main() {
         expect(finished.goal.state, GoalState.GOAL_SUCCEEDED);
         expect(finished.goal.current, 3);
         await ui.capture('group-members-done');
+        await ui.tap(t, find.byKey(const ValueKey('goal-result')));
+        await ui.tap(t, find.text('要求修改'));
+        await t.enterText(
+          find.byKey(const ValueKey('revision-request')),
+          '改成三项清单，每项只写地点和要录的声音，总共不超过八十个字。',
+        );
+        await t.pumpAndSettle();
+        await ui.tap(t, find.text('提交修改'));
+        await until<bool>('revised deliverable on the guest', () async {
+          await t.pump(const Duration(milliseconds: 150));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          final goal = state.goal;
+          if (goal == null) return null;
+          expect(goal.state, isNot(GoalState.GOAL_FAILED), reason: goal.error);
+          return goal.editions.length == 2 &&
+                  goal.state == GoalState.GOAL_SUCCEEDED
+              ? true
+              : null;
+        }, seconds: 200);
+        await ui.tap(t, find.text('查看第 2 版成果'));
+        await ui.capture('group-editions');
+        await ui.tap(t, find.text('对比上一版'));
+        expect(find.text('v1'), findsOneWidget);
+        expect(find.text('v2'), findsOneWidget);
+        await ui.capture('group-difference');
+        await ui.tap(t, find.byTooltip('关闭').last);
+        await ui.tap(t, find.text('验收第 2 版'));
+        await until<bool>('acceptance committed by home and guest', () async {
+          await t.pump(const Duration(milliseconds: 200));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          if (state.goal?.accepted != true ||
+              state.book.messages.any((m) => m.state == ChatState.PUBLISHING)) {
+            return null;
+          }
+          final home = await a.read(thread, visibleThrough: 0);
+          expect(home.goal.accepted, isTrue);
+          expect(
+            home.messages.where((m) => m.text == '已验收第 2 版成果'),
+            hasLength(1),
+          );
+          return true;
+        }, seconds: 70);
+        await t.pumpAndSettle();
+        await ui.capture('group-accepted');
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());

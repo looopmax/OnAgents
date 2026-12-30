@@ -9,6 +9,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../collaboration/status.dart' show timeLabel;
 import 'controller.dart';
 import 'goal_panel.dart';
+import 'goal_result.dart';
 import 'group_activity.dart';
 
 class ThreadPane extends StatefulWidget {
@@ -400,6 +401,26 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _openResult(ChatMessage message) async {
+    final controller = state;
+    final thread = controller.selected;
+    final goal = await controller.openResult(message);
+    if (!mounted || controller != state || state.selected != thread) return;
+    if (goal == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('本机无法打开这版成果，请刷新后重试。')));
+      return;
+    }
+    await showGoalResult(
+      context,
+      state,
+      goal,
+      version: message.resultVersion,
+      historical: state.goal?.id != goal.id,
+    );
+  }
+
   Widget _message(ChatMessage m, bool compact) {
     final me = m.author.isEmpty;
     final working = m.state == ChatState.GENERATING;
@@ -493,6 +514,14 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (group != null &&
+                    m.resultGoalId.isNotEmpty &&
+                    m.resultVersion > 0)
+                  TextButton.icon(
+                    icon: const Icon(LucideIcons.fileText, size: 15),
+                    onPressed: () => _openResult(m),
+                    label: Text('查看第 ${m.resultVersion} 版成果'),
+                  ),
                 if (remotePending || publishing)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),

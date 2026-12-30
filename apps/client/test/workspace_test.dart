@@ -68,6 +68,7 @@ class _ChatLink extends MemoryLink {
   GoalReview? review;
   int activeReply = 0;
   bool failSend = false;
+  bool supportsControllers = false;
   bool supportsVisibility = true;
   bool supportsSettings = true;
   final settingsCommands = <ConversationCommand>[];
@@ -216,6 +217,7 @@ class _ChatLink extends MemoryLink {
       lastThread: last,
       accountDirectory: directory,
       supportsAccountVisibility: supportsVisibility,
+      supportsGroupControllers: supportsControllers,
       supportsRemoteSettings: supportsSettings,
       remoteSettings: thread == 'remote/editor' ? latestSettings : null,
       remoteAgent: thread.startsWith('remote/')
@@ -837,6 +839,24 @@ void main() {
       await _close(t);
     },
   );
+
+  testWidgets('邀请无智能体手机在桌面群聊中接管验收，默认不勾选', (t) async {
+    final link = _ChatLink()..supportsControllers = true;
+    link.directory.localDeviceId = 'pc';
+    link.directory.devices.add(
+      AccountDevice(id: 'phone', hostId: 'mobile', name: '随身手机', online: true),
+    );
+    await _start(t, link);
+    await _tap(t, find.text('发起群聊'));
+    final mobile = find.byKey(const ValueKey('group-controller-phone'));
+    expect(t.widget<CheckboxListTile>(mobile).value, isFalse);
+    await _tap(t, mobile);
+    await t.enterText(find.widgetWithText(TextField, '为这个群取个名字'), '审阅');
+    await _tap(t, find.text('创建'));
+    expect(link.groups.single.controllers, ['phone']);
+    expect(link.groups.single.agentIds, ['one']);
+    await _close(t);
+  });
 
   testWidgets('a hidden local agent can only join a local group', (t) async {
     final link = _ChatLink();

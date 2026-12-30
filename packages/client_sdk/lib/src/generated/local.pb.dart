@@ -4334,6 +4334,7 @@ class ChatGroup extends $pb.GeneratedMessage {
     $core.String? homeDeviceId,
     $core.bool? archived,
     $core.Iterable<AccountAgent>? participants,
+    $core.Iterable<$core.String>? controllers,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -4344,6 +4345,7 @@ class ChatGroup extends $pb.GeneratedMessage {
     if (homeDeviceId != null) result.homeDeviceId = homeDeviceId;
     if (archived != null) result.archived = archived;
     if (participants != null) result.participants.addAll(participants);
+    if (controllers != null) result.controllers.addAll(controllers);
     return result;
   }
 
@@ -4370,6 +4372,7 @@ class ChatGroup extends $pb.GeneratedMessage {
     ..aOB(7, _omitFieldNames ? '' : 'archived')
     ..pPM<AccountAgent>(8, _omitFieldNames ? '' : 'participants',
         subBuilder: AccountAgent.create)
+    ..pPS(9, _omitFieldNames ? '' : 'controllers')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4449,6 +4452,10 @@ class ChatGroup extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(8)
   $pb.PbList<AccountAgent> get participants => $_getList(7);
+
+  /// Explicit same-account guests. No agent or inference capability is implied.
+  @$pb.TagNumber(9)
+  $pb.PbList<$core.String> get controllers => $_getList(8);
 }
 
 class ChatPreferences extends $pb.GeneratedMessage {
@@ -4573,6 +4580,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.bool? skipQuestions,
     AgentSettings? settings,
     $core.int? visibleThrough,
+    $core.int? goalVersion,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4592,6 +4600,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (skipQuestions != null) result.skipQuestions = skipQuestions;
     if (settings != null) result.settings = settings;
     if (visibleThrough != null) result.visibleThrough = visibleThrough;
+    if (goalVersion != null) result.goalVersion = goalVersion;
     return result;
   }
 
@@ -4633,6 +4642,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOM<AgentSettings>(16, _omitFieldNames ? '' : 'settings',
         subBuilder: AgentSettings.create)
     ..aI(17, _omitFieldNames ? '' : 'visibleThrough',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(18, _omitFieldNames ? '' : 'goalVersion',
         fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
@@ -4822,6 +4833,15 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasVisibleThrough() => $_has(16);
   @$pb.TagNumber(17)
   void clearVisibleThrough() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.int get goalVersion => $_getIZ(17);
+  @$pb.TagNumber(18)
+  set goalVersion($core.int value) => $_setUnsignedInt32(17, value);
+  @$pb.TagNumber(18)
+  $core.bool hasGoalVersion() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearGoalVersion() => $_clearField(18);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -4834,6 +4854,8 @@ class ChatMessage extends $pb.GeneratedMessage {
     $core.String? text,
     ChatState? state,
     $core.String? target,
+    $core.String? resultGoalId,
+    $core.int? resultVersion,
   }) {
     final result = create();
     if (sequence != null) result.sequence = sequence;
@@ -4844,6 +4866,8 @@ class ChatMessage extends $pb.GeneratedMessage {
     if (text != null) result.text = text;
     if (state != null) result.state = state;
     if (target != null) result.target = target;
+    if (resultGoalId != null) result.resultGoalId = resultGoalId;
+    if (resultVersion != null) result.resultVersion = resultVersion;
     return result;
   }
 
@@ -4870,6 +4894,9 @@ class ChatMessage extends $pb.GeneratedMessage {
     ..aE<ChatState>(7, _omitFieldNames ? '' : 'state',
         enumValues: ChatState.values)
     ..aOS(8, _omitFieldNames ? '' : 'target')
+    ..aOS(9, _omitFieldNames ? '' : 'resultGoalId')
+    ..aI(10, _omitFieldNames ? '' : 'resultVersion',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4962,6 +4989,24 @@ class ChatMessage extends $pb.GeneratedMessage {
   $core.bool hasTarget() => $_has(7);
   @$pb.TagNumber(8)
   void clearTarget() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get resultGoalId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set resultGoalId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasResultGoalId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearResultGoalId() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.int get resultVersion => $_getIZ(9);
+  @$pb.TagNumber(10)
+  set resultVersion($core.int value) => $_setUnsignedInt32(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasResultVersion() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearResultVersion() => $_clearField(10);
 }
 
 class ConversationView extends $pb.GeneratedMessage {
@@ -4987,6 +5032,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.bool? supportsRemoteSettings,
     AgentSettingsResult? remoteSettings,
     $core.Iterable<$core.MapEntry<$core.String, $core.int>>? groupTails,
+    $core.bool? supportsGroupControllers,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5013,6 +5059,8 @@ class ConversationView extends $pb.GeneratedMessage {
       result.supportsRemoteSettings = supportsRemoteSettings;
     if (remoteSettings != null) result.remoteSettings = remoteSettings;
     if (groupTails != null) result.groupTails.addEntries(groupTails);
+    if (supportsGroupControllers != null)
+      result.supportsGroupControllers = supportsGroupControllers;
     return result;
   }
 
@@ -5068,6 +5116,7 @@ class ConversationView extends $pb.GeneratedMessage {
         keyFieldType: $pb.PbFieldType.OS,
         valueFieldType: $pb.PbFieldType.OU3,
         packageName: const $pb.PackageName('onagents.local.v3'))
+    ..aOB(22, _omitFieldNames ? '' : 'supportsGroupControllers')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5261,6 +5310,15 @@ class ConversationView extends $pb.GeneratedMessage {
   /// The UI can detect new data even if another device already read it.
   @$pb.TagNumber(21)
   $pb.PbMap<$core.String, $core.int> get groupTails => $_getMap(20);
+
+  @$pb.TagNumber(22)
+  $core.bool get supportsGroupControllers => $_getBF(21);
+  @$pb.TagNumber(22)
+  set supportsGroupControllers($core.bool value) => $_setBool(21, value);
+  @$pb.TagNumber(22)
+  $core.bool hasSupportsGroupControllers() => $_has(21);
+  @$pb.TagNumber(22)
+  void clearSupportsGroupControllers() => $_clearField(22);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,
@@ -5614,6 +5672,85 @@ class GoalStep extends $pb.GeneratedMessage {
   void clearResultSeq() => $_clearField(5);
 }
 
+class GoalEdition extends $pb.GeneratedMessage {
+  factory GoalEdition({
+    $core.int? resultSeq,
+    $core.String? request,
+    $core.String? body,
+  }) {
+    final result = create();
+    if (resultSeq != null) result.resultSeq = resultSeq;
+    if (request != null) result.request = request;
+    if (body != null) result.body = body;
+    return result;
+  }
+
+  GoalEdition._();
+
+  factory GoalEdition.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalEdition.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalEdition',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'resultSeq', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'request')
+    ..aOS(3, _omitFieldNames ? '' : 'body')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalEdition clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalEdition copyWith(void Function(GoalEdition) updates) =>
+      super.copyWith((message) => updates(message as GoalEdition))
+          as GoalEdition;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalEdition create() => GoalEdition._();
+  @$core.override
+  GoalEdition createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalEdition getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalEdition>(create);
+  static GoalEdition? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get resultSeq => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set resultSeq($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasResultSeq() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearResultSeq() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get request => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set request($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRequest() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRequest() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get body => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set body($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasBody() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearBody() => $_clearField(3);
+}
+
 class ChatGoal extends $pb.GeneratedMessage {
   factory ChatGoal({
     $core.String? id,
@@ -5624,6 +5761,10 @@ class ChatGoal extends $pb.GeneratedMessage {
     $core.String? error,
     $core.int? started,
     $core.int? deadline,
+    $core.int? groupRevision,
+    $core.Iterable<GoalEdition>? editions,
+    $core.bool? accepted,
+    $core.String? revisionRequest,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -5634,6 +5775,10 @@ class ChatGoal extends $pb.GeneratedMessage {
     if (error != null) result.error = error;
     if (started != null) result.started = started;
     if (deadline != null) result.deadline = deadline;
+    if (groupRevision != null) result.groupRevision = groupRevision;
+    if (editions != null) result.editions.addAll(editions);
+    if (accepted != null) result.accepted = accepted;
+    if (revisionRequest != null) result.revisionRequest = revisionRequest;
     return result;
   }
 
@@ -5661,6 +5806,12 @@ class ChatGoal extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'error')
     ..aI(7, _omitFieldNames ? '' : 'started', fieldType: $pb.PbFieldType.OU3)
     ..aI(8, _omitFieldNames ? '' : 'deadline', fieldType: $pb.PbFieldType.OU3)
+    ..aI(9, _omitFieldNames ? '' : 'groupRevision',
+        fieldType: $pb.PbFieldType.OU3)
+    ..pPM<GoalEdition>(10, _omitFieldNames ? '' : 'editions',
+        subBuilder: GoalEdition.create)
+    ..aOB(11, _omitFieldNames ? '' : 'accepted')
+    ..aOS(12, _omitFieldNames ? '' : 'revisionRequest')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5746,6 +5897,36 @@ class ChatGoal extends $pb.GeneratedMessage {
   $core.bool hasDeadline() => $_has(7);
   @$pb.TagNumber(8)
   void clearDeadline() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get groupRevision => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set groupRevision($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasGroupRevision() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearGroupRevision() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $pb.PbList<GoalEdition> get editions => $_getList(9);
+
+  @$pb.TagNumber(11)
+  $core.bool get accepted => $_getBF(10);
+  @$pb.TagNumber(11)
+  set accepted($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasAccepted() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearAccepted() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.String get revisionRequest => $_getSZ(11);
+  @$pb.TagNumber(12)
+  set revisionRequest($core.String value) => $_setString(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasRevisionRequest() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearRevisionRequest() => $_clearField(12);
 }
 
 /// Discovery only. A directory row grants no paired-host or file privileges.

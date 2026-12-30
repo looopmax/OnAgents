@@ -72,6 +72,7 @@ pub fn start(
         error: String::new(),
         started: now,
         deadline: now.saturating_add(LIMIT_SECONDS),
+        ..Default::default()
     })
 }
 
@@ -98,6 +99,10 @@ pub fn prompt(goal: &ChatGoal) -> Result<String, String> {
         GoalRole::GoalContribute => format!(
             "你是第 {index} 位执行成员{}。你的分工是{}。请独立完成你的部分，写出新的成果，不要照抄群中原文。若负责检查，明确指出哪一句准确、哪里需要修改和修改理由。",
             step.name, step.assignment
+        ),
+        GoalRole::GoalSynthesize if !goal.revision_request.is_empty() => format!(
+            "请按用户的修订要求修改上一版成果，直接交付修改后的完整版本，保留未要求改变的内容。只使用群里已交付的文字，不要声称重新读取文件。\n修订要求\n{}",
+            goal.revision_request
         ),
         GoalRole::GoalSynthesize => String::from(
             "你负责最终交付。结合群内各人的成果，重新组织语言，核对遗漏和篇幅，严格按用户要求的视角与格式给出成品。不要照抄任一成员的发言，不要声称做过未执行的外部操作。",

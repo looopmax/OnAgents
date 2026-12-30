@@ -838,3 +838,202 @@ mod reviewed {
 }
 
 mod reading;
+
+fn decision(goal: &ChatGoal, change: Option<&str>) -> ConversationCommand {
+    ConversationCommand {
+        thread: THREAD.into(),
+        action: if change.is_some() {
+            ConversationAction::ReviseGoal
+        } else {
+            ConversationAction::AcceptGoal
+        } as i32,
+        goal_id: goal.id.clone(),
+        goal_version: goal.editions.len() as u32,
+        text: change.unwrap_or_default().into(),
+        ..Default::default()
+    }
+}
+
+fn deliver(from: &mut Device, to: &mut Device) {
+    for msg in from.sent() {
+        assert!(to.accept(&from.dir.local, &msg));
+    }
+}
+
+fn completed_goal() -> (Device, Device) {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    // A guest's message sequences are local to that database.
+    b.db.conn.execute("INSERT INTO chat_messages(owner,thread,created,body) VALUES(?,'agent/writer',0,'私聊内容')",[OWNER]).unwrap();
+    a.create(&["writer", "remote/agent-B"], 0).unwrap();
+    a.apply(goal_cmd()).unwrap();
+    let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    a.db.finish(&job, Ok("1 | 调研".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    deliver(&mut a, &mut b);
+    let task = b.db.claim_incoming(OWNER).unwrap().unwrap();
+    b.db.finish_incoming(&task, Some("材料")).unwrap();
+    deliver(&mut b, &mut a);
+    let last = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    a.db.finish(&last, Ok("第一版成果".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    deliver(&mut a, &mut b);
+    deliver(&mut b, &mut a);
+    (a, b)
+}
+
+#[test]
+fn revision_and_acceptance_follow_the_home_version_exactly_once() {
+    let (mut a, mut b) = completed_goal();
+    let first = b.view().goal.unwrap();
+    assert_eq!(first.editions[0].body, "第一版成果");
+    assert_eq!(first.editions, a.view().goal.unwrap().editions);
+    let stale = decision(&first, None);
+    a.say("无关补充", "").unwrap();
+    b.apply(decision(&first, Some("添加安排"))).unwrap();
+    for item in b.sent() {
+        assert!(a.accept("B", &item));
+        assert!(a.accept("B", &item));
+    }
+    a.poll();
+    assert!(a.apply(stale.clone()).is_err());
+    let task = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert_eq!(task.history.len(), 1);
+    assert_eq!(task.history[0].text, "第一版成果");
+    assert!(task.text.contains("添加安排"));
+    a.db.finish(&task, Ok("第二版成果".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    assert!(a.apply(stale).is_err());
+    for item in a.sent().iter().rev() {
+        assert!(b.accept("A", item));
+    }
+    let latest = b.view().goal.unwrap();
+    assert_eq!(latest.editions.len(), 2);
+    assert_eq!(latest.editions[1].body, "第二版成果");
+    assert_eq!(latest.editions[1].request, "添加安排");
+    assert_eq!(b.texts(), a.texts());
+    b.apply(decision(&latest, None)).unwrap();
+    deliver(&mut b, &mut a);
+    a.poll();
+    deliver(&mut a, &mut b);
+    assert!(b.view().goal.unwrap().accepted);
+    assert!(a.apply(decision(&latest, None)).is_err());
+    assert!(a.apply(decision(&latest, Some("再改"))).is_err());
+    assert_eq!(a.texts().iter().filter(|t| t.contains("已验收")).count(), 1);
+    assert_eq!(b.texts(), a.texts());
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    let n: usize =
+        a.db.conn
+            .query_row("SELECT count(*) FROM goal_memory", [], |r| r.get(0))
+            .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[test]
+fn editing_membership_cannot_share_or_accept_an_older_edition() {
+    let (mut a, mut b) = completed_goal();
+    let goal = b.view().goal.unwrap();
+    let mut bad = decision(&goal, None);
+    bad.goal_version = 0;
+    assert!(a.apply(bad).is_err());
+    assert!(a.apply(decision(&goal, Some(&"错".repeat(401)))).is_err());
+    b.apply(decision(&goal, Some("请重写"))).unwrap();
+    deliver(&mut b, &mut a);
+    a.create(&["writer", "remote/agent-C"], 1).unwrap();
+    a.poll();
+    assert!(a.apply(decision(&goal, None)).is_err());
+    assert!(!a.view().goal.unwrap().accepted);
+    let mut c = Device::new("C");
+    for item in a.sent() {
+        if item.peer == "C" {
+            assert!(c.accept("A", &item));
+        }
+    }
+    assert!(c.view().goal.is_none());
+    assert!(c.texts().is_empty());
+}
+
+#[test]
+fn older_editions_open_from_local_rows_without_switching_the_active_goal_or_owner() {
+    let (mut a, mut b) = completed_goal();
+    let old = b.view().goal.unwrap();
+    a.apply(decision(&old, None)).unwrap();
+    a.apply(goal_cmd()).unwrap();
+    deliver(&mut a, &mut b);
+    for device in [&mut a, &mut b] {
+        let view = device.view();
+        let link = view
+            .messages
+            .iter()
+            .find(|m| m.result_version == 1)
+            .unwrap();
+        assert_eq!(link.result_goal_id, old.id);
+        assert_eq!(link.text, old.editions[0].body);
+        let mut read = ConversationCommand {
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: old.id.clone(),
+            visible_through: Some(0),
+            ..Default::default()
+        };
+        let saved = device.db.view_for(&read).unwrap().goal.unwrap();
+        assert!(saved.accepted);
+        assert_eq!(saved.editions, old.editions);
+        assert!(device.apply(decision(&saved, None)).is_err());
+        assert_eq!(device.view().goal, view.goal);
+        assert_eq!(device.view().unread, view.unread);
+        read.owner = "other".into();
+        assert!(device.db.view_for(&read).is_err());
+        read.owner = OWNER.into();
+        read.thread = "group/other".into();
+        assert!(device.db.view_for(&read).is_err());
+    }
+}
+
+#[test]
+fn agentless_controller_requires_explicit_invitation_and_cannot_send_after_removal() {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    b.dir.members.remove("writer");
+    let mut cmd = ConversationCommand {
+        thread: THREAD.into(),
+        action: ConversationAction::SaveGroup.into(),
+        group: Some(ChatGroup {
+            id: "project".into(),
+            name: "审阅组".into(),
+            agent_ids: vec!["writer".into()],
+            lead: "writer".into(),
+            controllers: vec!["B".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert!(a.apply(cmd.clone()).is_err());
+    a.dir.devices.insert("B".into());
+    a.dir.online.remove("B");
+    assert!(a.apply(cmd.clone()).is_err());
+    a.dir.online.insert("B".into());
+    cmd.group.as_mut().unwrap().controllers.push("B".into());
+    assert!(a.apply(cmd.clone()).is_err());
+    cmd.group.as_mut().unwrap().controllers.pop();
+    a.create(&["writer"], 0).unwrap();
+    a.say("不共享历史", "").unwrap();
+    cmd.group.as_mut().unwrap().revision = 1;
+    a.apply(cmd.clone()).unwrap();
+    a.say("加入后的消息", "").unwrap();
+    deliver(&mut a, &mut b);
+    assert_eq!(b.texts(), ["加入后的消息"]);
+    assert_eq!(b.view().groups[0].agent_ids, ["remote/agent-A"]);
+    b.say("审阅通过", "").unwrap();
+    deliver(&mut b, &mut a);
+    a.poll();
+    deliver(&mut a, &mut b);
+    assert_eq!(b.texts(), ["加入后的消息", "审阅通过"]);
+    b.say("过期发送", "").unwrap();
+    cmd.group.as_mut().unwrap().controllers.clear();
+    cmd.group.as_mut().unwrap().revision = 2;
+    a.apply(cmd).unwrap();
+    deliver(&mut b, &mut a);
+    deliver(&mut a, &mut b);
+    assert!(b.view().groups[0].archived);
+    assert!(b.say("已离开", "").is_err());
+    assert_eq!(a.texts(), ["不共享历史", "加入后的消息", "审阅通过"]);
+}

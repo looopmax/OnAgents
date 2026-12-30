@@ -143,6 +143,7 @@ fn message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessage> {
         text: r.get(5)?,
         state: r.get(6)?,
         target: r.get(7)?,
+        ..Default::default()
     })
 }
 
@@ -372,12 +373,18 @@ impl ConversationStore {
                     return Err(INVALID.into());
                 }
             }
-            ConversationAction::SendChat | ConversationAction::StartGoal
+            ConversationAction::SendChat
+            | ConversationAction::StartGoal
+            | ConversationAction::ReviseGoal
+            | ConversationAction::AcceptGoal
                 if cmd.thread.starts_with("group/") =>
             {
                 job = groups::local_submit(&tx, cmd, id, inference, directory)?;
             }
             ConversationAction::StartGoal => return Err("请先选择有两位以上成员的群组。".into()),
+            ConversationAction::ReviseGoal | ConversationAction::AcceptGoal => {
+                return Err(INVALID.into())
+            }
             ConversationAction::StopGoal => goals::stop(&tx, cmd)?,
             ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
             ConversationAction::SavePreferences => {
@@ -465,6 +472,7 @@ impl ConversationStore {
     pub fn view(&self, owner: &str, thread: &str, before: u32) -> Result<ConversationView, String> {
         let mut view = ConversationView {
             thread: thread.into(),
+            supports_group_controllers: true,
             last_thread: self
                 .conn
                 .query_row(
@@ -545,7 +553,8 @@ impl ConversationStore {
                 .ok_or(INVALID)?;
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
             if thread.starts_with("group/") {
-                view.goal = goals::get(&self.conn, owner, thread)?;
+                view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
+                goals::editions::links(&self.conn, owner, thread, &mut view.messages)?;
                 if view
                     .goal
                     .as_ref()

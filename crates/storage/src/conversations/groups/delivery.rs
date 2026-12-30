@@ -9,7 +9,7 @@ pub(super) struct Frame {
     pub group: String,
     #[prost(uint64, tag = "2")]
     pub position: u64,
-    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9,10")]
+    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9,10,12")]
     pub event: Option<Event>,
     #[prost(bool, tag = "11")]
     pub supports_reads: bool,
@@ -34,6 +34,9 @@ pub(super) enum Event {
     // Control frames never occupy slots in a v1 transcript.
     #[prost(message, tag = "10")]
     Read(reading::Receipt),
+    // A v1 receiver must never interpret a new control as a chat or goal.
+    #[prost(message, tag = "12")]
+    Decision(Post),
 }
 
 #[derive(Clone, Message)]
@@ -56,6 +59,12 @@ pub(super) struct Post {
     pub revision: u32,
     #[prost(bool, tag = "5")]
     pub goal: bool,
+    #[prost(int32, tag = "6")]
+    pub decision: i32,
+    #[prost(string, tag = "7")]
+    pub goal_id: String,
+    #[prost(uint32, tag = "8")]
+    pub version: u32,
 }
 
 pub(super) fn encode(thread: &str, position: u64, event: Event) -> Result<Vec<u8>, String> {
@@ -262,7 +271,8 @@ fn welcome(
         || g.revision == 0
         || format!("group/{}", g.id) != thread
         || g.participants.len() != g.agent_ids.len()
-        || !g.participants.iter().any(|p| p.device_id == ctx.local)
+        || !valid_controllers(&g)
+        || !invited(&g, &ctx.local)
     {
         return Err(INVALID.into());
     }
@@ -368,6 +378,11 @@ fn append(
     conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,body,state,target) VALUES(?,?,?,?,?,?,?,?,?)",
         params![owner,thread,item.created,item.author,item.name,item.avatar,item.text,item.state,item.target]).map_err(db)?;
     let seq = u32::try_from(conn.last_insert_rowid()).map_err(|_| DB)?;
+    conn.execute(
+        "INSERT OR IGNORE INTO group_message_index VALUES(?,?,?,?)",
+        params![owner, thread, item.sequence, seq],
+    )
+    .map_err(db)?;
     if supports_reads {
         reading::track(conn, owner, thread, peer, position, seq, true)?;
         reading::eligible(conn, owner, thread, peer, position)?;

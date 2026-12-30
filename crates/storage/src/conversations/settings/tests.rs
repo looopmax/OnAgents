@@ -69,6 +69,7 @@ fn home() -> GroupDirectory {
         local: "b".into(),
         members: [("private_key".into(), public())].into(),
         online: ["a".into(), "c".into()].into(),
+        ..Default::default()
     }
 }
 

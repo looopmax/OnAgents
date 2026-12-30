@@ -179,6 +179,7 @@ class WorkspaceController extends ChangeNotifier {
     final count = {
       value.homeDeviceId,
       ...value.participants.map((p) => p.deviceId),
+      ...value.controllers,
     }.length;
     if (count < 2) return '本机群组';
     return '$count 台设备';
@@ -334,6 +335,83 @@ class WorkspaceController extends ChangeNotifier {
     );
     if (saved) _goalRetries.remove(thread);
     return saved;
+  }
+
+  Future<ChatGoal?> openResult(ChatMessage message) async {
+    final thread = selected;
+    if (group == null ||
+        message.resultGoalId.isEmpty ||
+        message.resultVersion < 1) {
+      return null;
+    }
+    ChatGoal? result = goal;
+    if (result?.id != message.resultGoalId) {
+      try {
+        final view = await client.request(
+          ConversationCommand(
+            action: ConversationAction.READ_CHAT,
+            thread: thread,
+            goalId: message.resultGoalId,
+            visibleThrough: 0,
+          ),
+        );
+        result = view.hasGoal() ? view.goal : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    if (_disposed ||
+        selected != thread ||
+        result == null ||
+        result.id != message.resultGoalId ||
+        message.resultVersion > result.editions.length ||
+        result.editions[message.resultVersion - 1].body != message.text) {
+      return null;
+    }
+    return result;
+  }
+
+  bool canDecideGoal(String thread, String id, int version) {
+    final current = goal;
+    return ready &&
+        canPostGroup &&
+        !generating &&
+        review == null &&
+        thread == selected &&
+        current != null &&
+        current.id == id &&
+        current.state == GoalState.GOAL_SUCCEEDED &&
+        !current.accepted &&
+        version > 0 &&
+        version == current.editions.length &&
+        current.editions.last.body.isNotEmpty &&
+        current.groupRevision == group?.revision &&
+        !book.messages.any((m) => m.state == ChatState.PUBLISHING);
+  }
+
+  Future<bool> decideGoal(
+    String thread,
+    String id,
+    int version, {
+    String? request,
+  }) {
+    if (!canDecideGoal(thread, id, version) ||
+        (request != null &&
+            (version >= 6 ||
+                request.trim().isEmpty ||
+                request.trim().runes.length > 400))) {
+      return Future.value(false);
+    }
+    final cmd = ConversationCommand(
+      action: request == null
+          ? ConversationAction.ACCEPT_GOAL
+          : ConversationAction.REVISE_GOAL,
+      thread: thread,
+      goalId: id,
+      goalVersion: version,
+      text: request?.trim(),
+    );
+    return _change(() => client.request(cmd));
   }
 
   Future<bool> stopGoal() {

@@ -104,6 +104,9 @@ impl Request {
                 expected.before = op.before;
                 if op.thread.starts_with("group/") && op.before == 0 {
                     expected.visible_through = op.visible_through;
+                    if op.visible_through == Some(0) {
+                        expected.goal_id.clone_from(&op.goal_id);
+                    }
                 }
             }
             ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
@@ -118,6 +121,13 @@ impl Request {
             }
             ConversationAction::StopGoal | ConversationAction::DiscardGoal => {
                 expected.goal_id.clone_from(&op.goal_id)
+            }
+            ConversationAction::AcceptGoal | ConversationAction::ReviseGoal => {
+                expected.goal_id.clone_from(&op.goal_id);
+                expected.goal_version = op.goal_version;
+                if op.action() == ConversationAction::ReviseGoal {
+                    expected.text.clone_from(&op.text);
+                }
             }
             ConversationAction::PrepareGoal => {
                 expected.text.clone_from(&op.text);

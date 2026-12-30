@@ -3,6 +3,18 @@
 use super::*;
 const REJECTED: &str = "建群设备未能接收这条消息，请检查群成员与设备状态。";
 
+impl Post {
+    pub(super) fn is_decision(&self) -> bool {
+        matches!(
+            ConversationAction::try_from(self.decision),
+            Ok(ConversationAction::AcceptGoal | ConversationAction::ReviseGoal)
+        ) && !self.goal
+            && key(&self.goal_id)
+            && self.version > 0
+            && self.target.is_empty()
+    }
+}
+
 pub(super) fn forward(
     conn: &Connection,
     cmd: &ConversationCommand,
@@ -11,7 +23,11 @@ pub(super) fn forward(
     group: &ChatGroup,
 ) -> Result<Option<ChatJob>, String> {
     let text = cmd.text.trim();
-    if !key(id) || text.is_empty() || !valid_text(text, 1500) {
+    let decision = matches!(
+        cmd.action(),
+        ConversationAction::AcceptGoal | ConversationAction::ReviseGoal
+    );
+    if !key(id) || (!decision && text.is_empty()) || !valid_text(text, 1500) {
         return Err(INVALID.into());
     }
     if cmd.action() == ConversationAction::StartGoal
@@ -30,6 +46,9 @@ pub(super) fn forward(
         target: public_id(group, &cmd.target)?.to_owned(),
         revision: group.revision,
         goal: cmd.action() == ConversationAction::StartGoal,
+        decision: if decision { cmd.action } else { 0 },
+        goal_id: cmd.goal_id.clone(),
+        version: cmd.goal_version,
     };
     if !post.target.is_empty() {
         let p = group
@@ -47,7 +66,7 @@ pub(super) fn forward(
             cmd.owner,
             cmd.thread,
             now(),
-            text,
+            goals::editions::describe(cmd),
             cmd.target,
             ChatState::Publishing as i32
         ],
@@ -66,7 +85,7 @@ pub(super) fn forward(
         ],
     )
     .map_err(db)?;
-    if !post.goal {
+    if !post.goal && !decision {
         conn.execute(
             "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
             params![cmd.owner, cmd.thread],
@@ -79,7 +98,11 @@ pub(super) fn forward(
         &cmd.thread,
         &group.home_device_id,
         0,
-        Event::Post(post),
+        if decision {
+            Event::Decision(post)
+        } else {
+            Event::Post(post)
+        },
     )?;
     Ok(None)
 }
@@ -88,13 +111,14 @@ fn allowed(g: &ChatGroup, ctx: &GroupDirectory, peer: &str, post: &Post) -> bool
     g.home_device_id == ctx.local
         && !g.archived
         && g.revision == post.revision
-        && g.participants.iter().any(|p| {
-            p.device_id == peer
-                && ctx
-                    .members
-                    .get(&format!("remote/{}", p.id))
-                    .is_some_and(|a| a.device_id == peer)
-        })
+        && ((ctx.devices.contains(peer) && g.controllers.iter().any(|id| id == peer))
+            || g.participants.iter().any(|p| {
+                p.device_id == peer
+                    && ctx
+                        .members
+                        .get(&format!("remote/{}", p.id))
+                        .is_some_and(|a| a.device_id == peer)
+            }))
         && member_id(g, &post.target).is_ok()
 }
 
@@ -106,7 +130,10 @@ pub(super) fn receive(
     ctx: &GroupDirectory,
     post: Post,
 ) -> Result<(), String> {
-    if !key(&post.request) || post.text.trim().is_empty() || !valid_text(&post.text, 1500) {
+    if !key(&post.request)
+        || (!post.is_decision() && post.text.trim().is_empty())
+        || !valid_text(&post.text, 1500)
+    {
         return Err(INVALID.into());
     }
     let g = record::<ChatGroup>(conn, owner, thread)?;
@@ -216,7 +243,9 @@ pub(super) fn poll(
         return Ok(None);
     }
     let cmd = ConversationCommand {
-        action: if post.goal {
+        action: if post.is_decision() {
+            ConversationAction::try_from(post.decision).map_err(|_| INVALID)?
+        } else if post.goal {
             ConversationAction::StartGoal
         } else {
             ConversationAction::SendChat
@@ -224,6 +253,8 @@ pub(super) fn poll(
         owner: owner.into(),
         thread: thread.clone(),
         text: post.text,
+        goal_id: post.goal_id,
+        goal_version: post.version,
         target: target.to_string(),
         ..Default::default()
     };

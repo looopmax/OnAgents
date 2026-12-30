@@ -5,6 +5,7 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'goal_result.dart';
 import 'goal_review.dart';
 import 'group_activity.dart';
 
@@ -487,6 +488,10 @@ class GoalProgress extends StatelessWidget {
         ? '协作进度待同步 · $completed/$total'
         : currentStep == null
         ? switch (goal.state) {
+            GoalState.GOAL_SUCCEEDED when goal.accepted =>
+              '第 ${goal.editions.length} 版已验收',
+            GoalState.GOAL_SUCCEEDED when goal.editions.isNotEmpty =>
+              '第 ${goal.editions.length} 版待验收',
             GoalState.GOAL_SUCCEEDED => '协作完成 · $completed/$total',
             GoalState.GOAL_FAILED => '协作失败 · $completed/$total',
             GoalState.GOAL_STOPPED => '协作已中止 · $completed/$total',
@@ -535,6 +540,20 @@ class GoalProgress extends StatelessWidget {
             ),
             child: Text(compact ? '分工' : '查看分工'),
           ),
+          if (goal.editions.isNotEmpty)
+            TextButton(
+              key: const ValueKey('goal-result'),
+              onPressed: () => showGoalResult(context, state, goal),
+              style: TextButton.styleFrom(
+                minimumSize: Size.zero,
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 5 : 9,
+                  vertical: 5,
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(compact ? '成果' : '查看成果'),
+            ),
           if (state.canStopGoal)
             IconButton(
               tooltip: '停止协作',

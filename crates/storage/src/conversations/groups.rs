@@ -18,6 +18,7 @@ pub struct GroupDirectory {
     pub local: String,
     pub members: BTreeMap<String, AccountAgent>,
     pub online: BTreeSet<String>,
+    pub devices: BTreeSet<String>,
 }
 
 impl GroupDirectory {
@@ -32,6 +33,7 @@ impl GroupDirectory {
             ..Self::default()
         };
         for d in &roster.devices {
+            directory.devices.insert(d.id.clone());
             if d.online {
                 directory.online.insert(d.id.clone());
             }
@@ -125,11 +127,24 @@ fn valid_members(g: &ChatGroup) -> bool {
         && g.agent_ids.iter().collect::<HashSet<_>>().len() == g.agent_ids.len()
 }
 
+fn valid_controllers(g: &ChatGroup) -> bool {
+    g.controllers.len() <= 8
+        && g.controllers.iter().collect::<HashSet<_>>().len() == g.controllers.len()
+        && g.controllers.iter().all(|id| {
+            key(id) && id != &g.home_device_id && !g.participants.iter().any(|p| &p.device_id == id)
+        })
+}
+
+fn invited(g: &ChatGroup, id: &str) -> bool {
+    g.participants.iter().any(|p| p.device_id == id) || g.controllers.iter().any(|d| d == id)
+}
+
 fn peers(g: &ChatGroup) -> BTreeSet<String> {
     g.participants
         .iter()
         .filter(|a| a.device_id != g.home_device_id)
         .map(|a| a.device_id.clone())
+        .chain(g.controllers.iter().cloned())
         .collect()
 }
 
@@ -192,6 +207,7 @@ pub(super) fn save(
         return Err(PENDING.into());
     }
     let shared = !previous.home_device_id.is_empty()
+        || !group.controllers.is_empty()
         || group.agent_ids.iter().any(|id| id.starts_with("remote/"));
     // Never trust participant metadata supplied over IPC.
     group.archived = false;
@@ -229,6 +245,14 @@ pub(super) fn save(
             group.participants.push(profile.clone());
         }
     }
+    if !valid_controllers(&group)
+        || group.controllers.iter().any(|id| {
+            !ctx.devices.contains(id)
+                || (!previous.controllers.contains(id) && !ctx.online.contains(id))
+        })
+    {
+        return Err("请选择已连接、未作为群成员加入的同账号设备，最多 8 台。".into());
+    }
     group.revision = before.checked_add(1).ok_or(INVALID)?;
     put(conn, owner, thread, before, group.encode_to_vec())?;
     if shared {
@@ -241,12 +265,16 @@ pub(super) fn save(
             .map_err(db)?;
         // Renaming a group leaves its context intact, but a new member
         // must never receive a pre-invite prompt.
-        let newly_invited = group.participants.iter().any(|p| {
-            !previous
-                .participants
-                .iter()
-                .any(|old| old.id == p.id && old.device_id == p.device_id)
-        });
+        let newly_invited = group
+            .controllers
+            .iter()
+            .any(|id| !previous.controllers.contains(id))
+            || group.participants.iter().any(|p| {
+                !previous
+                    .participants
+                    .iter()
+                    .any(|old| old.id == p.id && old.device_id == p.device_id)
+            });
         conn.execute(
             "INSERT INTO group_home VALUES(?1,?2,?3,?3)
             ON CONFLICT(owner,thread) DO UPDATE SET shared_since=excluded.shared_since WHERE ?4",
@@ -278,6 +306,9 @@ pub(super) fn history(
     restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
     if cmd.action() == ConversationAction::StartGoal {
         let goal = goals::get(conn, &cmd.owner, &cmd.thread)?.ok_or(INVALID)?;
+        if !goal.revision_request.is_empty() {
+            return goals::editions::previous(conn, cmd, &goal);
+        }
         // During a goal no other posts can interleave. Its objective is
         // already part of every step's prompt. A team has at most 16 prior
         // completed steps, so the entire handoff fits one history page.
@@ -387,6 +418,12 @@ pub(super) fn local_submit(
     if goals::active(conn, &cmd.owner, &cmd.thread)? {
         return Err(goals::ACTIVE.into());
     }
+    if matches!(
+        cmd.action(),
+        ConversationAction::AcceptGoal | ConversationAction::ReviseGoal
+    ) {
+        goals::editions::control(conn, cmd, &group)?;
+    }
     if !group.home_device_id.is_empty() && group.home_device_id != ctx.local {
         return posts::forward(conn, cmd, id, ctx, &group);
     }
@@ -405,6 +442,13 @@ fn submit_at_home(
 ) -> Result<Option<ChatJob>, String> {
     if goals::active(conn, &cmd.owner, &cmd.thread)? {
         return Err(goals::ACTIVE.into());
+    }
+    if matches!(
+        cmd.action(),
+        ConversationAction::AcceptGoal | ConversationAction::ReviseGoal
+    ) {
+        goals::editions::decide(conn, cmd, group, ctx)?;
+        return Ok(None);
     }
     if cmd.action() == ConversationAction::StartGoal {
         goals::begin(conn, cmd, id, ctx, group)?;
@@ -464,7 +508,10 @@ impl ConversationStore {
         let thread = format!("group/{}", frame.group);
         let tx = self.conn.transaction().map_err(db)?;
         let result = match frame.event {
-            Some(Event::Post(post)) if frame.position == 0 => {
+            Some(Event::Post(post)) if frame.position == 0 && post.decision == 0 => {
+                posts::receive(&tx, owner, &thread, peer, ctx, post)
+            }
+            Some(Event::Decision(post)) if frame.position == 0 && post.is_decision() => {
                 posts::receive(&tx, owner, &thread, peer, ctx, post)
             }
             Some(Event::Rejected(request)) if frame.position == 0 => {

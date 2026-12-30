@@ -343,6 +343,7 @@ Future<void> main(List<String> args) async {
       ConversationClient c,
       int rows, {
       bool goal = false,
+      bool accepted = false,
     }) => until<ConversationView>('group of $rows messages', () async {
       if (!(await c.read('')).groups.any((g) => g.id == 'foreground')) {
         return null;
@@ -350,6 +351,8 @@ Future<void> main(List<String> args) async {
       final v = await c.read(thread, visibleThrough: 0);
       if (v.pending != 0 ||
           v.messages.length < rows ||
+          v.messages.any((m) => m.state == ChatState.PUBLISHING) ||
+          (accepted && !v.goal.accepted) ||
           (goal && v.goal.state != GoalState.GOAL_SUCCEEDED)) {
         return null;
       }
@@ -403,6 +406,47 @@ Future<void> main(List<String> args) async {
     check(port.received > 2, 'no inbox activity');
     log(
       'PASS  one goal on the controller triggered planning on A, execution on B and synthesis on A',
+    );
+
+    check(
+      replica.goal.editions.single.body == done.messages.last.text,
+      'guest edition must use its own local transcript',
+    );
+    final revise = ConversationCommand(
+      action: ConversationAction.REVISE_GOAL,
+      thread: thread,
+      goalId: replica.goal.id,
+      goalVersion: 1,
+      text: '附上具体地点。',
+    );
+    final reviseId = b.newId();
+    await b.request(revise, id: reviseId);
+    await b.request(revise, id: reviseId);
+    final revised = await complete(a, 8, goal: true);
+    check(
+      revised.goal.editions.length == 2 &&
+          revised.goal.editions.last.request == '附上具体地点。' &&
+          revised.goal.editions.last.body == revised.messages.last.text,
+      'revision should create a single new synthesis',
+    );
+    final accept = ConversationCommand(
+      action: ConversationAction.ACCEPT_GOAL,
+      thread: thread,
+      goalId: revised.goal.id,
+      goalVersion: 2,
+    );
+    final approvalId = a.newId();
+    await a.request(accept, id: approvalId);
+    await a.request(accept, id: approvalId);
+    for (final device in [client, a, b]) {
+      final result = await complete(device, 9, goal: true, accepted: true);
+      check(
+        result.goal.accepted && result.messages.last.text == '已验收第 2 版成果',
+        'replica missed the unique acceptance',
+      );
+    }
+    log(
+      'PASS  B requested a revision, A accepted once and the mobile home retained both editions',
     );
 
     await port.unbindAccount();

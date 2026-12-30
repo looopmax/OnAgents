@@ -158,7 +158,7 @@ impl Controller {
         {
             return Err("本机未接入推理执行器。".into());
         }
-        let mut result = store.view(&self.owner, &op.thread, op.before)?;
+        let mut result = store.view_for(op)?;
         result.supports_remote_settings = true;
         result.account_directory = Some(view);
         Ok(result)
