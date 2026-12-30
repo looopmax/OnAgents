@@ -43,6 +43,11 @@ def notices(packages: list[dict], output: Path) -> None:
             print("\n" + "=" * 72, file=out)
             print(item["name"], item["version"], item["license"], file=out)
             print(item["repository"] or "", file=out)
+            if item["name"] == "libdbus-sys":
+                # The embedded C library has a separate license from its Rust bindings.
+                shutil.copyfile(directory / "vendor/dbus/COPYING", output / "libdbus.txt")
+                print("libdbus source: https://crates.io/crates/libdbus-sys/" + item["version"],
+                      file=out)
             if item["name"] == "llama-cpp-sys-2":
                 shutil.copyfile(directory / "llama.cpp/LICENSE", output / "llama.cpp.txt")
             for path in sorted(directory.iterdir()):

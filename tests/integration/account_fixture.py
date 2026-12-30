@@ -210,6 +210,9 @@ class AccountFixture:
                                 row.setdefault("endpoints", [])
                                 row.setdefault("space_id", "")
                                 row.setdefault("last_seen_at", now)
+                                if current is None:
+                                    row.setdefault("activity", "unknown")
+                                    row.setdefault("activity_at", 0)
                                 row.setdefault("revoked_at", None)
                                 if current is None:
                                     row.update({"id": str(uuid.uuid4()), "created_at": now})

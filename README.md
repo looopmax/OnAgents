@@ -2,7 +2,7 @@
 
 用自己的电脑和手机，组建一支个人智能体团队。在群里说出目标，成员之间可以提问、分工、互相审阅，最后交付一份可追溯的成果。
 
-查看[七阶段图文手册](docs/progress.html)、[复验步骤](docs/roadmap.md)和[签名升级记录](docs/release.md)。运行 `python3 tool/build_progress.py` 可按当前清单计算各阶段的完成项数，并将截图和清单打包为独立的 `dist/OnAgents-Seven-Stages.html`。更新清单后加上 `--sync` 会同时更新仓库内手册的计数。
+查看[七阶段图文手册](docs/progress.html)、[复验步骤](docs/roadmap.md)和[签名升级记录](docs/release.md)。运行 `python3 tool/build_progress.py` 可将截图和清单打包为独立的 `dist/OnAgents-Seven-Stages.html`。修改待办或客户端版本后，使用 `python3 tool/build_progress.py --sync` 一并更新两份 HTML 的计数和手册版本。点击手册首页数字可按状态查看事项，阶段链接可直接定位对应待办。
 
 下载[开发待办与验收清单](docs/todo.html)，用浏览器打开即可按阶段、优先级、模块和状态筛选。勾选进度保存在本机，换设备时可用「保存副本」导出完整清单。
 

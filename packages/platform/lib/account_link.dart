@@ -128,6 +128,7 @@ class _Worker {
   int _epoch = 0;
   int _heartbeat = 0;
   int _directory = 0;
+  int _checkActivityAfter = 0;
   int _errors = 0;
   int _activeUntil = 0;
 
@@ -157,6 +158,7 @@ class _Worker {
     _soon = false;
     _heartbeat = 0;
     _directory = 0;
+    _checkActivityAfter = 0;
     _errors = 0;
   }
 
@@ -294,6 +296,16 @@ class _Worker {
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw const _Denied();
       }
+      if (response.statusCode == 400 &&
+          path == '/rest/v1/devices' &&
+          query?['select']?.contains('activity_at') == true) {
+        final error = jsonDecode(utf8.decode(data.takeBytes()));
+        if (error is Map &&
+            (error['code'] == '42703' || error['code'] == 'PGRST204')) {
+          throw const _MissingActivity();
+        }
+        throw const FormatException();
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw const FormatException();
       }
@@ -350,12 +362,25 @@ class _Worker {
       if (_device?.revision == device.revision) _heartbeat = at + 18;
     }
     if (at < _directory && _mailbox != null) return;
-    final devices = await _page(epoch, 'devices', const {
+    const fields =
+        'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey';
+    Future<List<Json>> devicesPage(String select) => _page(epoch, 'devices', {
       'revoked_at': 'is.null',
       'order': 'last_seen_at.desc',
-      'select':
-          'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey',
+      'select': select,
     }, 256);
+    List<Json> devices;
+    try {
+      devices = await devicesPage(
+        at < _checkActivityAfter ? fields : '$fields,activity,activity_at',
+      );
+    } on _MissingActivity {
+      // A pre-0008 project still supplies a complete legacy directory.
+      // Only a missing column permits this retry, never a 403 or an outage.
+      _check(epoch);
+      _checkActivityAfter = at + 600;
+      devices = await devicesPage(fields);
+    }
     final agents = <Json>[];
     const page = 256;
     while (agents.length < 4096) {
@@ -498,6 +523,10 @@ class _Worker {
       }
     }
   }
+}
+
+class _MissingActivity implements Exception {
+  const _MissingActivity();
 }
 
 class _Denied implements Exception {

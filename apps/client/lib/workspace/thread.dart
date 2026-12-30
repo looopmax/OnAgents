@@ -425,7 +425,9 @@ class _ThreadPaneState extends State<ThreadPane> {
           Row(
             children: [
               Icon(
-                (state.isRemote ? !state.remoteOnline : !state.online)
+                state.remoteSuspending
+                    ? LucideIcons.moon
+                    : (state.isRemote ? !state.remoteOnline : !state.online)
                     ? LucideIcons.wifiOff
                     : state.isRemote
                     ? LucideIcons.cloud
@@ -445,6 +447,8 @@ class _ThreadPaneState extends State<ThreadPane> {
                       ? '设备目录重连中，草稿会保留，恢复后请手动发送'
                       : state.remoteUnavailable
                       ? '智能体已不在同账号目录中，历史消息和草稿会保留'
+                      : state.remoteSuspending
+                      ? '远端设备已报告休眠，草稿会保留'
                       : state.isRemote
                       ? !state.remoteOnline
                             ? '远端设备离线，草稿会保留'

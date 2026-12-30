@@ -168,7 +168,11 @@ class _SidebarState extends State<WorkspaceSidebar> {
     final name = device?.name ?? state.device;
     final online = device?.online ?? state.session.online;
     final connection = device?.status ?? state.localStatus;
-    final status = online ? const Color(0xff98dfb5) : const Color(0xffb8c9c6);
+    final status = connection == '忙碌'
+        ? const Color(0xfff4ca89)
+        : online
+        ? const Color(0xff98dfb5)
+        : const Color(0xffb8c9c6);
     final open = !collapsed.contains(id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -269,6 +273,8 @@ class _SidebarState extends State<WorkspaceSidebar> {
               const SizedBox(width: 4),
               online
                   ? Dot(status, size: 7)
+                  : device?.sleepReported == true
+                  ? Icon(LucideIcons.moon, size: 12, color: status)
                   : Icon(LucideIcons.circle, size: 9, color: status),
               const SizedBox(width: 5),
               Tooltip(

@@ -24,6 +24,11 @@ base64 = "0.22"
 sha2.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
 
+# Optional system sleep notifications. Avoid a build-time dependency on
+# the development headers of the host's D-Bus installation.
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = { version = "0.9.12", features = ["vendored"] }
+
 # A separate Windows controller process uses the same bounded foreground
 # Harness as the mobile platforms. Only the launcher owns the web session.
 [target.'cfg(windows)'.dependencies]

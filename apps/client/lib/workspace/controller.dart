@@ -69,6 +69,9 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   bool get remoteOnline => directoryReady && (remoteDevice?.online ?? false);
+  bool get remoteSuspending =>
+      directoryReady &&
+      remoteDevice?.activity == DeviceActivity.ACTIVITY_SUSPENDING;
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
@@ -131,12 +134,18 @@ class WorkspaceController extends ChangeNotifier {
         findAgent(id)?.hiddenFromAccount == false;
   }
 
-  String memberStatus(String id) =>
-      id.startsWith('remote/') && online && !directoryReady
-      ? '待同步'
-      : memberOnline(id)
-      ? '在线'
-      : '离线';
+  String memberStatus(String id) {
+    if (id.startsWith('remote/') && online) {
+      if (!directoryReady) return '待同步';
+      final device = _source(id);
+      if (device?.activity == DeviceActivity.ACTIVITY_SUSPENDING) return '休眠';
+      if (device?.online == true &&
+          device?.activity == DeviceActivity.ACTIVITY_BUSY) {
+        return '忙碌';
+      }
+    }
+    return memberOnline(id) ? '在线' : '离线';
+  }
 
   bool get isGroupGuest =>
       group != null &&

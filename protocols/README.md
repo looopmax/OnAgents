@@ -20,6 +20,8 @@
 
 普通群消息只保存正文。指定 `target` 后才请求成员回复。`CANCEL_REPLY` 必须带当前界面看到的 `pending` 序号，停止后该条回复使用 `ChatState.REPLY_STOPPED`。进程意外中断时恢复为 `REPLY_FAILED`。暂存中的 `partial` 不会进入后续上下文。
 
+`AccountDevice.activity` 是同账号设备的状态提示。`ACTIVITY_UNKNOWN` 兼容旧 Host，不能当成休眠。只有 `online` 且目录可用时，才能经账号通路主动发消息。`ACTIVITY_BUSY` 表示执行端有工作，`ACTIVITY_SUSPENDING` 来自系统休眠通知。不能从超时推断休眠。显示规则和兼容性见[我的设备](../docs/devices.md#如何判断远端状态)。
+
 ## M0 模拟协议
 
 [demo.proto](demo.proto) 定义合成演练用的独立命名空间。线协议版本为 1。每个 WSS 二进制消息封装一个 ClientCommand 或 ServerFrame。当前服务只保留单个内存空间，限可信测试网络。关闭服务会丢弃数据。生产身份、持久化和跨 Host 权限仍以[协议设计](../docs/protocol.md)为准。

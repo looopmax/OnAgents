@@ -53,7 +53,7 @@ supabase functions serve coordinator --no-verify-jwt --yes
 
 ```bash
 supabase login
-# 一键：已有 0001 和 0002 时应用 0003–0007 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
+# 一键：已有 0001 和 0002 时应用 0003–0008 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
 npm run deploy:cloud --workspace apps/coordinator 2>/dev/null || (cd apps/coordinator && npm run deploy:cloud)
 # 等价手动命令：
 supabase link --project-ref ayfuibribjgawvkhyxpj
@@ -167,6 +167,10 @@ select cron.schedule(
 - `devices_update_own` 收紧：`authenticated` 只能更新 `revoked_at is null` 且更新后仍为 NULL 的本机行；被撤销设备无法再自助清 `revoked_at`（`service_role` 撤销不受限）。
 - `coordinator_sweep_expired`（原有 `pg_cron` 每 15 秒调用的同一个 SQL 函数，零新增 Edge Function 调用）：新增步骤级过期租约回收——任务租约仍有效时，把 `assigned`/`running` 且 `lease_expires_at` 已过期的步骤原地重置为 `pending`、`attempt+1`、清空持有者（写 `task.step_lease_expired` 审计事件），旧持有者的迟到提交按旧 `attempt` 被隔离。
 - `step.submit` 拒绝已过期的步骤/任务租约（`409 LEASE_EXPIRED`）；`task.heartbeat` 校验当前活跃成员身份且只续 `running` 未过期租约；`task.pause` 与成员移除重置受影响的运行步骤租约；`listTasks`/`listSteps`/`listArtifacts` 按 1000 条分页取全；`STEP_CONFLICT` 纳入可重试冲突；`task.review` 幂等区分 `decision`。
+
+## 设备活动状态
+
+`0008` 为 `devices` 添加可选上报的 `activity` 和 `activity_at`。四种状态为 `unknown`、`idle`、`busy`、`suspending`。时间必须对应当前心跳才会被客户端采用。不会新增授权路径。旧版服务缺少两列时，桌面和移动端继续使用原有设备目录。见[设备状态说明](../../docs/devices.md#如何判断远端状态)。
 
 ## GitHub 会话验证
 

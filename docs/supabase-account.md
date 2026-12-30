@@ -42,8 +42,9 @@ Supabase Free 套餐面向个人/原型场景免费。关键配额与对应设�
    - `supabase/migrations/20261229000500_relay_and_session_sync.sql` 增加中继、会话和事件三张表。
    - `supabase/migrations/20261229000600_step_leases_and_device_revocation.sql` 收紧设备撤销和步骤租约。
    - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
+   - `supabase/migrations/20261229000800_device_activity.sql` 在设备表增加状态与心跳对应时间。原有身份和撤销策略继续生效。见[设备状态的判断规则](devices.md#如何判断远端状态)。
    - 检查项目标识后，通过 Dashboard 的 SQL Editor 依次应用，或使用 `supabase link --project-ref <项目标识>` 及 `supabase db push`。部署协调器及核对登录开关的要求见[服务端认证](../apps/coordinator/README.md#github-会话验证)。
-   - `0001` 至 `0007` 在独立 PostgreSQL 17 临时实例通过。线上项目此前记录到 `0005`，`0006`、`0007` 和新协调器均待凭据就绪后部署并复核。
+   - `0001` 至 `0008` 在独立 PostgreSQL 17 临时实例通过。线上项目此前记录到 `0005`，`0006` 至 `0008` 和新协调器均待凭据就绪后部署并复核。
 3. 共 14 张表开启 RLS。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
    - `profiles`：公开用户资料（`id` 引用 `auth.users` 并级联删除），通过触发器随新用户注册自动建行，解决 `auth.users` 不能通过 PostgREST 查询的问题。
    - `devices`：设备目录（`id` uuid 主键、`cert_sha256`、`endpoints`、`space_id`、`last_seen_at`、`revoked_at`），`unique(user_id, cert_sha256)` 支撑心跳幂等 upsert。
@@ -268,7 +269,7 @@ cargo test --locked -p onagents-network
 - 单测/集成测试：Rust `onagents-storage` 16、`onagents-network` 56（含跨公网不可路由邀请地址走打洞完成配对与 Exchange 投递测试，连续 10 轮全绿）、`onagents-host` 默认与 `--features inference` 各 29 单测 + 5 IPC 测试全过；协调器 TS **28/28**；Flutter `platform` 全过、`client` **68/68** 全过，analyze 0 issues；`check_architecture.py --rust-only` 通过。
 - RLS 全链实机：隔离真实 PostgreSQL 上完整跑 `0001–0006` 迁移，`tool/test_supabase_rls.py` 全部通过（含 `authenticated` 直写群表拒绝、0005 三表只读不可写、`revoked_at` 不可被 `authenticated` 清除/更新已撤销行、`coordinator_sweep_expired` 步骤租约回收）。本机为跑该脚本通过 Homebrew 安装了 `postgresql@17` 二进制，未启动常驻数据库服务。
 - **双真实 Host 进程端到端实测（全部在本地 Docker Supabase，不依赖公网）**：两个独立 `HOME` 启动两个 `onagents-host` 进程（本地 OpenAI SSE 流式桩模型），实测自动上线获得两个不同 `device_id`、自动注册 2 个 Agent、自动上传 2 个真实 `relay_pubkey`；A 跑完并 ACCEPT 第 1 轮 → A 自动上传 → B 本地镜像库拉到该会话及 4 条事件 → B 通过 `sync.sock` 发 `send_continuation` 走加密信封 → A 解密并在本机真实执行第 2 轮接续 → 第 2 轮 OpenAI 请求 `messages` 角色为 `['system','user','assistant','user']` 且全部 `stream: true` → A 自动回传 → B 拉到全部 7 条事件，断言全部通过。测试结束后进程、临时目录、本地数据库测试用户及测试行全部清理归零（已复查）。
-- **云端发布边界**　上一次云端记录包含 `0005` 和支持 `net.whoami`、`relay.*`、`session.*` 的函数。本地 PostgreSQL 17 已验证到 `0007`。当前环境缺少线上数据库和项目管理凭据，`0006`、`0007` 与对应函数尚待部署和复核。步骤见[协调器部署说明](../apps/coordinator/README.md#github-会话验证)。
+- **云端发布边界**　上一次云端记录包含 `0005` 和支持 `net.whoami`、`relay.*`、`session.*` 的函数。本地 PostgreSQL 17 已验证到 `0008`。当前环境缺少线上数据库和项目管理凭据，`0006` 至 `0008` 与对应函数尚待部署和复核。步骤见[协调器部署说明](../apps/coordinator/README.md#github-会话验证)。
 
 ## 同账号群组投递
 

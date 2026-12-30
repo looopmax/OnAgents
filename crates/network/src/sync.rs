@@ -7,7 +7,7 @@ use crate::account::{
 use crate::directory::{active_device, changed_profiles, PublishedProfile, Roster};
 use crate::links::Links;
 use crate::punch::{discover_stun, local_ipv4_candidates, punch_udp, PunchedSocket};
-use onagents_core::wire::{DeviceProfile, HostAction, HostControl, HostRole};
+use onagents_core::wire::{DeviceActivity, DeviceProfile, HostAction, HostControl, HostRole};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 const SIGNAL_TTL_SECS: i64 = 30;
@@ -208,6 +208,7 @@ struct JoinPunch {
 }
 
 pub struct AccountSync {
+    activity: watch::Sender<DeviceActivity>,
     roster: Roster,
     advertised: Option<(String, Vec<PublishedProfile>)>,
     instance_id: u64,
@@ -244,7 +245,9 @@ impl AccountSync {
         let local_cert = links.view().host_id;
         let (main_tx, main_rx) = mpsc::unbounded_channel();
         let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let (activity, updates) = watch::channel(DeviceActivity::ActivityUnknown);
         let state = BgState {
+            activity: ActivityReporter::new(updates),
             profiles: None,
             client,
             session,
@@ -271,6 +274,7 @@ impl AccountSync {
         static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 =
             std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
+            activity,
             roster: Roster::default(),
             advertised: None,
             instance_id: NEXT_SYNC_INSTANCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -298,6 +302,17 @@ impl AccountSync {
 
     pub fn owned_cert_set(&self) -> &BTreeSet<String> {
         &self.owned_certs
+    }
+
+    /// Only the latest state is useful if the HTTP worker is temporarily busy.
+    pub fn update_activity(&self, current: DeviceActivity) {
+        self.activity.send_if_modified(|activity| {
+            if *activity == current {
+                return false;
+            }
+            *activity = current;
+            true
+        });
     }
 
     pub fn directory(&self) -> onagents_core::wire::AccountDirectory {
@@ -637,7 +652,62 @@ impl Drop for AccountSync {
     }
 }
 
+struct ActivityReporter {
+    updates: watch::Receiver<DeviceActivity>,
+    supported: bool,
+    last: Option<(DeviceActivity, Instant)>,
+}
+
+impl ActivityReporter {
+    fn new(updates: watch::Receiver<DeviceActivity>) -> Self {
+        Self {
+            updates,
+            supported: false,
+            last: None,
+        }
+    }
+
+    fn observe(&mut self, local: Option<&DeviceRow>) {
+        // Discover the columns from the ordinary select=* response before
+        // writing anything the previous schema does not understand.
+        self.supported = local.is_some_and(|d| d.activity.is_some() && d.activity_at.is_some());
+        if !self.supported {
+            self.last = None;
+        }
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        if !self.supported {
+            return false;
+        }
+        let current = *self.updates.borrow();
+        self.last.is_none_or(|(last, at)| {
+            // Coalesce short runs. Never delay sleep or wake behind a busy update.
+            current != last
+                && (current == DeviceActivity::ActivitySuspending
+                    || last == DeviceActivity::ActivitySuspending
+                    || now.saturating_duration_since(at) >= Duration::from_secs(2))
+        })
+    }
+
+    fn stamp(&mut self, row: &mut DeviceRow, now: Instant) {
+        if self.supported {
+            let current = *self.updates.borrow();
+            let label = match current {
+                DeviceActivity::ActivityIdle => "idle",
+                DeviceActivity::ActivityBusy => "busy",
+                DeviceActivity::ActivitySuspending => "suspending",
+                DeviceActivity::ActivityUnknown => "unknown",
+            };
+            row.activity = Some(label.into());
+            row.activity_at = Some(row.last_seen_at);
+            self.last = Some((current, now));
+        }
+    }
+}
+
 struct BgState {
+    activity: ActivityReporter,
     profiles: Option<Vec<PublishedProfile>>,
     client: SupabaseClient,
     session: SessionFile,
@@ -1044,11 +1114,10 @@ async fn periodic(
         return;
     }
     let now = Instant::now();
-    if st
+    let refresh = st
         .last_heartbeat
-        .is_none_or(|at| now.duration_since(at) >= st.config.heartbeat_interval)
-    {
-        st.last_heartbeat = Some(now);
+        .is_none_or(|at| now.duration_since(at) >= st.config.heartbeat_interval);
+    if refresh || st.activity.due(now) {
         let mut endpoints: Vec<String> = local_ipv4_candidates(47719)
             .into_iter()
             .map(|a| a.to_string())
@@ -1056,7 +1125,7 @@ async fn periodic(
         if st.config.bind_ip.is_loopback() {
             endpoints.push("127.0.0.1:47719".into());
         }
-        let row = DeviceRow {
+        let mut row = DeviceRow {
             cert_sha256: st.local_cert.clone(),
             name: st.name.clone(),
             platform: st.platform.clone(),
@@ -1065,13 +1134,22 @@ async fn periodic(
             last_seen_at: now_unix(),
             ..Default::default()
         };
+        st.activity.stamp(&mut row, now);
         let _ = st
             .client
             .upsert_device(&mut st.session, &st.path, &row)
             .await;
+    }
+    if refresh {
+        st.last_heartbeat = Some(now);
         let devices = st.client.list_devices(&mut st.session, &st.path).await;
         let invites = st.client.list_invites(&mut st.session, &st.path).await;
         if let Ok(devices) = devices {
+            st.activity.observe(
+                devices.iter().find(|d| {
+                    d.cert_sha256 == st.local_cert && active_device(d, &st.session.user_id)
+                }),
+            );
             st.owned_certs = devices
                 .iter()
                 .filter(|d| d.revoked_at.is_none() && d.cert_sha256.len() == 64)
@@ -1732,6 +1810,47 @@ mod tests {
         assert!(expand_peer_candidates(&many, 16).len() <= MAX_EXPANDED_CANDIDATES);
     }
 
+    #[test]
+    fn activity_is_optional_coalesced_and_wakes_immediately() {
+        use DeviceActivity::*;
+        let (tx, rx) = watch::channel(ActivityIdle);
+        let mut report = ActivityReporter::new(rx);
+        let mut row = DeviceRow {
+            last_seen_at: 100,
+            ..Default::default()
+        };
+        let now = Instant::now();
+        report.observe(Some(&row));
+        assert!(!report.due(now));
+        report.stamp(&mut row, now);
+        let old = serde_json::to_value(&row).unwrap();
+        assert!(old.get("activity").is_none() && old.get("activity_at").is_none());
+        row.activity = Some("unknown".into());
+        row.activity_at = Some(0);
+        report.observe(Some(&row));
+        assert!(report.due(now));
+        report.stamp(&mut row, now);
+        assert_eq!(row.activity.as_deref(), Some("idle"));
+        assert_eq!(row.activity_at, Some(100));
+        tx.send(ActivityBusy).unwrap();
+        assert!(!report.due(now));
+        let later = now + Duration::from_secs(2);
+        assert!(report.due(later));
+        report.stamp(&mut row, later);
+        assert_eq!(row.activity.as_deref(), Some("busy"));
+        tx.send(ActivitySuspending).unwrap();
+        assert!(report.due(later));
+        report.stamp(&mut row, later);
+        assert_eq!(row.activity.as_deref(), Some("suspending"));
+        tx.send(ActivityIdle).unwrap();
+        assert!(report.due(later));
+        report.stamp(&mut row, later);
+        assert!(!report.due(later));
+        report.observe(None);
+        tx.send(ActivityBusy).unwrap();
+        assert!(!report.due(later + Duration::from_secs(10)));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn auto_punch_triggers_for_same_space_peer_without_lan_route() {
         let mock = MockSupabase::start();
@@ -1756,6 +1875,7 @@ mod tests {
         let client = SupabaseClient::new(&mock.url, "anon-test-key").unwrap();
         let (session, path, _dir) = test_session(&mock, "auto-cross", false);
         let mut st = BgState {
+            activity: ActivityReporter::new(watch::channel(DeviceActivity::ActivityUnknown).1),
             profiles: None,
             client,
             session,

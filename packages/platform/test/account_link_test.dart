@@ -85,6 +85,41 @@ class _Harness extends AccountTransport {
 const wait = Duration(seconds: 5);
 
 void main() {
+  for (final code in ['42703', 'PGRST204', 'other']) {
+    test(
+      'device activity columns only fall back on a schema mismatch ($code)',
+      () async {
+        final port = _Harness()..post = false;
+        addTearDown(port.unbindAccount);
+        final queries = <String>[];
+        port.attach(
+          MockClient((r) async {
+            if (r.method == 'GET' && r.url.path == '/rest/v1/devices') {
+              final fields = r.url.queryParameters['select']!;
+              queries.add(fields);
+              if (fields.contains('activity_at')) {
+                return http.Response(jsonEncode({'code': code}), 400);
+              }
+            }
+            return http.Response('[]', 200);
+          }),
+        );
+        await port.request(Command(version: 3));
+        if (code == 'other') {
+          await port.paused.future.timeout(wait);
+          expect(queries, hasLength(1));
+          expect(port.directory.isCompleted, isFalse);
+        } else {
+          await port.directory.future.timeout(wait);
+          expect(queries, hasLength(2));
+          expect(queries[0], '${queries[1]},activity,activity_at');
+          expect(queries[1], contains('relay_pubkey'));
+          expect(port.paused.isCompleted, isFalse);
+        }
+      },
+    );
+  }
+
   test('directory outage pauses this lease until a complete refresh', () async {
     final port = _Harness()..post = false;
     addTearDown(port.unbindAccount);

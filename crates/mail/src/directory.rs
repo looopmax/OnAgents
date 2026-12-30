@@ -3,13 +3,16 @@
 use crate::{AgentRow, DeviceRow};
 use onagents_core::{
     device::{valid_name, valid_profile},
-    wire::{AccountAgent, AccountDevice, AccountDirectory, ChatAgent},
+    wire::{AccountAgent, AccountDevice, AccountDirectory, ChatAgent, DeviceActivity},
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 const HEARTBEAT_TTL: i64 = 50;
+// A sleep event can outlive a heartbeat. It is only a recent declaration,
+// never proof that a machine stayed asleep or a substitute for reachability.
+const SLEEP_NOTICE_TTL: i64 = 15 * 60;
 const DIRECTORY_TTL: Duration = Duration::from_secs(60);
 const MAX_DEVICES: usize = 64;
 const MAX_PER_DEVICE: usize = 64;
@@ -109,6 +112,20 @@ pub fn active_device(row: &DeviceRow, owner: &str) -> bool {
         && row.revoked_at.is_none()
         && row.cert_sha256.len() == 64
         && row.cert_sha256.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+fn reported_activity(row: &DeviceRow) -> DeviceActivity {
+    // An older client may update last_seen_at without clearing these
+    // optional columns. Never accept an event from an earlier heartbeat.
+    if row.activity_at != Some(row.last_seen_at) {
+        return DeviceActivity::ActivityUnknown;
+    }
+    match row.activity.as_deref() {
+        Some("idle") => DeviceActivity::ActivityIdle,
+        Some("busy") => DeviceActivity::ActivityBusy,
+        Some("suspending") => DeviceActivity::ActivitySuspending,
+        _ => DeviceActivity::ActivityUnknown,
+    }
 }
 
 #[derive(Default)]
@@ -215,6 +232,7 @@ impl Roster {
                     name: row.name.clone(),
                     platform: row.platform.clone(),
                     online: false,
+                    activity: reported_activity(row) as i32,
                     last_seen_at: u32::try_from(row.last_seen_at).unwrap_or_default(),
                     agents: list,
                 },
@@ -255,9 +273,13 @@ impl Roster {
                 .iter()
                 .map(|(d, last_seen)| {
                     let mut device = d.clone();
-                    device.online = ready
-                        && *last_seen > 0
-                        && (-10..=HEARTBEAT_TTL).contains(&now.saturating_sub(*last_seen));
+                    let age = now.saturating_sub(*last_seen);
+                    let valid = ready && *last_seen > 0 && age >= -10;
+                    let suspending = device.activity() == DeviceActivity::ActivitySuspending;
+                    device.online = valid && age <= HEARTBEAT_TTL && !suspending;
+                    if !(device.online || (valid && suspending && age <= SLEEP_NOTICE_TTL)) {
+                        device.set_activity(DeviceActivity::ActivityUnknown);
+                    }
                     device
                 })
                 .collect(),
@@ -291,6 +313,45 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn activity_expires_and_is_never_inferred_from_an_offline_device() {
+        use DeviceActivity::*;
+        let mut roster = Roster::default();
+        let mut devices = [device("a", "one"), device("b", "one")];
+        let cert = devices[0].cert_sha256.clone();
+        let check = |roster: &Roster, now: i64, expected, online| {
+            let device = &roster.view(now).devices[0];
+            assert_eq!((device.activity(), device.online), (expected, online));
+        };
+        for (reported, expected) in [
+            (None, ActivityUnknown),
+            (Some("future"), ActivityUnknown),
+            (Some("idle"), ActivityIdle),
+            (Some("busy"), ActivityBusy),
+        ] {
+            devices[1].activity = reported.map(str::to_string);
+            devices[1].activity_at = Some(100);
+            roster.observe("one", &cert, &devices, Some(&[]));
+            check(&roster, 150, expected, true);
+            check(&roster, 151, ActivityUnknown, false);
+            check(&roster, 89, ActivityUnknown, false);
+        }
+        devices[1].activity = Some("suspending".into());
+        roster.observe("one", &cert, &devices, Some(&[]));
+        check(&roster, 100, ActivitySuspending, false);
+        check(&roster, 100 + SLEEP_NOTICE_TTL, ActivitySuspending, false);
+        check(&roster, 101 + SLEEP_NOTICE_TTL, ActivityUnknown, false);
+        roster.pause();
+        check(&roster, 100, ActivityUnknown, false);
+        devices[1].last_seen_at = 120;
+        roster.observe("one", &cert, &devices, Some(&[]));
+        check(&roster, 120, ActivityUnknown, true);
+        devices[1].activity = Some("idle".into());
+        devices[1].activity_at = Some(120);
+        roster.observe("one", &cert, &devices, Some(&[]));
+        check(&roster, 120, ActivityIdle, true);
+    }
+
     #[test]
     fn stale_or_partial_rosters_are_read_only_until_a_complete_refresh() {
         let mut roster = Roster::default();

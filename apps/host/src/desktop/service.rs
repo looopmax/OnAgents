@@ -924,6 +924,9 @@ impl Host {
             links.tick().await;
         }
         if let (Some(sync), Ok(links)) = (&mut self.supabase, &mut self.links) {
+            sync.update_activity(super::activity::current(
+                self.running.is_some() || self.installing.is_some(),
+            ));
             sync.tick(links);
         }
         self.abort_retired().await;

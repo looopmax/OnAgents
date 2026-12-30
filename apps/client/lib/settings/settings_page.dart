@@ -636,7 +636,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 other.details,
                 key: ValueKey('settings-host-${other.id}'),
                 value: other.status,
-                valueColor: other.online ? teal : subtle,
+                valueColor: other.busy
+                    ? amber
+                    : other.online
+                    ? teal
+                    : subtle,
               ),
             if (!session.embedded)
               SettingsRow(

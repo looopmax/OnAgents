@@ -177,6 +177,19 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  native foreground controller sees both desktop Agents, no fake profile is advertised',
     );
+    await until<bool>('activity across native account bridge', () async {
+      final dir = (await client.read('')).accountDirectory;
+      return dir.ready &&
+              dir.devices.length == 2 &&
+              dir.devices.every(
+                (d) => d.online && d.activity == DeviceActivity.ACTIVITY_IDLE,
+              )
+          ? true
+          : null;
+    });
+    log(
+      'PASS  mobile controller receives fresh activity from both executing Hosts',
+    );
     await client.read(editor);
     await client.send(editor, '检查这个测试句子。', id: client.newId());
     await until<bool>('remote reply', () async {

@@ -213,6 +213,24 @@ Future<void> main(List<String> args) async {
       'model started',
       () async => await control({'action': 'inferences'}) == 3 ? true : null,
     );
+    Future<void> waitForActivity(DeviceActivity state) async {
+      await until<bool>('B activity $state', () async {
+        final dir = await roster(a);
+        return dir.ready &&
+                dir.devices.any(
+                  (d) =>
+                      d.id == atB.deviceId && d.online && d.activity == state,
+                )
+            ? true
+            : null;
+      }, seconds: 35);
+    }
+
+    // An explicit peer binary can predate activity reports.
+    final sameBuild = !Platform.environment.containsKey(
+      'ONAGENTS_TEST_PEER_HOST',
+    );
+    if (sameBuild) await waitForActivity(DeviceActivity.ACTIVITY_BUSY);
     final stopped = await a.request(
       ConversationCommand(
         action: ConversationAction.CANCEL_REPLY,
@@ -236,6 +254,13 @@ Future<void> main(List<String> args) async {
       !(await control({'action': 'texts'}) as List).join().contains('应停下的任务'),
       'cancelled turn leaked to history',
     );
+    if (sameBuild) {
+      await waitForActivity(DeviceActivity.ACTIVITY_IDLE);
+      check((await roster(c)).devices.isEmpty, 'activity crossed accounts');
+      log(
+        'PASS  A saw B busy and back online after cancellation, the other account saw neither state',
+      );
+    }
     log(
       'PASS  cancelled running model on B, followed by a new reply before the cancelled stream was released',
     );

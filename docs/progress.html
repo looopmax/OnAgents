@@ -39,11 +39,17 @@ svg.icon,nav svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-wid
 .print{display:none}
 .js .print{display:flex}
 .hero{position:relative;isolation:isolate;overflow:hidden;margin:32px 0 38px;background:var(--tint);border-radius:19px;padding:29px 34px 31px}
-.hero .landscape{position:absolute;right:0;top:0;height:100%;width:min(46%,435px);z-index:-1}
+.hero .landscape{position:absolute;right:0;top:0;height:100%;width:min(46%,435px);z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 23%)}
 .kicker{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--teal);font-weight:600;margin-bottom:10px}
 .kicker time{font-size:13px;color:var(--sub);font-weight:400;border-left:1px solid #b8cdc1;padding-left:12px;line-height:1.25}
 .hero p{font-size:15px;color:#47645a;max-width: 60ch;margin-top:11px}
 .board{display:grid;grid-template-columns:232px minmax(0,1fr);gap:clamp(24px,3.5vw,54px);align-items:start}
+.totals{display:flex;flex-wrap:wrap;align-items:center;margin-top:15px;font-size:13px;line-height:1.45}
+.totals a{color:var(--sub);padding:3px 16px;white-space:nowrap}
+.totals a:first-child{padding-left:0}
+.totals a+a{border-left:1px solid #bfcec2}
+.totals b{font-size:15px;color:var(--deep);font-weight:640;font-variant-numeric:tabular-nums;margin-left:3px}
+.totals a:hover,.totals a:focus-visible{text-decoration:underline;text-underline-offset:4px;color:var(--teal)}
 .sidebar{position:sticky;top:22px}
 .sidebar h2{color:var(--sub);font-size:13px;font-weight:550;margin:0 0 12px 15px}
 nav{display:grid;gap:5px}
@@ -116,6 +122,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   .pair{grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:20px}
   .hero .landscape{width:42%}
   .hero p{max-width:56%}
+  .totals a{padding-inline:9px}
   .hero h1{max-width:61%;font-size:29px}
   .tabs button{padding-inline:9px}
 }
@@ -144,7 +151,10 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   .hero{padding:19px 18px 21px}
   .hero h1{font-size:24px;max-width:100%}
   .hero p{font-size:13px;max-width:68%;line-height:1.75}
-  .hero .landscape{width:50%;height:52%;top:auto;bottom:0;mask-image:linear-gradient(90deg,transparent 12%,black 62%),linear-gradient(0deg,black 70%,transparent);mask-composite:intersect}
+  .totals{display:grid;grid-template-columns:1.4fr .85fr 1fr .8fr;margin-top:17px;max-width:375px;font-size:12px}
+  .totals a{padding:0 0 0 13px}
+  .totals b{display:block;margin:2px 0 0;line-height:1.2;font-size:17px}
+  .hero .landscape{width:46%;height:38%;top:auto;bottom:32%;mask-image:linear-gradient(90deg,transparent 12%,black 62%),linear-gradient(0deg,transparent,black 18%,black 70%,transparent);mask-composite:intersect}
   .kicker,.kicker time{font-size:12px}
   .intro{font-size:14px}
   aside{display:block;padding:13px 16px}
@@ -165,6 +175,8 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   .hero h1{font-size:21px}
   .hero .landscape{width:46%}
   .hero p{max-width:74%}
+  .totals a{padding-left:9px}
+  .totals b{font-size:15px}
   .button{padding:6px 8px}
   .stage-tasks{margin-left:0;width:100%;font-size:12px}
   .tabs button{font-size:12px;padding-inline:8px}
@@ -204,7 +216,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </defs>
 </svg>
 <header class="top"><div class="wrap">
-  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version">0.6.0+10　内测</span></div>
+  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version"><span data-build>0.6.0+11</span>　内测</span></div>
   <div class="actions-bar">
     <button type="button" class="button print" aria-label="打印七个阶段"><svg class="icon" aria-hidden="true"><use href="#print"/></svg><span>打印</span></button>
     <a class="button cta" id="checklist" download="OnAgents-Todo.html" href="todo.html"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>离线待办</a>
@@ -214,7 +226,13 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <div class="hero">
     <div class="kicker">开发进展与验收手册 <time datetime="2026-12-30">2026 年 12 月 30 日</time></div>
     <h1>从登录到跨设备协作</h1>
-    <p>已验证目录重连与草稿保留，下一步是双端实测。</p>
+    <p>设备可报告忙碌和休眠。下一步验证双端登录。</p>
+    <div class="totals" role="group" aria-label="按进度打开待办清单">
+      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>39 / 138</b></a>
+      <a href="todo.html#state-open" target="_blank" rel="noopener">待办 <b>69</b></a>
+      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>25</b></a>
+      <a href="todo.html#state-hold" target="_blank" rel="noopener">受阻 <b>5</b></a>
+    </div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
     <linearGradient id="sky"><stop stop-color="#edf4e9"/><stop offset="1" stop-color="#fff0d5"/></linearGradient>
@@ -260,16 +278,16 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 <a href="#stage-7" data-id="7"><span>07</span>正式发布<svg aria-hidden="true"><use href="#next"/></svg></a>
       </nav>
       <div class="menu"><label for="phase">开发阶段</label><select id="phase"><option value="1">01　账号与设备统一</option><option value="2">02　跨 Host 私聊</option><option value="3">03　跨 Host 群聊</option><option value="4">04　Agent 自主协作</option><option value="5">05　Harness 增强</option><option value="6">06　跨端交付</option><option value="7">07　正式发布</option></select></div>
-      <p class="note"><strong>如何阅读</strong>点「查看待办」可查看本阶段的验收条件。计数来自构建时的清单，个人勾选仅保存在本机。截图可放大，测试身份和工作区均为隔离环境。</p>
+      <p class="note"><strong>如何阅读</strong>点顶部数字可按进度筛选。点「查看待办」可核对本阶段的验收条件。计数来自构建时的清单，个人勾选保存在本机。截图可放大，测试身份和工作区均为隔离环境。</p>
     </div>
     <div id="content">
 <article id="stage-1">
-  <header><span>阶段 01</span><em class="status s1">待双端实测</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 16 / 25 项</span>查看待办 ↗</a></header>
+  <header><span>阶段 01</span><em class="status s1">待双端实测</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 17 / 25 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">用同一 GitHub 账号登录两台设备</h2>
-  <p class="intro">模拟器上的 GitHub 登录已通过。三个独立 Linux Host 接入本机模拟服务，验证了同名成员、账号隔离、可见性和断网恢复。两台真机使用同一 GitHub 账号的验证仍待完成。</p>
+  <p class="intro">模拟器上的 GitHub 登录已通过。三个独立 Linux Host 接入模拟账号服务，验证了同名成员、账号隔离、可见性、忙闲变化和断网恢复。休眠通知由独立系统总线模拟。两台真机使用同一 GitHub 账号的验证仍待完成。</p>
   <div class="pair">
-    <div class="actions"><h3>验证登录与设备目录</h3><ol><li>在第一台设备点「使用 GitHub 登录」，在本机浏览器授权。客户端会自动接收结果。</li><li>回到工作台，在「设置 → 账户」核对身份。重启应用检查登录是否保留。</li><li>在第二台设备独立授权同一账号。两端各建一个智能体，核对侧栏中的设备归属与名称。</li><li>关闭「同账号设备可见」并保存。另一端同步后只移除该成员。重新开启，检查原有对话。</li><li>打开「设置 → 设备与 Harness」。核对同账号和直连状态。离线设备会显示上次在线时间。</li></ol></div>
-    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">登录页</button><button type="button" data-photo="1" aria-pressed="false">等待授权</button><button type="button" data-photo="2" aria-pressed="false">设备目录</button><button type="button" data-photo="3" aria-pressed="false">可见性</button><button type="button" data-photo="4" aria-pressed="false">设备设置</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看登录页"><img src="screenshots/github-login.png" alt="登录页提供 GitHub 登录并展示本机 Harness 状态。"></button><figcaption>登录页展示本机 Harness 状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="等待 GitHub 授权时只能取消登录。"></button><figcaption>等待期间可以取消。授权完成后客户端自动校验身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看智能体可见性设置"><img src="screenshots/agent-visibility.png" alt="青禾的同账号设备可见开关已关闭。"></button><figcaption>右侧栏控制同账号设备可见性。关闭后，本机仍可使用这个成员。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备设置"><img src="screenshots/same-account-devices.png" alt="设置列出同账号设备，离线时可查看上次在线时间。"></button><figcaption>设置列出同账号设备，离线时可查看上次在线时间。</figcaption></figure></div></div>
+    <div class="actions"><h3>验证登录与设备目录</h3><ol><li>在第一台设备点「使用 GitHub 登录」，在本机浏览器授权。客户端会自动接收结果。</li><li>回到工作台，在「设置 → 账户」核对身份。重启应用检查登录是否保留。</li><li>在第二台设备独立授权同一账号。两端各建一个智能体，核对侧栏中的设备归属与名称。</li><li>关闭「同账号设备可见」并保存。另一端同步后只移除该成员。重新开启，检查原有对话。</li><li>打开「设置 → 设备与 Harness」，核对同账号和直连状态。忙碌由执行设备上报，只有收到系统通知才显示休眠。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">设备状态</button><button type="button" data-photo="1" aria-pressed="false">登录页</button><button type="button" data-photo="2" aria-pressed="false">等待授权</button><button type="button" data-photo="3" aria-pressed="false">设备目录</button><button type="button" data-photo="4" aria-pressed="false">可见性</button><button type="button" data-photo="5" aria-pressed="false">设备设置</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看不同设备的状态"><img src="screenshots/host-activity.png" alt="本机在线，书房工作站忙碌，随身笔记本已发出休眠通知。"></button><figcaption>Linux 测试工作台。账号服务启用 0008 后，侧栏和私聊标题可显示执行设备的状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看登录页"><img src="screenshots/github-login.png" alt="登录页提供 GitHub 登录并展示本机 Harness 状态。"></button><figcaption>登录页展示本机 Harness 状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="等待 GitHub 授权时只能取消登录。"></button><figcaption>等待期间可以取消。授权完成后客户端自动校验身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看智能体可见性设置"><img src="screenshots/agent-visibility.png" alt="青禾的同账号设备可见开关已关闭。"></button><figcaption>右侧栏控制同账号设备可见性。关闭后，本机仍可使用这个成员。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备设置"><img src="screenshots/same-account-devices.png" alt="设置列出同账号设备，离线时可查看上次在线时间。"></button><figcaption>设置列出同账号设备，离线时可查看上次在线时间。</figcaption></figure></div></div>
   </div>
   <aside><strong>保护授权信息</strong><span>授权等待上限为 5 分钟。取消或超时后，可以重新登录。请勿分享验证码、令牌或授权链接。</span></aside>
 </article>
@@ -278,7 +296,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <h2 tabindex="-1">从设备 A 问，设备 B 回答</h2>
   <p class="intro">A 直接选中 B 的智能体。请求限定账号、来源和目标，运行模型的是 B。A 无需模型，也不能读出 B 的密钥或私有指令。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>使用 +10 交付包，B 用本地 Qwen3-1.7B 回答 A。外部模型调用为零，账号与中继由本机模拟。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>使用 +11 交付包，B 用本地 Qwen3-1.7B 回答 A。外部模型调用为零，账号与中继由本机模拟。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li></ol></div>
     <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">桌面私聊</button><button type="button" data-photo="1" aria-pressed="false">手机私聊</button><button type="button" data-photo="2" aria-pressed="false">目录中断</button><button type="button" data-photo="3" aria-pressed="false">恢复连接</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看桌面私聊"><img src="screenshots/workspace-account-private.png" alt="桌面端选中远端智能体并收到它的回复。"></button><figcaption>桌面端选中远端智能体并收到它的回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机私聊"><img src="screenshots/workspace-android-private.png" alt="Android 控制端向电脑上的成员提问。"></button><figcaption>Android 控制端向电脑上的成员提问。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看目录中断"><img src="screenshots/directory-paused.png" alt="设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。"></button><figcaption>设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看恢复连接"><img src="screenshots/directory-restored.png" alt="目录恢复后仍是原来的私聊，草稿等待用户发送。"></button><figcaption>目录恢复后仍是原来的私聊，草稿等待用户发送。</figcaption></figure></div></div>
   </div>
   <aside><strong>验收边界</strong><span>还需在不同公网的两台真实设备上核对身份、消息顺序、断线补收和取消。当前账号私聊依赖加密信封中继。</span></aside>
@@ -326,30 +344,30 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 <article id="stage-7">
   <header><span>阶段 07</span><em class="status s7">尚未发布</em><a class="stage-tasks" href="todo.html#stage-7" target="_blank" rel="noopener"><span>已完成 3 / 17 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
-  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +10 与 +9 签名不同，请使用新模拟器，保留原有登录环境。</p>
+  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +11 与旧版测试签名不同，请使用新模拟器，保留原有登录环境。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0007，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在隔离工作区完成 +9 → +10 → +9，回滚后重复安装 +10 被拒绝。</li><li>Android +10 三种架构通过签名检查。此前的 +8、+9 在模拟器上验证了同签升级、异签拒绝和降级拦截。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0008，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在隔离工作区完成 +10 → +11 → +10，回滚后重复安装 +11 被拒绝。</li><li>Android +11 三种架构通过签名检查。此前的 +8、+9 在模拟器上验证了同签升级、异签拒绝和降级拦截。</li></ol></div>
     <div class="results">
   <h3>各项最近一次验证</h3>
   <dl>
-    <div><dt>Rust 工作区</dt><dd>248 项通过</dd></div>
-    <div><dt>Dart 与 Flutter</dt><dd>223 项通过</dd></div>
-    <div><dt>三个 Host 联调</dt><dd>18 项通过</dd></div>
-    <div><dt>移动端桥接联调</dt><dd>8 项通过</dd></div>
-    <div><dt>数据库权限</dt><dd>115 项通过</dd></div>
+    <div><dt>Rust 工作区</dt><dd>251 项通过</dd></div>
+    <div><dt>Dart 与 Flutter</dt><dd>227 项通过</dd></div>
+    <div><dt>三个 Host 联调</dt><dd>19 项通过</dd></div>
+    <div><dt>移动端桥接联调</dt><dd>9 项通过</dd></div>
+    <div><dt>数据库权限</dt><dd>121 项通过</dd></div>
     <div><dt>Linux 更新工具</dt><dd>12 项通过</dd></div>
     <div><dt>Android 签名检查</dt><dd>3 个架构</dd></div>
   </dl>
   <p>另有 3 项 Rust 测试跳过。已用独立工作区和模拟账号服务验证目录异常、自动重连、草稿保留与账号隔离。</p>
 </div>
   </div>
-  <aside><strong>验收边界</strong><span>上次核对时线上仍启用邮箱登录。0006、0007 与配套函数的线上部署待核验。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
+  <aside><strong>验收边界</strong><span>上次核对时线上仍启用邮箱登录。0006 至 0008 与配套函数的线上部署待核验。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
 </article>
       <div class="pager"><button id="before" type="button">上一阶段</button><button id="after" type="button">下一阶段</button></div>
     </div>
   </div>
   <footer>
-    <span>OnAgents　·　main　·　内测构建 0.6.0+10</span>
+    <span>OnAgents　·　main　·　内测构建 <span data-build>0.6.0+11</span></span>
     <div class="footnav">
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md" target="_blank" rel="noreferrer noopener">复验步骤 ↗</a>
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/data-boundaries.md" target="_blank" rel="noreferrer noopener">数据去向 ↗</a>
@@ -376,7 +394,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   if (embedded) {
     const raw = Uint8Array.from(atob(embedded), c => c.charCodeAt(0));
     checklist.href = URL.createObjectURL(new Blob([raw], {type:'text/html;charset=utf-8'}));
-    many('.stage-tasks').forEach(link => {link.href = checklist.href + link.hash;});
+    many('.stage-tasks, .totals a').forEach(link => {link.href = checklist.href + link.hash;});
   }
   function current() {
     const match = /^#stage-([1-7])$/.exec(location.hash);

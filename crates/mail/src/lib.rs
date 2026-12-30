@@ -28,6 +28,11 @@ pub struct DeviceRow {
     pub space_id: String,
     #[serde(default)]
     pub last_seen_at: i64,
+    /// Missing on older servers. Treat unknown values as an ordinary heartbeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revoked_at: Option<i64>,
     #[serde(default, skip_serializing_if = "is_zero")]

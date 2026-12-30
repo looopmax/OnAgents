@@ -10,12 +10,13 @@ class WorkspaceDevice {
     required this.directOnline,
     required this.accountOnline,
     required this.syncPending,
+    required this.sleepReported,
   });
 
   final LinkedHost? peer;
   final AccountDevice? account;
   final List<AccountAgent> agents;
-  final bool directOnline, accountOnline, syncPending;
+  final bool directOnline, accountOnline, syncPending, sleepReported;
 
   String get id => peer?.hostId ?? account!.hostId;
   String get name => peer?.name ?? account!.name;
@@ -23,16 +24,22 @@ class WorkspaceDevice {
       ? peer!.platform
       : account?.platform ?? '';
   bool get online => directOnline || accountOnline;
-  String get status => online
-      ? '在线'
-      : syncPending
-      ? '待同步'
-      : '离线';
+  bool get busy =>
+      accountOnline && account?.activity == DeviceActivity.ACTIVITY_BUSY;
+
+  String get status {
+    if (busy) return '忙碌';
+    if (online) return '在线';
+    if (sleepReported) return '休眠';
+    return syncPending ? '待同步' : '离线';
+  }
 
   String get connections => [
     if (account != null)
       syncPending
           ? '同账号待同步'
+          : sleepReported
+          ? '系统已报告即将休眠'
           : accountOnline
           ? '同账号在线'
           : '同账号离线',
@@ -82,6 +89,10 @@ class WorkspaceDevice {
           accountOnline:
               connected && directoryReady && devices[id]?.online == true,
           syncPending: connected && devices.containsKey(id) && !directoryReady,
+          sleepReported:
+              connected &&
+              directoryReady &&
+              devices[id]?.activity == DeviceActivity.ACTIVITY_SUSPENDING,
         ),
     ];
   }

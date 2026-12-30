@@ -324,6 +324,22 @@ final $typed_data.Uint8List goalRoleDescriptor = $convert.base64Decode(
     'CghHb2FsUm9sZRINCglHT0FMX1BMQU4QABITCg9HT0FMX0NPTlRSSUJVVEUQARITCg9HT0FMX1'
     'NZTlRIRVNJWkUQAg==');
 
+@$core.Deprecated('Use deviceActivityDescriptor instead')
+const DeviceActivity$json = {
+  '1': 'DeviceActivity',
+  '2': [
+    {'1': 'ACTIVITY_UNKNOWN', '2': 0},
+    {'1': 'ACTIVITY_IDLE', '2': 1},
+    {'1': 'ACTIVITY_BUSY', '2': 2},
+    {'1': 'ACTIVITY_SUSPENDING', '2': 3},
+  ],
+};
+
+/// Descriptor for `DeviceActivity`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List deviceActivityDescriptor = $convert.base64Decode(
+    'Cg5EZXZpY2VBY3Rpdml0eRIUChBBQ1RJVklUWV9VTktOT1dOEAASEQoNQUNUSVZJVFlfSURMRR'
+    'ABEhEKDUFDVElWSVRZX0JVU1kQAhIXChNBQ1RJVklUWV9TVVNQRU5ESU5HEAM=');
+
 @$core.Deprecated('Use linkActionDescriptor instead')
 const LinkAction$json = {
   '1': 'LinkAction',
@@ -1897,6 +1913,14 @@ const AccountDevice$json = {
       '10': 'agents'
     },
     {'1': 'last_seen_at', '3': 7, '4': 1, '5': 13, '10': 'lastSeenAt'},
+    {
+      '1': 'activity',
+      '3': 8,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.DeviceActivity',
+      '10': 'activity'
+    },
   ],
 };
 
@@ -1905,7 +1929,9 @@ final $typed_data.Uint8List accountDeviceDescriptor = $convert.base64Decode(
     'Cg1BY2NvdW50RGV2aWNlEg4KAmlkGAEgASgJUgJpZBIXCgdob3N0X2lkGAIgASgJUgZob3N0SW'
     'QSEgoEbmFtZRgDIAEoCVIEbmFtZRIaCghwbGF0Zm9ybRgEIAEoCVIIcGxhdGZvcm0SFgoGb25s'
     'aW5lGAUgASgIUgZvbmxpbmUSNwoGYWdlbnRzGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuQW'
-    'Njb3VudEFnZW50UgZhZ2VudHMSIAoMbGFzdF9zZWVuX2F0GAcgASgNUgpsYXN0U2VlbkF0');
+    'Njb3VudEFnZW50UgZhZ2VudHMSIAoMbGFzdF9zZWVuX2F0GAcgASgNUgpsYXN0U2VlbkF0Ej0K'
+    'CGFjdGl2aXR5GAggASgOMiEub25hZ2VudHMubG9jYWwudjMuRGV2aWNlQWN0aXZpdHlSCGFjdG'
+    'l2aXR5');
 
 @$core.Deprecated('Use accountAgentDescriptor instead')
 const AccountAgent$json = {

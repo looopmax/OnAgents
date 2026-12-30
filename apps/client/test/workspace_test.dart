@@ -709,6 +709,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'activity follows its own route, sleep keeps a draft and wake never auto-sends',
+    (t) async {
+      final link = _ChatLink();
+      final computer = AccountDevice(
+        id: 'home',
+        hostId: 'host-b',
+        name: '客厅电脑',
+        platform: 'Linux',
+        online: true,
+        activity: DeviceActivity.ACTIVITY_BUSY,
+        lastSeenAt: 1700000000,
+        agents: [AccountAgent(id: 'helper', name: '远程助手', deviceId: 'home')],
+      );
+      link.directory.devices.add(computer);
+      await _start(t, link);
+      String status() => t
+          .widget<Text>(find.byKey(const ValueKey('host-status-host-b')))
+          .data!;
+      expect(status(), '忙碌');
+      await _tap(t, find.byKey(const ValueKey('account-agent-helper')));
+      expect(find.text('客厅电脑 · 忙碌'), findsOneWidget);
+      await t.enterText(_input, '等电脑唤醒后再发');
+      computer
+        ..online = false
+        ..activity = DeviceActivity.ACTIVITY_SUSPENDING;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(status(), '休眠');
+      expect(find.text('客厅电脑 · 休眠'), findsOneWidget);
+      expect(find.text('远端设备已报告休眠，草稿会保留'), findsOneWidget);
+      expect(
+        t
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('发送消息'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      computer
+        ..online = true
+        ..activity = DeviceActivity.ACTIVITY_IDLE;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(status(), '在线');
+      expect(find.text('等电脑唤醒后再发'), findsOneWidget);
+      expect(link.sent, isEmpty);
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.single.conversation.text, '等电脑唤醒后再发');
+      await _close(t);
+    },
+  );
+
   testWidgets('account agents open remote chats and preserve P2P entries', (
     t,
   ) async {
@@ -905,6 +961,22 @@ void main() {
     expect(find.text('Linux · 同账号离线 · 直连在线'), findsOneWidget);
     expect(find.textContaining('Android · 同账号离线 · 上次在线'), findsOneWidget);
     expect(find.text('已同步'), findsOneWidget);
+    link.directory.devices.first.activity = DeviceActivity.ACTIVITY_SUSPENDING;
+    link.directory.devices.last
+      ..online = true
+      ..activity = DeviceActivity.ACTIVITY_BUSY;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.text('Linux · 系统已报告即将休眠 · 直连在线'), findsOneWidget);
+    for (final pair in {'dual': '在线', 'phone': '忙碌'}.entries) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('settings-host-${pair.key}')),
+          matching: find.text(pair.value),
+        ),
+        findsOneWidget,
+      );
+    }
     link.directory
       ..ready = false
       ..syncPaused = true;

@@ -24,7 +24,7 @@ def apply() -> None:
         host = uri.username + "@" + host
     public = uri._replace(netloc=host).geturl()
     args = ["psql", "-X", "--no-password", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-d", public]
-    for number in range(3, 8):
+    for number in range(3, 9):
         matches = list(MIGRATIONS.glob(f"20261229{number:04}00_*.sql"))
         if len(matches) != 1:
             raise SystemExit(f"Missing or ambiguous coordinator migration {number}.")

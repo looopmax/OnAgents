@@ -558,6 +558,32 @@ class GoalRole extends $pb.ProtobufEnum {
   const GoalRole._(super.value, super.name);
 }
 
+/// Reported by the executing Host. Never infer a power event from a missed heartbeat.
+class DeviceActivity extends $pb.ProtobufEnum {
+  static const DeviceActivity ACTIVITY_UNKNOWN =
+      DeviceActivity._(0, _omitEnumNames ? '' : 'ACTIVITY_UNKNOWN');
+  static const DeviceActivity ACTIVITY_IDLE =
+      DeviceActivity._(1, _omitEnumNames ? '' : 'ACTIVITY_IDLE');
+  static const DeviceActivity ACTIVITY_BUSY =
+      DeviceActivity._(2, _omitEnumNames ? '' : 'ACTIVITY_BUSY');
+  static const DeviceActivity ACTIVITY_SUSPENDING =
+      DeviceActivity._(3, _omitEnumNames ? '' : 'ACTIVITY_SUSPENDING');
+
+  static const $core.List<DeviceActivity> values = <DeviceActivity>[
+    ACTIVITY_UNKNOWN,
+    ACTIVITY_IDLE,
+    ACTIVITY_BUSY,
+    ACTIVITY_SUSPENDING,
+  ];
+
+  static final $core.List<DeviceActivity?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static DeviceActivity? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeviceActivity._(super.value, super.name);
+}
+
 /// OAuth stays in the platform's auth adapter. No credential, arbitrary URL,
 /// model instruction, plaintext send or private key enters this channel.
 /// Large roster / inbox rows use contiguous chunks under the 64 KiB IPC cap.

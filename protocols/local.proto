@@ -547,6 +547,13 @@ message AccountDirectory {
   bool ready = 3; // Both tables were read recently and no refresh failed since.
   bool sync_paused = 4; // Cached rows are for display only until a full refresh.
 }
+// Reported by the executing Host. Never infer a power event from a missed heartbeat.
+enum DeviceActivity {
+  ACTIVITY_UNKNOWN = 0;
+  ACTIVITY_IDLE = 1;
+  ACTIVITY_BUSY = 2;
+  ACTIVITY_SUSPENDING = 3;
+}
 message AccountDevice {
   string id = 1;
   string host_id = 2; // Same certificate fingerprint as LinkedHost.host_id.
@@ -555,6 +562,7 @@ message AccountDevice {
   bool online = 5;
   repeated AccountAgent agents = 6;
   uint32 last_seen_at = 7; // Last account heartbeat, Unix seconds. Zero means unknown.
+  DeviceActivity activity = 8; // Advisory only, cleared on stale or incomplete reads.
 }
 message AccountAgent {
   string id = 1;

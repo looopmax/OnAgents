@@ -39,6 +39,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000500_relay_and_session_sync.sql"),
     os.path.join(MIGRATION_DIR, "20261229000600_step_leases_and_device_revocation.sql"),
     os.path.join(MIGRATION_DIR, "20261229000700_github_sessions.sql"),
+    os.path.join(MIGRATION_DIR, "20261229000800_device_activity.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -210,12 +211,12 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0007 in one transaction")
+        check(True, "the coordinator deployment script reapplies 0003-0008 in one transaction")
         c.psql(
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;\n"
             "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;"
         )
-        check(True, "full migration chain (0001-0007) applied unchanged via psql ON_ERROR_STOP=1")
+        check(True, "full migration chain (0001-0008) applied unchanged via psql ON_ERROR_STOP=1")
 
         expected_tables = [
             "agent_session_events", "agent_sessions", "agents", "artifacts", "devices",
@@ -303,6 +304,21 @@ def main():
             "SELECT name FROM public.devices WHERE cert_sha256 = '{}';"
         ).format(CERT_A1, CERT_A1))
         check(lines(p_a)[-1] == "A-renamed", "4b: A can UPDATE own device name")
+
+        p = c.as_role("authenticated", USER_A, "SELECT activity, activity_at FROM public.devices;")
+        check(lines(p) == ["unknown|0"], "4c: old device registration has no activity")
+        p = c.as_role("authenticated", USER_A, (
+            "UPDATE public.devices SET activity='busy',activity_at=last_seen_at "
+            "RETURNING activity, activity_at=last_seen_at;"))
+        check(lines(p)[0] == "busy|t", "4d: active owner reports the current heartbeat")
+        p = c.as_role("authenticated", USER_B,
+                      "WITH r AS (UPDATE public.devices SET activity='suspending' RETURNING 1) SELECT count(*) FROM r;")
+        check(lines(p) == ["0"], "4e: other account cannot change device activity")
+        for assignment in ("activity='task title'", "activity_at=-1"):
+            p = c.as_role("authenticated", USER_A,
+                          "UPDATE public.devices SET " + assignment + ";", expect_ok=False)
+            check(p.returncode != 0 and "check constraint" in p.stderr,
+                  "4f: device activity rejects non-enum payloads and invalid timestamps")
 
         # 5. pairing_invites
         exp = 2000000000
@@ -611,7 +627,7 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0007 in one transaction")
+        check(True, "the coordinator deployment script reapplies 0003-0008 in one transaction")
         check(True, "10: re-applying full migration chain a second time succeeds cleanly")
 
         # Verify hardened devices_update_own policy survived full chain re-apply
@@ -675,6 +691,12 @@ def main():
         readback = lines(c.psql("SELECT revoked_at, name FROM public.devices WHERE id = '{}';".format(dev_a1)))
         check(p.returncode == 0 and readback == ["1700000123|active-ok"],
               "11f-c: after revoke, authenticated un-revoke/rename affects 0 rows and revoked_at stays set")
+
+        p = c.as_role("authenticated", USER_A, (
+            "WITH u AS (UPDATE public.devices SET activity = 'idle' WHERE id = '{}' RETURNING 1) "
+            "SELECT count(*) FROM u;"
+        ).format(dev_a1))
+        check(lines(p) == ["0"], "11f: revoked device cannot publish activity")
 
         p = c.as_role("service_role", None,
                       "UPDATE public.devices SET revoked_at = 1700000456 WHERE id = '{}';".format(dev_a1))

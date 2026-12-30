@@ -1233,6 +1233,8 @@ mod tests {
             endpoints: vec!["192.168.1.2:1".into()],
             space_id: "space-1".into(),
             last_seen_at: 12345,
+            activity: None,
+            activity_at: None,
             revoked_at: None,
             created_at: 0,
         };

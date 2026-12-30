@@ -4,7 +4,8 @@ from base64 import b64decode
 import re
 import unittest
 
-from build_progress import DOCS, SLOT, render, with_stage_counts
+from build_progress import DOCS, SLOT, render, with_checklist_counts, with_stage_counts
+from client_config import client_version
 
 
 class ProgressTests(unittest.TestCase):
@@ -23,6 +24,21 @@ class ProgressTests(unittest.TestCase):
                 re.findall(r'data-photo="(\d+)"', section),
                 [str(n) for n in range(section.count("<figure>"))],
             )
+
+    def test_sync_updates_overview_and_static_counters(self):
+        self.assertTrue(with_checklist_counts(self.tasks) == self.tasks)
+        finished = self.tasks.count('data-base="done"')
+        total = self.tasks.count('<article class="task"')
+        version, build = client_version()
+        changed = self.tasks.replace('data-base="done"', 'data-base="open"', 1)
+        adjusted = with_checklist_counts(changed)
+        guide = with_stage_counts(self.guide.replace(f"{version}+{build}", "0.0.0+0"), adjusted)
+        self.assertEqual(guide.count(f"<span data-build>{version}+{build}</span>"), 2)
+        self.assertIn(f"已完成 <b>{finished-1} / {total}</b>", guide)
+        self.assertIn(f"共 {total} 项，{total-finished+1} 项未完成", adjusted)
+        self.assertTrue(adjusted == with_checklist_counts(adjusted))
+        with self.assertRaises(ValueError):
+            with_stage_counts(self.guide.replace("#state-verify", "#state-open"), self.tasks)
 
     def test_bundle_includes_current_checklist_and_images(self):
         bundle = render()

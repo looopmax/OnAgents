@@ -5201,6 +5201,7 @@ class AccountDevice extends $pb.GeneratedMessage {
     $core.bool? online,
     $core.Iterable<AccountAgent>? agents,
     $core.int? lastSeenAt,
+    DeviceActivity? activity,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -5210,6 +5211,7 @@ class AccountDevice extends $pb.GeneratedMessage {
     if (online != null) result.online = online;
     if (agents != null) result.agents.addAll(agents);
     if (lastSeenAt != null) result.lastSeenAt = lastSeenAt;
+    if (activity != null) result.activity = activity;
     return result;
   }
 
@@ -5235,6 +5237,8 @@ class AccountDevice extends $pb.GeneratedMessage {
     ..pPM<AccountAgent>(6, _omitFieldNames ? '' : 'agents',
         subBuilder: AccountAgent.create)
     ..aI(7, _omitFieldNames ? '' : 'lastSeenAt', fieldType: $pb.PbFieldType.OU3)
+    ..aE<DeviceActivity>(8, _omitFieldNames ? '' : 'activity',
+        enumValues: DeviceActivity.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5312,6 +5316,15 @@ class AccountDevice extends $pb.GeneratedMessage {
   $core.bool hasLastSeenAt() => $_has(6);
   @$pb.TagNumber(7)
   void clearLastSeenAt() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  DeviceActivity get activity => $_getN(7);
+  @$pb.TagNumber(8)
+  set activity(DeviceActivity value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasActivity() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearActivity() => $_clearField(8);
 }
 
 class AccountAgent extends $pb.GeneratedMessage {
