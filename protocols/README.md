@@ -18,6 +18,10 @@
 
 当 `ConversationView.supports_account_visibility` 为真，智能体编辑器可以提交 `ChatAgent.hidden_from_account`。缺省创建的智能体保持可见，旧版客户端编辑时遗漏该字段会保留存储值。关闭后，执行端立即拒绝新的账号请求，并在下次目录同步时将已有登记标记为 `retired`。重新开放沿用稳定标识，不会恢复已拒绝的请求。已拒绝的群邀请仅保留版本和投递位置，重新加入需要新的成员版本。该字段不授予或撤销手工配对权限。
 
+当 `ConversationView.supports_remote_settings` 为真时，目录成员可通过 `FETCH_AGENT_SETTINGS` 和 `UPDATE_AGENT_SETTINGS` 在 `remote/<id>` 上获取和提交 `AgentSettings`。只接受版本号、名称及回复风格。`remote_settings.request_id` 必须匹配本次命令 ID。客户端仅轮询选中的会话，不自动重新提交写入。`SETTINGS_SAVED` 表示所属 Host 已落库，超时需重新读取核对结果。
+
+`agent-settings-v1` 沿用账号消息的签名、加密与目录校验，单次信封有效期 40 秒。执行端仅接受自己当前可见且 `ChatAgent.allow_remote_settings` 已明确开启的成员。读取后，所属设备在当前会话中按账号、双方设备和公开成员 ID 记录最长 5 分钟的单次编辑许可。写入还需核对授权请求 ID 和最新版本。权限撤销返回只读，版本冲突及无效授权不返回私有资料。账号切换或重启清理临时许可。手工配对协议没有此能力。
+
 普通群消息只保存正文。指定 `target` 后才请求成员回复。`CANCEL_REPLY` 必须带当前界面看到的 `pending` 序号，停止后该条回复使用 `ChatState.REPLY_STOPPED`。进程意外中断时恢复为 `REPLY_FAILED`。暂存中的 `partial` 不会进入后续上下文。
 
 `AccountDevice.activity` 是同账号设备的状态提示。`ACTIVITY_UNKNOWN` 兼容旧 Host，不能当成休眠。只有 `online` 且目录可用时，才能经账号通路主动发消息。`ACTIVITY_BUSY` 表示执行端有工作，`ACTIVITY_SUSPENDING` 来自系统休眠通知。不能从超时推断休眠。显示规则和兼容性见[我的设备](../docs/devices.md#如何判断远端状态)。

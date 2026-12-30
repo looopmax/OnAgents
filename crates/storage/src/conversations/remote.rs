@@ -178,7 +178,11 @@ pub(super) fn enqueue(
             kind,
             request,
             raw,
-            now().saturating_add(DEADLINE)
+            now().saturating_add(if kind == settings::SETTINGS_KIND {
+                settings::REQUEST_TTL
+            } else {
+                DEADLINE
+            })
         ],
     )
     .map_err(db)?;
@@ -281,6 +285,21 @@ impl ConversationStore {
                 .map(|a| (device, a))
         });
         match cmd.action() {
+            ConversationAction::FetchAgentSettings | ConversationAction::UpdateAgentSettings => {
+                let (device, agent) = peer
+                    .filter(|(d, _)| roster.ready && d.online && d.id != roster.local_device_id)
+                    .ok_or("所属设备未连接，只能查看已公开的资料。")?;
+                self.remember_remote(&cmd.owner, agent)?;
+                self.request_settings(
+                    cmd,
+                    id,
+                    digest,
+                    &roster.local_device_id,
+                    &device.id,
+                    public_id,
+                )?;
+                Ok(true)
+            }
             ConversationAction::SendChat => {
                 if !roster.ready {
                     return Err("设备目录尚未同步，请稍后再试。".into());

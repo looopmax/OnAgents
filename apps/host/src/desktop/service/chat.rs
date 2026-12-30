@@ -132,6 +132,19 @@ impl Host {
         };
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::SETTINGS_KIND {
+            let directory = self.group_directory()?;
+            let changed = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_settings(owner, &directory, &from.id, &body)?;
+            self.next_chat_check = Instant::now();
+            if changed {
+                self.refresh_catalog();
+            }
+            return Ok(());
+        }
         let applied = if msg.kind == onagents_storage::GROUP_KIND {
             let directory = self.group_directory()?;
             self.chats

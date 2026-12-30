@@ -585,6 +585,9 @@ impl Host {
         self.account_user_key = None;
         self.coord.reset_account();
         self.bridge_sync.reset_account();
+        if let Ok(store) = &mut self.chats {
+            store.clear_remote_settings()?;
+        }
         self.retry_inbox_at = Instant::now();
         self.next_chat_check = Instant::now();
         self.pending_continuations.clear();
@@ -1199,6 +1202,7 @@ impl Host {
         }
         view.supports_goal_review = true;
         view.supports_account_visibility = true;
+        view.supports_remote_settings = true;
         view.account_directory = Some(
             self.supabase
                 .as_ref()

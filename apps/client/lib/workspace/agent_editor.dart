@@ -11,6 +11,12 @@ String backendLabel(ChatBackend backend) => switch (backend) {
   _ => '跟随设备默认',
 };
 
+const replyStyles = [
+  DropdownMenuItem(value: 'auto', child: Text('按对话需要')),
+  DropdownMenuItem(value: 'concise', child: Text('简洁')),
+  DropdownMenuItem(value: 'detailed', child: Text('详细')),
+];
+
 class AgentEditor extends StatefulWidget {
   const AgentEditor({
     super.key,
@@ -39,6 +45,7 @@ class AgentEditorState extends State<AgentEditor> {
       widget.source?.backend ?? ChatBackend.DEVICE_DEFAULT;
   late String style = widget.source?.style ?? 'auto';
   late bool listed = !(widget.source?.hiddenFromAccount ?? false);
+  late bool remoteEditing = widget.source?.allowRemoteSettings ?? false;
   late bool editingName = widget.source == null;
   late final id = widget.source?.id ?? widget.state.client.newId();
   late final initial = _value();
@@ -57,6 +64,11 @@ class AgentEditorState extends State<AgentEditor> {
     style: style,
     hiddenFromAccount: widget.state.book.supportsAccountVisibility
         ? !listed
+        : null,
+    allowRemoteSettings:
+        widget.state.book.supportsRemoteSettings &&
+            widget.state.book.supportsAccountVisibility
+        ? listed && remoteEditing
         : null,
   );
 
@@ -128,6 +140,11 @@ class AgentEditorState extends State<AgentEditor> {
     final state = widget.state;
     final m = state.session.view?.model;
     final ready = state.modelReady(backend);
+    final changed =
+        widget.source != null &&
+        state.book.agents.any(
+          (a) => a.id == id && a.revision != widget.source!.revision,
+        );
     final api =
         backend == ChatBackend.DEVICE_API ||
         (backend == ChatBackend.DEVICE_DEFAULT &&
@@ -319,20 +336,7 @@ class AgentEditorState extends State<AgentEditor> {
                           value: style,
                           style: type(13, color: subtle),
                           underline: const SizedBox.shrink(),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'auto',
-                              child: Text('按对话需要'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'concise',
-                              child: Text('简洁'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'detailed',
-                              child: Text('详细'),
-                            ),
-                          ],
+                          items: replyStyles,
                           onChanged: (value) =>
                               setState(() => style = value ?? style),
                         ),
@@ -355,9 +359,31 @@ class AgentEditorState extends State<AgentEditor> {
                         ),
                         value: listed,
                         onChanged: state.ready
-                            ? (value) => setState(() => listed = value)
+                            ? (value) => setState(() {
+                                listed = value;
+                                if (!listed) remoteEditing = false;
+                              })
                             : null,
                       ),
+                      if (state.book.supportsRemoteSettings)
+                        SwitchListTile(
+                          key: const ValueKey('allow-remote-settings'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '同账号设备可编辑',
+                            style: type(13, weight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            listed
+                                ? '仅允许修改名称和回复风格。行为指令和模型由本机管理。'
+                                : '请先开启同账号设备可见。',
+                            style: type(12, color: subtle, height: 1.5),
+                          ),
+                          value: listed && remoteEditing,
+                          onChanged: listed && state.ready
+                              ? (value) => setState(() => remoteEditing = value)
+                              : null,
+                        ),
                     ],
                     const Divider(),
                     Padding(
@@ -377,10 +403,13 @@ class AgentEditorState extends State<AgentEditor> {
                   ],
                 ),
               ),
-              if (validation != null)
+              if (changed || validation != null)
                 Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Text(validation!, style: type(13, color: danger)),
+                  child: Text(
+                    changed ? '设置已更新，请关闭侧栏后重新打开。' : validation!,
+                    style: type(13, color: danger),
+                  ),
                 ),
               const Divider(),
               Padding(
@@ -398,7 +427,7 @@ class AgentEditorState extends State<AgentEditor> {
                       child: const Text('取消'),
                     ),
                     FilledButton(
-                      onPressed: state.ready ? _save : null,
+                      onPressed: state.ready && !changed ? _save : null,
                       child: const Text('保存'),
                     ),
                   ],

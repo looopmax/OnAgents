@@ -3,6 +3,7 @@
 import argparse
 from base64 import b64encode
 from collections import Counter
+import json
 from pathlib import Path
 import re
 import tempfile
@@ -105,6 +106,18 @@ def with_stage_counts(document: str, checklist: str) -> str:
     )
     if count != 2:
         raise ValueError("The release header and footer must both identify the client build.")
+    # Local marks use the exact same edition and task IDs as the bundled
+    # checklist. Include only validated identifiers and status metadata.
+    edition = re.search(r'<html [^>]*data-edition="([A-Za-z0-9._-]+)"', checklist)
+    if not edition or any(not re.fullmatch(r'[A-Z0-9-]+', key) for key in ids):
+        raise ValueError("Invalid checklist edition or task ID.")
+    index = json.dumps({"edition": edition[1], "tasks": rows}, separators=(',', ':'))
+    document, count = re.subn(
+        r'(<script id="task-index" type="application/json">)[^<]*(</script>)',
+        lambda m: m[1] + index + m[2], document,
+    )
+    if count != 1:
+        raise ValueError("Missing checklist index in guide.")
     return document
 
 

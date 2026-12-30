@@ -111,6 +111,7 @@ impl Mobile {
                             Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);
                     }
                     if let (Some(previous), Some(db)) = (&self.controller, &mut self.chats) {
+                        db.clear_remote_settings()?;
                         if previous.owner() != next.owner() {
                             db.stop_account_goals(previous.owner())?;
                         }

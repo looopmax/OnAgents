@@ -78,6 +78,10 @@ impl Request {
         match ConversationAction::try_from(op.action).map_err(|_| "未知的会话操作。")? {
             ConversationAction::ReadChat => expected.before = op.before,
             ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
+            ConversationAction::FetchAgentSettings => {}
+            ConversationAction::UpdateAgentSettings => {
+                expected.settings.clone_from(&op.settings);
+            }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
             ConversationAction::SaveDraft | ConversationAction::StartGoal => {

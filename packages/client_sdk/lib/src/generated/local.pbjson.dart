@@ -248,6 +248,8 @@ const ConversationAction$json = {
     {'1': 'PREPARE_GOAL', '2': 9},
     {'1': 'APPROVE_GOAL', '2': 10},
     {'1': 'DISCARD_GOAL', '2': 11},
+    {'1': 'FETCH_AGENT_SETTINGS', '2': 12},
+    {'1': 'UPDATE_AGENT_SETTINGS', '2': 13},
   ],
 };
 
@@ -257,7 +259,7 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'NBVkVfR1JPVVAQAhIOCgpTQVZFX0RSQUZUEAMSDQoJU0VORF9DSEFUEAQSFAoQU0FWRV9QUkVG'
     'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAGEg4KClNUQVJUX0dPQUwQBxINCglTVE9QX0dPQU'
     'wQCBIQCgxQUkVQQVJFX0dPQUwQCRIQCgxBUFBST1ZFX0dPQUwQChIQCgxESVNDQVJEX0dPQUwQ'
-    'Cw==');
+    'CxIYChRGRVRDSF9BR0VOVF9TRVRUSU5HUxAMEhkKFVVQREFURV9BR0VOVF9TRVRUSU5HUxAN');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -273,6 +275,25 @@ const ChatBackend$json = {
 final $typed_data.Uint8List chatBackendDescriptor = $convert.base64Decode(
     'CgtDaGF0QmFja2VuZBISCg5ERVZJQ0VfREVGQVVMVBAAEg8KC0RFVklDRV9HR1VGEAESDgoKRE'
     'VWSUNFX0FQSRAC');
+
+@$core.Deprecated('Use agentSettingsStateDescriptor instead')
+const AgentSettingsState$json = {
+  '1': 'AgentSettingsState',
+  '2': [
+    {'1': 'SETTINGS_PENDING', '2': 0},
+    {'1': 'SETTINGS_READ_ONLY', '2': 1},
+    {'1': 'SETTINGS_EDITABLE', '2': 2},
+    {'1': 'SETTINGS_SAVED', '2': 3},
+    {'1': 'SETTINGS_CONFLICT', '2': 4},
+    {'1': 'SETTINGS_EXPIRED', '2': 5},
+  ],
+};
+
+/// Descriptor for `AgentSettingsState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List agentSettingsStateDescriptor = $convert.base64Decode(
+    'ChJBZ2VudFNldHRpbmdzU3RhdGUSFAoQU0VUVElOR1NfUEVORElORxAAEhYKElNFVFRJTkdTX1'
+    'JFQURfT05MWRABEhUKEVNFVFRJTkdTX0VESVRBQkxFEAISEgoOU0VUVElOR1NfU0FWRUQQAxIV'
+    'ChFTRVRUSU5HU19DT05GTElDVBAEEhQKEFNFVFRJTkdTX0VYUElSRUQQBQ==');
 
 @$core.Deprecated('Use chatStateDescriptor instead')
 const ChatState$json = {
@@ -1445,9 +1466,19 @@ const ChatAgent$json = {
       '10': 'hiddenFromAccount',
       '17': true
     },
+    {
+      '1': 'allow_remote_settings',
+      '3': 8,
+      '4': 1,
+      '5': 8,
+      '9': 1,
+      '10': 'allowRemoteSettings',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_hidden_from_account'},
+    {'1': '_allow_remote_settings'},
   ],
 };
 
@@ -1457,8 +1488,55 @@ final $typed_data.Uint8List chatAgentDescriptor = $convert.base64Decode(
     'IxCgZtZW1iZXIYAyABKAsyGS5vbmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJlchISCgRy'
     'b2xlGAQgASgJUgRyb2xlEjgKB2JhY2tlbmQYBSABKA4yHi5vbmFnZW50cy5sb2NhbC52My5DaG'
     'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGUSMwoTaGlkZGVuX2Zyb21f'
-    'YWNjb3VudBgHIAEoCEgAUhFoaWRkZW5Gcm9tQWNjb3VudIgBAUIWChRfaGlkZGVuX2Zyb21fYW'
-    'Njb3VudA==');
+    'YWNjb3VudBgHIAEoCEgAUhFoaWRkZW5Gcm9tQWNjb3VudIgBARI3ChVhbGxvd19yZW1vdGVfc2'
+    'V0dGluZ3MYCCABKAhIAVITYWxsb3dSZW1vdGVTZXR0aW5nc4gBAUIWChRfaGlkZGVuX2Zyb21f'
+    'YWNjb3VudEIYChZfYWxsb3dfcmVtb3RlX3NldHRpbmdz');
+
+@$core.Deprecated('Use agentSettingsDescriptor instead')
+const AgentSettings$json = {
+  '1': 'AgentSettings',
+  '2': [
+    {'1': 'revision', '3': 1, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'style', '3': 3, '4': 1, '5': 9, '10': 'style'},
+  ],
+};
+
+/// Descriptor for `AgentSettings`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentSettingsDescriptor = $convert.base64Decode(
+    'Cg1BZ2VudFNldHRpbmdzEhoKCHJldmlzaW9uGAEgASgNUghyZXZpc2lvbhISCgRuYW1lGAIgAS'
+    'gJUgRuYW1lEhQKBXN0eWxlGAMgASgJUgVzdHlsZQ==');
+
+@$core.Deprecated('Use agentSettingsResultDescriptor instead')
+const AgentSettingsResult$json = {
+  '1': 'AgentSettingsResult',
+  '2': [
+    {'1': 'request_id', '3': 1, '4': 1, '5': 9, '10': 'requestId'},
+    {
+      '1': 'state',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AgentSettingsState',
+      '10': 'state'
+    },
+    {
+      '1': 'value',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentSettings',
+      '10': 'value'
+    },
+  ],
+};
+
+/// Descriptor for `AgentSettingsResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentSettingsResultDescriptor = $convert.base64Decode(
+    'ChNBZ2VudFNldHRpbmdzUmVzdWx0Eh0KCnJlcXVlc3RfaWQYASABKAlSCXJlcXVlc3RJZBI7Cg'
+    'VzdGF0ZRgCIAEoDjIlLm9uYWdlbnRzLmxvY2FsLnYzLkFnZW50U2V0dGluZ3NTdGF0ZVIFc3Rh'
+    'dGUSNgoFdmFsdWUYAyABKAsyIC5vbmFnZW50cy5sb2NhbC52My5BZ2VudFNldHRpbmdzUgV2YW'
+    'x1ZQ==');
 
 @$core.Deprecated('Use chatGroupDescriptor instead')
 const ChatGroup$json = {
@@ -1570,6 +1648,14 @@ const ConversationCommand$json = {
     },
     {'1': 'allow_files', '3': 14, '4': 1, '5': 8, '10': 'allowFiles'},
     {'1': 'skip_questions', '3': 15, '4': 1, '5': 8, '10': 'skipQuestions'},
+    {
+      '1': 'settings',
+      '3': 16,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentSettings',
+      '10': 'settings'
+    },
   ],
 };
 
@@ -1586,7 +1672,8 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'CzIeLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxPcHRpb25zUgtnb2FsT3B0aW9ucxIvCgZhbnN3ZX'
     'IYDSABKAsyFy5vbmFnZW50cy51aS52MS5VaUV2ZW50UgZhbnN3ZXISHwoLYWxsb3dfZmlsZXMY'
     'DiABKAhSCmFsbG93RmlsZXMSJQoOc2tpcF9xdWVzdGlvbnMYDyABKAhSDXNraXBRdWVzdGlvbn'
-    'M=');
+    'MSPAoIc2V0dGluZ3MYECABKAsyIC5vbmFnZW50cy5sb2NhbC52My5BZ2VudFNldHRpbmdzUghz'
+    'ZXR0aW5ncw==');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -1715,6 +1802,21 @@ const ConversationView$json = {
       '5': 8,
       '10': 'supportsAccountVisibility'
     },
+    {
+      '1': 'supports_remote_settings',
+      '3': 19,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsRemoteSettings'
+    },
+    {
+      '1': 'remote_settings',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentSettingsResult',
+      '10': 'remoteSettings'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1747,8 +1849,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'oGcmV2aWV3GBAgASgLMh0ub25hZ2VudHMubG9jYWwudjMuR29hbFJldmlld1IGcmV2aWV3EjAK'
     'FHN1cHBvcnRzX2dvYWxfcmV2aWV3GBEgASgIUhJzdXBwb3J0c0dvYWxSZXZpZXcSPgobc3VwcG'
     '9ydHNfYWNjb3VudF92aXNpYmlsaXR5GBIgASgIUhlzdXBwb3J0c0FjY291bnRWaXNpYmlsaXR5'
-    'GjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZT'
-    'oCOAE=');
+    'EjgKGHN1cHBvcnRzX3JlbW90ZV9zZXR0aW5ncxgTIAEoCFIWc3VwcG9ydHNSZW1vdGVTZXR0aW'
+    '5ncxJPCg9yZW1vdGVfc2V0dGluZ3MYFCABKAsyJi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFNl'
+    'dHRpbmdzUmVzdWx0Ug5yZW1vdGVTZXR0aW5ncxo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKA'
+    'lSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use goalOptionsDescriptor instead')
 const GoalOptions$json = {

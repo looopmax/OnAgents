@@ -432,6 +432,10 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(10, _omitEnumNames ? '' : 'APPROVE_GOAL');
   static const ConversationAction DISCARD_GOAL =
       ConversationAction._(11, _omitEnumNames ? '' : 'DISCARD_GOAL');
+  static const ConversationAction FETCH_AGENT_SETTINGS =
+      ConversationAction._(12, _omitEnumNames ? '' : 'FETCH_AGENT_SETTINGS');
+  static const ConversationAction UPDATE_AGENT_SETTINGS =
+      ConversationAction._(13, _omitEnumNames ? '' : 'UPDATE_AGENT_SETTINGS');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -446,10 +450,12 @@ class ConversationAction extends $pb.ProtobufEnum {
     PREPARE_GOAL,
     APPROVE_GOAL,
     DISCARD_GOAL,
+    FETCH_AGENT_SETTINGS,
+    UPDATE_AGENT_SETTINGS,
   ];
 
   static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 11);
+      $pb.ProtobufEnum.$_initByValueList(values, 13);
   static ConversationAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -476,6 +482,37 @@ class ChatBackend extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const ChatBackend._(super.value, super.name);
+}
+
+class AgentSettingsState extends $pb.ProtobufEnum {
+  static const AgentSettingsState SETTINGS_PENDING =
+      AgentSettingsState._(0, _omitEnumNames ? '' : 'SETTINGS_PENDING');
+  static const AgentSettingsState SETTINGS_READ_ONLY =
+      AgentSettingsState._(1, _omitEnumNames ? '' : 'SETTINGS_READ_ONLY');
+  static const AgentSettingsState SETTINGS_EDITABLE =
+      AgentSettingsState._(2, _omitEnumNames ? '' : 'SETTINGS_EDITABLE');
+  static const AgentSettingsState SETTINGS_SAVED =
+      AgentSettingsState._(3, _omitEnumNames ? '' : 'SETTINGS_SAVED');
+  static const AgentSettingsState SETTINGS_CONFLICT =
+      AgentSettingsState._(4, _omitEnumNames ? '' : 'SETTINGS_CONFLICT');
+  static const AgentSettingsState SETTINGS_EXPIRED =
+      AgentSettingsState._(5, _omitEnumNames ? '' : 'SETTINGS_EXPIRED');
+
+  static const $core.List<AgentSettingsState> values = <AgentSettingsState>[
+    SETTINGS_PENDING,
+    SETTINGS_READ_ONLY,
+    SETTINGS_EDITABLE,
+    SETTINGS_SAVED,
+    SETTINGS_CONFLICT,
+    SETTINGS_EXPIRED,
+  ];
+
+  static final $core.List<AgentSettingsState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static AgentSettingsState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AgentSettingsState._(super.value, super.name);
 }
 
 class ChatState extends $pb.ProtobufEnum {

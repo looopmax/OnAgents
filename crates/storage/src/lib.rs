@@ -3,8 +3,9 @@
 mod conversations;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
 pub use conversations::remote::{DispatchItem, IncomingChat, CHAT_KIND};
+pub use conversations::settings::SETTINGS_KIND;
 pub fn account_message(kind: &str) -> bool {
-    matches!(kind, CHAT_KIND | GROUP_KIND)
+    matches!(kind, CHAT_KIND | GROUP_KIND | SETTINGS_KIND)
 }
 mod device;
 pub use conversations::{ChatJob, ConversationStore, DesignJob};

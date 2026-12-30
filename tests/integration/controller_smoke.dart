@@ -12,6 +12,7 @@ import 'package:onagents_platform/native.dart';
 
 import 'account_smoke.dart' show save, until;
 import 'smoke_support.dart' show check, log;
+import 'settings_smoke.dart';
 
 class _Port extends AccountTransport {
   _Port(this.process)
@@ -202,6 +203,7 @@ Future<void> main(List<String> args) async {
       return true;
     }, seconds: 80);
     log('PASS  encrypted turn from the mobile ABI executed on Host B');
+    await exerciseSettings(client, b, editor, race: false);
     await client.draft(editor, '未发送的草稿');
     await response({'action': 'directory_offline', 'offline': true});
     try {
@@ -364,7 +366,12 @@ Future<void> main(List<String> args) async {
     final audit = await response({'action': 'account_audit'}) as Map;
     final observed = (audit['observed'] as List).cast<String>().toSet();
     check(
-      observed.containsAll({'device', 'agent-chat-v1', 'agent-group-v1'}) &&
+      observed.containsAll({
+            'device',
+            'agent-chat-v1',
+            'agent-group-v1',
+            'agent-settings-v1',
+          }) &&
           (audit['violations'] as List).isEmpty,
       'unexpected foreground account data: $audit',
     );

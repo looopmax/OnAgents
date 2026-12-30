@@ -8,6 +8,7 @@ import 'package:onagents_platform/native.dart';
 
 import 'goal_review_smoke.dart';
 import 'smoke_support.dart';
+import 'settings_smoke.dart';
 
 Future<T> until<T>(
   String label,
@@ -275,6 +276,9 @@ Future<void> main(List<String> args) async {
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
     await exerciseVisibility(a, b, atB, control);
     await exerciseDirectoryPause(a, b, atB, control);
+    if (sameBuild) {
+      await exerciseSettings(a, b, remote);
+    }
     await sharedGroup(a, b, c, atA, atB, control);
     try {
       await exerciseGoalReview(a, b, atB, control);
@@ -418,6 +422,7 @@ Future<void> main(List<String> args) async {
         'withdrawal',
         'agent-chat-v1',
         'agent-group-v1',
+        if (sameBuild) 'agent-settings-v1',
       }),
       'missing account request coverage: $observed',
     );

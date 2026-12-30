@@ -61,7 +61,7 @@ enum SettingsSection {
     '会话与同步',
     LucideIcons.refreshCw,
     '查看哪些内容保存在设备上，哪些会发送到其他地方',
-    '聊天记录 草稿 私聊 直连 账号目录 中继 任务同步 云端',
+    '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端',
   ),
   storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
 
@@ -749,6 +749,11 @@ class _SettingsPageState extends State<SettingsPage> {
               '远端私聊',
               '将发出的消息交给智能体所在设备。执行端保留最近八轮已完成的问答。',
               value: '加密中继',
+            ),
+            SettingsRow(
+              '跨设备编辑',
+              '所属设备开启授权后，其他同账号设备可读取或修改名称和回复风格。行为指令和模型配置留在所属设备。',
+              value: '默认关闭',
             ),
             SettingsRow(
               '跨设备群组',

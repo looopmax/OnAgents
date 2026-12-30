@@ -336,7 +336,10 @@ impl BridgeSyncRunner {
         item: &onagents_storage::DispatchItem,
         signed: &[u8],
     ) -> Result<(), String> {
-        self.queue_envelope(&item.peer, &item.kind, signed, &item.id, 300)
+        // The relay should retain a short-lived control message for no
+        // longer than necessary. The signed expiry remains authoritative.
+        let ttl = (i64::from(item.expires) - now_secs()).clamp(5, 300) as u32;
+        self.queue_envelope(&item.peer, &item.kind, signed, &item.id, ttl)
     }
 
     fn queue_envelope(

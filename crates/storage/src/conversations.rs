@@ -11,6 +11,7 @@ pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
 pub mod remote;
+pub mod settings;
 use groups::GroupDirectory;
 
 const PAGE: usize = 16;
@@ -109,11 +110,17 @@ fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String
         return Err(INVALID.into());
     }
     let before = agent.revision;
-    if before != 0 && agent.hidden_from_account.is_none() {
-        // Clients predating this option can edit a profile without accidentally
-        // making it discoverable. The CAS below still guards the whole change.
-        agent.hidden_from_account =
-            record::<ChatAgent>(conn, owner, &cmd.thread)?.hidden_from_account;
+    if before != 0 && (agent.hidden_from_account.is_none() || agent.allow_remote_settings.is_none())
+    {
+        // An old editor can change a name without implicitly changing either policy.
+        let previous = record::<ChatAgent>(conn, owner, &cmd.thread)?;
+        agent.hidden_from_account = agent.hidden_from_account.or(previous.hidden_from_account);
+        agent.allow_remote_settings = agent
+            .allow_remote_settings
+            .or(previous.allow_remote_settings);
+    }
+    if !agent.account_visible() && agent.allow_remote_settings == Some(true) {
+        agent.allow_remote_settings = Some(false);
     }
     agent.revision = before.checked_add(1).ok_or(INVALID)?;
     put(
@@ -261,6 +268,7 @@ impl ConversationStore {
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
         remote::initialize(&conn)?;
+        settings::initialize(&conn)?;
         conn.execute(
             "UPDATE chat_messages SET state=2,body=? WHERE state=1",
             [INTERRUPTED],
@@ -345,6 +353,9 @@ impl ConversationStore {
                 }
             }
             ConversationAction::SaveAgent => save_agent(&tx, cmd)?,
+            ConversationAction::FetchAgentSettings | ConversationAction::UpdateAgentSettings => {
+                return Err("请先连接智能体的所属设备。".into());
+            }
             ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
             ConversationAction::SaveDraft => {
                 if !valid_text(&cmd.text, 1500)
@@ -476,6 +487,7 @@ impl ConversationStore {
             } else if id.starts_with("remote/") {
                 if thread == id {
                     view.remote_agent = Some(AccountAgent::decode(&profile[..]).map_err(|_| DB)?);
+                    view.remote_settings = settings::result(&self.conn, owner, thread)?;
                 }
             } else {
                 view.groups

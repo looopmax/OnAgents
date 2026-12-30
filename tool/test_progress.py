@@ -1,6 +1,7 @@
 """Validate release progress against the checked-in task baseline."""
 
 from base64 import b64decode
+import json
 import re
 import unittest
 
@@ -51,6 +52,18 @@ class ProgressTests(unittest.TestCase):
         self.assertTrue(with_stage_counts(self.guide, edited) == self.guide)
         changed = self.tasks.replace('data-base="done"', 'data-base="verify"', 1)
         self.assertTrue(with_stage_counts(self.guide, changed) != self.guide)
+
+    def test_personal_marks_are_bound_to_the_current_checklist(self):
+        data = json.loads(re.search(
+            r'<script id="task-index" type="application/json">([^<]+)</script>',
+            self.guide,
+        )[1])
+        self.assertIn(f'data-edition="{data["edition"]}"', self.tasks)
+        self.assertEqual(len(data['tasks']), self.tasks.count('<article class="task"'))
+        for key, stage, state in data['tasks']:
+            self.assertIn(f'data-id="{key}" data-stage="{stage}" data-base="{state}"', self.tasks)
+        with self.assertRaises(ValueError):
+            with_stage_counts(self.guide, self.tasks.replace('data-edition="', 'data-edition="<', 1))
 
     def test_no_duplicated_or_unassigned_tasks(self):
         for broken in (

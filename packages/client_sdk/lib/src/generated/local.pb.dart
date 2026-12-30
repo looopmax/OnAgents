@@ -3629,6 +3629,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     ChatBackend? backend,
     $core.String? style,
     $core.bool? hiddenFromAccount,
+    $core.bool? allowRemoteSettings,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -3638,6 +3639,8 @@ class ChatAgent extends $pb.GeneratedMessage {
     if (backend != null) result.backend = backend;
     if (style != null) result.style = style;
     if (hiddenFromAccount != null) result.hiddenFromAccount = hiddenFromAccount;
+    if (allowRemoteSettings != null)
+      result.allowRemoteSettings = allowRemoteSettings;
     return result;
   }
 
@@ -3663,6 +3666,7 @@ class ChatAgent extends $pb.GeneratedMessage {
         enumValues: ChatBackend.values)
     ..aOS(6, _omitFieldNames ? '' : 'style')
     ..aOB(7, _omitFieldNames ? '' : 'hiddenFromAccount')
+    ..aOB(8, _omitFieldNames ? '' : 'allowRemoteSettings')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3748,6 +3752,179 @@ class ChatAgent extends $pb.GeneratedMessage {
   $core.bool hasHiddenFromAccount() => $_has(6);
   @$pb.TagNumber(7)
   void clearHiddenFromAccount() => $_clearField(7);
+
+  /// Off unless enabled here. Hiding this profile also revokes editing.
+  @$pb.TagNumber(8)
+  $core.bool get allowRemoteSettings => $_getBF(7);
+  @$pb.TagNumber(8)
+  set allowRemoteSettings($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasAllowRemoteSettings() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearAllowRemoteSettings() => $_clearField(8);
+}
+
+/// No local agent key, role, system instructions, backend or grants.
+class AgentSettings extends $pb.GeneratedMessage {
+  factory AgentSettings({
+    $core.int? revision,
+    $core.String? name,
+    $core.String? style,
+  }) {
+    final result = create();
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    if (style != null) result.style = style;
+    return result;
+  }
+
+  AgentSettings._();
+
+  factory AgentSettings.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AgentSettings.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AgentSettings',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aOS(3, _omitFieldNames ? '' : 'style')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentSettings clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentSettings copyWith(void Function(AgentSettings) updates) =>
+      super.copyWith((message) => updates(message as AgentSettings))
+          as AgentSettings;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AgentSettings create() => AgentSettings._();
+  @$core.override
+  AgentSettings createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AgentSettings getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AgentSettings>(create);
+  static AgentSettings? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get revision => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set revision($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get style => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set style($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStyle() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStyle() => $_clearField(3);
+}
+
+class AgentSettingsResult extends $pb.GeneratedMessage {
+  factory AgentSettingsResult({
+    $core.String? requestId,
+    AgentSettingsState? state,
+    AgentSettings? value,
+  }) {
+    final result = create();
+    if (requestId != null) result.requestId = requestId;
+    if (state != null) result.state = state;
+    if (value != null) result.value = value;
+    return result;
+  }
+
+  AgentSettingsResult._();
+
+  factory AgentSettingsResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AgentSettingsResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AgentSettingsResult',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'requestId')
+    ..aE<AgentSettingsState>(2, _omitFieldNames ? '' : 'state',
+        enumValues: AgentSettingsState.values)
+    ..aOM<AgentSettings>(3, _omitFieldNames ? '' : 'value',
+        subBuilder: AgentSettings.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentSettingsResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentSettingsResult copyWith(void Function(AgentSettingsResult) updates) =>
+      super.copyWith((message) => updates(message as AgentSettingsResult))
+          as AgentSettingsResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AgentSettingsResult create() => AgentSettingsResult._();
+  @$core.override
+  AgentSettingsResult createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AgentSettingsResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AgentSettingsResult>(create);
+  static AgentSettingsResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get requestId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set requestId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRequestId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRequestId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  AgentSettingsState get state => $_getN(1);
+  @$pb.TagNumber(2)
+  set state(AgentSettingsState value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasState() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearState() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  AgentSettings get value => $_getN(2);
+  @$pb.TagNumber(3)
+  set value(AgentSettings value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasValue() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearValue() => $_clearField(3);
+  @$pb.TagNumber(3)
+  AgentSettings ensureValue() => $_ensure(2);
 }
 
 class ChatGroup extends $pb.GeneratedMessage {
@@ -3997,6 +4174,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $0.UiEvent? answer,
     $core.bool? allowFiles,
     $core.bool? skipQuestions,
+    AgentSettings? settings,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4014,6 +4192,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (answer != null) result.answer = answer;
     if (allowFiles != null) result.allowFiles = allowFiles;
     if (skipQuestions != null) result.skipQuestions = skipQuestions;
+    if (settings != null) result.settings = settings;
     return result;
   }
 
@@ -4052,6 +4231,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: $0.UiEvent.create)
     ..aOB(14, _omitFieldNames ? '' : 'allowFiles')
     ..aOB(15, _omitFieldNames ? '' : 'skipQuestions')
+    ..aOM<AgentSettings>(16, _omitFieldNames ? '' : 'settings',
+        subBuilder: AgentSettings.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4217,6 +4398,17 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasSkipQuestions() => $_has(14);
   @$pb.TagNumber(15)
   void clearSkipQuestions() => $_clearField(15);
+
+  @$pb.TagNumber(16)
+  AgentSettings get settings => $_getN(15);
+  @$pb.TagNumber(16)
+  set settings(AgentSettings value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasSettings() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearSettings() => $_clearField(16);
+  @$pb.TagNumber(16)
+  AgentSettings ensureSettings() => $_ensure(15);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -4379,6 +4571,8 @@ class ConversationView extends $pb.GeneratedMessage {
     GoalReview? review,
     $core.bool? supportsGoalReview,
     $core.bool? supportsAccountVisibility,
+    $core.bool? supportsRemoteSettings,
+    AgentSettingsResult? remoteSettings,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4401,6 +4595,9 @@ class ConversationView extends $pb.GeneratedMessage {
       result.supportsGoalReview = supportsGoalReview;
     if (supportsAccountVisibility != null)
       result.supportsAccountVisibility = supportsAccountVisibility;
+    if (supportsRemoteSettings != null)
+      result.supportsRemoteSettings = supportsRemoteSettings;
+    if (remoteSettings != null) result.remoteSettings = remoteSettings;
     return result;
   }
 
@@ -4448,6 +4645,9 @@ class ConversationView extends $pb.GeneratedMessage {
         subBuilder: GoalReview.create)
     ..aOB(17, _omitFieldNames ? '' : 'supportsGoalReview')
     ..aOB(18, _omitFieldNames ? '' : 'supportsAccountVisibility')
+    ..aOB(19, _omitFieldNames ? '' : 'supportsRemoteSettings')
+    ..aOM<AgentSettingsResult>(20, _omitFieldNames ? '' : 'remoteSettings',
+        subBuilder: AgentSettingsResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4616,6 +4816,26 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsAccountVisibility() => $_has(17);
   @$pb.TagNumber(18)
   void clearSupportsAccountVisibility() => $_clearField(18);
+
+  @$pb.TagNumber(19)
+  $core.bool get supportsRemoteSettings => $_getBF(18);
+  @$pb.TagNumber(19)
+  set supportsRemoteSettings($core.bool value) => $_setBool(18, value);
+  @$pb.TagNumber(19)
+  $core.bool hasSupportsRemoteSettings() => $_has(18);
+  @$pb.TagNumber(19)
+  void clearSupportsRemoteSettings() => $_clearField(19);
+
+  @$pb.TagNumber(20)
+  AgentSettingsResult get remoteSettings => $_getN(19);
+  @$pb.TagNumber(20)
+  set remoteSettings(AgentSettingsResult value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasRemoteSettings() => $_has(19);
+  @$pb.TagNumber(20)
+  void clearRemoteSettings() => $_clearField(20);
+  @$pb.TagNumber(20)
+  AgentSettingsResult ensureRemoteSettings() => $_ensure(19);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,

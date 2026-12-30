@@ -159,6 +159,7 @@ impl Controller {
             return Err("本机未接入推理执行器。".into());
         }
         let mut result = store.view(&self.owner, &op.thread, op.before)?;
+        result.supports_remote_settings = true;
         result.account_directory = Some(view);
         Ok(result)
     }
@@ -257,7 +258,10 @@ impl Controller {
                     .and_then(|cipher| self.relay.open(&cipher).ok())
                     .and_then(|proof| route.verify(&peer.host_id, &proof, time as u64));
                 if let Some(body) = plaintext {
-                    if row.kind == GROUP_KIND {
+                    if row.kind == onagents_storage::SETTINGS_KIND {
+                        let directory = GroupDirectory::from_roster(&view);
+                        store.receive_settings(&self.owner, &directory, &peer.id, &body)?;
+                    } else if row.kind == GROUP_KIND {
                         store.receive_group(
                             &self.owner,
                             &GroupDirectory::from_roster(&view),
@@ -376,6 +380,7 @@ impl Controller {
             }
             LinkAction::LinkTick if plain(frame) => self.tick(store, &mut state)?,
             LinkAction::LinkClose if plain(frame) => {
+                store.clear_remote_settings()?;
                 store.stop_account_goals(&self.owner)?;
                 return Ok(LinkState::default());
             }

@@ -396,6 +396,8 @@ enum ConversationAction {
   PREPARE_GOAL = 9;
   APPROVE_GOAL = 10;
   DISCARD_GOAL = 11;
+  FETCH_AGENT_SETTINGS = 12; // remote/<account-agent-id>, read an authorized projection.
+  UPDATE_AGENT_SETTINGS = 13; // Only the two fields in AgentSettings. Requires a fresh read.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -411,6 +413,27 @@ message ChatAgent {
   string style = 6; // auto, concise or detailed
   // Absent on a legacy create means listed. Absent on edit keeps the current policy.
   optional bool hidden_from_account = 7;
+  // Off unless enabled here. Hiding this profile also revokes editing.
+  optional bool allow_remote_settings = 8;
+}
+// No local agent key, role, system instructions, backend or grants.
+message AgentSettings {
+  uint32 revision = 1;
+  string name = 2;
+  string style = 3;
+}
+enum AgentSettingsState {
+  SETTINGS_PENDING = 0;
+  SETTINGS_READ_ONLY = 1;
+  SETTINGS_EDITABLE = 2;
+  SETTINGS_SAVED = 3;
+  SETTINGS_CONFLICT = 4;
+  SETTINGS_EXPIRED = 5;
+}
+message AgentSettingsResult {
+  string request_id = 1;
+  AgentSettingsState state = 2;
+  AgentSettings value = 3; // Only returned for an authorized read or successful update.
 }
 message ChatGroup {
   string id = 1;
@@ -445,6 +468,7 @@ message ConversationCommand {
   onagents.ui.v1.UiEvent answer = 13; // APPROVE_GOAL only, separate from the grant.
   bool allow_files = 14; // One read of exactly the reviewed versions.
   bool skip_questions = 15; // Explicitly ignore the entire proposed surface.
+  AgentSettings settings = 16; // UPDATE_AGENT_SETTINGS only.
 }
 enum ChatState {
   POSTED = 0;
@@ -483,6 +507,8 @@ message ConversationView {
   GoalReview review = 16; // Local to this account, device and group.
   bool supports_goal_review = 17;
   bool supports_account_visibility = 18; // This Host publishes and enforces per-agent account visibility.
+  bool supports_remote_settings = 19; // Supports the typed, opt-in editing protocol.
+  AgentSettingsResult remote_settings = 20; // For this remote thread only.
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,

@@ -404,6 +404,14 @@ class WorkspaceController extends ChangeNotifier {
     try {
       final next = await client.read('');
       if (_disposed || !online || generation != _generation) return;
+      // A different device may have changed a local Agent while its
+      // conversation is open. Refresh the list without replacing the draft.
+      final agentsChanged = !listEquals(book.agents, next.agents);
+      if (agentsChanged) {
+        book.agents
+          ..clear()
+          ..addAll(next.agents);
+      }
       final groupsChanged = !listEquals(book.groups, next.groups);
       if (groupsChanged) {
         book.groups
@@ -416,7 +424,8 @@ class WorkspaceController extends ChangeNotifier {
           ..clear()
           ..addAll(next.unread);
       }
-      if (groupsChanged ||
+      if (agentsChanged ||
+          groupsChanged ||
           unreadChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);

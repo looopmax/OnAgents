@@ -17,6 +17,7 @@ import '../settings/settings_page.dart';
 import 'agent_editor.dart';
 import 'controller.dart';
 import 'group_editor.dart';
+import 'remote_agent_editor.dart';
 import 'sidebar.dart';
 import 'thread.dart';
 import 'welcome.dart';
@@ -41,6 +42,8 @@ class _WorkspacePageState extends State<WorkspacePage>
   late final state = WorkspaceController(widget.session, widget.account);
   final scaffold = GlobalKey<ScaffoldState>();
   final editor = GlobalKey<AgentEditorState>();
+  final remoteEditor = GlobalKey<RemoteAgentEditorState>();
+  bool editingRemote = false;
   ChatAgent? editing;
   AgentCard? remote;
   bool showEditor = false;
@@ -74,7 +77,10 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   Future<bool> closeEditor() async {
     if (!showEditor) return true;
-    if (!(await editor.currentState?.mayClose() ?? true) || !mounted) {
+    final confirmation = editingRemote
+        ? remoteEditor.currentState?.mayClose()
+        : editor.currentState?.mayClose();
+    if (!(await confirmation ?? true) || !mounted) {
       return false;
     }
     setState(() => showEditor = false);
@@ -98,13 +104,26 @@ class _WorkspacePageState extends State<WorkspacePage>
   Future<void> agentPanel([ChatAgent? value]) async {
     closeMenu();
     if (showEditor) {
-      final same = editing?.id == value?.id;
+      final same = !editingRemote && editing?.id == value?.id;
       if (!await closeEditor() || same || !mounted) return;
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
     }
     setState(() {
+      editingRemote = false;
       editing = value?.deepCopy();
+      showEditor = true;
+    });
+  }
+
+  Future<void> remotePanel() async {
+    if (showEditor) {
+      final same = editingRemote;
+      if (!await closeEditor() || same || !mounted) return;
+    }
+    if (!state.isRemote) return;
+    setState(() {
+      editingRemote = true;
       showEditor = true;
     });
   }
@@ -254,17 +273,23 @@ class _WorkspacePageState extends State<WorkspacePage>
           final panel = showEditor
               ? SizedBox(
                   width: panelWidth,
-                  child: AgentEditor(
-                    key: editor,
-                    state: state,
-                    source: editing,
-                    close: closeEditor,
-                    models: models,
-                    saved: () => setState(() {
-                      showEditor = false;
-                      remote = null;
-                    }),
-                  ),
+                  child: editingRemote
+                      ? RemoteAgentEditor(
+                          key: remoteEditor,
+                          state: state,
+                          close: closeEditor,
+                        )
+                      : AgentEditor(
+                          key: editor,
+                          state: state,
+                          source: editing,
+                          close: closeEditor,
+                          models: models,
+                          saved: () => setState(() {
+                            showEditor = false;
+                            remote = null;
+                          }),
+                        ),
                 )
               : null;
           return PopScope(
@@ -420,17 +445,28 @@ class _WorkspacePageState extends State<WorkspacePage>
                   onPressed: () => _openDevices(context),
                   icon: const Icon(LucideIcons.monitorSmartphone),
                 )
-              else if (state.isRemote &&
-                  state.directoryReady &&
-                  !state.remoteUnavailable &&
-                  state.canCreateGroup)
+              else if (state.isRemote) ...[
+                if (state.directoryReady &&
+                    !state.remoteUnavailable &&
+                    state.canCreateGroup)
+                  IconButton(
+                    tooltip: '发起群聊',
+                    onPressed: () =>
+                        groupPanel(initial: state.findAgent(state.selected)),
+                    icon: const Icon(LucideIcons.users),
+                  ),
                 IconButton(
-                  tooltip: '发起群聊',
-                  onPressed: () =>
-                      groupPanel(initial: state.findAgent(state.selected)),
-                  icon: const Icon(LucideIcons.users),
-                )
-              else if (a != null) ...[
+                  tooltip: '智能体设置',
+                  onPressed: remotePanel,
+                  style: IconButton.styleFrom(
+                    backgroundColor: showEditor && editingRemote ? tint : null,
+                  ),
+                  icon: Icon(
+                    LucideIcons.settings,
+                    color: showEditor && editingRemote ? accent : subtle,
+                  ),
+                ),
+              ] else if (a != null) ...[
                 if (compact)
                   IconButton(
                     tooltip: '发起群聊',

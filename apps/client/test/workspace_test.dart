@@ -58,6 +58,11 @@ class _ChatLink extends MemoryLink {
   String busyThread = '';
   bool failSend = false;
   bool supportsVisibility = true;
+  bool supportsSettings = true;
+  final settingsCommands = <ConversationCommand>[];
+  AgentSettingsState onRead = AgentSettingsState.SETTINGS_EDITABLE;
+  AgentSettingsState onWrite = AgentSettingsState.SETTINGS_SAVED;
+  AgentSettingsResult? latestSettings;
   Completer<Reply>? nextRead;
 
   @override
@@ -76,6 +81,28 @@ class _ChatLink extends MemoryLink {
           return delayed.future;
         }
         if (thread.isNotEmpty) last = thread;
+      case ConversationAction.FETCH_AGENT_SETTINGS:
+      case ConversationAction.UPDATE_AGENT_SETTINGS:
+        expect(cmd.hasAgent(), isFalse);
+        expect(thread, 'remote/editor');
+        settingsCommands.add(cmd.deepCopy());
+        final save = cmd.action == ConversationAction.UPDATE_AGENT_SETTINGS;
+        expect(cmd.hasSettings(), save);
+        final status = save ? onWrite : onRead;
+        latestSettings = AgentSettingsResult(
+          requestId: c.commandId,
+          state: status,
+          value: switch (status) {
+            AgentSettingsState.SETTINGS_EDITABLE => AgentSettings(
+              revision: 3,
+              name: '纸鸢',
+              style: 'auto',
+            ),
+            AgentSettingsState.SETTINGS_SAVED =>
+              cmd.settings.deepCopy()..revision = 4,
+            _ => null,
+          },
+        );
       case ConversationAction.SAVE_AGENT:
         final a = cmd.agent.deepCopy()..revision = cmd.agent.revision + 1;
         expect(thread, 'agent/${a.id}');
@@ -122,6 +149,8 @@ class _ChatLink extends MemoryLink {
       lastThread: last,
       accountDirectory: directory,
       supportsAccountVisibility: supportsVisibility,
+      supportsRemoteSettings: supportsSettings,
+      remoteSettings: thread == 'remote/editor' ? latestSettings : null,
       remoteAgent: thread.startsWith('remote/')
           ? directory.devices
                 .expand((device) => device.agents)
@@ -158,7 +187,226 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
 
 Future<void> _close(WidgetTester t) => t.pumpWidget(const SizedBox.shrink());
 
+_ChatLink _withRemoteEditor({bool online = true}) => _ChatLink()
+  ..last = 'remote/editor'
+  ..directory = AccountDirectory(
+    ready: true,
+    devices: [
+      AccountDevice(
+        id: 'owner',
+        hostId: 'studio',
+        name: '工作室',
+        online: online,
+        agents: [AccountAgent(id: 'editor', deviceId: 'owner', name: '纸鸢')],
+      ),
+    ],
+  );
+
 void main() {
+  final remoteName = find.byKey(const ValueKey('remote-agent-name'));
+  final permission = find.byKey(const ValueKey('allow-remote-settings'));
+  final settings = find.byTooltip('智能体设置');
+
+  testWidgets(
+    'editing is opt-in, cleared by hiding and never silently restored',
+    (t) async {
+      final link = _ChatLink();
+      await _start(t, link);
+      await _tap(t, settings);
+      expect(t.widget<SwitchListTile>(permission).value, isFalse);
+      await _tap(t, permission);
+      await _tap(t, find.text('保存'));
+      expect(link.agents.first.allowRemoteSettings, isTrue);
+      expect(link.agents.last.hasAllowRemoteSettings(), isFalse);
+      await _tap(t, settings);
+      final visibility = find.byKey(const ValueKey('account-visibility'));
+      await _tap(t, visibility);
+      expect(t.widget<SwitchListTile>(permission).onChanged, isNull);
+      await _tap(t, visibility);
+      expect(t.widget<SwitchListTile>(permission).value, isFalse);
+      await _tap(t, find.text('保存'));
+      expect(link.agents.first.allowRemoteSettings, isFalse);
+      await _close(t);
+    },
+  );
+
+  testWidgets('a change from a peer is shown without clobbering a local edit', (
+    t,
+  ) async {
+    final link = _ChatLink();
+    await _start(t, link);
+    await _tap(t, settings);
+    await _tap(t, permission);
+    link.agents.first
+      ..revision = 2
+      ..member.name = '新名字';
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.textContaining('设置已更新'), findsOneWidget);
+    expect(
+      t.widget<FilledButton>(find.widgetWithText(FilledButton, '保存')).onPressed,
+      isNull,
+    );
+    expect(t.widget<SwitchListTile>(permission).value, isTrue);
+    await _tap(t, find.byTooltip('关闭侧栏'));
+    await _tap(t, find.text('放弃修改'));
+    await _tap(t, settings);
+    expect(
+      find.descendant(of: find.byType(AgentEditor), matching: find.text('新名字')),
+      findsOneWidget,
+    );
+    await _close(t);
+  });
+
+  for (final size in [const Size(1320, 860), const Size(390, 780)]) {
+    testWidgets('remote editing only sends name, style and revision at $size', (
+      t,
+    ) async {
+      final link = _withRemoteEditor();
+      await _start(t, link, size: size);
+      await t.enterText(_input, '聊天草稿');
+      await t.pump(const Duration(seconds: 1));
+      await _tap(t, settings);
+      expect(
+        link.settingsCommands.single.action,
+        ConversationAction.FETCH_AGENT_SETTINGS,
+      );
+      expect(find.text('行为指令'), findsNothing);
+      expect(find.text('使用模型'), findsNothing);
+      expect(permission, findsNothing);
+      expect(t.widget<TextField>(remoteName).controller!.text, '纸鸢');
+      await t.enterText(remoteName, '  小满  ');
+      await _tap(t, find.byKey(const ValueKey('remote-agent-style')));
+      await _tap(t, find.text('详细').last);
+      await _tap(t, find.text('保存修改'));
+      expect(
+        link.settingsCommands.last.settings,
+        AgentSettings(revision: 3, name: '小满', style: 'detailed'),
+      );
+      expect(link.settingsCommands, hasLength(2));
+      expect(find.textContaining('已在 工作室 上保存'), findsOneWidget);
+      await _tap(t, find.byTooltip('关闭侧栏'));
+      expect(link.drafts['remote/editor'], '聊天草稿');
+      expect(link.sent, isEmpty);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+  }
+
+  testWidgets('stale remote write stays visible until an explicit reload', (
+    t,
+  ) async {
+    final link = _withRemoteEditor()
+      ..onWrite = AgentSettingsState.SETTINGS_CONFLICT;
+    await _start(t, link);
+    await _tap(t, settings);
+    await t.enterText(remoteName, '准备中的名字');
+    await _tap(t, find.text('保存修改'));
+    expect(find.textContaining('尚未保存'), findsOneWidget);
+    expect(t.widget<TextField>(remoteName).controller!.text, '准备中的名字');
+    expect(t.widget<TextField>(remoteName).readOnly, isTrue);
+    await _tap(t, find.text('重新读取'));
+    await _tap(t, find.byTooltip('关闭'));
+    expect(link.settingsCommands, hasLength(2));
+    await _tap(t, find.text('重新读取'));
+    await _tap(t, find.text('重新读取').last);
+    expect(link.settingsCommands, hasLength(3));
+    expect(t.widget<TextField>(remoteName).controller!.text, '纸鸢');
+    await _close(t);
+  });
+
+  testWidgets('offline and unsupported profiles never trigger requests', (
+    t,
+  ) async {
+    final link = _withRemoteEditor(online: false);
+    await _start(t, link);
+    await _tap(t, settings);
+    expect(find.textContaining('所属设备未连接'), findsOneWidget);
+    expect(remoteName, findsNothing);
+    expect(link.settingsCommands, isEmpty);
+    await _tap(t, find.byTooltip('关闭侧栏'));
+    link.supportsSettings = false;
+    link.directory.devices.single.online = true;
+    await _tap(t, find.byKey(const ValueKey('agent-one')));
+    await _tap(t, settings);
+    expect(permission, findsNothing);
+    await _tap(t, find.byTooltip('关闭侧栏'));
+    await _tap(t, find.byKey(const ValueKey('account-agent-editor')));
+    await _tap(t, settings);
+    expect(find.textContaining('当前设备版本仅支持'), findsOneWidget);
+    expect(link.settingsCommands, isEmpty);
+    await _close(t);
+  });
+
+  testWidgets('expired grants and reconnects require a fresh explicit read', (
+    t,
+  ) async {
+    final link = _withRemoteEditor();
+    await _start(t, link);
+    await _tap(t, settings);
+    await t.enterText(remoteName, '待核对');
+    await t.pump(const Duration(minutes: 5));
+    await t.pumpAndSettle();
+    expect(find.textContaining('编辑授权已过期'), findsOneWidget);
+    expect(t.widget<TextField>(remoteName).readOnly, isTrue);
+    expect(t.widget<TextField>(remoteName).controller!.text, '待核对');
+    await _tap(t, find.text('重新读取'));
+    await _tap(t, find.text('重新读取').last);
+    expect(t.widget<TextField>(remoteName).readOnly, isFalse);
+    await t.enterText(remoteName, '重连前输入');
+    link.directory.ready = false;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(remoteName).readOnly, isTrue);
+    link.directory.ready = true;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.textContaining('连接已恢复，请重新读取设置'), findsOneWidget);
+    expect(t.widget<TextField>(remoteName).controller!.text, '重连前输入');
+    expect(t.widget<TextField>(remoteName).readOnly, isTrue);
+    expect(link.settingsCommands, hasLength(2));
+    await _close(t);
+  });
+
+  testWidgets('a closed permission never reveals an editable projection', (
+    t,
+  ) async {
+    final link = _withRemoteEditor()
+      ..onRead = AgentSettingsState.SETTINGS_READ_ONLY;
+    await _start(t, link);
+    await _tap(t, settings);
+    expect(find.textContaining('同账号设备可编辑'), findsOneWidget);
+    expect(remoteName, findsNothing);
+    expect(find.text('回复风格'), findsNothing);
+    expect(find.text('保存修改'), findsNothing);
+    await _close(t);
+  });
+
+  testWidgets(
+    'reopening observes a pending request and poll stops after timeout',
+    (t) async {
+      final link = _withRemoteEditor()
+        ..onRead = AgentSettingsState.SETTINGS_PENDING;
+      await _start(t, link);
+      await t.tap(settings);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 150));
+      await t.tap(find.byTooltip('关闭侧栏'));
+      await t.pumpAndSettle();
+      await t.tap(settings);
+      await t.pump();
+      await t.pump(const Duration(seconds: 46));
+      await t.pumpAndSettle();
+      expect(find.textContaining('未及时确认'), findsOneWidget);
+      expect(link.settingsCommands, hasLength(1));
+      await _tap(t, find.byTooltip('关闭侧栏'));
+      await _tap(t, find.byKey(const ValueKey('agent-two')));
+      await t.pump(const Duration(seconds: 3));
+      expect(link.last, 'agent/two');
+      await _close(t);
+    },
+  );
+
   testWidgets(
     'a fresh controller offers remote chats after discovery without a local agent',
     (t) async {
@@ -1070,6 +1318,8 @@ void main() {
       await t.pumpAndSettle();
       await _tap(t, find.text('会话与同步').first);
       expect(find.textContaining('未发送的草稿不会自动投递'), findsOneWidget);
+      expect(find.text('跨设备编辑'), findsOneWidget);
+      expect(find.text('默认关闭'), findsOneWidget);
       expect(find.text('加密中继'), findsNWidgets(2));
       expect(find.text('设备直连'), findsOneWidget);
       await t.ensureVisible(find.text('模型调用'));
