@@ -10,6 +10,7 @@ extern "C" {
 
 enum {
     OA_MOBILE_MAX_PATH = 4096,
+    OA_MOBILE_MAX_DEVICE_NAME = 4096,
     OA_MOBILE_MAX_COMMAND = 64 * 1024,
     OA_MOBILE_MAX_REPLY = 1024 * 1024,
     OA_MOBILE_INVALID = -1,
@@ -33,6 +34,14 @@ int64_t oa_mobile_v1_enter(const uint8_t *directory, size_t directory_len);
  * Restart ONLY for an explicit user request from the current foreground. */
 int32_t oa_mobile_v1_leave(int64_t owner);
 int32_t oa_mobile_v1_restart(int64_t owner);
+
+/* Optional system device name at workspace open. Pass UTF-8 bytes without
+ * NUL, up to OA_MOBILE_MAX_DEVICE_NAME bytes, or NULL and zero if unavailable.
+ * Same ownership, STOP and directory rules as enter and restart above. */
+int64_t oa_mobile_v1_enter_with_device_name(const uint8_t *directory, size_t directory_len,
+                                            const uint8_t *name, size_t name_len);
+int32_t oa_mobile_v1_restart_with_device_name(int64_t owner,
+                                              const uint8_t *name, size_t name_len);
 
 /* One v3 Command -> positive byte count of a v3 Reply, including command
  * errors. Provide non-overlapping buffers and at least OA_MOBILE_MAX_REPLY

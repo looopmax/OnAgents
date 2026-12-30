@@ -232,8 +232,8 @@ fn responses_never_transport_a_model_path_or_extra_configuration() {
     let dir = directory("a", "b");
     run(&mut a, &dir, RequestHostStatus, "req");
     let mut status = serde_json::to_value(Frame {
-        request: "req".into(),
-        op: report(fixture().unwrap()),
+        request: wire_request("req"),
+        op: report(fixture().unwrap(), &wire_request("req")),
     })
     .unwrap();
     for (field, bad) in [
@@ -266,4 +266,157 @@ fn responses_never_transport_a_model_path_or_extra_configuration() {
         run(&mut a, &dir, CheckHostStatus, "check").state(),
         InspectionReady
     );
+}
+
+fn with_acp() -> Option<HostReport> {
+    let mut value = fixture()?;
+    // The wire conveys only the version. Readiness comes from the active model.
+    value.acp = Some(AcpService::text_v1("1.2.3", false));
+    Some(value)
+}
+
+#[test]
+fn granted_status_negotiates_acp_without_changing_the_local_receipt() {
+    let (mut a, mut b) = (open(), open());
+    let (da, db) = (directory("a", "b"), directory("b", "a"));
+    run(&mut b, &db, ShareHostStatus, "grant");
+    let pending = run(&mut a, &da, RequestHostStatus, "read");
+    assert_eq!(pending.request_id, "read");
+    let request = pop(&a);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&request).unwrap(),
+        serde_json::json!({"request":"acp1-v2-read","op":{"action":"inspect"}})
+    );
+    receive(&mut b, &db, &request, with_acp);
+    let reply = pop(&b);
+    let body: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(body["op"]["acp_v1"], "1.2.3");
+    assert!(!String::from_utf8_lossy(&reply).contains("model_ready"));
+    receive(&mut a, &da, &reply, forbidden);
+    let view = run(&mut a, &da, CheckHostStatus, "check");
+    assert_eq!(view.request_id, "read");
+    assert_eq!(
+        view.report.unwrap().acp,
+        Some(AcpService::text_v1("1.2.3", true))
+    );
+}
+
+#[test]
+fn legacy_request_and_legacy_report_need_no_new_fields() {
+    let (mut a, mut b) = (open(), open());
+    let (da, db) = (directory("a", "b"), directory("b", "a"));
+    run(&mut b, &db, ShareHostStatus, "grant");
+    receive(&mut b, &db, &ask(), with_acp);
+    let legacy = pop(&b);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&legacy).unwrap(),
+        serde_json::json!({"request":"id","op":{"action":"report","model":"model-a",
+            "api_default":true,"api_configured":true,"local_supported":false,
+            "local_ready":false,"work":HostWork::WorkChat as i32}})
+    );
+    // An older Host echoes the entire opaque token but has no service field.
+    run(&mut a, &da, RequestHostStatus, "old");
+    let mut response: Frame = serde_json::from_slice(&legacy).unwrap();
+    response.request = serde_json::from_slice::<Frame>(&pop(&a)).unwrap().request;
+    receive(
+        &mut a,
+        &da,
+        &serde_json::to_vec(&response).unwrap(),
+        forbidden,
+    );
+    assert_eq!(run(&mut a, &da, CheckHostStatus, "view").report, fixture());
+    let long = "f".repeat(64);
+    assert_eq!(wire_request(&long), long);
+    assert_eq!(wire_request(&"x".repeat(59)).len(), 64);
+}
+
+#[test]
+fn version_metadata_is_bounded_and_cannot_bypass_request_matching() {
+    let mut a = open();
+    let da = directory("a", "b");
+    run(&mut a, &da, RequestHostStatus, "req");
+    let mut body = serde_json::to_value(Frame {
+        request: "req".to_owned(),
+        op: report(with_acp().unwrap(), "acp1-req"),
+    })
+    .unwrap();
+    receive(&mut a, &da, &serde_json::to_vec(&body).unwrap(), forbidden);
+    body["request"] = wire_request("req").into();
+    for bad in [
+        "",
+        "1.2",
+        "1.2.3.4",
+        "1.2.3-rc",
+        "1.2.000",
+        "100000.0.0",
+        "1.2.3/path",
+    ] {
+        body["op"]["acp_v1"] = bad.into();
+        receive(&mut a, &da, &serde_json::to_vec(&body).unwrap(), forbidden);
+        let mut sample = fixture().unwrap();
+        sample.acp = Some(AcpService::text_v1(bad, true));
+        assert!(serde_json::to_value(report(sample, "acp1-req"))
+            .unwrap()
+            .get("acp_v1")
+            .is_none());
+    }
+    assert_eq!(
+        run(&mut a, &da, CheckHostStatus, "check").state(),
+        InspectionPending
+    );
+    body["op"]["acp_v1"] = "0.6.0".into();
+    body["op"]["api_default"] = false.into();
+    receive(&mut a, &da, &serde_json::to_vec(&body).unwrap(), forbidden);
+    let profile = run(&mut a, &da, CheckHostStatus, "check").report.unwrap();
+    assert_eq!(profile.acp, Some(AcpService::text_v1("0.6.0", false)));
+}
+
+fn with_both() -> Option<HostReport> {
+    let mut sample = fixture()?;
+    sample.acp = Some(AcpService::text_v1_v2("0.6.0", true));
+    Some(sample)
+}
+
+#[test]
+fn dual_profile_requires_both_an_opted_in_reader_and_a_dual_host() {
+    let (mut a, mut b) = (open(), open());
+    let (da, db) = (directory("a", "b"), directory("b", "a"));
+    run(&mut b, &db, ShareHostStatus, "grant");
+
+    // The old ACP-aware client rejects additions to the report object.
+    let old = serde_json::to_value(report(with_both().unwrap(), "acp1-old")).unwrap();
+    assert_eq!(old["acp_v1"], "0.6.0");
+    assert!(old.get("acp_v2").is_none());
+    let prior = serde_json::to_value(report(with_acp().unwrap(), "acp1-v2-new")).unwrap();
+    assert!(prior.get("acp_v2").is_none());
+
+    run(&mut a, &da, RequestHostStatus, "both");
+    receive(&mut b, &db, &pop(&a), with_both);
+    let valid = pop(&b);
+    let reply: serde_json::Value = serde_json::from_slice(&valid).unwrap();
+    assert_eq!(reply["op"]["acp_v2"], true);
+    for malformed in [
+        serde_json::json!("true"),
+        serde_json::json!(false),
+        serde_json::json!([1, 2]),
+    ] {
+        let mut frame = reply.clone();
+        frame["op"]["acp_v2"] = malformed;
+        receive(&mut a, &da, &serde_json::to_vec(&frame).unwrap(), forbidden);
+    }
+    let mut missing = reply.clone();
+    missing["op"].as_object_mut().unwrap().remove("acp_v1");
+    receive(
+        &mut a,
+        &da,
+        &serde_json::to_vec(&missing).unwrap(),
+        forbidden,
+    );
+    assert_eq!(
+        run(&mut a, &da, CheckHostStatus, "check").state(),
+        InspectionPending
+    );
+    receive(&mut a, &da, &valid, forbidden);
+    let seen = run(&mut a, &da, CheckHostStatus, "check");
+    assert_eq!(seen.report, with_both());
 }

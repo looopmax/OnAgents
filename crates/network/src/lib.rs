@@ -58,6 +58,8 @@ impl Beacon {
 pub struct Discovery {
     pub id: String,
     socket: UdpSocket,
+    #[cfg(target_os = "macos")]
+    sender: UdpSocket,
     destination: SocketAddrV4,
     token: String,
     message: Vec<u8>,
@@ -101,9 +103,14 @@ impl Discovery {
         }
         let socket = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
         socket.set_reuse_address(true)?;
-        socket.set_multicast_ttl_v4(1)?;
-        socket.set_multicast_loop_v4(true)?;
-        socket.set_multicast_if_v4(&interface)?;
+        #[cfg(target_os = "macos")]
+        socket.set_reuse_port(true)?;
+        #[cfg(not(target_os = "macos"))]
+        {
+            socket.set_multicast_ttl_v4(1)?;
+            socket.set_multicast_loop_v4(true)?;
+            socket.set_multicast_if_v4(&interface)?;
+        }
         #[cfg(target_os = "linux")]
         socket.set_multicast_all_v4(false)?;
         // Bind only to the group, not to unsolicited unicast datagrams.
@@ -112,11 +119,28 @@ impl Discovery {
         socket.set_nonblocking(true)?;
         let socket: UdpSocket = socket.into();
         let destination = SocketAddrV4::new(GROUP, socket.local_addr()?.port());
-        socket.send_to(&message, destination)?;
+
+        // macOS cannot send from a socket bound to the multicast group address
+        // (send_to returns EADDRNOTAVAIL). Keep the receive socket group-bound
+        // and use a separate socket bound to this interface's unicast address.
+        #[cfg(target_os = "macos")]
+        let sender = {
+            let tx = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
+            tx.set_reuse_address(true)?;
+            tx.set_reuse_port(true)?;
+            tx.set_nonblocking(true)?;
+            tx.set_multicast_ttl_v4(1)?;
+            tx.set_multicast_loop_v4(true)?;
+            tx.set_multicast_if_v4(&interface)?;
+            tx.bind(&SocketAddrV4::new(interface, destination.port()).into())?;
+            UdpSocket::from(tx)
+        };
         let started = Instant::now();
-        Ok(Self {
+        let discovery = Self {
             id,
             socket,
+            #[cfg(target_os = "macos")]
+            sender,
             destination,
             token,
             message,
@@ -124,7 +148,17 @@ impl Discovery {
             last_sent: started,
             peers: BTreeMap::new(),
             loopback: interface.is_loopback(),
-        })
+        };
+        discovery.advertise()?;
+        Ok(discovery)
+    }
+
+    fn advertise(&self) -> io::Result<usize> {
+        #[cfg(target_os = "macos")]
+        let tx = &self.sender;
+        #[cfg(not(target_os = "macos"))]
+        let tx = &self.socket;
+        tx.send_to(&self.message, self.destination)
     }
 
     fn receive(&mut self, now: Instant) {
@@ -155,11 +189,7 @@ impl Discovery {
             return false;
         }
         if now.duration_since(self.last_sent) >= INTERVAL {
-            if self
-                .socket
-                .send_to(&self.message, self.destination)
-                .is_err()
-            {
+            if self.advertise().is_err() {
                 return false;
             }
             self.last_sent = now;

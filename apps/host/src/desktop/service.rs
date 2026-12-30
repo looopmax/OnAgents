@@ -12,6 +12,7 @@ use super::{
 use onagents_bridge::Request;
 use onagents_core::{
     agents::{workspace_agents, LocalAgent},
+    model_hint,
     wire::*,
     PROTOCOL_VERSION,
 };
@@ -196,6 +197,14 @@ impl Host {
         Ok(host)
     }
 
+    fn publish_device(&mut self, device: &DeviceProfile) {
+        if let Ok(links) = &mut self.links {
+            links.update_device(device);
+        }
+        self.device = device.clone();
+        self.refresh_catalog();
+    }
+
     fn refresh_catalog(&mut self) {
         if let (Some(sync), Some((_, owner)), Ok(chats)) =
             (&mut self.supabase, &self.account_user_key, &self.chats)
@@ -299,10 +308,10 @@ impl Host {
                 if provider.is_openai_ready() {
                     Ok(())
                 } else {
-                    Err("请先在「模型设置」中填写完整的接口地址与模型名称。".into())
+                    Err(model_hint::CONFIGURE.into())
                 }
             } else if self.model.stage() != InstallStage::Ready || self.installing.is_some() {
-                Err("请先在本机安装并验证模型。".into())
+                Err(model_hint::INSTALL.into())
             } else {
                 model::preflight(&self.model, 0)
             },
@@ -336,10 +345,16 @@ impl Host {
             conversations: true,
             account_link: false,
             host_inspection: true,
+            device_naming: true,
             task_tools: true,
             device_only: true,
         });
         view.hosts = Some(self.directory());
+        view.acp = Some(super::acp::description(
+            &self.model_provider,
+            &model,
+            self.installing.is_some(),
+        ));
         view.local_model = Some(model.clone());
         view.task_recipient = Some(self.task_recipient());
         view.api_default = self.model_provider.is_openai();
@@ -1132,6 +1147,34 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some((op, digest)) = request.device_name()? {
+            let session = SessionFile::load(&self.account_path).map_err(|_| "请先登录。")?;
+            if self.stopping()
+                || session.user_id != op.owner
+                || self.account_user_key.as_ref() != Some(&session_key(&session))
+            {
+                return Err("账号或设备连接已变化，请刷新后重试。".into());
+            }
+            let directory = self
+                .supabase
+                .as_ref()
+                .ok_or("设备目录未连接。")?
+                .directory();
+            let result = self.chats.as_mut().map_err(|e| e.clone())?.device_name(
+                op,
+                &cmd.command_id,
+                digest,
+                &directory,
+            )?;
+            if op.action() != DeviceNameAction::CheckDeviceName {
+                self.next_chat_check = Instant::now();
+            }
+            return Ok(Reply {
+                version: PROTOCOL_VERSION,
+                device_name: Some(result),
+                ..Default::default()
+            });
+        }
         if let Some((op, digest)) = request.inspection()? {
             return self.inspect(op, &cmd.command_id, digest);
         }
@@ -1206,10 +1249,8 @@ impl Host {
             } else {
                 let view = self.snapshot(id, offset)?;
                 if cmd.operation() == Operation::RenameDevice {
-                    if let (Ok(links), Some(device)) = (&mut self.links, &view.device) {
-                        links.update_device(device);
-                        self.device = device.clone();
-                        self.refresh_catalog();
+                    if let Some(device) = &view.device {
+                        self.publish_device(device);
                     }
                 }
                 Some(view)

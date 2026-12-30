@@ -207,6 +207,7 @@ pub(super) fn enqueue(
             now().saturating_add(match kind {
                 settings::SETTINGS_KIND => settings::REQUEST_TTL,
                 inspection::INSPECTION_KIND => inspection::REQUEST_TTL,
+                device_name::DEVICE_NAME_KIND => device_name::REQUEST_TTL,
                 _ => DEADLINE,
             })
         ],

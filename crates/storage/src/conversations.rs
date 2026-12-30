@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
 mod briefs;
+pub mod device_name;
 mod facts;
 pub use briefs::DesignJob;
 mod goals;
@@ -295,6 +296,7 @@ impl ConversationStore {
         remote::initialize(&conn)?;
         settings::initialize(&conn)?;
         inspection::initialize(&conn)?;
+        device_name::initialize(&conn)?;
         conn.execute(
             "UPDATE chat_messages SET state=2,body=? WHERE state=1",
             [INTERRUPTED],
@@ -511,10 +513,7 @@ impl ConversationStore {
             // the owner's policy to a group or a remote sender.
             Err(error)
                 if job.thread.starts_with("agent/")
-                    && matches!(
-                        error.as_str(),
-                        AgentTuning::INPUT_LIMIT | AgentTuning::OUTPUT_LIMIT
-                    ) =>
+                    && onagents_core::model_hint::private_chat(&error) =>
             {
                 (error, ChatState::ReplyFailed)
             }
@@ -787,13 +786,23 @@ mod tests {
     }
 
     #[test]
-    fn private_chat_allows_only_exact_static_context_errors() {
+    fn private_chat_allows_only_exact_static_recovery_hints() {
         let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
         db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
-        for (key, error) in [
-            ("b", AgentTuning::INPUT_LIMIT.to_string()),
-            ("c", AgentTuning::OUTPUT_LIMIT.to_string()),
-            ("d", format!("{}secret", AgentTuning::OUTPUT_LIMIT)),
+        let quota = "模型接口返回 HTTP 429。模型接口限流，请稍后重试或查看服务额度。";
+        for (key, error, allowed) in [
+            ("b", AgentTuning::INPUT_LIMIT.to_string(), true),
+            ("c", AgentTuning::OUTPUT_LIMIT.to_string(), true),
+            ("d", format!("{}secret", AgentTuning::OUTPUT_LIMIT), false),
+            ("e", "请先在本机安装并验证模型。".into(), true),
+            (
+                "f",
+                "无法连接模型接口，请检查地址与网络后重试。".into(),
+                true,
+            ),
+            ("g", quota.into(), true),
+            ("h", format!("{quota}secret"), false),
+            ("i", "模型接口返回 HTTP 429。secret".into(), false),
         ] {
             let job = db
                 .apply(&send("agent/one", "问题"), key, &[2; 32], true)
@@ -803,7 +812,7 @@ mod tests {
             let view = db.view("user-a", "agent/one", 0).unwrap();
             let last = view.messages.last().unwrap();
             assert_eq!(last.state(), ChatState::ReplyFailed);
-            assert_eq!(last.text == error, key != "d");
+            assert_eq!(last.text == error, allowed, "{key}");
             assert!(!last.text.contains("secret"));
         }
     }

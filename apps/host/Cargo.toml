@@ -2,11 +2,12 @@
 name = "onagents-host"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # Minimum supported by the official ACP SDK.
 publish.workspace = true
 
 # Desktop executors for Linux and macOS.
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+agent-client-protocol = { version = "=5.10.0", features = ["stdio", "unstable_protocol_v2"] }
 onagents-bridge.workspace = true
 onagents-core.workspace = true
 onagents-models.workspace = true

@@ -3,8 +3,8 @@
 #![forbid(unsafe_code)]
 use onagents_core::{
     wire::{
-        ChatSearch, Command, ConversationAction, ConversationCommand, HostControl,
-        InspectionCommand, LinkFrame, Operation, Reply,
+        ChatSearch, Command, ConversationAction, ConversationCommand, DeviceNameCommand,
+        HostControl, InspectionCommand, LinkFrame, Operation, Reply,
     },
     PROTOCOL_VERSION,
 };
@@ -39,6 +39,30 @@ impl Request {
 
     pub fn command(&self) -> &Command {
         &self.command
+    }
+
+    // Peer display names have a separate route. Reject every mixed command
+    // before it can be treated as a grant, task, pairing or chat action.
+    pub fn device_name(&self) -> Result<Option<(&DeviceNameCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::DeviceName as i32 && cmd.device_name.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.device_name.as_ref().ok_or("缺少设备名称操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::DeviceName as i32,
+                    device_name: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的设备名称操作。".into());
+        }
+        Ok(Some((op, &self.digest)))
     }
 
     /// Host inspection is a local owner command, never an agent tool.
@@ -322,6 +346,80 @@ mod tests {
         let b = Request::decode(&bytes).unwrap();
         assert_eq!(a.command(), b.command());
         assert_ne!(a.digest, b.digest);
+    }
+
+    #[test]
+    fn device_name_is_exclusive_and_requires_a_bounded_receipt() {
+        let parse = |cmd: &Command| Request::decode(&cmd.encode_to_vec()).unwrap();
+        let clean = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::DeviceName as i32,
+            command_id: "a".repeat(64),
+            device_name: Some(DeviceNameCommand::default()),
+            ..Default::default()
+        };
+        let request = parse(&clean);
+        let (op, digest) = request.device_name().unwrap().unwrap();
+        assert_eq!(op, clean.device_name.as_ref().unwrap());
+        assert_eq!(digest, &request.digest);
+        assert!(parse(&Command {
+            version: PROTOCOL_VERSION,
+            ..Default::default()
+        })
+        .device_name()
+        .unwrap()
+        .is_none());
+        for invalid in [
+            Command {
+                command_id: String::new(),
+                ..clean.clone()
+            },
+            Command {
+                command_id: "a".repeat(65),
+                ..clean.clone()
+            },
+            Command {
+                device_name: None,
+                ..clean.clone()
+            },
+            Command {
+                operation: Operation::Start as i32,
+                ..clean.clone()
+            },
+            Command {
+                operation: i32::MAX,
+                ..clean.clone()
+            },
+            Command {
+                text: "forged".into(),
+                ..clean.clone()
+            },
+            Command {
+                device_id: "local".into(),
+                ..clean.clone()
+            },
+            Command {
+                inspection: Some(InspectionCommand::default()),
+                ..clean.clone()
+            },
+            Command {
+                conversation: Some(ConversationCommand::default()),
+                ..clean.clone()
+            },
+            Command {
+                account_link: Some(LinkFrame::default()),
+                ..clean.clone()
+            },
+            Command {
+                hosts: Some(HostControl::default()),
+                ..clean.clone()
+            },
+        ] {
+            let request = parse(&invalid);
+            assert!(request.device_name().is_err());
+            assert!(!matches!(request.inspection(), Ok(Some(_))));
+            assert!(!matches!(request.conversation(), Ok(Some(_))));
+        }
     }
 
     #[test]

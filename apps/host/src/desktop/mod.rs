@@ -1,4 +1,5 @@
 //! Linux and macOS process boundary. Only authenticated local peers can send frames.
+mod acp;
 mod activity;
 mod bridge_sync;
 mod engine;
@@ -164,24 +165,32 @@ fn clear_stale_socket(path: &Path) -> io::Result<()> {
     }
 }
 
+fn home_dir() -> io::Result<PathBuf> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("请检查主目录设置。"))
+}
+
+fn data_dir(home: &Path) -> io::Result<PathBuf> {
+    let data = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join(".local/share"));
+    private_dir(data.join("onagents"))
+}
+
 async fn serve() -> io::Result<()> {
     // All launches from this account rendezvous at one stable address,
     // even if two launchers specify different XDG data roots. Hold the
     // lock for the whole lifetime, including model verification and stop.
-    let home = env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?;
+    let home = home_dir()?;
     let root = home.join(".local/share");
     let runtime = private_dir(root.join("onagents"))?;
     let Some(_instance) = claim(&runtime)? else {
         return Ok(());
     };
-    let data = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or(root);
-    let dir = private_dir(data.join("onagents"))?;
+    let dir = data_dir(&home)?;
     // Keep honoring the original data lock for previous versions.
     let _storage = if fs::canonicalize(&runtime)? != fs::canonicalize(&dir)? {
         let Some(lock) = claim(&dir)? else {
@@ -265,6 +274,13 @@ pub(super) fn run() -> io::Result<()> {
             engine::worker(&PathBuf::from(file));
         }
         return Ok(());
+    }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--acp")) {
+        let dir = data_dir(&home_dir()?)?;
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(acp::serve(dir));
     }
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 case "$(uname -s)" in
   Linux) libs=(-ldl -lm) ;;
-  Darwin) libs=(-framework Security -framework CoreFoundation -liconv) ;;
+  Darwin) libs=(-framework Security -framework CoreFoundation -framework SystemConfiguration -liconv) ;;
   *) echo 'Run the Swift bridge check on Linux or macOS.' >&2; exit 1 ;;
 esac
 tmp=$(mktemp -d)

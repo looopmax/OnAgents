@@ -57,6 +57,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(20, _omitEnumNames ? '' : 'ACCOUNT_LINK');
   static const Operation INSPECT_HOST =
       Operation._(21, _omitEnumNames ? '' : 'INSPECT_HOST');
+  static const Operation DEVICE_NAME =
+      Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -81,10 +83,11 @@ class Operation extends $pb.ProtobufEnum {
     CONVERSATION,
     ACCOUNT_LINK,
     INSPECT_HOST,
+    DEVICE_NAME,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 21);
+      $pb.ProtobufEnum.$_initByValueList(values, 22);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -509,6 +512,61 @@ class InstallStage extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const InstallStage._(super.value, super.name);
+}
+
+/// Edits use the revision read from the owner, never a mutable display name.
+/// The destination is the account device UUID plus its pinned fingerprint.
+class DeviceNameAction extends $pb.ProtobufEnum {
+  static const DeviceNameAction CHECK_DEVICE_NAME =
+      DeviceNameAction._(0, _omitEnumNames ? '' : 'CHECK_DEVICE_NAME');
+  static const DeviceNameAction REQUEST_DEVICE_NAME =
+      DeviceNameAction._(1, _omitEnumNames ? '' : 'REQUEST_DEVICE_NAME');
+  static const DeviceNameAction SET_DEVICE_NAME =
+      DeviceNameAction._(2, _omitEnumNames ? '' : 'SET_DEVICE_NAME');
+
+  static const $core.List<DeviceNameAction> values = <DeviceNameAction>[
+    CHECK_DEVICE_NAME,
+    REQUEST_DEVICE_NAME,
+    SET_DEVICE_NAME,
+  ];
+
+  static final $core.List<DeviceNameAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DeviceNameAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeviceNameAction._(super.value, super.name);
+}
+
+class DeviceNameState extends $pb.ProtobufEnum {
+  static const DeviceNameState NAME_UNKNOWN =
+      DeviceNameState._(0, _omitEnumNames ? '' : 'NAME_UNKNOWN');
+  static const DeviceNameState NAME_PENDING =
+      DeviceNameState._(1, _omitEnumNames ? '' : 'NAME_PENDING');
+  static const DeviceNameState NAME_READY =
+      DeviceNameState._(2, _omitEnumNames ? '' : 'NAME_READY');
+  static const DeviceNameState NAME_CONFLICT =
+      DeviceNameState._(3, _omitEnumNames ? '' : 'NAME_CONFLICT');
+  static const DeviceNameState NAME_UNAVAILABLE =
+      DeviceNameState._(4, _omitEnumNames ? '' : 'NAME_UNAVAILABLE');
+  static const DeviceNameState NAME_EXPIRED =
+      DeviceNameState._(5, _omitEnumNames ? '' : 'NAME_EXPIRED');
+
+  static const $core.List<DeviceNameState> values = <DeviceNameState>[
+    NAME_UNKNOWN,
+    NAME_PENDING,
+    NAME_READY,
+    NAME_CONFLICT,
+    NAME_UNAVAILABLE,
+    NAME_EXPIRED,
+  ];
+
+  static final $core.List<DeviceNameState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static DeviceNameState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeviceNameState._(super.value, super.name);
 }
 
 /// An inspection never selects a chat. The inspector names a device and

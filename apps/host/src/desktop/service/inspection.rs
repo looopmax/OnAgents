@@ -86,6 +86,7 @@ pub(super) fn report(
         local_supported: model.engine,
         local_ready: model.engine && !installing && model.stage() == InstallStage::Ready,
         work: work as i32,
+        acp: Some(super::super::acp::description(provider, model, installing)),
     }
 }
 

@@ -333,6 +333,14 @@ mod tests {
     fn dependencies_cannot_inject_slots_cycles_or_extra_model_calls() {
         let mut goal = start("g", "目标", "local", &roster(), 1).unwrap();
         complete_at(&mut goal, 0, 10, "1 | 1 | 自己\n1 | 0 | 完成\n1 | 0 | 重复\n2 | 1,2 | 环\n3 | 0 | 覆盖汇总\n2 | 9 | 越界").unwrap();
+        assert_eq!(goal.steps.len(), 4);
+        assert_eq!(
+            goal.steps
+                .iter()
+                .map(|s| s.member_id.as_str())
+                .collect::<Vec<_>>(),
+            ["local", "remote/one", "remote/two", "local"]
+        );
         assert_eq!(goal.steps[1].assignment, "完成");
         assert!(goal.steps[2].requires.is_empty());
         assert!(!ready(&goal, 2));
@@ -395,9 +403,20 @@ mod tests {
         assert!(start("g", &"字".repeat(601), "local", &roster, 12).is_err());
         let members: Vec<_> = (0..16).map(|i| (i.to_string(), "甲".repeat(24))).collect();
         let mut run = start("g", &"字".repeat(600), "1", &members, 12).unwrap();
+        assert_eq!(run.deadline, 12 + LIMIT_SECONDS);
         assert!(prompt(&run).unwrap().chars().count() <= 1500);
         complete_step(&mut run, 1, "请依次按照各自专长执行").unwrap();
         assert!(prompt(&run).unwrap().contains("第 1 项分工"));
         assert_eq!(run.steps.len(), 17);
+        assert_eq!(
+            run.steps
+                .iter()
+                .take(16)
+                .map(|s| &s.member_id)
+                .collect::<HashSet<_>>()
+                .len(),
+            16
+        );
+        assert_eq!(run.steps[16].role(), GoalRole::GoalSynthesize);
     }
 }

@@ -122,9 +122,19 @@ fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Open nonblocking with NOFOLLOW and per-component directory descriptors
-/// to reject symlink traversal without relying on Linux-only O_PATH or /proc.
-/// Snapshot checks is_file() before any byte is read.
+/// App Sandbox may allow a file but deny opening one of its parent
+/// directories. Have Darwin reject symlinks anywhere in the absolute path
+/// in the same open call. Keep the returned descriptor through inspection.
+#[cfg(target_os = "macos")]
+fn pin(path: &str) -> Result<File, String> {
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOFOLLOW_ANY;
+    openat(CWD, path, flags, Mode::empty())
+        .map(File::from)
+        .map_err(|_| "不能打开所选路径。请检查权限或符号链接。".to_owned())
+}
+
+/// Pin every component on systems without Darwin's O_NOFOLLOW_ANY.
+#[cfg(not(target_os = "macos"))]
 fn pin(path: &str) -> Result<File, String> {
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOFOLLOW;
     let mut dir = openat(CWD, "/", flags | OFlags::DIRECTORY, Mode::empty())

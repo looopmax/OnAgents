@@ -12,7 +12,7 @@ use onagents_mail::{
     live::{self, Channel, Delivery, Input, Presence},
     AgentRow, DeviceRow, Identity,
 };
-use onagents_storage::{account_message, ConversationStore, GroupDirectory, GROUP_KIND};
+use onagents_storage::{account_message, ConversationStore, GroupDirectory, Sqlite, GROUP_KIND};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -210,6 +210,7 @@ impl Controller {
 
     fn receive(
         &mut self,
+        workspace: &Sqlite,
         store: &mut ConversationStore,
         bytes: &[u8],
         state: &mut LinkState,
@@ -250,6 +251,17 @@ impl Controller {
                     let peer = &msg.from;
                     let body = &msg.body;
                     match msg.kind.as_str() {
+                        onagents_storage::DEVICE_NAME_KIND => {
+                            state.renamed_device = store.receive_device_name(
+                                &self.owner,
+                                &view,
+                                peer,
+                                body,
+                                workspace,
+                                true,
+                            )?;
+                            state.refresh_directory = true;
+                        }
                         onagents_storage::INSPECTION_KIND => {
                             store.receive_inspection(&self.owner, &view, peer, body, || None)?;
                         }
@@ -350,6 +362,7 @@ impl Controller {
 
     pub(super) fn exchange(
         &mut self,
+        workspace: &Sqlite,
         store: &mut ConversationStore,
         frame: &LinkFrame,
     ) -> Result<LinkState, String> {
@@ -370,7 +383,7 @@ impl Controller {
                     if action == LinkAction::LinkDirectory {
                         self.observe(&bytes)?;
                     } else {
-                        self.receive(store, &bytes, &mut state)?;
+                        self.receive(workspace, store, &bytes, &mut state)?;
                     }
                 }
             }

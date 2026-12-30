@@ -254,6 +254,14 @@ fn v3_database_migrates_to_v8_and_backfills_session_uids() {
         })
         .collect::<Vec<_>>();
     assert_eq!(backups.len(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&backups[0]).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
     let backup =
         Connection::open_with_flags(&backups[0], rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .unwrap();
@@ -269,6 +277,51 @@ fn v3_database_migrates_to_v8_and_backfills_session_uids() {
             .unwrap(),
         2
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn upgrade_backup_canonicalizes_a_var_parent_alias() {
+    let root = Path::new("/var/tmp");
+    let dir = tempfile::Builder::new()
+        .prefix("onagents-var-alias-")
+        .tempdir_in(root)
+        .unwrap();
+    assert!(dir.path().starts_with(root));
+    assert_ne!(dir.path(), dir.path().canonicalize().unwrap());
+    let path = dir.path().join("workspace.sqlite3");
+    {
+        let db = Sqlite::open(&path).unwrap();
+        append_turn(&db, 1, 1, "保留旧版数据");
+        restore_v3_schema(&db.conn);
+    }
+
+    let db = Sqlite::open(&path).unwrap();
+    let version: i32 = db
+        .conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 8);
+    let backups = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|backup| {
+            backup
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("workspace.v3-")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(backups.len(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&backups[0]).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
 }
 
 #[test]

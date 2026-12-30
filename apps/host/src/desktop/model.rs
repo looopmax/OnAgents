@@ -86,6 +86,11 @@ fn compatible() -> bool {
 
 pub fn status(dir: &Path) -> Model {
     let _ = fs::remove_file(dir.join(IMPORT));
+    inspect(dir)
+}
+
+// An ACP process may co-exist with the Host that owns an in-flight import.
+pub(super) fn inspect(dir: &Path) -> Model {
     let mut info = Model {
         name: "Qwen3-1.7B · Q4_K_M".into(),
         sha256: SHA256.into(),

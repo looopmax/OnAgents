@@ -40,6 +40,7 @@ const Operation$json = {
     {'1': 'CONVERSATION', '2': 19},
     {'1': 'ACCOUNT_LINK', '2': 20},
     {'1': 'INSPECT_HOST', '2': 21},
+    {'1': 'DEVICE_NAME', '2': 22},
   ],
 };
 
@@ -51,7 +52,7 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
     'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
-    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAV');
+    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEg8KC0RFVklDRV9OQU1FEBY=');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -294,6 +295,40 @@ const InstallStage$json = {
 final $typed_data.Uint8List installStageDescriptor = $convert.base64Decode(
     'CgxJbnN0YWxsU3RhZ2USCwoHTUlTU0lORxAAEg8KC0RPV05MT0FESU5HEAESCwoHQ09QWUlORx'
     'ACEg0KCVZFUklGWUlORxADEgsKB1RFU1RJTkcQBBIJCgVSRUFEWRAF');
+
+@$core.Deprecated('Use deviceNameActionDescriptor instead')
+const DeviceNameAction$json = {
+  '1': 'DeviceNameAction',
+  '2': [
+    {'1': 'CHECK_DEVICE_NAME', '2': 0},
+    {'1': 'REQUEST_DEVICE_NAME', '2': 1},
+    {'1': 'SET_DEVICE_NAME', '2': 2},
+  ],
+};
+
+/// Descriptor for `DeviceNameAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List deviceNameActionDescriptor = $convert.base64Decode(
+    'ChBEZXZpY2VOYW1lQWN0aW9uEhUKEUNIRUNLX0RFVklDRV9OQU1FEAASFwoTUkVRVUVTVF9ERV'
+    'ZJQ0VfTkFNRRABEhMKD1NFVF9ERVZJQ0VfTkFNRRAC');
+
+@$core.Deprecated('Use deviceNameStateDescriptor instead')
+const DeviceNameState$json = {
+  '1': 'DeviceNameState',
+  '2': [
+    {'1': 'NAME_UNKNOWN', '2': 0},
+    {'1': 'NAME_PENDING', '2': 1},
+    {'1': 'NAME_READY', '2': 2},
+    {'1': 'NAME_CONFLICT', '2': 3},
+    {'1': 'NAME_UNAVAILABLE', '2': 4},
+    {'1': 'NAME_EXPIRED', '2': 5},
+  ],
+};
+
+/// Descriptor for `DeviceNameState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List deviceNameStateDescriptor = $convert.base64Decode(
+    'Cg9EZXZpY2VOYW1lU3RhdGUSEAoMTkFNRV9VTktOT1dOEAASEAoMTkFNRV9QRU5ESU5HEAESDg'
+    'oKTkFNRV9SRUFEWRACEhEKDU5BTUVfQ09ORkxJQ1QQAxIUChBOQU1FX1VOQVZBSUxBQkxFEAQS'
+    'EAoMTkFNRV9FWFBJUkVEEAU=');
 
 @$core.Deprecated('Use inspectionActionDescriptor instead')
 const InspectionAction$json = {
@@ -653,6 +688,14 @@ const Command$json = {
       '5': 9,
       '10': 'expectedRecipient'
     },
+    {
+      '1': 'device_name',
+      '3': 23,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeviceNameCommand',
+      '10': 'deviceName'
+    },
   ],
 };
 
@@ -674,7 +717,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbmsSRAoK'
     'aW5zcGVjdGlvbhgUIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25Db21tYW5kUg'
     'ppbnNwZWN0aW9uEjIKBXRvb2xzGBUgASgLMhwub25hZ2VudHMubG9jYWwudjMuVGFza1Rvb2xz'
-    'UgV0b29scxItChJleHBlY3RlZF9yZWNpcGllbnQYFiABKAlSEWV4cGVjdGVkUmVjaXBpZW50');
+    'UgV0b29scxItChJleHBlY3RlZF9yZWNpcGllbnQYFiABKAlSEWV4cGVjdGVkUmVjaXBpZW50Ek'
+    'UKC2RldmljZV9uYW1lGBcgASgLMiQub25hZ2VudHMubG9jYWwudjMuRGV2aWNlTmFtZUNvbW1h'
+    'bmRSCmRldmljZU5hbWU=');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1528,6 +1573,7 @@ const HostCapabilities$json = {
     {'1': 'host_inspection', '3': 6, '4': 1, '5': 8, '10': 'hostInspection'},
     {'1': 'task_tools', '3': 7, '4': 1, '5': 8, '10': 'taskTools'},
     {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
+    {'1': 'device_naming', '3': 9, '4': 1, '5': 8, '10': 'deviceNaming'},
   ],
 };
 
@@ -1538,7 +1584,8 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
     'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
     'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
-    'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5');
+    'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5EiMKDWRldmljZV9uYW1pbmcYCSAB'
+    'KAhSDGRldmljZU5hbWluZw==');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -1668,6 +1715,14 @@ const Snapshot$json = {
       '6': '.onagents.local.v3.TaskRecipient',
       '10': 'taskRecipient'
     },
+    {
+      '1': 'acp',
+      '3': 19,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AcpService',
+      '10': 'acp'
+    },
   ],
   '3': [Snapshot_PendingByTeamEntry$json],
 };
@@ -1700,9 +1755,9 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'YzLkhvc3REaXJlY3RvcnlSBWhvc3RzEjkKC2xvY2FsX21vZGVsGA8gASgLMhgub25hZ2VudHMu'
     'bG9jYWwudjMuTW9kZWxSCmxvY2FsTW9kZWwSGwoJYXBpX3JlYWR5GBAgASgIUghhcGlSZWFkeR'
     'IfCgthcGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYXVsdBJHCg50YXNrX3JlY2lwaWVudBgSIAEo'
-    'CzIgLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSZWNpcGllbnRSDXRhc2tSZWNpcGllbnQaQAoSUG'
-    'VuZGluZ0J5VGVhbUVudHJ5EhAKA2tleRgBIAEoDVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1'
-    'ZToCOAE=');
+    'CzIgLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSZWNpcGllbnRSDXRhc2tSZWNpcGllbnQSLwoDYW'
+    'NwGBMgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQWNwU2VydmljZVIDYWNwGkAKElBlbmRpbmdC'
+    'eVRlYW1FbnRyeRIQCgNrZXkYASABKA1SA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {
@@ -1743,6 +1798,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.InspectionResult',
       '10': 'inspection'
     },
+    {
+      '1': 'device_name',
+      '3': 8,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeviceNameResult',
+      '10': 'deviceName'
+    },
   ],
 };
 
@@ -1754,7 +1817,63 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9uEj8KDGFjY291'
     'bnRfbGluaxgGIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtTdGF0ZVILYWNjb3VudExpbm'
     'sSQwoKaW5zcGVjdGlvbhgHIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25SZXN1'
-    'bHRSCmluc3BlY3Rpb24=');
+    'bHRSCmluc3BlY3Rpb24SRAoLZGV2aWNlX25hbWUYCCABKAsyIy5vbmFnZW50cy5sb2NhbC52My'
+    '5EZXZpY2VOYW1lUmVzdWx0UgpkZXZpY2VOYW1l');
+
+@$core.Deprecated('Use deviceNameCommandDescriptor instead')
+const DeviceNameCommand$json = {
+  '1': 'DeviceNameCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'action',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.DeviceNameAction',
+      '10': 'action'
+    },
+    {'1': 'revision', '3': 5, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'name', '3': 6, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'request_id', '3': 7, '4': 1, '5': 9, '10': 'requestId'},
+  ],
+};
+
+/// Descriptor for `DeviceNameCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deviceNameCommandDescriptor = $convert.base64Decode(
+    'ChFEZXZpY2VOYW1lQ29tbWFuZBIUCgVvd25lchgBIAEoCVIFb3duZXISGwoJZGV2aWNlX2lkGA'
+    'IgASgJUghkZXZpY2VJZBIXCgdob3N0X2lkGAMgASgJUgZob3N0SWQSOwoGYWN0aW9uGAQgASgO'
+    'MiMub25hZ2VudHMubG9jYWwudjMuRGV2aWNlTmFtZUFjdGlvblIGYWN0aW9uEhoKCHJldmlzaW'
+    '9uGAUgASgNUghyZXZpc2lvbhISCgRuYW1lGAYgASgJUgRuYW1lEh0KCnJlcXVlc3RfaWQYByAB'
+    'KAlSCXJlcXVlc3RJZA==');
+
+@$core.Deprecated('Use deviceNameResultDescriptor instead')
+const DeviceNameResult$json = {
+  '1': 'DeviceNameResult',
+  '2': [
+    {'1': 'device_id', '3': 1, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'request_id', '3': 2, '4': 1, '5': 9, '10': 'requestId'},
+    {
+      '1': 'state',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.DeviceNameState',
+      '10': 'state'
+    },
+    {'1': 'revision', '3': 4, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'name', '3': 5, '4': 1, '5': 9, '10': 'name'},
+  ],
+};
+
+/// Descriptor for `DeviceNameResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deviceNameResultDescriptor = $convert.base64Decode(
+    'ChBEZXZpY2VOYW1lUmVzdWx0EhsKCWRldmljZV9pZBgBIAEoCVIIZGV2aWNlSWQSHQoKcmVxdW'
+    'VzdF9pZBgCIAEoCVIJcmVxdWVzdElkEjgKBXN0YXRlGAMgASgOMiIub25hZ2VudHMubG9jYWwu'
+    'djMuRGV2aWNlTmFtZVN0YXRlUgVzdGF0ZRIaCghyZXZpc2lvbhgEIAEoDVIIcmV2aXNpb24SEg'
+    'oEbmFtZRgFIAEoCVIEbmFtZQ==');
 
 @$core.Deprecated('Use inspectionCommandDescriptor instead')
 const InspectionCommand$json = {
@@ -1780,6 +1899,37 @@ final $typed_data.Uint8List inspectionCommandDescriptor = $convert.base64Decode(
     'IgASgJUghkZXZpY2VJZBIXCgdob3N0X2lkGAMgASgJUgZob3N0SWQSOwoGYWN0aW9uGAQgASgO'
     'MiMub25hZ2VudHMubG9jYWwudjMuSW5zcGVjdGlvbkFjdGlvblIGYWN0aW9u');
 
+@$core.Deprecated('Use acpServiceDescriptor instead')
+const AcpService$json = {
+  '1': 'AcpService',
+  '2': [
+    {'1': 'name', '3': 1, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'title', '3': 2, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'version', '3': 3, '4': 1, '5': 9, '10': 'version'},
+    {'1': 'protocol_version', '3': 4, '4': 1, '5': 13, '10': 'protocolVersion'},
+    {'1': 'transport', '3': 5, '4': 1, '5': 9, '10': 'transport'},
+    {'1': 'text_prompt', '3': 6, '4': 1, '5': 8, '10': 'textPrompt'},
+    {'1': 'cancellation', '3': 7, '4': 1, '5': 8, '10': 'cancellation'},
+    {'1': 'model_ready', '3': 8, '4': 1, '5': 8, '10': 'modelReady'},
+    {
+      '1': 'supported_protocol_versions',
+      '3': 9,
+      '4': 3,
+      '5': 13,
+      '10': 'supportedProtocolVersions'
+    },
+  ],
+};
+
+/// Descriptor for `AcpService`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List acpServiceDescriptor = $convert.base64Decode(
+    'CgpBY3BTZXJ2aWNlEhIKBG5hbWUYASABKAlSBG5hbWUSFAoFdGl0bGUYAiABKAlSBXRpdGxlEh'
+    'gKB3ZlcnNpb24YAyABKAlSB3ZlcnNpb24SKQoQcHJvdG9jb2xfdmVyc2lvbhgEIAEoDVIPcHJv'
+    'dG9jb2xWZXJzaW9uEhwKCXRyYW5zcG9ydBgFIAEoCVIJdHJhbnNwb3J0Eh8KC3RleHRfcHJvbX'
+    'B0GAYgASgIUgp0ZXh0UHJvbXB0EiIKDGNhbmNlbGxhdGlvbhgHIAEoCFIMY2FuY2VsbGF0aW9u'
+    'Eh8KC21vZGVsX3JlYWR5GAggASgIUgptb2RlbFJlYWR5Ej4KG3N1cHBvcnRlZF9wcm90b2NvbF'
+    '92ZXJzaW9ucxgJIAMoDVIZc3VwcG9ydGVkUHJvdG9jb2xWZXJzaW9ucw==');
+
 @$core.Deprecated('Use hostReportDescriptor instead')
 const HostReport$json = {
   '1': 'HostReport',
@@ -1797,6 +1947,14 @@ const HostReport$json = {
       '6': '.onagents.local.v3.HostWork',
       '10': 'work'
     },
+    {
+      '1': 'acp',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AcpService',
+      '10': 'acp'
+    },
   ],
 };
 
@@ -1806,7 +1964,8 @@ final $typed_data.Uint8List hostReportDescriptor = $convert.base64Decode(
     'lfZGVmYXVsdBgCIAEoCFIKYXBpRGVmYXVsdBIlCg5hcGlfY29uZmlndXJlZBgDIAEoCFINYXBp'
     'Q29uZmlndXJlZBInCg9sb2NhbF9zdXBwb3J0ZWQYBCABKAhSDmxvY2FsU3VwcG9ydGVkEh8KC2'
     'xvY2FsX3JlYWR5GAUgASgIUgpsb2NhbFJlYWR5Ei8KBHdvcmsYBiABKA4yGy5vbmFnZW50cy5s'
-    'b2NhbC52My5Ib3N0V29ya1IEd29yaw==');
+    'b2NhbC52My5Ib3N0V29ya1IEd29yaxIvCgNhY3AYByABKAsyHS5vbmFnZW50cy5sb2NhbC52My'
+    '5BY3BTZXJ2aWNlUgNhY3A=');
 
 @$core.Deprecated('Use inspectionResultDescriptor instead')
 const InspectionResult$json = {
@@ -3178,6 +3337,14 @@ const LinkState$json = {
       '10': 'refreshDirectory'
     },
     {'1': 'live_topic', '3': 8, '4': 1, '5': 9, '10': 'liveTopic'},
+    {
+      '1': 'renamed_device',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeviceProfile',
+      '10': 'renamedDevice'
+    },
   ],
 };
 
@@ -3188,7 +3355,8 @@ final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
     'aWNlX2lkGAQgASgJUg1sb2NhbERldmljZUlkEhYKBmN1cnNvchgFIAEoCVIGY3Vyc29yEjsKCG'
     '91dGdvaW5nGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuTGlua0RlbGl2ZXJ5UghvdXRnb2lu'
     'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeRIdCgpsaXZlX3'
-    'RvcGljGAggASgJUglsaXZlVG9waWM=');
+    'RvcGljGAggASgJUglsaXZlVG9waWMSRwoOcmVuYW1lZF9kZXZpY2UYCSABKAsyIC5vbmFnZW50'
+    'cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNl');
 
 @$core.Deprecated('Use linkDeliveryDescriptor instead')
 const LinkDelivery$json = {

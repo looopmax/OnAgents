@@ -45,6 +45,7 @@ class Command extends $pb.GeneratedMessage {
     InspectionCommand? inspection,
     TaskTools? tools,
     $core.String? expectedRecipient,
+    DeviceNameCommand? deviceName,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -69,6 +70,7 @@ class Command extends $pb.GeneratedMessage {
     if (inspection != null) result.inspection = inspection;
     if (tools != null) result.tools = tools;
     if (expectedRecipient != null) result.expectedRecipient = expectedRecipient;
+    if (deviceName != null) result.deviceName = deviceName;
     return result;
   }
 
@@ -117,6 +119,8 @@ class Command extends $pb.GeneratedMessage {
     ..aOM<TaskTools>(21, _omitFieldNames ? '' : 'tools',
         subBuilder: TaskTools.create)
     ..aOS(22, _omitFieldNames ? '' : 'expectedRecipient')
+    ..aOM<DeviceNameCommand>(23, _omitFieldNames ? '' : 'deviceName',
+        subBuilder: DeviceNameCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -344,6 +348,17 @@ class Command extends $pb.GeneratedMessage {
   $core.bool hasExpectedRecipient() => $_has(21);
   @$pb.TagNumber(22)
   void clearExpectedRecipient() => $_clearField(22);
+
+  @$pb.TagNumber(23)
+  DeviceNameCommand get deviceName => $_getN(22);
+  @$pb.TagNumber(23)
+  set deviceName(DeviceNameCommand value) => $_setField(23, value);
+  @$pb.TagNumber(23)
+  $core.bool hasDeviceName() => $_has(22);
+  @$pb.TagNumber(23)
+  void clearDeviceName() => $_clearField(23);
+  @$pb.TagNumber(23)
+  DeviceNameCommand ensureDeviceName() => $_ensure(22);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3458,6 +3473,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? hostInspection,
     $core.bool? taskTools,
     $core.bool? deviceOnly,
+    $core.bool? deviceNaming,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3468,6 +3484,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (hostInspection != null) result.hostInspection = hostInspection;
     if (taskTools != null) result.taskTools = taskTools;
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
+    if (deviceNaming != null) result.deviceNaming = deviceNaming;
     return result;
   }
 
@@ -3493,6 +3510,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(6, _omitFieldNames ? '' : 'hostInspection')
     ..aOB(7, _omitFieldNames ? '' : 'taskTools')
     ..aOB(8, _omitFieldNames ? '' : 'deviceOnly')
+    ..aOB(9, _omitFieldNames ? '' : 'deviceNaming')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3585,6 +3603,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasDeviceOnly() => $_has(7);
   @$pb.TagNumber(8)
   void clearDeviceOnly() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.bool get deviceNaming => $_getBF(8);
+  @$pb.TagNumber(9)
+  set deviceNaming($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasDeviceNaming() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearDeviceNaming() => $_clearField(9);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -3686,6 +3713,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.bool? apiReady,
     $core.bool? apiDefault,
     TaskRecipient? taskRecipient,
+    AcpService? acp,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -3706,6 +3734,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (apiReady != null) result.apiReady = apiReady;
     if (apiDefault != null) result.apiDefault = apiDefault;
     if (taskRecipient != null) result.taskRecipient = taskRecipient;
+    if (acp != null) result.acp = acp;
     return result;
   }
 
@@ -3753,6 +3782,8 @@ class Snapshot extends $pb.GeneratedMessage {
     ..aOB(17, _omitFieldNames ? '' : 'apiDefault')
     ..aOM<TaskRecipient>(18, _omitFieldNames ? '' : 'taskRecipient',
         subBuilder: TaskRecipient.create)
+    ..aOM<AcpService>(19, _omitFieldNames ? '' : 'acp',
+        subBuilder: AcpService.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3936,6 +3967,17 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearTaskRecipient() => $_clearField(18);
   @$pb.TagNumber(18)
   TaskRecipient ensureTaskRecipient() => $_ensure(17);
+
+  @$pb.TagNumber(19)
+  AcpService get acp => $_getN(18);
+  @$pb.TagNumber(19)
+  set acp(AcpService value) => $_setField(19, value);
+  @$pb.TagNumber(19)
+  $core.bool hasAcp() => $_has(18);
+  @$pb.TagNumber(19)
+  void clearAcp() => $_clearField(19);
+  @$pb.TagNumber(19)
+  AcpService ensureAcp() => $_ensure(18);
 }
 
 class Reply extends $pb.GeneratedMessage {
@@ -3947,6 +3989,7 @@ class Reply extends $pb.GeneratedMessage {
     ConversationView? conversation,
     LinkState? accountLink,
     InspectionResult? inspection,
+    DeviceNameResult? deviceName,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -3956,6 +3999,7 @@ class Reply extends $pb.GeneratedMessage {
     if (conversation != null) result.conversation = conversation;
     if (accountLink != null) result.accountLink = accountLink;
     if (inspection != null) result.inspection = inspection;
+    if (deviceName != null) result.deviceName = deviceName;
     return result;
   }
 
@@ -3984,6 +4028,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: LinkState.create)
     ..aOM<InspectionResult>(7, _omitFieldNames ? '' : 'inspection',
         subBuilder: InspectionResult.create)
+    ..aOM<DeviceNameResult>(8, _omitFieldNames ? '' : 'deviceName',
+        subBuilder: DeviceNameResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4074,6 +4120,249 @@ class Reply extends $pb.GeneratedMessage {
   void clearInspection() => $_clearField(7);
   @$pb.TagNumber(7)
   InspectionResult ensureInspection() => $_ensure(6);
+
+  @$pb.TagNumber(8)
+  DeviceNameResult get deviceName => $_getN(7);
+  @$pb.TagNumber(8)
+  set deviceName(DeviceNameResult value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDeviceName() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDeviceName() => $_clearField(8);
+  @$pb.TagNumber(8)
+  DeviceNameResult ensureDeviceName() => $_ensure(7);
+}
+
+class DeviceNameCommand extends $pb.GeneratedMessage {
+  factory DeviceNameCommand({
+    $core.String? owner,
+    $core.String? deviceId,
+    $core.String? hostId,
+    DeviceNameAction? action,
+    $core.int? revision,
+    $core.String? name,
+    $core.String? requestId,
+  }) {
+    final result = create();
+    if (owner != null) result.owner = owner;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (hostId != null) result.hostId = hostId;
+    if (action != null) result.action = action;
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    if (requestId != null) result.requestId = requestId;
+    return result;
+  }
+
+  DeviceNameCommand._();
+
+  factory DeviceNameCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DeviceNameCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeviceNameCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'owner')
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'hostId')
+    ..aE<DeviceNameAction>(4, _omitFieldNames ? '' : 'action',
+        enumValues: DeviceNameAction.values)
+    ..aI(5, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'name')
+    ..aOS(7, _omitFieldNames ? '' : 'requestId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceNameCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceNameCommand copyWith(void Function(DeviceNameCommand) updates) =>
+      super.copyWith((message) => updates(message as DeviceNameCommand))
+          as DeviceNameCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DeviceNameCommand create() => DeviceNameCommand._();
+  @$core.override
+  DeviceNameCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DeviceNameCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeviceNameCommand>(create);
+  static DeviceNameCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get owner => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set owner($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOwner() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOwner() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get hostId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set hostId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHostId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHostId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  DeviceNameAction get action => $_getN(3);
+  @$pb.TagNumber(4)
+  set action(DeviceNameAction value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAction() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get revision => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set revision($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRevision() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRevision() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get name => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set name($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasName() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearName() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get requestId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set requestId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRequestId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRequestId() => $_clearField(7);
+}
+
+class DeviceNameResult extends $pb.GeneratedMessage {
+  factory DeviceNameResult({
+    $core.String? deviceId,
+    $core.String? requestId,
+    DeviceNameState? state,
+    $core.int? revision,
+    $core.String? name,
+  }) {
+    final result = create();
+    if (deviceId != null) result.deviceId = deviceId;
+    if (requestId != null) result.requestId = requestId;
+    if (state != null) result.state = state;
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  DeviceNameResult._();
+
+  factory DeviceNameResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DeviceNameResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeviceNameResult',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(2, _omitFieldNames ? '' : 'requestId')
+    ..aE<DeviceNameState>(3, _omitFieldNames ? '' : 'state',
+        enumValues: DeviceNameState.values)
+    ..aI(4, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceNameResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceNameResult copyWith(void Function(DeviceNameResult) updates) =>
+      super.copyWith((message) => updates(message as DeviceNameResult))
+          as DeviceNameResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DeviceNameResult create() => DeviceNameResult._();
+  @$core.override
+  DeviceNameResult createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DeviceNameResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeviceNameResult>(create);
+  static DeviceNameResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get deviceId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set deviceId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDeviceId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDeviceId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get requestId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set requestId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRequestId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRequestId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  DeviceNameState get state => $_getN(2);
+  @$pb.TagNumber(3)
+  set state(DeviceNameState value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasState() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearState() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get revision => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set revision($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRevision() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRevision() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get name => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set name($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasName() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearName() => $_clearField(5);
 }
 
 class InspectionCommand extends $pb.GeneratedMessage {
@@ -4170,6 +4459,155 @@ class InspectionCommand extends $pb.GeneratedMessage {
 
 /// A strict projection. Never include the Snapshot, provider configuration,
 /// task identifiers, prompts, profile names, URLs, file paths or credentials.
+/// Public description of an on-demand local ACP agent. No socket, endpoint,
+/// configured provider identifier, credentials or filesystem paths.
+class AcpService extends $pb.GeneratedMessage {
+  factory AcpService({
+    $core.String? name,
+    $core.String? title,
+    $core.String? version,
+    $core.int? protocolVersion,
+    $core.String? transport,
+    $core.bool? textPrompt,
+    $core.bool? cancellation,
+    $core.bool? modelReady,
+    $core.Iterable<$core.int>? supportedProtocolVersions,
+  }) {
+    final result = create();
+    if (name != null) result.name = name;
+    if (title != null) result.title = title;
+    if (version != null) result.version = version;
+    if (protocolVersion != null) result.protocolVersion = protocolVersion;
+    if (transport != null) result.transport = transport;
+    if (textPrompt != null) result.textPrompt = textPrompt;
+    if (cancellation != null) result.cancellation = cancellation;
+    if (modelReady != null) result.modelReady = modelReady;
+    if (supportedProtocolVersions != null)
+      result.supportedProtocolVersions.addAll(supportedProtocolVersions);
+    return result;
+  }
+
+  AcpService._();
+
+  factory AcpService.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AcpService.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AcpService',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'name')
+    ..aOS(2, _omitFieldNames ? '' : 'title')
+    ..aOS(3, _omitFieldNames ? '' : 'version')
+    ..aI(4, _omitFieldNames ? '' : 'protocolVersion',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'transport')
+    ..aOB(6, _omitFieldNames ? '' : 'textPrompt')
+    ..aOB(7, _omitFieldNames ? '' : 'cancellation')
+    ..aOB(8, _omitFieldNames ? '' : 'modelReady')
+    ..p<$core.int>(9, _omitFieldNames ? '' : 'supportedProtocolVersions',
+        $pb.PbFieldType.KU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcpService clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AcpService copyWith(void Function(AcpService) updates) =>
+      super.copyWith((message) => updates(message as AcpService)) as AcpService;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AcpService create() => AcpService._();
+  @$core.override
+  AcpService createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AcpService getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AcpService>(create);
+  static AcpService? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get name => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set name($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get title => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set title($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTitle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTitle() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get version => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set version($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVersion() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get protocolVersion => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set protocolVersion($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasProtocolVersion() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearProtocolVersion() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get transport => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set transport($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTransport() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTransport() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get textPrompt => $_getBF(5);
+  @$pb.TagNumber(6)
+  set textPrompt($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTextPrompt() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTextPrompt() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get cancellation => $_getBF(6);
+  @$pb.TagNumber(7)
+  set cancellation($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasCancellation() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearCancellation() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get modelReady => $_getBF(7);
+  @$pb.TagNumber(8)
+  set modelReady($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasModelReady() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearModelReady() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $pb.PbList<$core.int> get supportedProtocolVersions => $_getList(8);
+}
+
 class HostReport extends $pb.GeneratedMessage {
   factory HostReport({
     $core.String? defaultModel,
@@ -4178,6 +4616,7 @@ class HostReport extends $pb.GeneratedMessage {
     $core.bool? localSupported,
     $core.bool? localReady,
     HostWork? work,
+    AcpService? acp,
   }) {
     final result = create();
     if (defaultModel != null) result.defaultModel = defaultModel;
@@ -4186,6 +4625,7 @@ class HostReport extends $pb.GeneratedMessage {
     if (localSupported != null) result.localSupported = localSupported;
     if (localReady != null) result.localReady = localReady;
     if (work != null) result.work = work;
+    if (acp != null) result.acp = acp;
     return result;
   }
 
@@ -4210,6 +4650,8 @@ class HostReport extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'localReady')
     ..aE<HostWork>(6, _omitFieldNames ? '' : 'work',
         enumValues: HostWork.values)
+    ..aOM<AcpService>(7, _omitFieldNames ? '' : 'acp',
+        subBuilder: AcpService.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4283,6 +4725,17 @@ class HostReport extends $pb.GeneratedMessage {
   $core.bool hasWork() => $_has(5);
   @$pb.TagNumber(6)
   void clearWork() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  AcpService get acp => $_getN(6);
+  @$pb.TagNumber(7)
+  set acp(AcpService value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasAcp() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearAcp() => $_clearField(7);
+  @$pb.TagNumber(7)
+  AcpService ensureAcp() => $_ensure(6);
 }
 
 class InspectionResult extends $pb.GeneratedMessage {
@@ -8958,6 +9411,7 @@ class LinkState extends $pb.GeneratedMessage {
     $core.Iterable<LinkDelivery>? outgoing,
     $core.bool? refreshDirectory,
     $core.String? liveTopic,
+    DeviceProfile? renamedDevice,
   }) {
     final result = create();
     if (lease != null) result.lease = lease;
@@ -8968,6 +9422,7 @@ class LinkState extends $pb.GeneratedMessage {
     if (outgoing != null) result.outgoing.addAll(outgoing);
     if (refreshDirectory != null) result.refreshDirectory = refreshDirectory;
     if (liveTopic != null) result.liveTopic = liveTopic;
+    if (renamedDevice != null) result.renamedDevice = renamedDevice;
     return result;
   }
 
@@ -8994,6 +9449,8 @@ class LinkState extends $pb.GeneratedMessage {
         subBuilder: LinkDelivery.create)
     ..aOB(7, _omitFieldNames ? '' : 'refreshDirectory')
     ..aOS(8, _omitFieldNames ? '' : 'liveTopic')
+    ..aOM<DeviceProfile>(9, _omitFieldNames ? '' : 'renamedDevice',
+        subBuilder: DeviceProfile.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9079,6 +9536,17 @@ class LinkState extends $pb.GeneratedMessage {
   $core.bool hasLiveTopic() => $_has(7);
   @$pb.TagNumber(8)
   void clearLiveTopic() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  DeviceProfile get renamedDevice => $_getN(8);
+  @$pb.TagNumber(9)
+  set renamedDevice(DeviceProfile value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasRenamedDevice() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearRenamedDevice() => $_clearField(9);
+  @$pb.TagNumber(9)
+  DeviceProfile ensureRenamedDevice() => $_ensure(8);
 }
 
 class LinkDelivery extends $pb.GeneratedMessage {

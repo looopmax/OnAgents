@@ -124,6 +124,7 @@ impl ConversationStore {
     pub fn clear_account_controls(&mut self) -> Result<(), String> {
         let tx = self.conn.transaction().map_err(db)?;
         inspection::clear(&tx)?;
+        device_name::clear(&tx)?;
         tx.execute_batch("DELETE FROM settings_exchange; DELETE FROM settings_grant;")
             .map_err(db)?;
         tx.execute("DELETE FROM chat_outbox WHERE kind=?", [SETTINGS_KIND])

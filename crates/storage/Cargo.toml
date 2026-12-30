@@ -20,6 +20,10 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+system-configuration-sys = "0.6"
+
 [dev-dependencies]
 onagents-models.workspace = true
 tempfile.workspace = true

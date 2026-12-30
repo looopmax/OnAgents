@@ -26,6 +26,7 @@ enum Operation {
   CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
   ACCOUNT_LINK = 20; // Local foreground adapter only. Never a peer or model command.
   INSPECT_HOST = 21; // Local owner only. No remote control or task dispatch.
+  DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
 }
 message Command {
   uint32 version = 1;
@@ -50,6 +51,7 @@ message Command {
   InspectionCommand inspection = 20;
   TaskTools tools = 21; // START only, local single-member task. Omitted means no tools.
   string expected_recipient = 22; // Model shown for START, APPROVE, REVISE, RETRY or SUBMIT_INPUT.
+  DeviceNameCommand device_name = 23;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -408,6 +410,7 @@ message HostCapabilities {
   bool host_inspection = 6; // Ask another Host. Only executing Hosts can grant access.
   bool task_tools = 7; // Bounded calculation and lookup on approved documents.
   bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
+  bool device_naming = 9; // This local adapter supports same-account name requests.
 }
 message TaskRecipient {
   string binding = 1; // Opaque local revision, never a provider key.
@@ -433,6 +436,7 @@ message Snapshot {
   bool api_ready = 16; // Configured, not a connectivity test.
   bool api_default = 17;
   TaskRecipient task_recipient = 18;
+  AcpService acp = 19; // Absent on controllers and older Hosts.
 }
 message Reply {
   uint32 version = 1;
@@ -442,6 +446,39 @@ message Reply {
   ConversationView conversation = 5;
   LinkState account_link = 6;
   InspectionResult inspection = 7;
+  DeviceNameResult device_name = 8;
+}
+
+// Edits use the revision read from the owner, never a mutable display name.
+// The destination is the account device UUID plus its pinned fingerprint.
+enum DeviceNameAction {
+  CHECK_DEVICE_NAME = 0; // Poll one local request, no new network traffic.
+  REQUEST_DEVICE_NAME = 1;
+  SET_DEVICE_NAME = 2;
+}
+message DeviceNameCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3;
+  DeviceNameAction action = 4;
+  uint32 revision = 5; // SET only
+  string name = 6; // SET only
+  string request_id = 7; // CHECK only
+}
+enum DeviceNameState {
+  NAME_UNKNOWN = 0;
+  NAME_PENDING = 1;
+  NAME_READY = 2;
+  NAME_CONFLICT = 3;
+  NAME_UNAVAILABLE = 4;
+  NAME_EXPIRED = 5;
+}
+message DeviceNameResult {
+  string device_id = 1;
+  string request_id = 2;
+  DeviceNameState state = 3;
+  uint32 revision = 4;
+  string name = 5;
 }
 
 // An inspection never selects a chat. The inspector names a device and
@@ -475,6 +512,19 @@ enum HostWork {
 }
 // A strict projection. Never include the Snapshot, provider configuration,
 // task identifiers, prompts, profile names, URLs, file paths or credentials.
+// Public description of an on-demand local ACP agent. No socket, endpoint,
+// configured provider identifier, credentials or filesystem paths.
+message AcpService {
+  string name = 1;
+  string title = 2;
+  string version = 3;
+  uint32 protocol_version = 4;
+  string transport = 5;
+  bool text_prompt = 6;
+  bool cancellation = 7;
+  bool model_ready = 8; // Configuration check only, not an inference probe.
+  repeated uint32 supported_protocol_versions = 9; // Empty on older Hosts; use protocol_version.
+}
 message HostReport {
   string default_model = 1;
   bool api_default = 2;
@@ -482,6 +532,7 @@ message HostReport {
   bool local_supported = 4;
   bool local_ready = 5;
   HostWork work = 6;
+  AcpService acp = 7; // Only for a granted, unexpired status request.
 }
 message InspectionResult {
   string device_id = 1;
@@ -950,6 +1001,7 @@ message LinkState {
   repeated LinkDelivery outgoing = 6;
   bool refresh_directory = 7;
   string live_topic = 8; // Required on OPEN, opaque channel name. No replay.
+  DeviceProfile renamed_device = 9; // Local adapter only. Publish the committed name promptly.
 }
 message LinkDelivery {
   string delivery_id = 1;

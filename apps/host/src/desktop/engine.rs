@@ -1,7 +1,7 @@
 //! A single local inference, isolated from the scheduler and any other task.
 //! A dropped future closes the pipe and kills its child, including on timeout.
 use super::generation::Generation;
-use onagents_core::wire::AgentTuning;
+use onagents_core::{model_hint, wire::AgentTuning};
 use onagents_models::*;
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
@@ -357,9 +357,9 @@ async fn send_openai_stream(
     }
     let resp = req.send().await.map_err(|e| {
         if e.is_timeout() {
-            "模型接口请求超时，请稍后重试或调整超时设置。".to_string()
+            model_hint::TIMEOUT.to_string()
         } else {
-            "无法连接模型接口，请检查地址与网络后重试。".to_string()
+            model_hint::CONNECT.to_string()
         }
     })?;
     Ok(resp)
@@ -367,10 +367,11 @@ async fn send_openai_stream(
 
 fn model_http_error(status: u16) -> String {
     let hint = match status {
-        300..=399 => "已阻止重定向。请核实模型接口的最终地址。",
-        401 | 403 => "鉴权失败，请检查密钥与模型访问权限。",
-        404 => "未找到模型接口，请核对地址与模型名称。",
-        429 => "模型接口限流，请稍后重试或查看服务额度。",
+        300..=399 => return model_hint::REDIRECT.into(),
+        401 => return model_hint::UNAUTHORIZED.into(),
+        403 => return model_hint::FORBIDDEN.into(),
+        404 => return model_hint::NOT_FOUND.into(),
+        429 => return model_hint::RATE_LIMIT.into(),
         500..=599 => "模型服务暂时不可用，请稍后重试。",
         _ => "请检查模型设置及请求限制后重试。",
     };
@@ -445,7 +446,7 @@ pub async fn infer_openai(
         let Some(chunk) = resp
             .chunk()
             .await
-            .map_err(|_| "模型响应中断，请检查网络后重试。".to_string())?
+            .map_err(|_| model_hint::INTERRUPTED.to_string())?
         else {
             break;
         };

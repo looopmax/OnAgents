@@ -1,5 +1,7 @@
 """Check production dependency graphs and the Android process boundary."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path

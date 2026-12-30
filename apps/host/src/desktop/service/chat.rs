@@ -122,6 +122,31 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::DEVICE_NAME_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            let changed = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_device_name(
+                    owner,
+                    &roster,
+                    &from.id,
+                    body,
+                    self.harness.repository(),
+                    self.discovery.is_none(),
+                )?;
+            if let Some(device) = changed {
+                self.publish_device(&device);
+            }
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
         if msg.kind == onagents_storage::INSPECTION_KIND {
             if !SessionFile::load(&self.account_path)
                 .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
