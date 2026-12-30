@@ -196,6 +196,10 @@ python3 tool/check_android_client.py --create-member --check-isolation --check-c
 
 ### 0.6.0 双进程验证记录
 
+2026-12-30 在隔离的 Android 7.1 x86_64 模拟器上，从 +23 覆盖安装 +24。应用版本码 4024，GitHub 登录页显示本机已就绪，客户端与服务使用不同进程。用拒绝授权回调核对单例页面唤起与前后台恢复。这里没有使用真实 GitHub 身份。APK 的本机通道另通过五项 JVM、JNI 与 Rust 联测。
+
+模拟器没有 root 权限，安装包检查没有访问应用私有的 SQLite 锁。运行 `tool/check_embedded_android.sh` 在独立的临时目录执行 17 项嵌入和 8 项移动端测试。其中 `process_writer_survives_a_stale_engine_and_releases_on_background` 使用第二个系统进程。旧引擎离开后，新引擎仍持有写锁。应用进入后台释放锁后，第二个进程可打开库、读取原成员并释放锁，首个进程随后恢复。同一测试也在 Linux 通过。
+
 2026-12-28 在 Android 7.1（API 25）和 Android 11（API 30）两台 x86_64 AOSP 模拟器上运行了 `560f52a` 的 release 包。两端均通过上面的双向故障、前后台、手动停服和写锁冲突检查。Client 冻结时，系统能通过 `dumpsys activity service` 从服务主线程取得响应。Client 单独退出后重开，内核锁表显示唯一写入器的 PID 不变。单独终止服务后，原窗口恢复连接，新进程取得写锁，成员仍然存在。
 
 另在 Android 11 上单独终止 Client，不立即重启。约 60 秒后，系统服务记录和内核写锁都已消失。再次打开工作台后，设备名称、已保存成员和唯一写入器均恢复。Android 可能缓存已停止服务所在的进程，因此不能仅凭 PID 判断工作区是否仍在使用。

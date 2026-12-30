@@ -162,3 +162,62 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
         })
     );
 }
+
+// Run the same native test executable in a second OS process. No access
+// to an installed app directory, a debug key, or a rooted device is needed.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+#[test]
+fn process_writer_survives_a_stale_engine_and_releases_on_background() {
+    const PHASE: &str = "ONAGENTS_TEST_MOBILE_WRITER_PHASE";
+    const PREFIX: &str = "oa-writer-";
+    let mut host = Mobile::default();
+    if let Ok(phase) = std::env::var(PHASE) {
+        let cwd = std::env::current_dir().unwrap();
+        assert!(cwd
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with(PREFIX));
+        if phase == "held" {
+            assert_eq!(host.enter(&cwd), Err(Error::Storage));
+        } else {
+            assert_eq!(phase, "released");
+            let owner = host.enter(&cwd).unwrap();
+            assert_eq!(view(&mut host, owner).member.unwrap().name, "唯一写入者");
+            host.leave(owner).unwrap();
+        }
+        println!("writer probe complete");
+        return;
+    }
+    let dir = tempfile::Builder::new().prefix(PREFIX).tempdir().unwrap();
+    let compete = |phase| {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .current_dir(dir.path())
+            .env(PHASE, phase)
+            .args([
+                "--exact",
+                "tests::process_writer_survives_a_stale_engine_and_releases_on_background",
+                "--nocapture",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("writer probe complete"));
+    };
+    let old = host.enter(dir.path()).unwrap();
+    let owner = host.enter(dir.path()).unwrap();
+    assert_eq!(host.leave(old), Err(Error::Inactive));
+    assert!(send(&mut host, owner, &save("new", "唯一写入者"))
+        .error
+        .is_empty());
+    compete("held");
+    host.leave(owner).unwrap();
+    compete("released");
+    let again = host.enter(dir.path()).unwrap();
+    assert_eq!(view(&mut host, again).member.unwrap().name, "唯一写入者");
+    host.leave(again).unwrap();
+}
