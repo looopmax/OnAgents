@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ $# -gt 1 || ($# == 1 && $1 != --rust-only) ]]; then
-  echo 'usage: tool/check.sh [--rust-only]' >&2
+# The development suite uses synthetic identities and local services.
+unset SUPABASE_ACCESS_TOKEN SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL ONAGENTS_LIVE_SESSION
+if [[ $# -gt 1 || ($# == 1 && $1 != --rust-only && $1 != --skip-ohos) ]]; then
+  echo 'usage: tool/check.sh [--rust-only | --skip-ohos]' >&2
   exit 2
 fi
 
@@ -14,7 +16,7 @@ cargo test --workspace --locked
 case "$(uname -s)" in
   Linux|Darwin) ./tool/check_mobile_abi.sh ;;
 esac
-if [[ $# == 1 ]]; then
+if [[ ${1:-} == --rust-only ]]; then
   exec python3 tool/check_architecture.py --rust-only
 fi
 
@@ -65,6 +67,8 @@ fi
 python3 tool/check_architecture.py
 python3 tool/test_architecture.py
 python3 tool/test_progress.py
+python3 tool/check_docs.py
+python3 tool/test_docs.py
 python3 tests/integration/test_account_audit.py
 python3 tool/test_supabase_login.py
 python3 tool/test_android_signing.py
@@ -75,7 +79,9 @@ if [[ "$(uname -s)" == Linux ]]; then
     echo 'Skipping signed Linux update checks (install Python 3.11+ and cryptography per docs/release.md).'
   fi
 fi
-python3 tool/test_ohos_build.py
+if [[ ${1:-} != --skip-ohos ]]; then
+  python3 tool/test_ohos_build.py
+fi
 case "$(uname -s)" in
   Linux|Darwin) python3 tool/test_macos_build.py ;;
 esac

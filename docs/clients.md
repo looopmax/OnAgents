@@ -1,6 +1,6 @@
 # 六端客户端方案 · v0.6.0
 
-**当前交付**　Linux 完整包通过本机服务接入[多 Host 目录](hosts.md)，可邀请、核对、暂停、改址和撤销，并从[协作工作台](delivery.md)直接联系其他设备上的智能体。Android 正式入口通过 Binder 连接独立的 `:harness` 进程，由它运行共享 Rust Harness。见[移动接入与验证](mobile.md)和[前期实测矩阵](refactor-results.md)。[合成群聊](../examples/demo/README.md)单独运行。
+**当前交付**　Linux 完整包支持同账号协作和独立的[个人空间直连](delivery.md)。Android 通过 Binder 连接独立的 `:harness` 进程，负责前台消息、群调度与验收。桌面和移动端复用[聊天、历史检索和权限校验](memory.md#search)。Windows 已有兼容环境验证，macOS 和 iOS 的原生验收仍需苹果工具链与设备。鸿蒙适配暂缓。各平台验证条件见[平台验收矩阵](roadmap.md)。
 
 ## 交付原则
 
@@ -25,7 +25,7 @@ Flutter + Dart 统一实现客户端。跨端复用消息列表、任务卡、�
 | iOS | Flutter + Swift 插件 | Keychain、局域网许可、应用挂起 |
 | 鸿蒙 NEXT | 社区适配的 Flutter 引擎 + ArkTS 插件 | HUKS、SQLite、网络、HAP 签名和真机安装 |
 
-鸿蒙单独维护构建流水线。先确认社区引擎、Dart、系统 SDK 与插件的兼容组合，再锁定版本。缺失的插件通过平台通道接入 ArkTS。若引擎无法运行共享界面，需重新评审原生 ArkUI 实现成本，保留六端验收要求。
+鸿蒙复工时再核对社区引擎、Dart、系统 SDK 和插件的兼容组合。上述平台表描述构建方向和待验项目。
 
 ### 当前模块
 

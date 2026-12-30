@@ -12,7 +12,8 @@
 | 类型、交互定义和回答校验 | [core](../crates/core/src) | 校验控件与表单身份，拒绝未知行为 |
 | 一次运行的开始、推进、取消、暂停和结束 | [runtime](../crates/runtime/src) | Harness 持有活动任务，验证每次模型回调的归属 |
 | 任务状态、调用预算、授权和成员交接 | [scheduler](../crates/scheduler/src) | 事务内做决定，提交后交出可执行动作 |
-| 已验收对话的投影、折叠与节选 | [memory](../crates/memory/src/lib.rs) | 按完整问答对处理，完整历史仍保存在仓库 |
+| 已验收对话、私聊记忆建议与检索 | [memory](../crates/memory/src) 与 [会话库](../crates/storage/src/conversations) | memory 只处理文本与评分。会话库校验身份、聊天来源、群成员和记忆版本，控制只读预览和单次选用 |
+| 同账号消息与群调度 | [mail](../crates/mail/src)、[群协议](../crates/storage/src/conversations/groups.rs) 和 [群目标](../crates/storage/src/conversations/goals.rs) | mail 校验目录身份和收件信封。设备平台层保管登录会话。群调度和任务提交由当前调度设备在本机事务内处理 |
 | 提示词、调用类型、分词预算和模型返回值 | [models](../crates/models/src/lib.rs) | 共享调用约定与上下文裁剪。宿主选择实际推理后端 |
 | 本机计算和资料查找 | [工具清单](../crates/tools/src/registry.rs) 与 [调度器](../crates/scheduler/src/tools.rs) | 工具接收有界的整数或本次批准的文本快照，调度器控制多轮回送，桌面宿主固定本轮的模型接收方。见[执行过程](agent-loop.md#tools) |
 | 资料身份与读取 | [tools](../crates/tools/src/lib.rs) | 统一限制与 `FileAccess` 接口。Linux 的固定文件描述符实现需要显式启用 `linux-files` |
@@ -101,6 +102,8 @@ flowchart TB
 
 [架构检查](../tool/check_architecture.py)要求生产 Rust 工作区成员、应用与 Dart 包先登记依赖方向。单独的网络适配器不能链接工作区执行器，平台通道由 `packages/platform` 创建，Android 只有独立服务可以构造 `HarnessEndpoint`。接入新平台或模块时，同步核对依赖表和[反例测试](../tool/test_architecture.py)。这些静态检查覆盖依赖图、清单和典型源码写法，进程与授权边界还需实际故障测试。
 
+所有改动直接在 `main` 上开发。先用 `git status -sb` 检查本机改动，工作区干净时运行 `git pull --ff-only origin main`。推送前检查远端是否前进，保留已有提交和本机工作。日常构建和测试使用隔离环境，只有专门的管理命令才使用 Supabase 管理令牌。
+
 在仓库根目录执行。Rust 需要 1.85 或更新版本、Cargo 和 protoc。验证和打包脚本需要 Python 3.11+。构建 SQLite 适配器还需要 C 编译器。
 
 ```sh
@@ -112,12 +115,13 @@ cargo test --locked -p onagents-embedded -p onagents-mobile
 
 要把库交给其他 Rust 宿主，在完整仓库中运行 `python3 tool/build_harness.py`。脚本在新的工作区验证嵌入测试，将源码、锁文件、协议和测试打成 `dist/OnAgents-0.6.0-harness.tar.gz`。解压后可直接运行上面的前两条 Cargo 命令。普通包没有应用工程、网络发现和推理引擎。加上 `--with-hosts` 生成 `OnAgents-0.6.0-harness-hosts.tar.gz`，包括可选网络适配器和可脱离 Linux 入口运行的 QUIC 集成测试。详见[独立源码包说明](../crates/README.md)。
 
-[架构检查](../tool/check_architecture.py)检查 Cargo 本地依赖、传递依赖、共享库里的系统调用入口、Dart 包引用与示例隔离。完整检查另需 Flutter、Dart 和 OpenSSL，执行 `./tool/check.sh`。可选的 [代码生成比对](../tool/check_protos.sh)需要 [protoc_plugin](../protocols/README.md)。
+[架构检查](../tool/check_architecture.py)检查 Cargo 本地依赖、传递依赖、共享库里的系统调用入口、Dart 包引用与示例隔离。完整检查另需 Flutter、Dart 和 OpenSSL。当前暂缓鸿蒙适配，运行 `./tool/check.sh --skip-ohos`。无参数时仍会覆盖原有全部平台检查。脚本在启动子进程前清除管理令牌、服务密钥、数据库连接串与真实账号会话。使用 `python3 tool/check_docs.py` 离线复核文档内的仓库链接和锚点。可选的 [代码生成比对](../tool/check_protos.sh)需要 [protoc_plugin](../protocols/README.md)。
 
 ```sh
 rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin \
-  aarch64-linux-android aarch64-apple-ios aarch64-unknown-linux-ohos
-./tool/check_portable.sh
+  aarch64-linux-android aarch64-apple-ios
+./tool/check_portable.sh x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin \
+  aarch64-linux-android aarch64-apple-ios
 ```
 
 [六目标脚本](../tool/check_portable.sh)逐一构建 Rust 库，也可只传一个目标。要运行 Android 测试，需 adb、NDK、API 24 以上的测试设备，并安装对应的 Rust 目标。示例采用 x86-64 模拟器，ARM64 设备使用 `aarch64-linux-android`。
