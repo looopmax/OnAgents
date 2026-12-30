@@ -96,7 +96,7 @@ class MacBundle(unittest.TestCase):
                                       "anon_key": "sb_publishable_test"}))
         log = self.build("--release", slices="x86_64 arm64", ONAGENTS_AUTH_CONFIG=str(config),
                          ONAGENTS_MACOS_SIGN_IDENTITY="Test identity", HOST_FEATURES="inference")
-        self.assertIn(f"--dart-define-from-file={config}", log[1])
+        self.assertIn(f"--dart-define-from-file={config.resolve()}", log[1])
         builds = [row for row in log if row[:2] == ["cargo", "build"]]
         self.assertEqual(len(builds), 2)
         for build in builds:

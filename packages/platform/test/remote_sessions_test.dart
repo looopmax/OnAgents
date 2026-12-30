@@ -59,7 +59,7 @@ void main() {
         expect(sessions.length, 1);
         expect(sessions.first.sessionUid, 's_abc');
         expect(sessions.first.sequence, 4);
-        expect(
+        await expectLater(
           () => client.sendContinuation('s_missing', 'hi'),
           throwsA(isA<StateError>()),
         );
