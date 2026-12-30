@@ -26,6 +26,10 @@ def stop(child):
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    fixture = AccountFixture
+    if os.environ.get("ONAGENTS_TEST_POSTGREST") == "1":
+        from postgrest_fixture import PostgrestFixture
+        fixture = PostgrestFixture
     audit = AccountAudit()
     for category, marker in (
         ("agent instructions", "仅供本机使用的指令"),
@@ -37,12 +41,17 @@ def main():
         ("group draft", "本机草稿"),
         ("mobile draft", "未发送的草稿"),
         ("mobile message", "检查这个测试句子"),
+        ("private passphrase", "蓝松"),
+        ("private follow-up", "刚才的代号是什么"),
+        ("group reply", "请仅回复“收到”"),
+        ("group member instructions", "只用一句中文回答"),
         ("offline draft", "暂时断网，等我确认后再发"),
     ):
         audit.protect(category, marker)
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \
-            AccountFixture(audit) as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
-        homes = {name: Path(tmp) / name for name in ("A", "B", "C")}
+            fixture(audit) as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
+        single = os.environ.get("ONAGENTS_TEST_SINGLE_DESKTOP") == "1"
+        homes = {name: Path(tmp) / name for name in (("B",) if single else ("A", "B", "C"))}
         sessions, sockets, processes = {}, {}, {}
         audit.protect("local path", tmp)
         audit.protect("provider endpoint", ai.url)
@@ -56,6 +65,8 @@ def main():
         # Keep ordinary DM tests honest: sender A starts without any model.
         members = ("A", "B") if os.environ.get("ONAGENTS_TEST_GROUP_MEMBERS") == "1" else ("B",)
         for name in members:
+            if name not in homes:
+                continue
             if model:
                 destination = homes[name] / ".local/share/onagents"
                 destination.mkdir(parents=True, mode=0o700)
@@ -90,17 +101,24 @@ def main():
             sockets[name] = str(socket)
         for name in homes:
             start(name)
-        for field in ("access_token", "refresh_token"):
-            assert sessions["A"][field] != sessions["B"][field]
         owners = {name: s["user_id"] for name, s in sessions.items()}
-        assert owners["A"] == owners["B"] != owners["C"]
+        if not single:
+            for field in ("access_token", "refresh_token"):
+                assert sessions["A"][field] != sessions["B"][field]
+            assert owners["A"] == owners["B"] != owners["C"]
         print(json.dumps({"sockets": sockets, "owners": owners}), flush=True)
         for line in sys.stdin:
             request = json.loads(line)
             action = request["action"]
             if action == "controller":
                 owner = "other" if request.get("other") else "shared"
-                result = str(fx.sign_in(Path(tmp) / "controller" / owner, owner))
+                profile = fx.sign_in(Path(tmp) / "controller" / owner, owner)
+                if owner == "shared":
+                    credentials = json.loads(profile.read_text())
+                    assert credentials["user_id"] == owners["B"]
+                    for field in ("access_token", "refresh_token"):
+                        assert credentials[field] != sessions["B"][field]
+                result = str(profile)
             elif action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True

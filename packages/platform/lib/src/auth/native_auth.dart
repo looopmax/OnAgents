@@ -245,12 +245,9 @@ ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">è¿
 /// verifier never cross the Harness channel. Only Android owns app links.
 class ChannelAuth extends NativeAuth {
   ChannelAuth.android({
-    // The production project accepts the desktop loopback URI. Opt into app
-    // links only after the custom return URI is registered and verified.
-    bool loopback = const bool.fromEnvironment(
-      'onagents_android_loopback',
-      defaultValue: true,
-    ),
+    // Our project allowlists the app URI. Only test projects without this
+    // registration need to opt into a device-local browser listener.
+    bool loopback = const bool.fromEnvironment('onagents_android_loopback'),
     int port = 53682,
   }) : this._(android: true, loopback: loopback, port: port);
 

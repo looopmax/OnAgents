@@ -320,6 +320,9 @@ test('HTTP handler enforces JWT via Supabase Auth and serves health/CORS', async
   assert.equal(opt.status, 204);
   const health = await handler(new Request('http://local/functions/v1/coordinator/health'));
   assert.equal(health.status, 200);
+  const status = await health.json();
+  assert.match(status.build, /^[0-9a-f]{64}$/);
+  assert.deepEqual(status, { ok: true, service: 'onagents-coordinator', build: status.build });
 
   const noAuth = await handler(new Request('http://local/functions/v1/coordinator', { method: 'POST', body: '{"action":"group.list"}' }));
   assert.equal(noAuth.status, 401);

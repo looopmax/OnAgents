@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_REF="${1:-ayfuibribjgawvkhyxpj}"
+MANAGED_PROJECT="ayfuibribjgawvkhyxpj"
+PROJECT_REF="${1:-$MANAGED_PROJECT}"
 ROOT_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT_DIR"
+
+# This project's early SQL Editor history is split across several entries.
+# A blanket db push can attempt to replay the already installed schema.
+if [[ "$PROJECT_REF" == "$MANAGED_PROJECT" && "${SKIP_DB_PUSH:-0}" != 1 ]]; then
+  exec python3 tool/rollout_supabase.py --apply \
+    --snapshot-dir "$HOME/onagents-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+fi
 
 if ! command -v supabase >/dev/null 2>&1; then
   echo "supabase CLI not found. Run: brew install supabase" >&2

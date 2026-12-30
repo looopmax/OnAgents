@@ -5,6 +5,9 @@
   "scripts": {
     "test": "node --test tests/*.test.ts",
     "sync": "node scripts/sync-function.mjs",
+    "check:sync": "node scripts/sync-function.mjs --check",
+    "plan:cloud": "python3 ../../tool/rollout_supabase.py",
+    "verify:cloud": "python3 ../../tool/rollout_supabase.py --verify",
     "deploy:cloud": "bash scripts/deploy-cloud.sh"
   }
 }

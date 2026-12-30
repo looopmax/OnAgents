@@ -1,3 +1,4 @@
+import { coordinatorBuild } from './release.ts';
 import { verifiedGithubUser } from './github.ts';
 import type { GroupStore } from './store.ts';
 import { CoordinatorService } from './service.ts';
@@ -53,7 +54,7 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
 
     const url = new URL(req.url);
     if (req.method === 'GET' && (url.pathname.endsWith('/health') || url.pathname === '/')) {
-      return jsonResponse(200, { ok: true, service: 'onagents-coordinator' });
+      return jsonResponse(200, { ok: true, service: 'onagents-coordinator', build: coordinatorBuild });
     }
     if (req.method !== 'POST') {
       return jsonResponse(405, { ok: false, code: 'METHOD_NOT_ALLOWED', message: 'use POST' });

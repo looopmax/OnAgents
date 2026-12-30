@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-group-members">
+<html lang="zh-CN" data-edition="2026-12-30-17">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">91</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">62</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">24</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">47</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">91</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">62</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">27</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">2</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">47</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -462,23 +462,23 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="AUTH-02" data-stage="1" data-base="hold" data-view="hold" data-label="需权限">
+<article class="task" data-id="AUTH-02" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-AUTH-02"></label>
   <details>
-    <summary><span class="topic" id="t-AUTH-02">在 Supabase 关闭邮箱登录</span><span class="status">需权限</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-AUTH-02">在 Supabase 关闭邮箱登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>客户端只显示 GitHub。上次核对线上项目时，邮箱登录仍开放。需要在安全环境配置 Supabase 项目管理权限。</p><p><b>验收</b>确认 GitHub 首次授权成功，关闭 Email 后重新读取公开配置，核对只有 GitHub 启用，新老用户都能正常进入。</p>
-      <div class="sources"><span class="id">AUTH-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>已关闭邮箱。管理端和公开接口均确认只启用 GitHub。</p><p><b>验收</b>复测新老用户授权登录，并在原用户的第二台设备上独立登录。</p>
+      <div class="sources"><span class="id">AUTH-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="AUTH-03" data-stage="1" data-base="hold" data-view="hold" data-label="需权限">
+<article class="task" data-id="AUTH-03" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-AUTH-03"></label>
   <details>
-    <summary><span class="topic" id="t-AUTH-03">登记并验证 Android 原生回调地址</span><span class="status">需权限</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-AUTH-03">登记并验证 Android 原生回调地址</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>需要项目管理权限。当前默认包通过手机自己的回环地址返回，原生回跳是支持进程恢复的额外路径。</p><p><b>验收</b>在 Supabase 保留原有地址，添加 dev.looopmax.onagents://auth/callback。确认同意和拒绝都回到原应用，进程回收后仍可恢复有效授权。</p>
-      <div class="sources"><span class="id">AUTH-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>已保留原白名单并登记 dev.looopmax.onagents://auth/callback。两种拒绝授权回调均通过，+17 默认使用 Android 原生地址。</p><p><b>验收</b>手机上分别同意和拒绝授权，确认自动返回。授权中途回收应用后，只能恢复匹配的有效请求。</p>
+      <div class="sources"><span class="id">AUTH-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -487,8 +487,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-04">用同一账号在两台真机登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 和 Android 模拟器已使用同一个测试账号联调。退出 Linux 后，Android 进程重启仍能恢复。线上双端还需分别授权。</p><p><b>验收</b>两台设备分别登录，同一用户拥有两份独立会话。退出 A 后，B 能继续使用、刷新、重启恢复，A 重开仍未登录。</p>
-      <div class="sources"><span class="id">AUTH-04</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>Linux 与 Android 模拟器通过本地测试身份分别完成 PKCE。手机主动退出后重开仍需登录，电脑重启后自动续期。手机再次登录后恢复原群与历史。</p><p><b>验收</b>由同一 GitHub 用户在两台真实设备上独立登录。手机退出不影响电脑续期和重启，重开手机仍需登录。</p>
+      <div class="sources"><span class="id">AUTH-04</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -664,8 +664,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-11">真机验证同账号自动发现与离线状态</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>这是第一阶段通过验收的必要步骤。</p><p><b>验收</b>A、B 分别完成 GitHub 登录，各建同名成员。互相发现后改名、断网超过 50 秒并恢复，核对归属、在线状态和重复记录。</p>
-      <div class="sources"><span class="id">HOST-11</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>Android 模拟器发现 Linux 上的两名成员。电脑显示手机上下线，手机再次登录后仍只有一台对应设备。</p><p><b>验收</b>先在 Linux 与 Android 独立授权、改名、断网超过 50 秒再恢复。另用两台完整 Host 各建同名成员，检查归属和重复记录。</p>
+      <div class="sources"><span class="id">HOST-11</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -801,8 +801,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-13">从一台真机私聊另一台真机的 Agent</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>A 和 B 使用同一真实 GitHub 账号、不同网络。由 B 的模型连续回答两轮，切断网络再恢复，核对来源、顺序、取消和重发。</p>
-      <div class="sources"><span class="id">GROUP-13</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>隔离环境的 Android 模拟器与 Linux +17 通过两轮私聊。手机返回前台后，桌面 Qwen3-1.7B 记得第一轮的代号。</p><p><b>验收</b>同一个 GitHub 账号在不同网络用真机登录。手机向电脑发两轮消息，断网恢复后核对来源、顺序、取消与重发。</p>
+      <div class="sources"><span class="id">GROUP-13</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -811,8 +811,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-14">在两台真机跨 Host 建群并双向发言</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>两端成员进入同一群，双方各指定对面的成员发言。断网恢复、移除成员后检查消息顺序与权限。</p>
-      <div class="sources"><span class="id">GROUP-14</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>Android 模拟器建群，Linux 上运行两名成员。两端分别点名并核对四条消息。移除成员后历史保留，失效点名被清除。另有两台 Linux Host 隔离联测。</p><p><b>验收</b>先在手机和电脑复测同一流程。另用两台独立执行 Host，各自提供一名成员，双方分别点名对方，断线恢复并检查移除后的权限。</p>
+      <div class="sources"><span class="id">GROUP-14</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -903,13 +903,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="BOUND-07" data-stage="7" data-base="hold" data-view="hold" data-label="需权限">
+<article class="task" data-id="BOUND-07" data-stage="7" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-BOUND-07"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-07">部署 0006 至 0008 和对应的协调器函数</span><span class="status">需权限</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-07">部署 0006 至 0008 和对应的协调器函数</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>历史云端记录至 0005。当前环境缺少项目管理和数据库部署凭据，线上版本未验收。</p><p><b>验收</b>核对线上版本和备份，应用迁移与函数后复测会话来源、设备状态与撤销、任务租约、重复提交和越权操作。</p>
-      <div class="sources"><span class="id">BOUND-07</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>生产库已应用三项迁移，协调器 v4 与本地源码一致。14 张表的 GitHub 限制、设备撤销策略、活动字段和服务权限均已在线复核。5 条未登录访问全部返回 401。</p><p><b>验收</b>已验证结构、权限和部署版本。登录后还需用真实设备验证撤销、任务租约、重复提交和越权操作。</p>
+      <div class="sources"><span class="id">BOUND-07</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>

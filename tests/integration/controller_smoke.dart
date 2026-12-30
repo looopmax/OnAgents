@@ -1,6 +1,7 @@
 // Run via tool/check_controller.sh. The HTTP client, foreground adapter,
 // binary framing, SQLite journals, signing and relay encryption are real.
-// Auth, the coordinator and inference services use local, isolated fixtures.
+// --one-desktop tests two members on a single execution Host. Auth is
+// synthetic. The coordinator, database and model can be the real local stack.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -14,6 +15,8 @@ import 'account_smoke.dart' show save, until;
 import 'smoke_support.dart' show check, log;
 import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
+
+part 'phone_desktop_smoke.dart';
 
 class _Port extends AccountTransport {
   _Port(this.process)
@@ -104,12 +107,18 @@ class _Port extends AccountTransport {
 }
 
 Future<void> main(List<String> args) async {
+  final single = args.length == 3 && args[1] == '--one-desktop';
+  if (!single && args.length != 2) {
+    throw ArgumentError(
+      'usage: controller_smoke.dart HOST [--one-desktop] ABI',
+    );
+  }
   final dir = await Directory.systemTemp.createTemp('oa-device-');
-  final process = await Process.start('python3', [
-    '-B',
-    'account_cluster.py',
-    File(args.first).absolute.path,
-  ]);
+  final process = await Process.start(
+    'python3',
+    ['-B', 'account_cluster.py', File(args.first).absolute.path],
+    environment: {'ONAGENTS_TEST_SINGLE_DESKTOP': single ? '1' : '0'},
+  );
   final port = _Port(await Process.start(args.last, [dir.path]));
   final stderrPump = process.stderr
       .transform(utf8.decoder)
@@ -147,6 +156,10 @@ Future<void> main(List<String> args) async {
     final owners = (config['owners'] as Map).cast<String, String>();
     ConversationClient desktop(String n) =>
         ConversationClient(NativeTransport('', sockets[n]!), owners[n]!);
+    if (single) {
+      await _exercisePhoneDesktop(await login(), desktop('B'), port, response);
+      return;
+    }
     final a = desktop('A'), b = desktop('B');
     await response({'action': 'configure', 'host': 'A'});
     await save(a, '主编');

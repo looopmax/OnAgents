@@ -397,6 +397,9 @@ class AccountFixture:
             raise RuntimeError("AccountFixture must be entered before use")
         return f"http://127.0.0.1:{self._server.server_port}"
 
+    def _issue_access(self, user_id: str) -> str:
+        return secrets.token_urlsafe(32)
+
     def sign_in(self, home: Path, owner: str) -> Path:
         """Create/return this owner's Host session at the supplied HOME."""
         if self._server is None:
@@ -410,7 +413,7 @@ class AccountFixture:
                 "app_metadata": {"provider": "github"},
                 "identities": [{"provider": "github"}],
             }
-            access_token = secrets.token_urlsafe(32)
+            access_token = self._issue_access(user_id)
             refresh_token = secrets.token_urlsafe(32)
             self._tokens[access_token] = owner
             self._refresh_tokens[refresh_token] = (owner, access_token)

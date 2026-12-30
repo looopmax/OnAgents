@@ -6,7 +6,7 @@
 
 ![Linux 实机 GitHub 登录页](screenshots/github-login.png)
 
-Android 也只显示 GitHub 入口。默认在手机上接收回调，完成浏览器授权后点击「返回 OnAgents」或切回应用。授权时请保持客户端运行。如果系统回收了客户端，重新发起一次授权即可。取消登录会结束等待，迟到的授权结果不会覆盖新会话。
+Android 只显示 GitHub 入口。从 +17 起，系统浏览器完成授权后，通过应用的专用地址唤回 OnAgents。系统询问是否打开应用时请选择 OnAgents。客户端会检查本次登录请求的有效期和项目，然后自动兑换会话。取消登录后，迟到的授权结果不能覆盖新会话。
 
 <img src="screenshots/github-android.png" alt="Android 7.1 模拟器上的 GitHub 登录和本机 Harness 状态" width="320">
 

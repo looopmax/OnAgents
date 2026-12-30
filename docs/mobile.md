@@ -143,7 +143,7 @@ flutter pub get --enforce-lockfile
 flutter build apk --release --split-per-abi --no-pub --dart-define-from-file="$config"
 ```
 
-在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，本机 Harness 状态可以在登录前查看。默认用同一手机的回环地址接收浏览器回跳，与内测包一致。确认项目已登记并允许原生回跳后，可在上述命令中增加 `--dart-define=onagents_android_loopback=false`，由 `MainActivity` 接收授权响应。两种模式的移动凭据都由客户端管理，不通过 Binder 传给服务。
+在打包时提供[项目地址和 Publishable Key](supabase-account.md#4-配置-github-登录)。登录页只提供 GitHub 授权，登录前可查看本机 Harness 状态。+17 起默认通过 `dev.looopmax.onagents://auth/callback` 返回单例 `MainActivity`。授权期间仅将有时限的 PKCE 请求放在客户端加密存储，回调只交给登录模块。移动凭据不通过 Binder 传给服务。未登记自定义地址的独立开发项目可用 `--dart-define=onagents_android_loopback=true` 启用设备本地监听。
 
 [Gradle](../apps/client/android/app/build.gradle.kts) 在 `preBuild` 前调用 [构建脚本](../tool/build_android.py)。Cargo 从锁文件构建 Rust 和随包 SQLite，NDK 将静态库与 JNI 链接成各 ABI 对应的 `libonagents_mobile.so`。不需要预先复制二进制。输出在 `apps/client/build/app/outputs/flutter-apk/`。单架构示例为 `flutter build apk --release --target-platform android-arm64`。当前 release 构建使用开发签名，只供内部测试。
 
@@ -173,7 +173,9 @@ python3 tool/check_android_client.py --create-member
 
 2026-12-29 在 [Android 7.1（API 25）](screenshots/github-android.png) 和 [Android 11（API 30）](screenshots/github-android-11.png) 两台 x86_64 模拟器上安装了使用本机回调的 release APK。两端都通过了 `--check-login`，确认只有 GitHub 登录入口、本机 Harness 在独立进程中就绪、回跳复用原 Activity，切换前后台后仍显示未登录状态。两台测试镜像都没有 root 权限，本次未检查内核锁表。
 
-在 Android 7.1 上还点击了「使用 GitHub 登录」，由系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。
++17 的 x86_64 签名交付包在全新 Android 7.1 模拟器验证了原生回调。打开系统浏览器后分别在应用存活和进程终止时模拟拒绝授权，客户端均能接回并显示重试提示。另在[隔离测试包](roadmap.md#android-控制端与一台-linux-电脑)上核对了手机主动退出、Linux 自动续期、重新登录后的设备归属与聊天记录。线上真实身份的两次授权仍需本人完成。
+
+此前的回环回调版本在 Android 7.1 上点击了「使用 GitHub 登录」，由系统浏览器打开授权地址。测试从浏览器向手机本机回调发送拒绝授权的响应，点击「返回 OnAgents」后原客户端显示重试提示，两个进程的 PID 都保持不变。这次测试没有使用真实 GitHub 账号。
 
 另用隔离测试包验证了 Android 7.1 和 Linux 的双端会话。测试包只向专用回环服务发起授权，使用同一个虚构 GitHub 身份。两端各自兑换一次性授权码，得到不同的会话。Linux 退出并重启后停留在登录页，Android 结束进程、重新启动后仍可从密钥库保护的存储恢复，向测试服务核验原会话并进入工作台。Android 随后退出，测试服务确认没有剩余会话。交付包仍要求 HTTPS 授权地址，不包含测试服务配置。真实 GitHub 同意授权和 ARM64 真机测试仍待完成。
 

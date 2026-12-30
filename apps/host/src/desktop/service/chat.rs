@@ -2,6 +2,7 @@
 //! and history; no remote command has a path to a filesystem operation.
 use super::*;
 use onagents_network::directory::chat_key;
+use onagents_runtime::ChatHistory;
 use onagents_storage::{GroupDirectory, IncomingChat};
 
 fn clock_seconds() -> u64 {
@@ -50,9 +51,14 @@ impl Host {
         let provider = self.chat_provider(&job.agent);
         let env = self.provider_conditions(&Command::default(), &provider);
         let activity = format!("chat-{}", job.sequence);
+        let history = if job.thread.starts_with("group/") {
+            ChatHistory::Group(&job.history)
+        } else {
+            ChatHistory::Direct(&job.history)
+        };
         match self
             .harness
-            .begin_chat(&activity, &job.agent, &job.history, &job.text, env)
+            .begin_chat(&activity, &job.agent, history, &job.text, env)
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Conversation {
@@ -313,9 +319,14 @@ impl Host {
         let provider = self.chat_provider(&agent);
         let env = self.provider_conditions(&Command::default(), &provider);
         let activity = format!("inbox-{}", job.request);
+        let history = if job.group.is_some() {
+            ChatHistory::Group(&job.history)
+        } else {
+            ChatHistory::Direct(&job.history)
+        };
         match self
             .harness
-            .begin_chat(&activity, &agent, &job.history, &job.text, env)
+            .begin_chat(&activity, &agent, history, &job.text, env)
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Incoming {

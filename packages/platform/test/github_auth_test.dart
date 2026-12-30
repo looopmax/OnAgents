@@ -852,19 +852,19 @@ void main() {
       );
     }
 
-    test('Android defaults to the verified device-local GitHub return', () {
+    test('Android defaults to the registered native GitHub return', () {
       final native = ChannelAuth.android();
       addTearDown(native.dispose);
       expect(
         native.redirect.toString(),
-        'http://127.0.0.1:53682/auth/callback',
+        'dev.looopmax.onagents://auth/callback',
       );
     });
 
     test(
       'app links recover only with the matching encrypted pending login',
       () async {
-        final native = ChannelAuth.android(loopback: false);
+        final native = ChannelAuth.android();
         final auth = login(native: native);
         callback = '${native.redirect}?code=unsolicited';
         expect(await auth.restore(), isFalse);

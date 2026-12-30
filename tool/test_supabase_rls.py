@@ -126,6 +126,22 @@ class Cluster(object):
             )
         return proc
 
+    def bootstrap(self):
+        """Minimal Supabase roles and Auth functions for isolated tests."""
+        self.psql(
+            "CREATE ROLE anon NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
+            "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
+            "CREATE ROLE service_role NOLOGIN NOSUPERUSER BYPASSRLS;\n"
+            "CREATE SCHEMA auth;\n"
+            "CREATE TABLE auth.users (id uuid primary key);\n"
+            "GRANT USAGE ON SCHEMA auth TO authenticated, anon;\n"
+            "GRANT SELECT ON auth.users TO authenticated;\n"
+            "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS "
+            "$$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;\n"
+            "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS "
+            "$$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;\n"
+        )
+
     def as_role(self, role, sub, body, expect_ok=True, claims=None):
         claim = "SET LOCAL request.jwt.claim.sub = '{}';\n".format(sub) if sub else ""
         if sub:
@@ -172,19 +188,7 @@ def main():
         cluster.start()
         c = cluster
 
-        c.psql(
-            "CREATE ROLE anon NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
-            "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
-            "CREATE ROLE service_role NOLOGIN NOSUPERUSER BYPASSRLS;\n"
-            "CREATE SCHEMA auth;\n"
-            "CREATE TABLE auth.users (id uuid primary key);\n"
-            "GRANT USAGE ON SCHEMA auth TO authenticated, anon;\n"
-            "GRANT SELECT ON auth.users TO authenticated;\n"
-            "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS "
-            "$$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;\n"
-            "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS "
-            "$$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;\n"
-        )
+        c.bootstrap()
         roles = lines(c.psql(
             "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls FROM pg_roles "
             "WHERE rolname IN ('anon', 'authenticated') ORDER BY rolname;"

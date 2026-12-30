@@ -47,38 +47,44 @@ supabase functions serve coordinator --no-verify-jwt --yes
 
 ## 云端部署
 
-目标云端项目：`ayfuibribjgawvkhyxpj`（`https://ayfuibribjgawvkhyxpj.supabase.co`）。
+使用仓库根目录下的 [发布工具](../../tool/rollout_supabase.py) 更新现有项目 `ayfuibribjgawvkhyxpj`。工具只向 `api.supabase.com` 发送管理凭据，拒绝重定向。账户、客户端、编译流程和测试不需要管理令牌。
 
-需要用户本人在本机登录 CLI（或提供 DB 连接串）执行：
+### 预检与发布
 
-```bash
-supabase login
-# 一键：已有 0001 和 0002 时应用 0003–0008 迁移（或设 SUPABASE_DB_URL 用 psql）+ sync + functions deploy
-npm run deploy:cloud --workspace apps/coordinator 2>/dev/null || (cd apps/coordinator && npm run deploy:cloud)
-# 等价手动命令：
-supabase link --project-ref ayfuibribjgawvkhyxpj
-supabase db push --yes
-node apps/coordinator/scripts/sync-function.mjs
-supabase functions deploy coordinator --project-ref ayfuibribjgawvkhyxpj --no-verify-jwt
-# 云端地址：https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator
-```
-
-迁移清单（全部幂等）：
-
-1. `20261229000100_supabase_account_punch.sql`
-2. `20261229000200_agent_groups.sql`（+ 后续 group_events check 修复）
-3. `20261229000300_harden_table_grants.sql`：显式最小化表权限（`punch_signals` 不可 UPDATE 等）。本地与云端均已应用。
-4. `20261229000400_global_coordinator.sql`：协调器字段、`coordinator_commit` / `coordinator_sweep_expired` RPC、Realtime publication，以及群表单写入方 REVOKE。本地与云端均已应用并实测通过。注意：云端通过 MCP 分步应用时迁移版本号记录为自动时间戳（名称对应 `harden_table_grants`、`global_coordinator_schema`、`global_coordinator_commit_rpc`、`global_coordinator_sweep_rpc`），SQL 内容与本文件等价且幂等；若本地 `supabase db push` 提示 0003/0004 待应用，可执行 `supabase migration repair --status applied 20261229000300 20261229000400` 对齐记录。
-
-也可以在 Dashboard → SQL Editor 手动粘贴执行 `000300` 与 `000400` 两个 SQL 文件（内容完全幂等），再执行上面的 `supabase functions deploy` 命令。
-
-当前本机已完成 `supabase login`（CLI 凭证存储），并在 `~/.zshrc` 配置了全局环境变量 `SUPABASE_ACCESS_TOKEN`，后续更新代码直接运行：
+1. 通过受保护的环境配置临时注入 `SUPABASE_ACCESS_TOKEN`。仅给目标项目读写迁移、读取数据库结构与备份、读写 Auth 配置及 Edge Functions 所需权限。发布完成后移除并撤销临时授权。不要放入 shell 启动文件。
+2. 在 `~/.config/onagents/supabase.json`（或 `$XDG_CONFIG_HOME/onagents/supabase.json`）指定目标项目地址和 publishable key。客户端配置与管理凭据分开。
+3. 以下命令应先在不携带管理令牌的构建环境运行。使用 Node.js 24、Python 3.11+ 和 PostgreSQL 17，PG 工具可通过 `PG_BIN` 指定。
 
 ```bash
-cd apps/coordinator
-npm test && npm run sync
-SKIP_DB_PUSH=1 npm run deploy:cloud
+(cd apps/coordinator && npm run sync && npm run check:sync && npm test)
+python3 tool/test_supabase_rls.py
+python3 tool/test_rollout_supabase.py
 ```
+
+4. 在带管理权限的发布环境先运行只读计划。核对目标、备份和变更范围，确认没有遗漏恢复步骤，再单独执行发布命令。
+
+```bash
+python3 tool/rollout_supabase.py
+# 按需发布。目录必须在仓库以外且尚未创建。
+python3 tool/rollout_supabase.py --apply --snapshot-dir "$HOME/onagents-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+python3 tool/rollout_supabase.py --verify
+python3 tool/supabase_login.py --check
+python3 tool/configure_github_auth.py --verify-returns
+```
+
+在 `apps/coordinator` 中也可用 `npm run plan:cloud` 与 `npm run verify:cloud` 只读检查。默认项目的 `npm run deploy:cloud` 使用上述定向发布流程，必要时在 `$HOME/onagents-backups` 生成结构快照。单独指定其他项目或设置 `SKIP_DB_PUSH=1` 仍沿用原有 Supabase CLI 流程，不用于本次复核。
+
+旧项目的 `0003` 和 `0004` 曾拆分发布。通过 [系统目录查询](../../tool/supabase_rollout.sql) 同时核对权限、策略、函数体、约束和迁移记录，版本号由管理 API 分配。只应用尚未执行且前置条件完整的 `0006` 至 `0008`。发现历史和实际结构冲突时先调查，不自动修复迁移记录。全新项目须先按[迁移清单](../../docs/supabase-account.md)初始化。
+
+授权白名单保留旧值，确认两条返回地址有效后再迁移。管理 API 每次提交一项迁移。每项完成后重新读取结构。协调器只上传与源码完全一致的 16 个 TypeScript 文件，禁用网关旧版 JWT 校验，由函数逐请求向 Auth 核实用户和 GitHub 来源。新建版本后比对 `/health` 的 `build` 和本地源码 SHA-256，最后关闭 Email。发布器在边缘节点传播期间只重查函数和登录状态，不重发写请求。`--verify` 在配置和版本一致后还会测试两条拒绝授权回调。若复查失败，先运行只读 `--verify`，确认缺失项后再重试。不要在网络超时后盲目重复发布。
+
+### 恢复与验证
+
+发布前确认可用的完整备份。没有可见托管备份时，这三项结构迁移允许用 `--snapshot-dir` 保留原有函数、设备策略和迁移记录。该目录不含用户数据。另在私有目录保存原函数源包、版本、回调名单和提供商开关。不要导出完整 Auth 配置。先在隔离库演练还原和重新升级。
+
+排障时先读取现有结构、函数版本、错误码和公开登录设置。优先修复并前滚，保留已写入的活动列和 GitHub 会话限制。回退函数前须确认旧版提供等价的身份和权限校验。不要自动恢复开放邮箱的历史配置。
+
+本轮生产版本和仍待实机验证的部分见[发布记录](../../docs/release.md#账号与服务)。编译时 `npm run sync` 自动计算指纹。`npm run check:sync` 不改文件，镜像或指纹过期时返回非零。
 
 ## API 调用方式
 
@@ -132,7 +138,7 @@ select cron.schedule(
 
 ## 已实现边界与当前状态
 
-- 本地与云端 Supabase 均已应用全部迁移；云端 `coordinator` Edge Function 已处于 `ACTIVE`，地址 `https://ayfuibribjgawvkhyxpj.supabase.co/functions/v1/coordinator`。云端真实 E2E（完整任务/成果/验收流、迟到结果无正文审计、分页、单写入 403、跨设备租约互斥、`command_id` 并发去重）已通过。
+- 2026-12-30 的生产复核确认 `0008` 对应结构、14 张表的限制性策略、协调器 v4 及两个登录回调。历史版本曾验证任务认领、成果、验收、分页和命令去重。v4 的双真机授权与跨网验收单独跟踪。
 - **设备 Host 协调器自动执行循环已实现**（`apps/host/src/desktop/coordinator.rs`）：本机数据目录存在 `supabase-account.json` 时自动启用。Host 通过 `AccountSync` 内的单一会话持有者的 Bridge 请求访问协调器（共享 token 刷新，不另起并发会话），按以下流程工作：
   - 自动从云端 `devices` 查到本机证书对应的 `device_id`（UUID），轮询 `group.list` / `group.sync` 找到 `host_device_id` 为本机成员名下的可执行步骤（依赖按后端语义接受 `submitted` / `completed`）。
   - 在本机模型 Ready 且 Harness 排他计算槽空闲时调用 `task.claim` 认领步骤租约（失败按 15 秒冷却退避；超时重试复用同一 `command_id` 保证幂等）。

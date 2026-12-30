@@ -1,0 +1,212 @@
+"""Opt-in integration stack with the production coordinator, PostgREST and RLS.
+
+Only the Auth issuer is local. This module never consumes a project URL, API
+credential or existing user's session. All services bind to loopback.
+"""
+from contextlib import ExitStack
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import urlsplit
+import uuid
+
+import jwt  # PyJWT 2
+
+from account_fixture import AccountFixture, ANON_KEY, _NAMESPACE
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tool"))
+from test_supabase_rls import Cluster, MIGRATIONS, pick_free_port
+
+
+def terminate(child):
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+class PostgrestFixture(AccountFixture):
+    def _issue_access(self, user_id):
+        uid = uuid.UUID(user_id)
+        self.pg.psql(f"insert into auth.users (id) values ('{uid}') on conflict do nothing;")
+        return jwt.encode({
+            "sub": str(uid), "session_id": str(uuid.uuid4()), "role": "authenticated",
+            "exp": int(time.time()) + 3600, "amr": [{"method": "oauth"}],
+            "app_metadata": {"provider": "github", "providers": ["github"]},
+        }, self._secret, algorithm="HS256")
+
+    def __enter__(self):
+        with ExitStack() as stack:
+            self.pg = Cluster()
+            stack.callback(self.pg.stop)
+            self.pg.start()
+            self.pg.bootstrap()
+            # PostgREST sets request.jwt.claims, not the legacy per-claim GUC.
+            self.pg.psql("""
+                create or replace function auth.uid() returns uuid language sql stable as
+                  $$ select (auth.jwt()->>'sub')::uuid $$;
+                create role authenticator login noinherit;
+                grant anon, authenticated, service_role to authenticator;
+                alter default privileges in schema public grant all on tables to service_role;
+                alter default privileges in schema public grant all on sequences to service_role;
+            """)
+            for migration in MIGRATIONS:
+                self.pg.psql(Path(migration).read_text())
+            self._secret = secrets.token_hex(32)
+            self._service = jwt.encode({"role": "service_role", "exp": int(time.time()) + 3600},
+                                       self._secret, algorithm="HS256")
+            self._rest = pick_free_port()
+            env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LD_LIBRARY_PATH")}
+            rest = subprocess.Popen(["postgrest", "+RTS", "-N2", "-RTS"], env={
+                **env, "PGRST_SERVER_HOST": "127.0.0.1", "PGRST_SERVER_PORT": str(self._rest),
+                "PGRST_DB_URI": f"postgres://authenticator@127.0.0.1:{self.pg.port}/postgres",
+                "PGRST_DB_ANON_ROLE": "anon", "PGRST_JWT_SECRET": self._secret,
+                "PGRST_LOG_LEVEL": "error", "PGRST_DB_SCHEMAS": "public",
+            }, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            stack.callback(terminate, rest)
+            limit = time.monotonic() + 10
+            while rest.poll() is None:
+                try:
+                    status, _ = self.request(self._rest, "GET", "/", {}, None)
+                    if status == 200:
+                        break
+                except OSError:
+                    pass
+                if time.monotonic() > limit:
+                    raise RuntimeError("Local PostgREST did not become ready")
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("Local PostgREST process failed")
+            self._server = ThreadingHTTPServer(("127.0.0.1", 0), self.gateway())
+            self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+            self._thread.start()
+            stack.callback(super().__exit__)
+            edge = subprocess.Popen(["node", str(Path(__file__).with_name("coordinator_server.mjs"))],
+                                    env={**env, "SUPABASE_URL": self.url,
+                                         "SUPABASE_SERVICE_ROLE_KEY": self._service},
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+            stack.callback(terminate, edge)
+            self._edge = int(edge.stdout.readline())
+            status, response = self.request(self._edge, "GET", "/health", {}, None)
+            if status != 200 or response.get("service") != "onagents-coordinator":
+                raise RuntimeError("Local Edge entry point did not become ready")
+            self._stack = stack.pop_all()
+        return self
+
+    def __exit__(self, *_exc):
+        self._stack.close()
+
+    @staticmethod
+    def request(port, method, path, headers, data):
+        conn = HTTPConnection("127.0.0.1", port, timeout=30)
+        try:
+            conn.request(method, path, headers=headers, body=data)
+            response = conn.getresponse()
+            payload = response.read()
+            return response.status, json.loads(payload) if payload else None
+        finally:
+            conn.close()
+
+    def gateway(self):
+        fx = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def handle(self):
+                try:
+                    super().handle()
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+
+            def reply(self, code, obj):
+                data = json.dumps(obj).encode() if obj is not None else b""
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if data:
+                    self.wfile.write(data)
+
+            def route(self):
+                target = urlsplit(self.path)
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0"))) or None
+                body = json.loads(raw) if raw else {}
+                key = self.headers.get("apikey")
+                if key not in (ANON_KEY, fx._service):
+                    return self.reply(403, {})
+                bearer = self.headers.get("Authorization", "")
+                if target.path == "/auth/v1/user" and self.command == "GET":
+                    owner = fx._tokens.get(bearer.removeprefix("Bearer "))
+                    return self.reply(200, fx._users[owner]) if owner else self.reply(401, {})
+                if self.path == "/auth/v1/token?grant_type=refresh_token" and self.command == "POST":
+                    item = fx._refresh_tokens.get(body.get("refresh_token"))
+                    if not item:
+                        return self.reply(401, {})
+                    owner, token = item
+                    return self.reply(200, {"access_token": token, "user": fx._users[owner],
+                                            "refresh_token": body["refresh_token"], "expires_in": 3600})
+                if fx._audit and key == ANON_KEY:
+                    fx._audit.observe(self.command, self.path, body)
+                headers = {k: self.headers[k] for k in ("Authorization", "Prefer", "Content-Type", "Accept")
+                           if k in self.headers}
+                if target.path.startswith("/rest/v1/"):
+                    if target.path == "/rest/v1/agents" and self.command == "GET" and fx.directory_offline:
+                        return self.reply(503, {})
+                    code, result = fx.request(fx._rest, self.command, self.path[len("/rest/v1"):], headers, raw)
+                    if target.path == "/rest/v1/devices" and self.command == "POST" and code == 403:
+                        fx.revocation_observed.set()
+                elif target.path == "/functions/v1/coordinator":
+                    code, result = fx.request(fx._edge, self.command, self.path, headers, raw)
+                    if body.get("action") == "relay.push" and code in (200, 201):
+                        with fx._lock:
+                            if result.get("deduplicated") and body["envelope_id"] == fx._interrupted:
+                                fx._duplicates += 1
+                            if body["from_device_id"] == fx._interrupt_from and body["kind"] == "agent-chat-v1":
+                                fx._interrupted, fx._interrupt_from = body["envelope_id"], None
+                                self.close_connection = True
+                                return
+                else:
+                    return self.reply(404, {})
+                return self.reply(code, result)
+
+            do_GET = do_POST = do_PATCH = do_DELETE = route
+
+        return Handler
+
+    def revoke(self, owner, device_id):
+        uid, did = uuid.uuid5(_NAMESPACE, owner), uuid.UUID(device_id)
+        return bool(self.pg.psql(f"""update public.devices set revoked_at = extract(epoch from now())::bigint
+            where user_id = '{uid}' and id = '{did}' returning id;""").stdout.strip())
+
+    @staticmethod
+    def _filter(owner, kind):
+        if not re.fullmatch("[a-z0-9_.-]{1,32}", kind):
+            raise ValueError("Invalid relay kind")
+        return f"user_id = '{uuid.uuid5(_NAMESPACE, owner)}' and kind = '{kind}'"
+
+    def relay_count(self, owner, kind):
+        query = f"select count(*) from public.relay_envelopes where {self._filter(owner, kind)}"
+        return int(self.pg.psql(query).stdout)
+
+    def replay_last(self, owner, kind):
+        # Re-present the same opaque envelope beyond the read cursor without
+        # violating the real unique constraint or modifying any payload.
+        return bool(self.pg.psql(f"""
+            update public.relay_envelopes set id = default where id =
+              (select max(id) from public.relay_envelopes where {self._filter(owner, kind)})
+              returning id;
+        """).stdout.strip())
