@@ -41,20 +41,32 @@ class AuthProject {
   final Uri origin;
   final String key;
 
-  static Future<AuthProject> load() async {
+  // Public client configuration only. Never embed a service or admin key.
+  static final _defaultProject = AuthProject(
+    'https://ayfuibribjgawvkhyxpj.supabase.co',
+    'sb_publishable_o6pC27I-1AUuyes-t5m0nw_azbgkrz-',
+  );
+
+  static Future<AuthProject> load({File? configFile}) async {
     const url = String.fromEnvironment('supabase_url');
     const key = String.fromEnvironment('anon_key');
     try {
       // The build-time pair takes precedence. Never mix settings from
       // different projects or fall back to a URL found in a session file.
       if (url.isNotEmpty || key.isNotEmpty) return AuthProject(url, key);
-      final root = xdgRoot('XDG_CONFIG_HOME', '.config');
-      final file = File('$root/onagents/supabase.json');
+      if (Platform.isAndroid || Platform.isIOS) return _defaultProject;
+      final file =
+          configFile ??
+          File(
+            "${xdgRoot('XDG_CONFIG_HOME', '.config')}/onagents/supabase.json",
+          );
       final json = jsonDecode(await file.readAsString()) as Json;
       return AuthProject(
         json['supabase_url'] as String,
         json['anon_key'] as String,
       );
+    } on PathNotFoundException {
+      return _defaultProject;
     } catch (_) {
       throw AuthProblem.unavailable;
     }

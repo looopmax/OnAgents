@@ -85,7 +85,7 @@ python3 tool/supabase_login.py --check
 
 可另行运行 `python3 tool/configure_github_auth.py --verify-returns` 检查云项目当前实际使用的返回地址。它会通过公开 Auth 接口分别发起两次 PKCE 请求，并模拟拒绝授权，检测服务端是否把未登记的地址替换为站点首页。检查不读取管理凭据，不跟随重定向到 GitHub 或本机，不创建登录会话。通过这项检查仍需用真实账号单独验证同意授权后的登录。
 
-桌面开发包从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段。构建参数优先，移动端须在打包时提供。仅使用 Publishable Key，不要加入后台凭据。
+客户端默认使用内置的 OnAgents 项目地址与 Publishable Key。构建参数优先。桌面端可从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段来覆盖默认值。配置文件缺失时使用内置值，配置无效时停止登录。仅使用 Publishable Key，不要加入后台凭据。
 
 ```json
 {

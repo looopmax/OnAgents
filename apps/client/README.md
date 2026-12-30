@@ -10,7 +10,7 @@
 
 ## 完整桌面体验
 
-在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。开发包省略参数时从本机配置读取。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，可以私聊、创建群组或打开任务记录。关闭工作台后服务继续处理已授权的任务。
+在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。省略参数时优先读取本机配置，文件不存在时使用内置的 OnAgents 公开配置。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，可以私聊、创建群组或打开任务记录。关闭工作台后服务继续处理已授权的任务。
 
 从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。在[跨设备协作](lib/collaboration)里选定开放的智能体，收发留言、查看请求、允许本机处理和确认回传。普通目录不会授予执行或文件权限。详见[直连投递](../../docs/delivery.md)。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
 
@@ -20,7 +20,8 @@
 
 ```bash
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-export ONAGENTS_AUTH_CONFIG="$HOME/.config/onagents/supabase.json"
+# 本地调试可省略此行，Developer ID 分发签名仍需显式配置
+# export ONAGENTS_AUTH_CONFIG="$HOME/.config/onagents/supabase.json"
 ./tool/build_macos.sh --release
 ```
 

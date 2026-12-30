@@ -85,6 +85,32 @@ class _LocalAuthBinding extends AutomatedTestWidgetsFlutterBinding {
 }
 
 void main() {
+  test(
+    'missing configuration uses OnAgents, invalid overrides fail closed',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('oa-auth-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/supabase.json');
+      final builtIn = await AuthProject.load(configFile: file);
+      expect(builtIn.origin.host, 'ayfuibribjgawvkhyxpj.supabase.co');
+      expect(builtIn.key, startsWith('sb_publishable_'));
+      await file.writeAsString('{"supabase_url":"https://test.invalid"}');
+      await expectLater(
+        AuthProject.load(configFile: file),
+        throwsA(AuthProblem.unavailable),
+      );
+      await file.writeAsString(
+        jsonEncode({
+          'supabase_url': project.origin.origin,
+          'anon_key': project.key,
+        }),
+      );
+      final override = await AuthProject.load(configFile: file);
+      expect(override.origin, project.origin);
+      expect(override.key, project.key);
+    },
+  );
+
   _LocalAuthBinding();
   late MemoryAuth platform;
   late List<http.Request> calls;
