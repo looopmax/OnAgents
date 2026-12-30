@@ -349,7 +349,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">70</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">69</span></a>
 <h2><span>P0</span>核心协作</h2>
 <a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">3</span></a>
@@ -359,7 +359,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">6</span></a>
 <a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">2</span></a>
 <a class="nav-link" data-module="tool" href="#tool" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg><span>工具与授权</span><span class="counter">7</span></a>
-<a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">6</span></a>
+<a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">5</span></a>
 <a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">7</span></a>
 <h2><span>P2</span>体验与平台</h2>
 <a class="nav-link" data-module="ux" href="#ux" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg><span>聊天工作台</span><span class="counter">4</span></a>
@@ -423,7 +423,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，70 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 138 项，69 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">70</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">35</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">34</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">68</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">69</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">35</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">33</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">69</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -846,9 +846,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="BOUND-01" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-BOUND-01"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-01">确定云端内容、同步开关与保留期限</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>任务同步默认关闭。三个独立 Host 核对首次授权、清理、断线、保留本地副本和重新授权。手机继续使用加密聊天。未主动清除的云端任务没有定时过期。清除需要 0009，尚未上线。</p><p><b>验收</b>明确哪些会话、记忆、步骤输入、正文和元数据允许同步。用户可查看范围、选择是否启用，并能删除云端副本。</p>
+      <p><b>现状</b>已确定任务只在客户端之间传递。旧版本可能上传内容，正在移除写入路径。0009 已上线，未清除任何云端数据。</p><p><b>验收</b>任务正文、事件、记忆和接续请求不写入服务端。设备间传递时校验身份、权限和回执，离线任务只在设备保留。</p>
       <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#管理云端任务副本">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -906,9 +906,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="BOUND-07" data-stage="7" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-BOUND-07"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-07">部署 0006 至 0008 和对应的协调器函数</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-07">部署 0006 至 0009，复核协调器和权限</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>生产库已应用三项迁移，协调器 v4 与本地源码一致。14 张表的 GitHub 限制、设备撤销策略、活动字段和服务权限均已在线复核。5 条未登录访问全部返回 401。</p><p><b>验收</b>已验证结构、权限和部署版本。登录后还需用真实设备验证撤销、任务租约、重复提交和越权操作。</p>
+      <p><b>现状</b>生产已执行至 0009，12 条迁移记录。只读复核覆盖 RLS、函数体、触发器、权限、登录配置和协调器 v4。未读取用户数据或调用清除接口。</p><p><b>验收</b>已验证结构、权限和部署版本。登录后还需用真实设备验证撤销、任务租约、重复提交和越权操作。</p>
       <div class="sources"><span class="id">BOUND-07</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1239,7 +1239,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg></span>
   <div class="section-title"><h2 id="heading-model"><span class="module-name">模型管理</span><span class="priority p1">P1</span></h2><p class="desc">让用户清楚每次推理在哪里运行、会向谁传输内容。</p></div>
-  <div class="section-numbers"><span><span class="counter">1 / 7</span><span class="suffix"> 已完成</span></span><progress value="1" max="7" aria-label="模型管理已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">2 / 7</span><span class="suffix"> 已完成</span></span><progress value="2" max="7" aria-label="模型管理已完成"></progress></div>
 </header>
 <article class="task" data-id="MODEL-01" data-stage="5" data-base="open" data-view="open" data-label="待办">
   <label><input type="checkbox" aria-labelledby="t-MODEL-01"></label>
@@ -1251,12 +1251,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="MODEL-02" data-stage="5" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-MODEL-02"></label>
+<article class="task" data-id="MODEL-02" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-02" checked></label>
   <details>
-    <summary><span class="topic" id="t-MODEL-02">为不同智能体分别保存推理参数</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MODEL-02">为不同智能体分别保存推理参数</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>桌面端可以单独设置温度、输入和最大输出。真实 Harness 与回环接口验证了两个智能体参数互不影响，尚待本机 GGUF 复测。</p><p><b>验收</b>调整温度、最大输出和上下文限制。展示模型支持范围，切换模型时不沿用不兼容参数。</p>
+      <p><b>现状</b>桌面端已分别验证独立参数与回退。实际本机 GGUF 和兼容接口都能按个人设置推理。输入超过上限时不交给外部模型，配置切换不沿用旧参数。</p><p><b>验收</b>调整温度、最大输出和上下文限制。展示模型支持范围，切换模型时不沿用不兼容参数。</p>
       <div class="sources"><span class="id">MODEL-02</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/models.md#agent-tuning">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1413,7 +1413,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-10">验证长时间多设备运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>持续运行在线、休眠、重连与撤销测试，检查连接数、内存、耗电和队列积压是否持续增长。</p>
+      <p><b>现状</b>三台独立 Linux Host 正在做持续双向私聊、重试、目录中断、重启和账号隔离测试。实体移动网络和功耗仍需真机核验。</p><p><b>验收</b>持续运行在线、休眠、重连与撤销测试，检查连接数、内存、耗电和队列积压是否持续增长。</p>
       <div class="sources"><span class="id">NET-10</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

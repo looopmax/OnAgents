@@ -138,7 +138,7 @@ select cron.schedule(
 
 ## 已实现边界与当前状态
 
-- 2026-12-30 的生产复核确认 `0008` 对应结构、14 张表的限制性策略、协调器 v4 及两个登录回调。历史版本曾验证任务认领、成果、验收、分页和命令去重。v4 的双真机授权与跨网验收单独跟踪。
+- 2026-12-30 的生产复核确认 `0009` 对应结构、14 张表的限制性策略、协调器 v4 及两个登录回调。历史版本曾验证任务认领、成果、验收、分页和命令去重。v4 的双真机授权与跨网验收单独跟踪。
 - **设备 Host 协调器自动执行循环已实现**（`apps/host/src/desktop/coordinator.rs`）：本机数据目录存在 `supabase-account.json` 时自动启用。Host 通过 `AccountSync` 内的单一会话持有者的 Bridge 请求访问协调器（共享 token 刷新，不另起并发会话），按以下流程工作：
   - 自动从云端 `devices` 查到本机证书对应的 `device_id`（UUID），轮询 `group.list` / `group.sync` 找到 `host_device_id` 为本机成员名下的可执行步骤（依赖按后端语义接受 `submitted` / `completed`）。
   - 在本机模型 Ready 且 Harness 排他计算槽空闲时调用 `task.claim` 认领步骤租约（失败按 15 秒冷却退避；超时重试复用同一 `command_id` 保证幂等）。

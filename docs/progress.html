@@ -298,11 +298,11 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <div class="hero">
     <div class="kicker">开发进展与验收手册 <time datetime="2026-12-30">2026 年 12 月 30 日</time></div>
     <h1>从登录到跨设备协作</h1>
-    <p><a href="#stage-5" id="latest">智能体独立参数已通过桌面私聊联测</a>。<span>同一台电脑上的两个 Agent 使用不同参数。超长输入在发送前被拦下。正在构建 Linux 和 Android 预览包。</span></p>
+    <p><a href="#stage-1" id="latest">0009 已上线，生产环境只读复核通过</a>。<span>已核对生产结构与权限，未读写用户任务。接下来移除任务上传路径，已有云端副本由用户决定是否清理。请先停用旧版桌面 Harness。</span></p>
     <div class="totals" role="group" aria-label="按进度打开待办清单">
-      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>68 / 138</b></a>
+      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>69 / 138</b></a>
       <a href="todo.html#state-open" target="_blank" rel="noopener">待办 <b>35</b></a>
-      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>34</b></a>
+      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>33</b></a>
       <a href="todo.html#state-hold" target="_blank" rel="noopener">受阻 <b>1</b></a>
     </div>
     <div class="record" id="record" hidden><span role="status"></span><button type="button"></button></div>
@@ -339,9 +339,9 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </svg>
   </div>
   <section id="rollout" aria-labelledby="rollout-title">
-    <header><h2 id="rollout-title">本轮验收</h2><time datetime="2026-12-30T10:01:00Z">更新于 2026-12-30 10:01 UTC</time></header>
+    <header><h2 id="rollout-title">本轮验收</h2><time datetime="2026-12-30T10:10:00Z">更新于 2026-12-30 10:10 UTC</time></header>
     <dl>
-      <div data-check="BOUND-07"><dt><small>01</small>Supabase 迁移与部署<i>线上至 0008</i></dt><dd>生产保留 11 条迁移记录和协调器 v4。0009 在隔离数据库中通过权限、重复部署和并发写入检查，尚未上线。</dd></div>
+      <div data-check="BOUND-07"><dt><small>01</small>Supabase 迁移与部署<i>线上至 0009</i></dt><dd>生产共 12 条迁移记录。0009 对应版本 20261230100919。部署后只读复核结构、权限和两个函数摘要，协调器仍为 v4，GitHub 登录配置未变。</dd></div>
       <div data-check="AUTH-02 AUTH-03"><dt><small>02</small>GitHub 登录<i>线上配置通过</i></dt><dd>线上只启用 GitHub，两条拒绝授权回调均通过。隔离联测中手机退出不影响电脑重启和续期，手机再次登录恢复原群。真机授权待验。</dd></div>
       <div data-check="AUTH-04 HOST-11"><dt><small>03</small>设备互相发现<i>隔离联测通过</i></dt><dd>使用本地测试身份独立授权。Android 模拟器在进程被回收后恢复登录，列出 Linux 的两名成员。桌面能看到手机上下线，重登未出现重复设备。</dd></div>
       <div data-check="GROUP-13"><dt><small>04</small>跨 Host 私聊<i>本地模型通过</i></dt><dd>Linux +22 的 Qwen3-1.7B 与移动桥接在隔离账号中完成两轮问答。移动端退出前台再恢复后，回复仍关联原会话。</dd></div>
@@ -350,7 +350,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       <div data-check="UX-04 HOST-09"><dt><small>07</small>启动和后台运行<i>+24 通过</i></dt><dd>Linux 分别在有、无 D-Bus 时通过启动竞态、唤回、冻结、退出、重连和 Host 恢复。Android 通过覆盖安装、双进程、拒绝授权回调、前台恢复与 5 项通道测试。未用真实账号登录。</dd></div>
       <div data-check="GROUP-05 GROUP-07 GROUP-08"><dt><small>08</small>并行与中途调整<i>跨进程通过</i></dt><dd>两台桌面 Host 的推理请求同时进入测试服务，一次求助连同分工和汇总共六次调用。手机暂停后确认费用，重复提交只恢复一次。用 +19 Linux 内测包内的 Harness 运行本地 Qwen3，完成两轮私聊、双向群聊和跨端验收。三种 Android 预览包及 Linux 包均已校验，真机同账号验收待进行。</dd></div>
       <div data-check="GROUP-16"><dt><small>09</small>群调度转交<i>三端联测通过</i></dt><dd>两个独立桌面进程和移动桥接完成交接。覆盖离线、重启和首次发言前的转回。+21 Linux 与三种 Android 包已构建和校验。</dd></div>
-      <div data-check="BOUND-01"><dt><small>10</small>云端任务副本<i>隔离验证通过</i></dt><dd>三个桌面 Host、两个测试账号和真实数据库已验证任务默认不上传。在来源设备关闭同步并确认，云端两项任务归零。原件和对端已下载的记录保留，重新授权只上传一个新任务。</dd></div>
+      <div data-check="BOUND-01"><dt><small>10</small>任务数据保留<i>策略调整中</i></dt><dd>任务改为只在设备之间传递。0009 供用户核对或主动删除旧副本，不会自动清除历史。旧版桌面应用可能继续上传，请先退出其 Harness。</dd></div>
       <div data-check="SHIP-05"><dt><small>11</small>工作区升级<i>两条路径通过</i></dt><dd>Linux +20 与 +21 均能升级到 +22，强制退出后用备份离线还原并再次升级。授权状态、群成果与草稿保持一致。工作区备份只含任务库。</dd></div>
       <div data-check="TOOL-01 RUN-02"><dt><small>12</small>本机工具<i>实测通过</i></dt><dd>Qwen3 在 Linux 真实执行 1234 × 56。两套本机接口另测查找、按行读取和计算，批准后四次请求固定在同一接收方。</dd></div>
       <div data-check="TOOL-09 UX-03 MODEL-04"><dt><small>13</small>授权与记录<i>界面通过</i></dt><dd>用模拟文件选择器操作 Flutter 工作台。核对接收方、按次批准和结果记录。桌面与窄屏均通过，完整流程截图见第五阶段。</dd></div>
@@ -359,7 +359,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       <div data-check="MEM-02 UX-05"><dt><small>16</small>本机聊天检索<i>三端通过</i></dt><dd>两台独立 Linux Host 和移动 ABI 通过成员与设备筛选、查看原文、保持未读、切换身份拒绝旧查询。五轮模型联调确认搜索留在本机。三种屏宽通过，已验证退群重入、调度转交与重启。</dd></div>
       <div data-check="SHIP-11"><dt><small>17</small>主干文档<i>离线核对</i></dt><dd>复核 39 份入门、开发和架构文档中的本地链接与锚点。保留早期里程碑，单列实现边界、真机验证和暂缓平台。</dd></div>
       <div data-check="HOST-09 PLAT-03"><dt><small>18</small>Android 原生写锁<i>模拟器通过</i></dt><dd>无 root 的 x86_64 模拟器执行 17 项嵌入和 8 项移动测试。两个原生进程争用临时数据库，过期客户端不能释放新持有方的锁。离开前台后第二个进程可读到已有成员。ARM64 真机待验证。</dd></div>
-      <div data-check="MODEL-02"><dt><small>19</small>独立推理参数<i>桌面接口通过</i></dt><dd>回环接口收到小棠的温度 1.2、最大输出 256。第二个智能体仍使用 0.7、1024。超限输入没有发出，模型更新后拒绝过期保存并恢复默认值。</dd></div>
+      <div data-check="MODEL-02"><dt><small>19</small>独立推理参数<i>两种后端通过</i></dt><dd>回环接口实测两个成员的温度与输出上限不同。切换模型后暂停原参数。真实 GGUF 验证采样、指定文本和超长输入。小模型曾在带历史对话中答错加法，涉及数值请使用计算工具并核对。</dd></div>
     </dl>
   </section>
   <div class="board">
@@ -419,7 +419,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <aside><strong>验收边界</strong><span>基础流程最多调用模型 17 次，限时 20 分钟。每次确认修订仅再调用负责人一次，最多六版。验收不会触发推理。仍需真机换网验证。</span></aside>
 </article>
 <article id="stage-5">
-  <header><span>阶段 05</span><em class="status s5">部分能力已接入</em><a class="stage-tasks" href="todo.html#stage-5" target="_blank" rel="noopener"><span>已完成 18 / 45 项</span>查看待办 ↗</a></header>
+  <header><span>阶段 05</span><em class="status s5">部分能力已接入</em><a class="stage-tasks" href="todo.html#stage-5" target="_blank" rel="noopener"><span>已完成 19 / 45 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">让用户决定引用哪些记忆、交给模型哪些资料</h2>
   <p class="intro">在本机搜索聊天记录，点开结果核对原文。桌面私聊可以按来源保存、修正和移除记忆，每次最多选择三条。群目标支持提问和一次性文件授权，还可引用当前群版本最近三次成功目标的摘要。</p>
   <div class="pair">
@@ -443,7 +443,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
   <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +17 与旧版测试签名不同，请保留已有安装和本机数据，使用干净的测试设备。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>生产库已升级至 0008，协调器 v4 在运行。隔离环境通过 138 项数据库检查、31 项服务测试和 14 项部署演练。</li><li>Linux 在隔离工作区完成 +16 → +17 → +16，回滚后重复安装 +17 被拒绝。</li><li>Android +22 三种架构均通过签名检查。x86_64 版在隔离模拟器中从 +19 逐版覆盖安装到 +22，验证登录页、双进程、回调和前后台切换。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>生产库已升级至 0009，协调器 v4 在运行。隔离环境通过 138 项数据库检查、31 项服务测试和 14 项部署演练。</li><li>Linux 在隔离工作区完成 +16 → +17 → +16，回滚后重复安装 +17 被拒绝。</li><li>Android +22 三种架构均通过签名检查。x86_64 版在隔离模拟器中从 +19 逐版覆盖安装到 +22，验证登录页、双进程、回调和前后台切换。</li></ol></div>
     <div class="results">
   <h3>各项最近一次验证</h3>
   <dl>
@@ -461,7 +461,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <p>默认跳过的 3 项 Rust 测试中，已单独验证回环组播，其余 2 项需要真实 Supabase 会话。旧版本 +15 参与的 18 项联测通过。移动控制端也验证了跨设备已读。账号与中继服务由本机模拟，移动桥接联调未使用实体手机。</p>
 </div>
   </div>
-  <aside><strong>验收边界</strong><span>线上已部署 0006 至 0008 与协调器 v4，GitHub 是唯一登录渠道。已演练结构恢复，仍需完整数据备份、生产签名、分发和真实设备的长时测试。</span></aside>
+  <aside><strong>验收边界</strong><span>线上已部署 0006 至 0009 与协调器 v4，GitHub 是唯一登录渠道。已演练结构恢复，仍需完整数据备份、生产签名、分发和真实设备的长时测试。</span></aside>
 </article>
       <div class="pager"><button id="before" type="button">上一阶段</button><button id="after" type="button">下一阶段</button></div>
     </div>
@@ -482,8 +482,8 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <header><div><strong id="versions-heading">更新记录</strong><p>按构建时的验收结果统计，个人勾选不会改变记录。</p></div><button type="button">关闭</button></header>
   <ol></ol>
 </dialog>
-<script id="build-log" type="application/json">[["0.6.0+25","2026-12-30",5,"智能体独立参数已通过桌面私聊联测",68,138],["0.6.0+24","2026-12-30",5,"私聊记忆和本机搜索已随 +24 内测包交付",68,138],["0.6.0+23","2026-12-30",5,"本机工具通过真实离线推理和跨接口测试",61,138],["0.6.0+22","2026-12-30",5,"在来源设备核对云端任务副本",57,138],["0.6.0+21","2026-12-30",5,"任务同步改为逐台授权",57,138],["0.6.0+20","2026-12-30",3,"群调度交接通过双桌面和移动桥接验证",57,138],["0.6.0+19","2026-12-30",4,"并行协作与中途调整",56,138],["0.6.0+18","2026-12-30",4,"跨设备修订与验收",50,138],["0.6.0+17","2026-12-30",1,"GitHub 登录与云端迁移",47,138],["0.6.0+16","2026-12-30",3,"群成员工作状态",47,138],["0.6.0+15","2026-12-30",3,"群聊跨设备已读同步",46,138],["0.6.0+14","2026-12-30",2,"设备重连与断网协作",45,138],["0.6.0+13","2026-12-30",1,"临时授权查看设备运行状态",41,138],["0.6.0+12","2026-12-30",1,"跨设备编辑智能体",40,138],["0.6.0+11","2026-12-30",1,"设备忙闲与休眠状态",39,138],["0.6.0+10","2026-12-30",1,"GitHub 自动回调、成员可见性与同步范围",38,138],["0.6.0+9","2026-12-29",1,"七阶段验收手册",34,138]]</script>
-<script id="task-index" type="application/json">{"edition":"2026-12-30-25","tasks":[["AUTH-01","1","done"],["AUTH-02","1","verify"],["AUTH-03","1","verify"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","done"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","verify"],["HOST-09","6","verify"],["HOST-10","1","done"],["HOST-11","1","verify"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","verify"],["GROUP-04","3","done"],["GROUP-05","4","done"],["GROUP-06","4","done"],["GROUP-07","4","done"],["GROUP-08","4","done"],["GROUP-09","4","done"],["GROUP-10","4","verify"],["GROUP-11","4","verify"],["GROUP-12","4","done"],["GROUP-13","2","verify"],["GROUP-14","3","verify"],["GROUP-15","4","verify"],["GROUP-16","3","done"],["BOUND-01","1","verify"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","done"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","verify"],["BOUND-08","1","done"],["RUN-01","4","verify"],["RUN-02","4","done"],["RUN-03","5","done"],["RUN-04","4","open"],["RUN-05","5","open"],["RUN-06","5","open"],["RUN-07","5","open"],["RUN-08","5","verify"],["RUN-09","4","done"],["MEM-01","5","done"],["MEM-02","5","done"],["MEM-03","5","done"],["MEM-04","5","done"],["MEM-05","5","open"],["MEM-06","5","open"],["MEM-07","2","done"],["MEM-08","5","done"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","done"],["TOOL-02","5","open"],["TOOL-03","5","open"],["TOOL-04","5","open"],["TOOL-05","5","open"],["TOOL-06","5","open"],["TOOL-07","5","verify"],["TOOL-08","5","open"],["TOOL-09","5","done"],["TOOL-10","5","done"],["MODEL-01","5","open"],["MODEL-02","5","verify"],["MODEL-03","5","open"],["MODEL-04","5","verify"],["MODEL-05","5","open"],["MODEL-06","5","open"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","verify"],["NET-04","6","open"],["NET-05","6","open"],["NET-06","2","done"],["NET-07","2","done"],["NET-08","2","done"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","verify"],["UX-01","2","open"],["UX-02","3","done"],["UX-03","4","done"],["UX-04","4","done"],["UX-05","5","done"],["UX-06","3","open"],["UX-07","5","open"],["UX-08","5","open"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["SURFACE-01","5","done"],["SURFACE-02","5","open"],["SURFACE-03","5","open"],["SURFACE-04","5","done"],["SURFACE-05","5","open"],["SURFACE-06","5","open"],["SURFACE-07","5","open"],["SURFACE-08","5","done"],["SURFACE-09","5","done"],["SURFACE-10","5","open"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","verify"],["PLAT-04","6","verify"],["PLAT-05","6","verify"],["PLAT-06","6","hold"],["PLAT-07","6","verify"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","open"],["SHIP-02","7","open"],["SHIP-03","7","open"],["SHIP-04","7","open"],["SHIP-05","7","verify"],["SHIP-06","7","open"],["SHIP-07","7","open"],["SHIP-08","7","verify"],["SHIP-09","7","open"],["SHIP-10","7","verify"],["SHIP-11","7","done"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
+<script id="build-log" type="application/json">[["0.6.0+25","2026-12-30",1,"0009 已上线，生产环境只读复核通过",69,138],["0.6.0+24","2026-12-30",5,"私聊记忆和本机搜索已随 +24 内测包交付",68,138],["0.6.0+23","2026-12-30",5,"本机工具通过真实离线推理和跨接口测试",61,138],["0.6.0+22","2026-12-30",5,"在来源设备核对云端任务副本",57,138],["0.6.0+21","2026-12-30",5,"任务同步改为逐台授权",57,138],["0.6.0+20","2026-12-30",3,"群调度交接通过双桌面和移动桥接验证",57,138],["0.6.0+19","2026-12-30",4,"并行协作与中途调整",56,138],["0.6.0+18","2026-12-30",4,"跨设备修订与验收",50,138],["0.6.0+17","2026-12-30",1,"GitHub 登录与云端迁移",47,138],["0.6.0+16","2026-12-30",3,"群成员工作状态",47,138],["0.6.0+15","2026-12-30",3,"群聊跨设备已读同步",46,138],["0.6.0+14","2026-12-30",2,"设备重连与断网协作",45,138],["0.6.0+13","2026-12-30",1,"临时授权查看设备运行状态",41,138],["0.6.0+12","2026-12-30",1,"跨设备编辑智能体",40,138],["0.6.0+11","2026-12-30",1,"设备忙闲与休眠状态",39,138],["0.6.0+10","2026-12-30",1,"GitHub 自动回调、成员可见性与同步范围",38,138],["0.6.0+9","2026-12-29",1,"七阶段验收手册",34,138]]</script>
+<script id="task-index" type="application/json">{"edition":"2026-12-30-25","tasks":[["AUTH-01","1","done"],["AUTH-02","1","verify"],["AUTH-03","1","verify"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","done"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","verify"],["HOST-09","6","verify"],["HOST-10","1","done"],["HOST-11","1","verify"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","verify"],["GROUP-04","3","done"],["GROUP-05","4","done"],["GROUP-06","4","done"],["GROUP-07","4","done"],["GROUP-08","4","done"],["GROUP-09","4","done"],["GROUP-10","4","verify"],["GROUP-11","4","verify"],["GROUP-12","4","done"],["GROUP-13","2","verify"],["GROUP-14","3","verify"],["GROUP-15","4","verify"],["GROUP-16","3","done"],["BOUND-01","1","verify"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","done"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","verify"],["BOUND-08","1","done"],["RUN-01","4","verify"],["RUN-02","4","done"],["RUN-03","5","done"],["RUN-04","4","open"],["RUN-05","5","open"],["RUN-06","5","open"],["RUN-07","5","open"],["RUN-08","5","verify"],["RUN-09","4","done"],["MEM-01","5","done"],["MEM-02","5","done"],["MEM-03","5","done"],["MEM-04","5","done"],["MEM-05","5","open"],["MEM-06","5","open"],["MEM-07","2","done"],["MEM-08","5","done"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","done"],["TOOL-02","5","open"],["TOOL-03","5","open"],["TOOL-04","5","open"],["TOOL-05","5","open"],["TOOL-06","5","open"],["TOOL-07","5","verify"],["TOOL-08","5","open"],["TOOL-09","5","done"],["TOOL-10","5","done"],["MODEL-01","5","open"],["MODEL-02","5","done"],["MODEL-03","5","open"],["MODEL-04","5","verify"],["MODEL-05","5","open"],["MODEL-06","5","open"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","verify"],["NET-04","6","open"],["NET-05","6","open"],["NET-06","2","done"],["NET-07","2","done"],["NET-08","2","done"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","verify"],["UX-01","2","open"],["UX-02","3","done"],["UX-03","4","done"],["UX-04","4","done"],["UX-05","5","done"],["UX-06","3","open"],["UX-07","5","open"],["UX-08","5","open"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["SURFACE-01","5","done"],["SURFACE-02","5","open"],["SURFACE-03","5","open"],["SURFACE-04","5","done"],["SURFACE-05","5","open"],["SURFACE-06","5","open"],["SURFACE-07","5","open"],["SURFACE-08","5","done"],["SURFACE-09","5","done"],["SURFACE-10","5","open"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","verify"],["PLAT-04","6","verify"],["PLAT-05","6","verify"],["PLAT-06","6","hold"],["PLAT-07","6","verify"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","open"],["SHIP-02","7","open"],["SHIP-03","7","open"],["SHIP-04","7","open"],["SHIP-05","7","verify"],["SHIP-06","7","open"],["SHIP-07","7","open"],["SHIP-08","7","verify"],["SHIP-09","7","open"],["SHIP-10","7","verify"],["SHIP-11","7","done"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
 <script id="embedded" type="application/octet-stream"></script>
 <script>
 (() => {
