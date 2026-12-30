@@ -52,7 +52,7 @@ def parse(raw: bytes) -> dict:
     return result
 
 
-CURRENT_WORKSPACE = 6
+CURRENT_WORKSPACE = 7
 
 
 def identity(meta: dict, *, historical: bool = False) -> None:
@@ -60,8 +60,8 @@ def identity(meta: dict, *, historical: bool = False) -> None:
     require(meta["application"] == APP and meta["target"] == TARGET, "Wrong application or target.")
     require(type(meta["build"]) is int and 0 < meta["build"] <= 2**31 - 1, "Invalid build number.")
     # Read the previous manifest to preserve the anti-downgrade floor.
-    # Never activate a release that would open v6 data without consent.
-    schemas = (5, CURRENT_WORKSPACE) if historical else (CURRENT_WORKSPACE,)
+    # Do not activate an older schema that cannot check pending erasures.
+    schemas = (5, 6, CURRENT_WORKSPACE) if historical else (CURRENT_WORKSPACE,)
     require(type(meta["workspace"]) is int and meta["workspace"] in schemas,
             "Unsupported workspace schema. Install a release that supports task sync consent.")
     require(meta["login"] is True, "Release builds must include the public GitHub configuration.")

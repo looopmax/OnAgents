@@ -72,6 +72,10 @@ class _ChatLink extends MemoryLink {
   bool supportsTransfer = false;
   GroupTransfer? transfer;
   TaskSyncPolicy? syncPolicy;
+  TaskCopyReview? copies;
+  final copyCommands = <ConversationCommand>[];
+  bool loseReceipt = false;
+  bool noCopies = false;
   final syncChanges = <ConversationCommand>[];
   final moves = <ConversationCommand>[];
   bool supportsVisibility = true;
@@ -133,6 +137,20 @@ class _ChatLink extends MemoryLink {
     expect(c.hasHosts(), isFalse);
     switch (cmd.action) {
       case ConversationAction.READ_CHAT:
+        if (copies?.pending == true && thread.isEmpty) {
+          final deleting =
+              copyCommands.last.action == ConversationAction.DELETE_TASK_COPIES;
+          if (deleting && !loseReceipt) syncPolicy!.revision++;
+          copies = TaskCopyReview(
+            requestId: copies!.requestId,
+            sessions: noCopies ? 0 : 2,
+            events: noCopies ? 0 : 18,
+            deleted: deleting && !loseReceipt,
+            reviewId: deleting || noCopies ? '' : 'c' * 32,
+            recheckRequired: deleting && loseReceipt,
+            error: deleting && loseReceipt ? '上次删除结果尚未确认' : '',
+          );
+        }
         if (nextRead != null) {
           final delayed = nextRead!;
           nextRead = null;
@@ -178,6 +196,21 @@ class _ChatLink extends MemoryLink {
         } else {
           agents[existing] = a;
         }
+      case ConversationAction.CHECK_TASK_COPIES:
+      case ConversationAction.DELETE_TASK_COPIES:
+        expect(cmd.thread, isEmpty);
+        expect(cmd.target, isEmpty);
+        expect(cmd.confirmTaskUpload, isFalse);
+        expect(cmd.taskSync, syncPolicy);
+        expect(cmd.taskSync.enabled, isFalse);
+        expect(
+          cmd.copyReviewId,
+          cmd.action == ConversationAction.CHECK_TASK_COPIES
+              ? ''
+              : copies!.reviewId,
+        );
+        copyCommands.add(cmd.deepCopy());
+        copies = TaskCopyReview(requestId: c.commandId, pending: true);
       case ConversationAction.SET_TASK_SYNC:
         expect(cmd.thread, isEmpty);
         expect(cmd.confirmTaskUpload, cmd.taskSync.enabled);
@@ -241,6 +274,7 @@ class _ChatLink extends MemoryLink {
       supportsGroupControllers: supportsControllers,
       supportsGroupTransfer: supportsTransfer,
       taskSync: syncPolicy,
+      taskCopies: copies,
       transfer: thread == _shared ? transfer : null,
       supportsRemoteSettings: supportsSettings,
       remoteSettings: thread == 'remote/editor' ? latestSettings : null,
@@ -1669,6 +1703,71 @@ void main() {
   );
 
   for (final size in const [Size(390, 780), Size(1320, 860)]) {
+    testWidgets('task copies require reviewed counts on this device at $size', (
+      t,
+    ) async {
+      final link = _ChatLink()
+        ..last = 'agent/one'
+        ..syncPolicy = TaskSyncPolicy(binding: 'a' * 32, revision: 1)
+        ..copies = TaskCopyReview();
+      link.drafts['agent/one'] = '不丢失本机草稿';
+      await _start(t, link, size: size);
+      if (size.width < 600) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('会话与同步').first);
+      final open = find.byKey(const ValueKey('check-task-copies'));
+      final clear = find.byKey(const ValueKey('delete-task-copies'));
+      final close = find.byKey(const ValueKey('close-task-copies'));
+      final toggle = find.byKey(const ValueKey('task-sync'));
+      expect(link.copyCommands, isEmpty);
+      await _tap(t, open);
+      expect(find.text('2 个会话'), findsOneWidget);
+      expect(find.text('18 条事件'), findsOneWidget);
+      expect(find.textContaining('操作无法撤销'), findsOneWidget);
+      await _tap(t, close);
+      expect(
+        link.copyCommands.single.action,
+        ConversationAction.CHECK_TASK_COPIES,
+      );
+      await _tap(t, open);
+      link.syncPolicy = TaskSyncPolicy(binding: 'b' * 32, revision: 1);
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      await _tap(t, clear);
+      expect(find.textContaining('请重新核对'), findsOneWidget);
+      expect(link.copyCommands, hasLength(2));
+      await _tap(t, close);
+      link.loseReceipt = true;
+      await _tap(t, open);
+      await _tap(t, clear);
+      expect(find.text('上次删除结果尚未确认'), findsOneWidget);
+      expect(clear, findsNothing);
+      await _tap(t, close);
+      expect(t.widget<Switch>(toggle).onChanged, isNull);
+      await t.pump(const Duration(seconds: 5));
+      expect(link.copyCommands, hasLength(4));
+      link.loseReceipt = false;
+      await _tap(t, open);
+      await _tap(t, clear);
+      expect(clear, findsNothing);
+      expect(find.textContaining('已从云端删除 2 个会话和 18 条事件'), findsOneWidget);
+      await _tap(t, close);
+      expect(t.widget<Switch>(toggle).value, isFalse);
+      expect(t.widget<Switch>(toggle).onChanged, isNotNull);
+      link.noCopies = true;
+      await _tap(t, open);
+      expect(find.text('这台设备没有云端任务副本。'), findsOneWidget);
+      expect(clear, findsNothing);
+      await _tap(t, close);
+      expect(link.copyCommands, hasLength(7));
+      expect(link.syncChanges, isEmpty);
+      expect(link.drafts['agent/one'], '不丢失本机草稿');
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+
     testWidgets(
       'task sync requires scoped opt-in and preserves chat at $size',
       (t) async {

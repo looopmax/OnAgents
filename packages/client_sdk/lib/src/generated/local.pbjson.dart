@@ -334,6 +334,8 @@ const ConversationAction$json = {
     {'1': 'ADJUST_GOAL', '2': 16},
     {'1': 'TRANSFER_GROUP', '2': 17},
     {'1': 'SET_TASK_SYNC', '2': 18},
+    {'1': 'CHECK_TASK_COPIES', '2': 19},
+    {'1': 'DELETE_TASK_COPIES', '2': 20},
   ],
 };
 
@@ -345,7 +347,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'wQCBIQCgxQUkVQQVJFX0dPQUwQCRIQCgxBUFBST1ZFX0dPQUwQChIQCgxESVNDQVJEX0dPQUwQ'
     'CxIYChRGRVRDSF9BR0VOVF9TRVRUSU5HUxAMEhkKFVVQREFURV9BR0VOVF9TRVRUSU5HUxANEg'
     '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
-    'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxAS');
+    'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxASEhUKEUNIRUNLX1RBU0tfQ09QSUVTEB'
+    'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQ=');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -1922,6 +1925,7 @@ const ConversationCommand$json = {
       '5': 8,
       '10': 'confirmTaskUpload'
     },
+    {'1': 'copy_review_id', '3': 24, '4': 1, '5': 9, '10': 'copyReviewId'},
   ],
   '8': [
     {'1': '_visible_through'},
@@ -1948,7 +1952,31 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'dvYWxBZGp1c3RtZW50UgphZGp1c3RtZW50EiUKDmdyb3VwX3JldmlzaW9uGBUgASgNUg1ncm91'
     'cFJldmlzaW9uEj4KCXRhc2tfc3luYxgWIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tTeW'
     '5jUG9saWN5Ugh0YXNrU3luYxIuChNjb25maXJtX3Rhc2tfdXBsb2FkGBcgASgIUhFjb25maXJt'
-    'VGFza1VwbG9hZEISChBfdmlzaWJsZV90aHJvdWdo');
+    'VGFza1VwbG9hZBIkCg5jb3B5X3Jldmlld19pZBgYIAEoCVIMY29weVJldmlld0lkQhIKEF92aX'
+    'NpYmxlX3Rocm91Z2g=');
+
+@$core.Deprecated('Use taskCopyReviewDescriptor instead')
+const TaskCopyReview$json = {
+  '1': 'TaskCopyReview',
+  '2': [
+    {'1': 'request_id', '3': 1, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'pending', '3': 2, '4': 1, '5': 8, '10': 'pending'},
+    {'1': 'sessions', '3': 3, '4': 1, '5': 13, '10': 'sessions'},
+    {'1': 'events', '3': 4, '4': 1, '5': 13, '10': 'events'},
+    {'1': 'deleted', '3': 5, '4': 1, '5': 8, '10': 'deleted'},
+    {'1': 'error', '3': 6, '4': 1, '5': 9, '10': 'error'},
+    {'1': 'review_id', '3': 7, '4': 1, '5': 9, '10': 'reviewId'},
+    {'1': 'recheck_required', '3': 8, '4': 1, '5': 8, '10': 'recheckRequired'},
+  ],
+};
+
+/// Descriptor for `TaskCopyReview`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List taskCopyReviewDescriptor = $convert.base64Decode(
+    'Cg5UYXNrQ29weVJldmlldxIdCgpyZXF1ZXN0X2lkGAEgASgJUglyZXF1ZXN0SWQSGAoHcGVuZG'
+    'luZxgCIAEoCFIHcGVuZGluZxIaCghzZXNzaW9ucxgDIAEoDVIIc2Vzc2lvbnMSFgoGZXZlbnRz'
+    'GAQgASgNUgZldmVudHMSGAoHZGVsZXRlZBgFIAEoCFIHZGVsZXRlZBIUCgVlcnJvchgGIAEoCV'
+    'IFZXJyb3ISGwoJcmV2aWV3X2lkGAcgASgJUghyZXZpZXdJZBIpChByZWNoZWNrX3JlcXVpcmVk'
+    'GAggASgIUg9yZWNoZWNrUmVxdWlyZWQ=');
 
 @$core.Deprecated('Use taskSyncPolicyDescriptor instead')
 const TaskSyncPolicy$json = {
@@ -2155,6 +2183,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.TaskSyncPolicy',
       '10': 'taskSync'
     },
+    {
+      '1': 'task_copies',
+      '3': 27,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskCopyReview',
+      '10': 'taskCopies'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2209,9 +2245,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'Q29udHJvbHMSNgoXc3VwcG9ydHNfZ3JvdXBfdHJhbnNmZXIYGCABKAhSFXN1cHBvcnRzR3JvdX'
     'BUcmFuc2ZlchI8Cgh0cmFuc2ZlchgZIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwVHJh'
     'bnNmZXJSCHRyYW5zZmVyEj4KCXRhc2tfc3luYxgaIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLl'
-    'Rhc2tTeW5jUG9saWN5Ugh0YXNrU3luYxo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKAlSA2tl'
-    'eRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbHNFbnRyeRIQCgNrZXkYAS'
-    'ABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'Rhc2tTeW5jUG9saWN5Ugh0YXNrU3luYxJCCgt0YXNrX2NvcGllcxgbIAEoCzIhLm9uYWdlbnRz'
+    'LmxvY2FsLnYzLlRhc2tDb3B5UmV2aWV3Ugp0YXNrQ29waWVzGjkKC1VucmVhZEVudHJ5EhAKA2'
+    'tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0Vu'
+    'dHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

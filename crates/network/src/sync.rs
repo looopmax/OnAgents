@@ -1270,6 +1270,7 @@ async fn run_bg(
                         // Dropping a queued task request on opt-out or logout
                         // must not send a stale payload from the worker queue.
                         if reply.is_closed() && (path.starts_with("/rest/v1/agent_session")
+                            || path == "/rest/v1/rpc/onagents_task_copies"
                             || body.as_ref().and_then(|b| b["action"].as_str()) == Some("session.push"))
                         {
                             continue;

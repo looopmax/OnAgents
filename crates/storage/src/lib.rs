@@ -135,7 +135,7 @@ impl Sqlite {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if !(0..=6).contains(&version) {
+        if !(0..=7).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -148,7 +148,7 @@ impl Sqlite {
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
         }
-        if (1..=5).contains(&version) {
+        if (1..=6).contains(&version) {
             backup_before_upgrade(&conn, path, version)?;
         }
         if version < 2 {
@@ -165,6 +165,9 @@ impl Sqlite {
         }
         if version < 6 {
             sync::consent::migrate(&conn)?;
+        }
+        if version < 7 {
+            sync::consent::migrate_copy_control(&conn)?;
         }
         // A process restart must never silently select the previous account.
         conn.execute_batch(

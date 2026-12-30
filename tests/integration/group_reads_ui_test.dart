@@ -17,6 +17,7 @@ import 'package:onagents_platform/onagents_platform.dart';
 
 import 'account_smoke.dart' show findAgent, save, until;
 import 'hosts_ui_test.dart' as ui;
+import 'smoke_support.dart' as smoke;
 
 class _SignedIn extends ui.SignedInFixture {
   _SignedIn(this.id);
@@ -374,6 +375,15 @@ void main() {
         }, seconds: 110);
         await t.pumpAndSettle();
         await ui.capture('group-returned');
+        await ui.tap(t, find.byKey(const ValueKey('settings')));
+        await ui.tap(t, find.text('会话与同步').first);
+        await ui.capture('data-boundaries');
+        await ui.tap(t, find.byKey(const ValueKey('task-sync')));
+        await ui.capture('task-sync-consent');
+        await ui.tap(t, find.text('保持关闭'));
+        if (ui.env['ONAGENTS_TEST_POSTGREST'] == '1') {
+          await checkTaskCopies(t, info['sockets']['B'] as String, b);
+        }
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());
@@ -391,4 +401,65 @@ void main() {
     skip: !ui.env.containsKey('OA_TEST_HOST'),
     timeout: const Timeout(Duration(minutes: 12)),
   );
+}
+
+// Only called with a disposable local PostgREST fixture. The selected
+// conversation stays open behind Settings for the entire review.
+Future<void> checkTaskCopies(
+  WidgetTester t,
+  String socket,
+  ConversationClient chat,
+) async {
+  final status = UnixSyncRpcClient(
+    socketPath: socket.replaceFirst('host.sock', 'sync.sock'),
+  );
+  final toggle = find.byKey(const ValueKey('task-sync'));
+  final open = find.byKey(const ValueKey('check-task-copies'));
+  final close = find.byKey(const ValueKey('close-task-copies'));
+  final clear = find.byKey(const ValueKey('delete-task-copies'));
+  await ui.tap(t, toggle);
+  await ui.tap(t, find.text('仅同步新任务'));
+  expect((await chat.read('')).taskSync.enabled, isTrue);
+  await smoke.ok(
+    socket,
+    smoke.command(
+      Operation.SAVE_MEMBER,
+      member: Member(name: '整理员', instructions: '请用一句话回答。'),
+    ),
+  );
+  final task = smoke.selected(
+    await smoke.ok(
+      socket,
+      smoke.command(Operation.START, text: '请为清晨的声音采集写一句标题。'),
+    ),
+  );
+  await until<bool>('draft completed and first copy online', () async {
+    final reply = await smoke.send(
+      socket,
+      smoke.command(Operation.SYNC, task: task.row.id),
+    );
+    return reply.snapshot.selected.row.stage == Stage.REVIEW &&
+            (await status.status())['session_pushes'] > 0
+        ? true
+        : null;
+  }, seconds: 116);
+  await ui.tap(t, toggle);
+  expect((await chat.read('')).taskSync.enabled, isFalse);
+  await ui.tap(t, open);
+  await ui.visible(t, clear);
+  await ui.capture('task-copy-review');
+  await ui.tap(t, close);
+  await ui.tap(t, open);
+  await ui.tap(t, clear);
+  await ui.visible(t, find.textContaining('已从云端删除 1 个会话'));
+  await ui.capture('task-copy-deleted');
+  await ui.tap(t, close);
+  await ui.tap(t, open);
+  await ui.visible(t, find.text('这台设备没有云端任务副本。'));
+  expect(clear, findsNothing);
+  await ui.tap(t, close);
+  final original = smoke.selected(
+    await smoke.ok(socket, smoke.command(Operation.SYNC, task: task.row.id)),
+  );
+  expect(original.row.goal, task.row.goal);
 }

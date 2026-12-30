@@ -100,7 +100,7 @@ python3 tool/release_linux.py install --channel preview --public-key "$PUBLIC_KE
 python3 tool/release_linux.py rollback --channel preview --public-key "$PUBLIC_KEY"
 ```
 
-从 `+21` 起只允许安装支持工作区 v6 的程序。更新器可以验证 v5 的已安装签名清单以保留升级序号，但不会将程序回滚到无法读取 v6 数据的版本。数据库迁移和备份见[工作区升级](harness.md#工作区升级到-v6)。本轮未验证生产密钥、签名轮换、跨数据库版本回退、后台分发或同一系统用户篡改本机状态后的恢复。
+从 `+22` 起只允许安装支持工作区 v7 的程序。更新器可以验证 v5 和 v6 的已安装签名清单以保留升级序号，但不会将程序回滚到无法读取 v7 数据的版本。数据库迁移和备份见[工作区升级](harness.md#工作区升级到-v7)。本轮未验证生产密钥、签名轮换、跨数据库版本回退、后台分发或同一系统用户篡改本机状态后的恢复。
 
 ### 已复核的结果
 

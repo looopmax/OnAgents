@@ -204,6 +204,129 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  post-opt-out tasks stay private after re-enabling and a second account sees no copies',
     );
+    await toggle(b, false);
+
+    Future<TaskCopyReview> copies(
+      ConversationClient chat, {
+      String? erase,
+    }) async {
+      final id = chat.newId();
+      final reply = await chat.request(
+        ConversationCommand(
+          action: erase == null
+              ? ConversationAction.CHECK_TASK_COPIES
+              : ConversationAction.DELETE_TASK_COPIES,
+          taskSync: await policy(chat),
+          copyReviewId: erase,
+        ),
+        id: id,
+      );
+      check(
+        reply.hasTaskCopies() && reply.taskCopies.requestId == id,
+        'unmatched copy operation',
+      );
+      return until<TaskCopyReview>(
+        'copy operation on current device',
+        () async {
+          final view = (await chat.read('')).taskCopies;
+          check(view.requestId == id, 'copy operation changed');
+          if (view.pending) return null;
+          check(
+            view.error.isEmpty && !view.recheckRequired,
+            'copy request failed: ${view.error}',
+          );
+          return view;
+        },
+      );
+    }
+
+    Future<void> reject(ConversationClient chat, String handle) async {
+      try {
+        await copies(chat, erase: handle);
+        throw StateError('accepted stale copy confirmation');
+      } on ChatFailure {
+        // A rejected command must not send an RPC.
+      }
+    }
+
+    final scope = await copies(b);
+    check(
+      scope.sessions == 2 &&
+          scope.events > 0 &&
+          scope.reviewId.isNotEmpty &&
+          !scope.deleted,
+      'wrong origin counts',
+    );
+    final another = await copies(a);
+    check(
+      another.sessions == 0 && another.events == 0 && another.reviewId.isEmpty,
+      'device scope lost',
+    );
+    await reject(a, scope.reviewId);
+    await control('restart');
+    await until<bool>(
+      'registered after restart',
+      () async => (await source.status())['device_uuid'] != null ? true : null,
+    );
+    await reject(b, scope.reviewId);
+    final fresh = await copies(b);
+    check(
+      fresh.reviewId != scope.reviewId && fresh.sessions == scope.sessions,
+      'lost scope on restart',
+    );
+    await reject(b, scope.reviewId);
+    final erased = await copies(b, erase: fresh.reviewId);
+    check(
+      erased.deleted &&
+          erased.sessions == fresh.sessions &&
+          erased.events == fresh.events &&
+          erased.reviewId.isEmpty,
+      'incorrect erasure acknowledgement',
+    );
+    await reject(b, fresh.reviewId);
+    final cleared = await copies(b);
+    check(
+      cleared.sessions == 0 && cleared.events == 0 && cleared.reviewId.isEmpty,
+      'cloud records remain after erase',
+    );
+    final retained = selected(
+      await ok(socket('B'), command(Operation.SYNC, task: task.row.id)),
+    );
+    check(
+      retained.row.goal == shared && retained.row.stage == Stage.ACCEPTED,
+      'local original lost',
+    );
+    await toggle(a, true);
+    check(
+      (await mirror.listEvents(uid)).isNotEmpty,
+      'existing local mirror was overwritten',
+    );
+    log(
+      'PASS  origin-only review, stale and replayed handles rejected, cloud empty, local records preserved',
+    );
+    await toggle(b, true);
+    final newTask = await run('清理后明确同意的新任务。');
+    await accept(newTask);
+    await until<bool>('authorized new generation', () async {
+      final sessions = await mirror.listSessions();
+      if (sessions.length < 3) return null;
+      check(
+        sessions.length == 3 && sessions.any((s) => s.sessionUid.length == 67),
+        'unexpected session identities',
+      );
+      return true;
+    });
+    await toggle(b, false);
+    final next = await copies(b);
+    check(
+      next.sessions == 1 && next.events > 0,
+      'retired content was re-uploaded',
+    );
+    await reject(b, fresh.reviewId);
+    await audit(sharing: true);
+    log(
+      'PASS  fresh opt-in writes only one new task after clearing the old generation',
+    );
   } finally {
     await fx.stdin.close();
     await lines.cancel();

@@ -4,6 +4,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
 import 'rows.dart';
+import 'task_copies.dart';
 
 /// The switch belongs to the local execution Host. Receiving an encrypted
 /// message, joining a group or signing into GitHub never grants this consent.
@@ -78,18 +79,50 @@ class TaskSyncSettings extends StatelessWidget {
         value: state.session.embedded ? '桌面端管理' : '暂不可用',
       );
     }
-    return SettingsRow(
-      '同步本机新任务',
-      policy.enabled
-          ? '同账号设备可查看任务目标和已验收答复。关闭后不再同步，已有云端副本会保留。'
-          : '已关闭。新任务保存在本机，开启后也不会补传旧会话。设备发现和加密聊天不受影响。',
-      control: Switch(
-        key: const ValueKey('task-sync'),
-        value: policy.enabled,
-        onChanged: state.ready
-            ? (enable) => _set(context, policy, enable)
-            : null,
-      ),
+    final copies = state.book.hasTaskCopies() ? state.book.taskCopies : null;
+    final blocked =
+        copies != null && (copies.pending || copies.recheckRequired);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsRow(
+          '同步本机新任务',
+          policy.enabled
+              ? '同账号设备可查看任务目标和已验收答复。关闭后不再同步，已有云端副本会保留。'
+              : '已关闭。新任务保存在本机，开启后也不会补传旧会话。设备发现和加密聊天不受影响。',
+          control: Switch(
+            key: const ValueKey('task-sync'),
+            value: policy.enabled,
+            onChanged: state.ready && !blocked
+                ? (enable) => _set(context, policy, enable)
+                : null,
+          ),
+        ),
+        if (copies != null) ...[
+          const Divider(),
+          SettingsRow(
+            '云端任务副本',
+            copies.pending
+                ? '正在等待账号服务确认。'
+                : copies.recheckRequired
+                ? '上次删除结果未确认。请先查看副本，再开启同步。'
+                : policy.enabled
+                ? '关闭同步后，可核对并删除这台设备上传的任务记录。'
+                : '查看这台设备上传的会话和事件数量。未主动删除的副本会保留。',
+            control: TextButton(
+              key: const ValueKey('check-task-copies'),
+              onPressed: state.ready && !policy.enabled && !copies.pending
+                  ? () => panel<void>(
+                      context,
+                      '云端任务副本',
+                      TaskCopiesPanel(state, policy.deepCopy()),
+                    )
+                  : null,
+              child: Text(copies.recheckRequired ? '重新核对' : '查看副本'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

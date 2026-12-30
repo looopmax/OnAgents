@@ -629,8 +629,11 @@ class WorkspaceController extends ChangeNotifier {
       // conversation is open. Refresh the list without replacing the draft.
       final syncChanged =
           book.hasTaskSync() != next.hasTaskSync() ||
-          book.taskSync != next.taskSync;
+          book.taskSync != next.taskSync ||
+          book.hasTaskCopies() != next.hasTaskCopies() ||
+          book.taskCopies != next.taskCopies;
       if (syncChanged) {
+        _applyCopyState(next);
         if (next.hasTaskSync()) {
           book.taskSync = next.taskSync;
         } else {
@@ -876,6 +879,78 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
+  void _applyCopyState(ConversationView next) {
+    if (next.hasTaskCopies()) {
+      book.taskCopies = next.taskCopies;
+    } else {
+      book.clearTaskCopies();
+    }
+  }
+
+  /// Only the initial request can mutate data. Wait for its receipt via
+  /// read-only snapshots, preserving the current conversation and drafts.
+  Future<ConversationView> taskCopies(
+    TaskSyncPolicy shown, {
+    String? reviewId,
+  }) async {
+    const stale = ChatFailure('设备或副本信息已变化，请重新核对。');
+    if (_disposed ||
+        !ready ||
+        shown.enabled ||
+        book.taskSync != shown ||
+        !book.hasTaskCopies() ||
+        book.taskCopies.pending ||
+        (reviewId != null &&
+            (reviewId.isEmpty || reviewId != book.taskCopies.reviewId))) {
+      throw stale;
+    }
+    final requestId = client.newId();
+    var next = await client.request(
+      ConversationCommand(
+        action: reviewId == null
+            ? ConversationAction.CHECK_TASK_COPIES
+            : ConversationAction.DELETE_TASK_COPIES,
+        taskSync: shown.deepCopy(),
+        copyReviewId: reviewId,
+      ),
+      id: requestId,
+    );
+    for (var i = 0; i < 92; i++) {
+      if (_disposed ||
+          !online ||
+          !next.hasTaskCopies() ||
+          next.taskCopies.requestId != requestId ||
+          !next.hasTaskSync() ||
+          next.taskSync.binding != shown.binding ||
+          next.taskSync.enabled ||
+          book.taskSync.binding != shown.binding ||
+          book.taskSync.revision > next.taskSync.revision) {
+        throw stale;
+      }
+      final result = next.taskCopies;
+      if (i == 0 || !result.pending) {
+        book.taskSync = next.taskSync;
+        _applyCopyState(next);
+        _notify();
+      }
+      if (!result.pending) {
+        if (result.error.isNotEmpty) throw ChatFailure(result.error);
+        if (result.deleted != (reviewId != null) ||
+            result.recheckRequired ||
+            (result.deleted && result.reviewId.isNotEmpty)) {
+          throw stale;
+        }
+        return next;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (_disposed || !online || book.taskSync.binding != shown.binding) {
+        throw stale;
+      }
+      next = await client.read('');
+    }
+    throw const ChatFailure('结果尚未确认，请稍后重新查看。');
+  }
+
   Future<bool> setTaskSync(TaskSyncPolicy shown, bool enabled) async {
     if (!ready ||
         !book.hasTaskSync() ||
@@ -906,6 +981,7 @@ class WorkspaceController extends ChangeNotifier {
         return false;
       }
       book.taskSync = updated.taskSync;
+      _applyCopyState(updated);
       return true;
     } catch (e) {
       if (generation == _generation) error = _message(e);

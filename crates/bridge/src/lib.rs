@@ -115,18 +115,29 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
-            ConversationAction::SetTaskSync => {
+            ConversationAction::SetTaskSync
+            | ConversationAction::CheckTaskCopies
+            | ConversationAction::DeleteTaskCopies => {
                 let policy = op.task_sync.as_ref().ok_or("缺少任务同步设置。")?;
                 if !op.thread.is_empty()
                     || policy.revision == 0
                     || policy.binding.len() != 32
                     || !policy.binding.bytes().all(|b| b.is_ascii_hexdigit())
                     || policy.enabled != op.confirm_task_upload
+                    || (op.action() != ConversationAction::SetTaskSync && policy.enabled)
                 {
                     return Err("请在本机确认任务同步范围。".into());
                 }
                 expected.task_sync.clone_from(&op.task_sync);
                 expected.confirm_task_upload = op.confirm_task_upload;
+                if op.action() == ConversationAction::DeleteTaskCopies {
+                    if op.copy_review_id.len() != 32
+                        || !op.copy_review_id.bytes().all(|b| b.is_ascii_hexdigit())
+                    {
+                        return Err("请先核对本机云端副本。".into());
+                    }
+                    expected.copy_review_id.clone_from(&op.copy_review_id);
+                }
             }
             ConversationAction::TransferGroup => {
                 expected.target.clone_from(&op.target);
@@ -344,6 +355,25 @@ mod tests {
         op.text = "payload".into();
         assert!(!allows(&op));
         op.text.clear();
+        op.set_action(ConversationAction::CheckTaskCopies);
+        assert!(allows(&op));
+        op.task_sync.as_mut().unwrap().enabled = true;
+        op.confirm_task_upload = true;
+        assert!(!allows(&op));
+        op.task_sync.as_mut().unwrap().enabled = false;
+        op.confirm_task_upload = false;
+        op.target = "another-device".into();
+        assert!(!allows(&op));
+        op.target.clear();
+        op.set_action(ConversationAction::DeleteTaskCopies);
+        assert!(!allows(&op));
+        op.copy_review_id = "a".repeat(32);
+        assert!(allows(&op));
+        op.thread = "group/1".into();
+        assert!(!allows(&op));
+        op.thread.clear();
+        op.set_action(ConversationAction::CheckTaskCopies);
+        assert!(!allows(&op));
         op.set_action(ConversationAction::ReadChat);
         assert!(!allows(&op));
     }

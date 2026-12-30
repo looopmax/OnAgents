@@ -469,6 +469,8 @@ enum ConversationAction {
   ADJUST_GOAL = 16; // Pause or explicitly resume the observed checkpoint.
   TRANSFER_GROUP = 17; // Planned release to an existing device under the same account.
   SET_TASK_SYNC = 18; // Only local clients may change this installation's task sync policy.
+  CHECK_TASK_COPIES = 19; // Counts for this local desktop only. Requires sync off.
+  DELETE_TASK_COPIES = 20; // Consume a short-lived local review handle.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -552,6 +554,17 @@ message ConversationCommand {
   uint32 group_revision = 21; // TRANSFER_GROUP only. The target is a device ID.
   TaskSyncPolicy task_sync = 22; // SET_TASK_SYNC. Desired state with displayed binding + revision.
   bool confirm_task_upload = 23; // Required only when enabling task sync.
+  string copy_review_id = 24; // DELETE_TASK_COPIES only. No caller-defined device or filters.
+}
+message TaskCopyReview {
+  string request_id = 1; // Local IPC request, not the server's generation.
+  bool pending = 2;
+  uint32 sessions = 3;
+  uint32 events = 4;
+  bool deleted = 5; // Counts refer to the completed deletion.
+  string error = 6; // Redacted, suitable for display.
+  string review_id = 7; // In-memory, single-use. Empty unless deletion is possible.
+  bool recheck_required = 8; // Local sync stays off until a count is confirmed.
 }
 message TaskSyncPolicy {
   string binding = 1; // Opaque local reference. Changes with the project, user or installation.
@@ -607,6 +620,7 @@ message ConversationView {
   bool supports_group_transfer = 24;
   GroupTransfer transfer = 25; // Local status on the device initiating a handoff.
   TaskSyncPolicy task_sync = 26; // Present only when supported and bound to this account.
+  TaskCopyReview task_copies = 27; // Local desktop only. Empty when available but never checked.
 }
 message GroupTransfer {
   string device_id = 1;

@@ -25,6 +25,31 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
     tx.commit().map_err(db)
 }
 
+pub(crate) fn migrate_copy_control(conn: &Connection) -> Result<(), String> {
+    let tx = conn.unchecked_transaction().map_err(db)?;
+    tx.execute_batch(
+        "ALTER TABLE sync_policy ADD COLUMN copy_generation TEXT NOT NULL DEFAULT '';
+         ALTER TABLE sync_policy ADD COLUMN copy_unconfirmed INTEGER NOT NULL DEFAULT 0
+           CHECK(copy_unconfirmed IN (0,1) AND (enabled=0 OR copy_unconfirmed=0));
+         PRAGMA user_version=7;",
+    )
+    .map_err(db)?;
+    tx.commit().map_err(db)
+}
+
+const RECHECK: &str = "请关闭任务同步并重新核对这台设备的云端副本。";
+
+fn unconfirmed(conn: &Connection) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT copy_unconfirmed FROM sync_policy JOIN temp.sync_context USING(scope)",
+        [],
+        |r| r.get(0),
+    )
+    .optional()
+    .map(|value| value.unwrap_or(false))
+    .map_err(db)
+}
+
 fn read(conn: &Connection) -> Result<Option<TaskSyncPolicy>, String> {
     conn.query_row(
         "SELECT binding,revision,enabled FROM sync_policy JOIN temp.sync_context USING(scope)",
@@ -44,6 +69,60 @@ fn read(conn: &Connection) -> Result<Option<TaskSyncPolicy>, String> {
 impl Sqlite {
     pub fn task_sync_policy(&self) -> Result<Option<TaskSyncPolicy>, String> {
         read(&self.conn)
+    }
+
+    pub fn task_copy_unconfirmed(&self) -> Result<bool, String> {
+        unconfirmed(&self.conn)
+    }
+
+    /// Persist the uncertainty before sending the only destructive RPC. A crash,
+    /// account change or missing reply must not replay the operation or silently
+    /// resume uploads. Only an explicit new count check can resolve it.
+    pub fn begin_task_copy_erasure(&self, shown: &TaskSyncPolicy) -> Result<(), String> {
+        let tx = self.conn.unchecked_transaction().map_err(db)?;
+        if shown.enabled || read(&tx)?.as_ref() != Some(shown) || unconfirmed(&tx)? {
+            return Err(RECHECK.into());
+        }
+        tx.execute(
+            "UPDATE sync_policy SET copy_unconfirmed=1 WHERE scope=(SELECT scope FROM temp.sync_context)",
+            [],
+        ).map_err(db)?;
+        tx.commit().map_err(db)
+    }
+
+    /// Accept only the server's namespace for the current, disabled account.
+    /// Return a fresh local review handle even for identical counts. This
+    /// prevents a repeated check ID from reviving an old confirmation.
+    pub fn reconcile_task_copies(
+        &self,
+        shown: &TaskSyncPolicy,
+        generation: &str,
+    ) -> Result<String, String> {
+        let generation = match generation {
+            "initial" => "",
+            s if s.len() == 32
+                && s.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
+            {
+                s
+            }
+            _ => return Err(RECHECK.into()),
+        };
+        let tx = self.conn.unchecked_transaction().map_err(db)?;
+        if shown.enabled || read(&tx)?.as_ref() != Some(shown) {
+            return Err(RECHECK.into());
+        }
+        tx.execute(
+            "UPDATE sync_policy SET copy_generation=?1,copy_unconfirmed=0,
+               revision=revision+CASE WHEN copy_generation<>?1 OR copy_unconfirmed=1 THEN 1 ELSE 0 END
+             WHERE scope=(SELECT scope FROM temp.sync_context)",
+            [generation],
+        ).map_err(db)?;
+        let handle = tx
+            .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+            .map_err(db)?;
+        tx.commit().map_err(db)?;
+        Ok(handle)
     }
 
     /// Compare and swap on the exact local policy displayed at confirmation.
@@ -75,6 +154,9 @@ impl Sqlite {
             } else {
                 Err(STALE.into())
             };
+        }
+        if requested.enabled && unconfirmed(&tx)? {
+            return Err("上次删除结果尚未确认，请先查看本机的云端副本。".into());
         }
         if current.revision != requested.revision || current.enabled == requested.enabled {
             return Err(STALE.into());

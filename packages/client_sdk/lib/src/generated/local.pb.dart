@@ -4586,6 +4586,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.int? groupRevision,
     TaskSyncPolicy? taskSync,
     $core.bool? confirmTaskUpload,
+    $core.String? copyReviewId,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4611,6 +4612,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (groupRevision != null) result.groupRevision = groupRevision;
     if (taskSync != null) result.taskSync = taskSync;
     if (confirmTaskUpload != null) result.confirmTaskUpload = confirmTaskUpload;
+    if (copyReviewId != null) result.copyReviewId = copyReviewId;
     return result;
   }
 
@@ -4663,6 +4665,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOM<TaskSyncPolicy>(22, _omitFieldNames ? '' : 'taskSync',
         subBuilder: TaskSyncPolicy.create)
     ..aOB(23, _omitFieldNames ? '' : 'confirmTaskUpload')
+    ..aOS(24, _omitFieldNames ? '' : 'copyReviewId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4909,6 +4912,154 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasConfirmTaskUpload() => $_has(22);
   @$pb.TagNumber(23)
   void clearConfirmTaskUpload() => $_clearField(23);
+
+  @$pb.TagNumber(24)
+  $core.String get copyReviewId => $_getSZ(23);
+  @$pb.TagNumber(24)
+  set copyReviewId($core.String value) => $_setString(23, value);
+  @$pb.TagNumber(24)
+  $core.bool hasCopyReviewId() => $_has(23);
+  @$pb.TagNumber(24)
+  void clearCopyReviewId() => $_clearField(24);
+}
+
+class TaskCopyReview extends $pb.GeneratedMessage {
+  factory TaskCopyReview({
+    $core.String? requestId,
+    $core.bool? pending,
+    $core.int? sessions,
+    $core.int? events,
+    $core.bool? deleted,
+    $core.String? error,
+    $core.String? reviewId,
+    $core.bool? recheckRequired,
+  }) {
+    final result = create();
+    if (requestId != null) result.requestId = requestId;
+    if (pending != null) result.pending = pending;
+    if (sessions != null) result.sessions = sessions;
+    if (events != null) result.events = events;
+    if (deleted != null) result.deleted = deleted;
+    if (error != null) result.error = error;
+    if (reviewId != null) result.reviewId = reviewId;
+    if (recheckRequired != null) result.recheckRequired = recheckRequired;
+    return result;
+  }
+
+  TaskCopyReview._();
+
+  factory TaskCopyReview.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TaskCopyReview.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TaskCopyReview',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'requestId')
+    ..aOB(2, _omitFieldNames ? '' : 'pending')
+    ..aI(3, _omitFieldNames ? '' : 'sessions', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'events', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(5, _omitFieldNames ? '' : 'deleted')
+    ..aOS(6, _omitFieldNames ? '' : 'error')
+    ..aOS(7, _omitFieldNames ? '' : 'reviewId')
+    ..aOB(8, _omitFieldNames ? '' : 'recheckRequired')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskCopyReview clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskCopyReview copyWith(void Function(TaskCopyReview) updates) =>
+      super.copyWith((message) => updates(message as TaskCopyReview))
+          as TaskCopyReview;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TaskCopyReview create() => TaskCopyReview._();
+  @$core.override
+  TaskCopyReview createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TaskCopyReview getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TaskCopyReview>(create);
+  static TaskCopyReview? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get requestId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set requestId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRequestId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRequestId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get pending => $_getBF(1);
+  @$pb.TagNumber(2)
+  set pending($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPending() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPending() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get sessions => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set sessions($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSessions() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSessions() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get events => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set events($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEvents() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEvents() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get deleted => $_getBF(4);
+  @$pb.TagNumber(5)
+  set deleted($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDeleted() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDeleted() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get error => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set error($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasError() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearError() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get reviewId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set reviewId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasReviewId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearReviewId() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get recheckRequired => $_getBF(7);
+  @$pb.TagNumber(8)
+  set recheckRequired($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasRecheckRequired() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearRecheckRequired() => $_clearField(8);
 }
 
 class TaskSyncPolicy extends $pb.GeneratedMessage {
@@ -5183,6 +5334,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.bool? supportsGroupTransfer,
     GroupTransfer? transfer,
     TaskSyncPolicy? taskSync,
+    TaskCopyReview? taskCopies,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5217,6 +5369,7 @@ class ConversationView extends $pb.GeneratedMessage {
       result.supportsGroupTransfer = supportsGroupTransfer;
     if (transfer != null) result.transfer = transfer;
     if (taskSync != null) result.taskSync = taskSync;
+    if (taskCopies != null) result.taskCopies = taskCopies;
     return result;
   }
 
@@ -5279,6 +5432,8 @@ class ConversationView extends $pb.GeneratedMessage {
         subBuilder: GroupTransfer.create)
     ..aOM<TaskSyncPolicy>(26, _omitFieldNames ? '' : 'taskSync',
         subBuilder: TaskSyncPolicy.create)
+    ..aOM<TaskCopyReview>(27, _omitFieldNames ? '' : 'taskCopies',
+        subBuilder: TaskCopyReview.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5521,6 +5676,17 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearTaskSync() => $_clearField(26);
   @$pb.TagNumber(26)
   TaskSyncPolicy ensureTaskSync() => $_ensure(25);
+
+  @$pb.TagNumber(27)
+  TaskCopyReview get taskCopies => $_getN(26);
+  @$pb.TagNumber(27)
+  set taskCopies(TaskCopyReview value) => $_setField(27, value);
+  @$pb.TagNumber(27)
+  $core.bool hasTaskCopies() => $_has(26);
+  @$pb.TagNumber(27)
+  void clearTaskCopies() => $_clearField(27);
+  @$pb.TagNumber(27)
+  TaskCopyReview ensureTaskCopies() => $_ensure(26);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-21">
+<html lang="zh-CN" data-edition="2026-12-30-22">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -848,8 +848,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-01">确定云端内容、同步开关与保留期限</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>桌面「设置 → 会话与同步」新增确认开关。三个独立 Host、隔离账号、PostgreSQL 和协调器实测，默认任务请求为零，开启后只同步新任务的目标、已验收答复与事件元数据，关闭再开启不补传。云端清除待验收。</p><p><b>验收</b>明确哪些会话、记忆、步骤输入、正文和元数据允许同步。用户可查看范围、选择是否启用，并能删除云端副本。</p>
-      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/supabase-account.md#v6-按设备授权任务同步">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>任务同步默认关闭。三个独立 Host 核对首次授权、清理、断线、保留本地副本和重新授权。手机继续使用加密聊天。未主动清除的云端任务没有定时过期。清除需要 0009，尚未上线。</p><p><b>验收</b>明确哪些会话、记忆、步骤输入、正文和元数据允许同步。用户可查看范围、选择是否启用，并能删除云端副本。</p>
+      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#管理云端任务副本">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1811,7 +1811,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>当前数据库为 v5。迁移前生成备份，Linux 版本切换只处理程序文件。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
+      <p><b>现状</b>工作区升级至 v7。v1 到 v6 在迁移前备份，v6 的授权与队列保持不变。Linux 更新工具识别 v5 和 v6 签名历史，拒绝启动与当前工作区不兼容的回滚。真实旧包中断与恢复演练进行中。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
       <div class="sources"><span class="id">SHIP-05</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

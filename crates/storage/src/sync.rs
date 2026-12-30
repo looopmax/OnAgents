@@ -180,13 +180,14 @@ pub(crate) fn mark_dirty(conn: &Connection, session_id: i64) -> Result<(), Strin
     ensure_session_uid(conn, session_id)?;
     // Bind on creation, never at upload time. Late completions retain their
     // original owner even if the UI has logged in as somebody else.
-    conn.execute(
-        "INSERT OR IGNORE INTO sync_session_owners(session_id,scope,consent_revision)
+    let created = conn
+        .execute(
+            "INSERT OR IGNORE INTO sync_session_owners(session_id,scope,consent_revision)
          SELECT ?1,c.scope,coalesce(p.revision,0) FROM temp.sync_context c
          LEFT JOIN sync_policy p ON c.scope=p.scope AND p.enabled=1",
-        [session_id],
-    )
-    .map_err(db)?;
+            [session_id],
+        )
+        .map_err(db)?;
     let allowed: bool = conn
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM sync_allowed WHERE session_id=?1)",
@@ -196,6 +197,18 @@ pub(crate) fn mark_dirty(conn: &Connection, session_id: i64) -> Result<(), Strin
         .map_err(db)?;
     if !allowed {
         return Ok(());
+    }
+    // Only a new, explicitly shared session can enter a post-erasure
+    // generation. Do not rename existing sessions, even when continued.
+    if created == 1 {
+        conn.execute(
+            "UPDATE sync_session_uids AS u
+             SET session_uid='s_' || p.copy_generation || '_' || substr(u.session_uid,3)
+             FROM sync_policy p JOIN temp.sync_context USING(scope)
+             WHERE u.session_id=?1 AND p.copy_generation<>''",
+            [session_id],
+        )
+        .map_err(db)?;
     }
     conn.execute("UPDATE sync_clock SET value=value+1 WHERE id=1", [])
         .map_err(db)?;

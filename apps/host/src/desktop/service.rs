@@ -2,6 +2,7 @@
 mod chat;
 mod inspection;
 mod review;
+mod task_copies;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
     coordinator::{CoordAction, CoordinatorRunner},
@@ -95,6 +96,7 @@ pub struct Host {
     supabase: Option<AccountSync>,
     coord: CoordinatorRunner,
     bridge_sync: BridgeSyncRunner,
+    task_copies: task_copies::Copies,
     pending_continuations: VecDeque<PendingContinuation>,
     last_continuation_notice: String,
     device: DeviceProfile,
@@ -185,6 +187,7 @@ impl Host {
             supabase: None,
             coord: CoordinatorRunner::default(),
             bridge_sync,
+            task_copies: Default::default(),
             pending_continuations: VecDeque::new(),
             last_continuation_notice: String::new(),
             device,
@@ -591,6 +594,7 @@ impl Host {
         self.account_user_key = None;
         self.coord.reset_account();
         self.bridge_sync.reset_account();
+        self.task_copies = Default::default();
         if let Ok(store) = &mut self.chats {
             store.clear_account_controls()?;
         }
@@ -935,6 +939,7 @@ impl Host {
         self.cancel_run().await;
         self.cancel_install().await;
         self.discovery = None;
+        self.task_copies = Default::default();
         self.supabase = None;
         self.links = Err("本机服务已停止。".into());
         self.harness.shutdown()
@@ -1072,6 +1077,10 @@ impl Host {
                 self.supabase.is_some(),
             );
         }
+        self.task_copies.poll(
+            self.harness.repository(),
+            self.bridge_sync.device_uuid.as_deref(),
+        );
         self.process_relay_inbox();
         if let Err(reason) = self.pump_account_chat().await {
             self.bridge_sync.last_error = reason;
@@ -1168,7 +1177,31 @@ impl Host {
         }
         let bound = self.account_user_key.as_ref() == Some(&session_key(&session))
             && self.supabase.is_some();
-        let handled = if op.action() == ConversationAction::SetTaskSync {
+        self.task_copies.poll(
+            self.harness.repository(),
+            self.bridge_sync.device_uuid.as_deref(),
+        );
+        let handled = if matches!(
+            op.action(),
+            ConversationAction::CheckTaskCopies | ConversationAction::DeleteTaskCopies
+        ) {
+            let transport = self
+                .supabase
+                .as_ref()
+                .filter(|_| bound)
+                .ok_or("请确认当前账号和设备。")?;
+            self.task_copies.request(
+                op,
+                id,
+                self.harness.repository(),
+                self.bridge_sync.device_uuid.as_deref(),
+                transport,
+            )?;
+            true
+        } else if op.action() == ConversationAction::SetTaskSync {
+            if self.task_copies.busy() {
+                return Err("正在核对云端副本，请稍后再调整任务同步。".into());
+            }
             let requested = op.task_sync.as_ref().ok_or("缺少任务同步设置。")?;
             if !bound || requested.enabled != op.confirm_task_upload || !op.thread.is_empty() {
                 return Err("请在本机确认账号和任务同步范围。".into());
@@ -1177,6 +1210,7 @@ impl Host {
                 .harness
                 .repository()
                 .set_task_sync(requested, id, digest)?;
+            self.task_copies = Default::default();
             self.bridge_sync.set_task_sync(policy.enabled);
             if !policy.enabled {
                 self.pending_continuations.clear();
@@ -1246,6 +1280,7 @@ impl Host {
         view.supports_goal_review = true;
         if bound {
             view.task_sync = self.harness.repository().task_sync_policy()?;
+            view.task_copies = Some(self.task_copies.snapshot(self.harness.repository())?);
         }
         view.supports_account_visibility = true;
         view.supports_remote_settings = true;

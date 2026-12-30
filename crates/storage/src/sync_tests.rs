@@ -209,7 +209,7 @@ fn upgrading_v4_never_attributes_unknown_rows_to_the_first_login() {
 }
 
 #[test]
-fn v3_database_migrates_to_v6_and_backfills_session_uids() {
+fn v3_database_migrates_to_v7_and_backfills_session_uids() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     {
@@ -227,7 +227,7 @@ fn v3_database_migrates_to_v6_and_backfills_session_uids() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 6);
+    assert_eq!(version, 7);
     let backfilled: i64 = db
         .conn
         .query_row("SELECT COUNT(*) FROM sync_session_uids", [], |r| r.get(0))
@@ -684,4 +684,87 @@ fn only_goal_and_accepted_text_cross_the_task_boundary() {
     );
     assert!(!serde_json::to_string(&after).unwrap().contains("private"));
     assert!(after.sessions[0].memory.is_none());
+}
+
+#[test]
+fn erasure_waits_for_a_verified_generation_across_login_and_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let db = Sqlite::open(&path).unwrap();
+    let mut policy = opt_in(&db, "user-a");
+    append_turn(&db, 1, 1, "原始记录");
+    let first = db.session_uid(1).unwrap();
+    assert!(db.begin_task_copy_erasure(&policy).is_err());
+    policy.enabled = false;
+    let shown = db.set_task_sync(&policy, "disable", &[2; 32]).unwrap();
+    let handle = db.reconcile_task_copies(&shown, "initial").unwrap();
+    assert_ne!(db.reconcile_task_copies(&shown, "initial").unwrap(), handle);
+    db.begin_task_copy_erasure(&shown).unwrap();
+    assert!(db.begin_task_copy_erasure(&shown).is_err());
+    drop(db);
+
+    let db = Sqlite::open(&path).unwrap();
+    opt_in(&db, "user-b");
+    assert!(!db.task_copy_unconfirmed().unwrap());
+    assert!(db.reconcile_task_copies(&shown, "initial").is_err());
+    db.set_sync_scope("user-a").unwrap();
+    assert!(db.task_copy_unconfirmed().unwrap());
+    let mut enable = shown.clone();
+    enable.enabled = true;
+    assert!(db.set_task_sync(&enable, "again", &[3; 32]).is_err());
+    for invalid in ["", "Initial", "not-a-generation", &"A".repeat(32)] {
+        assert!(db.reconcile_task_copies(&shown, invalid).is_err());
+    }
+    assert!(db.task_copy_unconfirmed().unwrap());
+    let active = "a".repeat(32);
+    db.reconcile_task_copies(&shown, &active).unwrap();
+    assert!(!db.task_copy_unconfirmed().unwrap());
+    assert!(db.begin_task_copy_erasure(&shown).is_err());
+    assert!(db.set_task_sync(&enable, "again", &[3; 32]).is_err());
+    enable.revision += 1;
+    db.set_task_sync(&enable, "again", &[3; 32]).unwrap();
+    append_turn(&db, 2, 1, "旧记录接续");
+    append_turn(&db, 3, 3, "清理后的新会话");
+    append_turn(&db, 4, 3, "清理后的新一轮");
+    let uid = db.session_uid(3).unwrap();
+    assert_eq!(uid.len(), 67);
+    assert!(uid.starts_with(&format!("s_{active}_")));
+    assert_eq!(db.session_uid(1).unwrap(), first);
+    assert_eq!(super::record(&db.conn, 1).unwrap().row().goal, "原始记录");
+    let batch = db.pending_session_push("origin", 10).unwrap();
+    assert_eq!(batch.sessions.len(), 1);
+    assert_eq!(batch.sessions[0].session_uid, uid);
+    assert_eq!(batch.events.len(), 2);
+    assert!(batch.events.iter().all(|row| row.session_uid == uid));
+}
+
+#[test]
+fn v6_upgrade_preserves_consent_existing_ids_and_queued_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let db = Sqlite::open(&path).unwrap();
+    let enabled = opt_in(&db, "account");
+    append_turn(&db, 1, 1, "升级前已选择同步的任务");
+    let uid = db.session_uid(1).unwrap();
+    db.conn
+        .execute_batch(
+            "ALTER TABLE sync_policy DROP COLUMN copy_unconfirmed;
+         ALTER TABLE sync_policy DROP COLUMN copy_generation;
+         PRAGMA user_version=6;",
+        )
+        .unwrap();
+    drop(db);
+    let db = Sqlite::open(&path).unwrap();
+    db.set_sync_scope("account").unwrap();
+    assert!(!db.task_copy_unconfirmed().unwrap());
+    assert_eq!(db.task_sync_policy().unwrap(), Some(enabled));
+    assert_eq!(
+        db.pending_session_push("A", 10).unwrap().sessions[0].session_uid,
+        uid
+    );
+    assert!(std::fs::read_dir(dir.path()).unwrap().any(|item| item
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with("workspace.v6-")));
 }
