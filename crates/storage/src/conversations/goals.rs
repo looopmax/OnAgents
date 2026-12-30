@@ -2,7 +2,9 @@
 //! request and its placeholder are reserved in the same SQLite commit as the
 //! step cursor. Other participants receive display-only progress.
 use super::*;
+mod adjustments;
 pub(super) mod editions;
+pub(super) use adjustments::adjust;
 use onagents_scheduler::goals as plan;
 
 pub(super) const ACTIVE: &str = "本群正在协作，请先完成或停止当前目标。";
@@ -96,6 +98,34 @@ pub(super) fn replica(
 ) -> Result<(), String> {
     if !key(&goal.id)
         || !editions::valid(&goal, group)
+        || goal.objective_seq != 0
+        || goal.resumes > 3
+        || (goal.paused && goal.state() != GoalState::GoalActive)
+        || goal.consultation.as_ref().is_some_and(|h| {
+            !goal.allow_consult
+                || h.asker == 0
+                || h.asker as usize >= goal.steps.len().saturating_sub(1)
+                || !group.agent_ids.contains(&h.helper_id)
+                || h.question.trim().is_empty()
+                || !valid_text(&h.question, 160)
+                || h.question_seq == 0
+        })
+        || goal.steps.iter().enumerate().any(|(i, s)| {
+            s.requires.len() > i
+                || s.requires.iter().any(|&n| n as usize >= i)
+                || (s.result_seq > 0 && s.pending_seq > 0)
+                || s.attempts > 16
+                || s.dispatches.len() > s.attempts as usize
+                || s.dispatches.iter().any(|d| {
+                    !group.agent_ids.contains(&d.member_id)
+                        || !valid_name(&d.name)
+                        || d.sequence == 0
+                        || d.deadline < d.started
+                        || DispatchState::try_from(d.state).is_err()
+                        || (d.state() == DispatchState::DispatchWaiting) != (d.finished == 0)
+                        || (d.finished == 0 && d.sequence != s.pending_seq)
+                })
+        })
         || !valid_text(&goal.objective, plan::MAX_OBJECTIVE)
         || !valid_text(&goal.error, 240)
         || GoalState::try_from(goal.state).is_err()
@@ -173,6 +203,8 @@ pub(super) fn begin(
     let members = team(conn, &cmd.owner, group, dir)?;
     let mut goal = plan::start(id, &cmd.text, &group.lead, &members, now())?;
     goal.group_revision = group.revision;
+    goal.generation = 1;
+    goal.allow_consult = cmd.allow_consult;
     conn.execute(
         "INSERT INTO chat_messages(owner,thread,created,body) VALUES(?,?,?,?)",
         params![
@@ -183,7 +215,66 @@ pub(super) fn begin(
         ],
     )
     .map_err(db)?;
+    goal.objective_seq = conn.last_insert_rowid().try_into().map_err(|_| DB)?;
     persist(conn, &cmd.owner, &cmd.thread, &goal, true, 0)
+}
+
+fn load_run(conn: &Connection, owner: &str, thread: &str) -> Result<ChatGoal, String> {
+    let (seq, raw) = conn
+        .query_row(
+            "SELECT pending,goal FROM chat_goals WHERE owner=? AND thread=? AND authority=1",
+            params![owner, thread],
+            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, Vec<u8>>(1)?)),
+        )
+        .optional()
+        .map_err(db)?
+        .ok_or("只能从调度设备管理当前目标。")?;
+    let mut goal = ChatGoal::decode(raw.as_slice()).map_err(|_| DB)?;
+    // v18 stored a single pointer separately. Never issue a replacement just
+    // because the upgrade happened while the remote worker was running.
+    if seq != 0 && !goal.steps.iter().any(|s| s.pending_seq != 0) {
+        let step = goal.steps.get_mut(goal.current as usize).ok_or(DB)?;
+        step.pending_seq = seq;
+        step.attempts = 1;
+    }
+    Ok(goal)
+}
+
+// A reservation may be interrupted before reaching a provider. Keep the
+// execution history separate from provider-measured tokens and charges.
+fn close_dispatch(step: &mut GoalStep, seq: u32, outcome: DispatchState) {
+    if let Some(last) = step
+        .dispatches
+        .last_mut()
+        .filter(|d| d.sequence == seq && d.finished == 0)
+    {
+        last.set_state(outcome);
+        last.finished = now().max(last.started);
+    }
+}
+
+fn cancel_pending(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    goal: &mut ChatGoal,
+    reason: &str,
+) -> Result<(), String> {
+    for step in &mut goal.steps {
+        let seq = std::mem::take(&mut step.pending_seq);
+        close_dispatch(step, seq, DispatchState::DispatchRetired);
+        if seq == 0 || ConversationStore::stop_waiting(conn, owner, thread, seq)? {
+            continue;
+        }
+        let changed = conn.execute(
+            "UPDATE chat_messages SET body=?,state=? WHERE owner=? AND thread=? AND seq=? AND state=1",
+            params![reason,ChatState::ReplyStopped as i32,owner,thread,seq],
+        ).map_err(db)?;
+        if changed == 1 {
+            groups::publish_if_shared(conn, owner, thread)?;
+        }
+    }
+    Ok(())
 }
 
 fn halt(
@@ -191,46 +282,96 @@ fn halt(
     owner: &str,
     thread: &str,
     goal: &mut ChatGoal,
-    seq: u32,
     reason: &str,
 ) -> Result<(), String> {
-    if seq != 0 && !ConversationStore::stop_waiting(conn, owner, thread, seq)? {
-        let changed = conn
-            .execute(
-                "UPDATE chat_messages SET body=?,state=?
-                 WHERE owner=? AND thread=? AND seq=? AND state=1",
-                params![reason, ChatState::ReplyStopped as i32, owner, thread, seq],
-            )
-            .map_err(db)?;
-        if changed == 1 {
-            groups::publish_if_shared(conn, owner, thread)?;
-        }
-    }
+    cancel_pending(conn, owner, thread, goal, reason)?;
     goal.set_state(if reason == STOPPED {
         GoalState::GoalStopped
     } else {
         GoalState::GoalFailed
     });
+    goal.paused = false;
+    goal.generation = goal.generation.checked_add(1).ok_or(DB)?;
     goal.error = reason.into();
     persist(conn, owner, thread, goal, true, 0)
 }
 
 pub(super) fn stop(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String> {
-    let mut goal = get(conn, &cmd.owner, &cmd.thread)?.ok_or(INVALID)?;
-    let seq = conn
-        .query_row(
-            "SELECT pending FROM chat_goals
-             WHERE owner=? AND thread=? AND authority=1 AND active=1",
-            params![cmd.owner, cmd.thread],
-            |r| r.get::<_, u32>(0),
-        )
-        .optional()
-        .map_err(db)?
-        .ok_or("只能从建群设备停止当前目标。")?;
-    if goal.id != cmd.goal_id {
+    let mut goal = load_run(conn, &cmd.owner, &cmd.thread)?;
+    // Older clients did not send a generation. A delayed stop from an
+    // earlier run must never cancel a resumed job or a new revision.
+    let version_ok = if cmd.goal_version != 0 {
+        cmd.goal_version == goal.generation
+    } else {
+        goal.resumes == 0 && goal.editions.is_empty() && !goal.paused
+    };
+    if !version_ok || goal.id != cmd.goal_id || goal.state() != GoalState::GoalActive {
         return Err(INVALID.into());
     }
-    halt(conn, &cmd.owner, &cmd.thread, &mut goal, seq, STOPPED)
+    halt(conn, &cmd.owner, &cmd.thread, &mut goal, STOPPED)
+}
+
+fn progress(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    goal: &mut ChatGoal,
+) -> Result<Option<&'static str>, String> {
+    let mut failure = None;
+    for i in 0..goal.steps.len() {
+        let seq = goal.steps[i].pending_seq;
+        if seq == 0 {
+            continue;
+        }
+        let (state, text) = conn
+            .query_row(
+                "SELECT state,body FROM chat_messages WHERE owner=? AND thread=? AND seq=?",
+                params![owner, thread, seq],
+                |r| Ok((r.get::<_, i32>(0)?, r.get::<_, String>(1)?)),
+            )
+            .map_err(db)?;
+        match ChatState::try_from(state).map_err(|_| DB)? {
+            ChatState::Generating | ChatState::RemotePending => {}
+            ChatState::Posted => {
+                close_dispatch(&mut goal.steps[i], seq, DispatchState::DispatchReturned);
+                plan::complete_at(goal, i, seq, &text)?;
+                if goal.state() == GoalState::GoalSucceeded && goal.group_revision != 0 {
+                    goal.editions.push(GoalEdition {
+                        result_seq: seq,
+                        request: std::mem::take(&mut goal.revision_request),
+                        ..Default::default()
+                    });
+                }
+            }
+            other => {
+                let (outcome, reason) = if other == ChatState::ReplyStopped {
+                    (DispatchState::DispatchRetired, STOPPED)
+                } else if text == remote::EXPIRED {
+                    (DispatchState::DispatchTimeout, remote::EXPIRED)
+                } else {
+                    (DispatchState::DispatchFailed, UNAVAILABLE)
+                };
+                close_dispatch(&mut goal.steps[i], seq, outcome);
+                goal.steps[i].pending_seq = 0;
+                failure = Some(reason);
+            }
+        }
+    }
+    Ok(failure)
+}
+
+fn available<'a>(
+    group: &ChatGroup,
+    dir: &'a GroupDirectory,
+    target: &str,
+) -> Option<&'a AccountAgent> {
+    dir.members.get(target).filter(|a| {
+        dir.online.contains(&a.device_id)
+            && group
+                .participants
+                .iter()
+                .any(|p| p.id == a.id && p.device_id == a.device_id)
+    })
 }
 
 fn advance(
@@ -240,126 +381,143 @@ fn advance(
     dir: &GroupDirectory,
     can_infer: bool,
 ) -> Result<Option<ChatJob>, String> {
-    let (mut pending, raw) = conn
-        .query_row(
-            "SELECT pending,goal FROM chat_goals WHERE owner=? AND thread=?",
-            params![owner, thread],
-            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, Vec<u8>>(1)?)),
-        )
-        .map_err(db)?;
-    let mut goal = ChatGoal::decode(raw.as_slice()).map_err(|_| DB)?;
-    if pending != 0 {
-        let (state, text) = conn
-            .query_row(
-                "SELECT state,body FROM chat_messages WHERE owner=? AND thread=? AND seq=?",
-                params![owner, thread, pending],
-                |r| Ok((r.get::<_, i32>(0)?, r.get::<_, String>(1)?)),
-            )
-            .map_err(db)?;
-        match ChatState::try_from(state).map_err(|_| DB)? {
-            ChatState::Generating | ChatState::RemotePending => {
-                if now() >= goal.deadline {
-                    halt(conn, owner, thread, &mut goal, pending, TIMEOUT)?;
-                }
-                return Ok(None);
-            }
-            ChatState::Posted => {
-                plan::complete_step(&mut goal, pending, &text)?;
-                if goal.state() == GoalState::GoalSucceeded && goal.group_revision != 0 {
-                    goal.editions.push(GoalEdition {
-                        result_seq: pending,
-                        request: std::mem::take(&mut goal.revision_request),
-                        ..Default::default()
-                    });
-                }
-                pending = 0;
-                persist(conn, owner, thread, &goal, true, 0)?;
-                if goal.state() == GoalState::GoalSucceeded {
-                    return Ok(None);
-                }
-            }
-            state => {
-                let reason = if state == ChatState::ReplyStopped {
-                    STOPPED
-                } else {
-                    UNAVAILABLE
-                };
-                halt(conn, owner, thread, &mut goal, 0, reason)?;
-                return Ok(None);
-            }
-        }
+    let mut goal = load_run(conn, owner, thread)?;
+    if goal.paused {
+        return Ok(None);
+    }
+    let previous = goal.clone();
+    if let Some(reason) = progress(conn, owner, thread, &mut goal)? {
+        halt(conn, owner, thread, &mut goal, reason)?;
+        return Ok(None);
+    }
+    if goal.state() == GoalState::GoalSucceeded {
+        goal.generation = goal.generation.checked_add(1).ok_or(DB)?;
+        persist(conn, owner, thread, &goal, true, 0)?;
+        return Ok(None);
     }
     if now() >= goal.deadline {
-        halt(conn, owner, thread, &mut goal, pending, TIMEOUT)?;
+        halt(conn, owner, thread, &mut goal, TIMEOUT)?;
         return Ok(None);
     }
     let group = record::<ChatGroup>(conn, owner, thread)?;
-    if !group.home_device_id.is_empty() && dir.local.is_empty() {
-        return Ok(None);
-    }
-    let step = goal.steps.get(goal.current as usize).ok_or(DB)?;
-    if !group.agent_ids.contains(&step.member_id)
-        || group.archived
-        || (!group.home_device_id.is_empty() && group.home_device_id != dir.local)
+    if group.archived
+        || (goal.group_revision != 0 && group.revision != goal.group_revision)
+        || (!group.home_device_id.is_empty()
+            && !dir.local.is_empty()
+            && group.home_device_id != dir.local)
     {
-        halt(conn, owner, thread, &mut goal, 0, UNAVAILABLE)?;
+        halt(conn, owner, thread, &mut goal, UNAVAILABLE)?;
         return Ok(None);
     }
-    let remote = step.member_id.starts_with("remote/");
-    if !remote && !can_infer {
-        return Ok(None);
+
+    // Resolve the just-finished dependencies for history in this same tx.
+    // Only the final reservation snapshot is published to group peers.
+    if previous != goal {
+        conn.execute(
+            "UPDATE chat_goals SET goal=? WHERE owner=? AND thread=?",
+            params![goal.encode_to_vec(), owner, thread],
+        )
+        .map_err(db)?;
     }
-    let cmd = ConversationCommand {
-        owner: owner.to_owned(),
-        thread: thread.into(),
-        action: ConversationAction::StartGoal as i32,
-        target: step.member_id.clone(),
-        text: plan::prompt(&goal)?,
-        ..Default::default()
-    };
-    let job = if remote {
-        let Some(agent) = dir.members.get(&cmd.target).filter(|a| {
-            dir.online.contains(&a.device_id)
-                && group
-                    .participants
-                    .iter()
-                    .any(|p| p.id == a.id && p.device_id == a.device_id)
-        }) else {
-            halt(conn, owner, thread, &mut goal, 0, UNAVAILABLE)?;
-            return Ok(None);
-        };
-        let request: String = conn
-            .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
-            .map_err(db)?;
-        remote::send_turn(conn, &cmd, &request, agent)?;
-        None
-    } else {
-        if !group.home_device_id.is_empty()
-            && !record::<ChatAgent>(conn, owner, &format!("agent/{}", cmd.target))?
-                .account_visible()
-        {
-            halt(conn, owner, thread, &mut goal, 0, UNAVAILABLE)?;
+    let mut local = None;
+    let mut occupied = goal.steps.iter().filter(|s| s.pending_seq != 0).count();
+    for i in 0..goal.steps.len() {
+        if occupied >= 4 || (!group.home_device_id.is_empty() && dir.local.is_empty()) {
+            break;
+        }
+        if !plan::ready(&goal, i) {
+            continue;
+        }
+        let target = plan::actor(&goal, i).ok_or(DB)?.to_string();
+        let remote = target.starts_with("remote/");
+        if !remote && (!can_infer || local.is_some()) {
+            continue;
+        }
+        if !group.agent_ids.contains(&target) {
+            halt(conn, owner, thread, &mut goal, UNAVAILABLE)?;
             return Ok(None);
         }
-        queue(conn, &cmd, true)?
-    };
-    // A remote send appends transport rows after the chat placeholder.
-    let seq = if let Some(job) = &job {
-        job.sequence
-    } else {
-        conn.query_row(
-            "SELECT seq FROM chat_waiting WHERE owner=? AND thread=?",
-            params![owner, thread],
-            |r| r.get::<_, u32>(0),
-        )
-        .map_err(db)?
-    };
-    conn.execute(
-        "UPDATE chat_goals SET pending=? WHERE owner=? AND thread=?",
-        params![seq, owner, thread],
-    )
-    .map_err(db)?;
-    Ok(job)
+        let cmd = ConversationCommand {
+            owner: owner.into(),
+            thread: thread.into(),
+            action: ConversationAction::StartGoal as i32,
+            text: plan::prompt_for(&goal, i)?,
+            target,
+            ..Default::default()
+        };
+        let seq = if remote {
+            let Some(agent) = available(&group, dir, &cmd.target) else {
+                halt(conn, owner, thread, &mut goal, UNAVAILABLE)?;
+                return Ok(None);
+            };
+            let busy: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM chat_waiting WHERE owner=? AND peer=?)",
+                    params![owner, agent.device_id],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            if busy {
+                continue;
+            }
+            let request: String = conn
+                .query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+                .map_err(db)?;
+            remote::send_turn(conn, &cmd, &request, agent)?;
+            conn.query_row(
+                "SELECT seq FROM chat_waiting WHERE owner=? AND request=?",
+                params![owner, request],
+                |r| r.get(0),
+            )
+            .map_err(db)?
+        } else {
+            if !group.home_device_id.is_empty()
+                && !record::<ChatAgent>(conn, owner, &format!("agent/{}", cmd.target))?
+                    .account_visible()
+            {
+                halt(conn, owner, thread, &mut goal, UNAVAILABLE)?;
+                return Ok(None);
+            }
+            let job = queue(conn, &cmd, true)?.ok_or(DB)?;
+            let seq = job.sequence;
+            local = Some(job);
+            seq
+        };
+        let (name, started): (String, u32) = conn
+            .query_row(
+                "SELECT name,created FROM chat_messages WHERE owner=? AND thread=? AND seq=?",
+                params![owner, thread, seq],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(db)?;
+        let deadline = if remote {
+            goal.deadline.min(started.saturating_add(remote::DEADLINE))
+        } else {
+            goal.deadline
+        };
+        goal.steps[i].dispatches.push(GoalDispatch {
+            sequence: seq,
+            member_id: cmd.target,
+            name,
+            started,
+            deadline: deadline.max(started),
+            ..Default::default()
+        });
+        goal.steps[i].pending_seq = seq;
+        goal.steps[i].attempts = goal.steps[i].attempts.checked_add(1).ok_or(DB)?;
+        occupied += 1;
+    }
+    if goal != previous {
+        goal.generation = goal.generation.checked_add(1).ok_or(DB)?;
+        let first = goal
+            .steps
+            .iter()
+            .map(|s| s.pending_seq)
+            .find(|&seq| seq != 0)
+            .unwrap_or(0);
+        persist(conn, owner, thread, &goal, true, first)?;
+    }
+    Ok(local)
 }
 
 impl ConversationStore {
@@ -371,23 +529,17 @@ impl ConversationStore {
         let tx = self.conn.transaction().map_err(db)?;
         let pending = tx
             .prepare(
-                "SELECT thread, pending, goal FROM chat_goals
+                "SELECT thread FROM chat_goals
                  WHERE owner=? AND active=1 AND authority=1",
             )
             .map_err(db)?
-            .query_map([owner], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, u32>(1)?,
-                    r.get::<_, Vec<u8>>(2)?,
-                ))
-            })
+            .query_map([owner], |r| r.get::<_, String>(0))
             .map_err(db)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db)?;
-        for (thread, seq, raw) in pending {
-            let mut goal = ChatGoal::decode(raw.as_slice()).map_err(|_| DB)?;
-            halt(&tx, owner, &thread, &mut goal, seq, STOPPED)?;
+        for thread in pending {
+            let mut goal = load_run(&tx, owner, &thread)?;
+            halt(&tx, owner, &thread, &mut goal, STOPPED)?;
         }
         tx.commit().map_err(db)
     }

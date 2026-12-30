@@ -481,6 +481,187 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  switching accounts rejects old conversations and restores the correct workspace',
     );
+    await a.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_AGENT,
+        thread: 'agent/office',
+        agent: ChatAgent(
+          id: 'office',
+          role: '统筹',
+          style: 'auto',
+          member: Member(name: '场地协调', avatar: 2, instructions: '核实活动场地。'),
+        ),
+      ),
+    );
+    final coordinator = await until<String>(
+      'second local contributor',
+      () async {
+        final d = (await again.read('')).accountDirectory;
+        final p = d.devices
+            .expand((d) => d.agents)
+            .where((p) => p.name == '场地协调')
+            .firstOrNull;
+        return d.ready && p != null ? 'remote/${p.id}' : null;
+      },
+    );
+    const parallelThread = 'group/parallel';
+    await again.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_GROUP,
+        thread: parallelThread,
+        group: ChatGroup(
+          id: 'parallel',
+          name: '并行联测',
+          agentIds: [lead, editor, coordinator],
+          lead: lead,
+        ),
+      ),
+    );
+    Future<int> calls() async {
+      final first =
+          await response({'action': 'inferences', 'host': 'A'}) as int;
+      return first +
+          (await response({'action': 'inferences', 'host': 'B'}) as int);
+    }
+
+    final baseline = await calls();
+    final parallelId = again.newId();
+    final task = ConversationCommand(
+      action: ConversationAction.START_GOAL,
+      thread: parallelThread,
+      text: '并发验收清单',
+      allowConsult: true,
+    );
+    await again.request(task, id: parallelId);
+    await again.request(task, id: parallelId);
+    for (final device in [again, a, b]) {
+      final result = await until<ConversationView>(
+        'parallel handoff on all three clients',
+        () async {
+          if (!(await device.read('')).groups.any((g) => g.id == 'parallel')) {
+            return null;
+          }
+          final v = await device.read(parallelThread, visibleThrough: 0);
+          if (!v.hasGoal()) return null;
+          check(
+            v.goal.state != GoalState.GOAL_FAILED,
+            'parallel step failed: ${v.goal.error}',
+          );
+          return v.goal.state == GoalState.GOAL_SUCCEEDED ? v : null;
+        },
+        seconds: 210,
+      );
+      check(
+        result.goal.hasConsultation() &&
+            result.goal.consultation.answerSeq > 0 &&
+            result.goal.consultation.asker == 1 &&
+            result.messages.length == 7 &&
+            result.messages.last.text == '两项就绪' &&
+            result.goal.steps[1].attempts == 3 &&
+            result.goal.steps[2].attempts == 1,
+        'wrong overlap, missing answer, or duplicate work: ${result.messages.map((m) => m.text)}',
+      );
+    }
+    check(await calls() == baseline + 6, 'overcharged model requests');
+    log(
+      'PASS  two execution Hosts overlapped, one directed consultation was correlated, six calls including synthesis',
+    );
+
+    // Retire an in-flight remote request before its delayed model response.
+    // Consent and generation are both checked on the mobile home.
+    const resumeObjective = '暂停后继续核实情况';
+    final beforePause = await calls();
+    final previous = (await again.read(thread)).goal.id;
+    await response({'action': 'hold'});
+    late ChatGoal paused;
+    try {
+      await again.request(
+        ConversationCommand(
+          action: ConversationAction.START_GOAL,
+          thread: thread,
+          text: resumeObjective,
+        ),
+      );
+      final initial = await until<ChatGoal>('in-flight leader', () async {
+        final goal = (await again.read(thread)).goal;
+        return goal.id != previous &&
+                goal.steps.first.pendingSeq != 0 &&
+                await calls() == beforePause + 1
+            ? goal
+            : null;
+      });
+      final freeze = ConversationCommand(
+        action: ConversationAction.ADJUST_GOAL,
+        thread: thread,
+        goalId: initial.id,
+        adjustment: GoalAdjustment(generation: initial.generation),
+      );
+      final pauseId = again.newId();
+      await again.request(freeze, id: pauseId);
+      await again.request(freeze, id: pauseId);
+      paused = (await again.read(thread)).goal;
+      check(
+        paused.paused &&
+            paused.generation > initial.generation &&
+            paused.steps.every((s) => s.pendingSeq == 0),
+        'pending reservation survived pause',
+      );
+      for (final peer in [a, b]) {
+        await until<bool>('pause visible to both workers', () async {
+          final g = (await peer.read(thread, visibleThrough: 0)).goal;
+          return g.id == paused.id && g.paused ? true : null;
+        });
+      }
+    } finally {
+      await response({'action': 'release'});
+    }
+    final resume = ConversationCommand(
+      action: ConversationAction.ADJUST_GOAL,
+      thread: thread,
+      goalId: paused.id,
+      adjustment: GoalAdjustment(generation: paused.generation, resume: true),
+    );
+    var denied = false;
+    try {
+      await again.request(resume);
+    } on ChatFailure {
+      denied = true;
+    }
+    check(
+      denied &&
+          (await again.read(thread)).goal.paused &&
+          await calls() == beforePause + 1,
+      'resume without consent',
+    );
+    resume.adjustment.confirmCost = true;
+    final resumeId = again.newId();
+    await again.request(resume, id: resumeId);
+    await again.request(resume, id: resumeId);
+    for (final device in [again, a, b]) {
+      final resumed = await until<ChatGoal>('resumed once', () async {
+        final g = (await device.read(thread, visibleThrough: 0)).goal;
+        check(g.state != GoalState.GOAL_FAILED, 'resume failed ${g.error}');
+        return g.id == paused.id && g.state == GoalState.GOAL_SUCCEEDED
+            ? g
+            : null;
+      }, seconds: 120);
+      check(
+        resumed.resumes == 1 &&
+            resumed.steps.first.attempts == 2 &&
+            resumed.steps.first.dispatches.first.state ==
+                DispatchState.DISPATCH_RETIRED &&
+            resumed.steps.first.dispatches.last.state ==
+                DispatchState.DISPATCH_RETURNED &&
+            resumed.steps.last.attempts == 1 &&
+            resumed.editions.length == 1,
+        'late answer or duplicate resumed work',
+      );
+    }
+    check(await calls() == beforePause + 4, 'extra model calls after pause');
+    log(
+      'PASS  pause on mobile home, consent enforced, late answer fenced and three steps resumed exactly once',
+    );
+
     final audit = await response({'action': 'account_audit'}) as Map;
     final observed = (audit['observed'] as List).cast<String>().toSet();
     check(

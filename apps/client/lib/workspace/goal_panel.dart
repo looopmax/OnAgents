@@ -5,6 +5,8 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'goal_adjustment.dart';
+import 'goal_dispatches.dart';
 import 'goal_result.dart';
 import 'goal_review.dart';
 import 'group_activity.dart';
@@ -26,6 +28,7 @@ class _GoalEditorState extends State<_GoalEditor> {
   String? error;
   bool busy = false;
   bool askLocal = false;
+  bool allowConsult = false;
   bool recall = false;
   List<String> paths = const [];
 
@@ -70,8 +73,15 @@ class _GoalEditorState extends State<_GoalEditor> {
       busy = true;
     });
     final ok = useReview
-        ? await widget.state.prepareGoal(objective.text.trim(), options)
-        : await widget.state.startGoal(objective.text.trim());
+        ? await widget.state.prepareGoal(
+            objective.text.trim(),
+            options,
+            allowConsult: allowConsult,
+          )
+        : await widget.state.startGoal(
+            objective.text.trim(),
+            allowConsult: allowConsult,
+          );
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -107,7 +117,9 @@ class _GoalEditorState extends State<_GoalEditor> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        '负责人分配工作，成员依次提交成果，最后由负责人汇总。',
+        widget.state.book.supportsGoalControls
+            ? '负责人安排分工和依赖关系。独立步骤可在不同设备并行，最后由负责人汇总。'
+            : '负责人分配工作，成员依次提交成果，最后由负责人汇总。',
         style: type(14, color: subtle, height: 1.55),
       ),
       const SizedBox(height: 16),
@@ -153,13 +165,27 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: 7),
             Text(
-              '调用预算：${members.length + 1 + (askLocal ? 1 : 0)} 次${askLocal ? '（含本机提问）' : ''} · 执行最多 20 分钟',
+              '调用预算：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''} · 执行最多 20 分钟',
               style: type(13, color: body),
             ),
           ],
         ),
       ),
       const SizedBox(height: 12),
+      if (widget.state.book.supportsGoalControls)
+        CheckboxListTile(
+          key: const ValueKey('goal-consult'),
+          value: allowConsult,
+          onChanged: busy
+              ? null
+              : (value) => setState(() => allowConsult = value == true),
+          contentPadding: EdgeInsets.zero,
+          title: Text('允许成员向同伴求助', style: type(14, weight: FontWeight.w600)),
+          subtitle: Text(
+            '每个目标限一次，问题和答复在群内可见。额外最多调用两次模型。',
+            style: type(12, color: subtle),
+          ),
+        ),
       if (widget.state.canPrepareGoal || askLocal || recall || paths.isNotEmpty)
         Container(
           padding: const EdgeInsets.all(12),
@@ -365,6 +391,16 @@ class GoalProgress extends StatelessWidget {
                       style: type(14, color: body, height: 1.55),
                     ),
                     const SizedBox(height: 12),
+                    if (current.hasConsultation()) ...[
+                      Text(
+                        '群内求助 · ${current.consultation.answerSeq == 0 ? "等待答复" : "已答复"}',
+                        style: type(13, color: forest, weight: FontWeight.w600),
+                      ),
+                      Text(
+                        '${current.steps.elementAtOrNull(current.consultation.asker)?.name ?? "成员"} → ${state.findAgent(current.consultation.helperId)?.member.name ?? "同伴"} · ${current.consultation.question}',
+                        style: type(13, color: body),
+                      ),
+                    ],
                     for (var i = 0; i < current.steps.length; i++)
                       _step(current, i),
                     if (current.error.isNotEmpty) ...[
@@ -379,6 +415,27 @@ class GoalProgress extends StatelessWidget {
               ),
             ),
             actions: [
+              if (state.mayAdjust(current))
+                FilledButton(
+                  key: const ValueKey('goal-adjust'),
+                  onPressed: !state.ready
+                      ? null
+                      : () async {
+                          final ok = await adjustGoalDialog(
+                            context,
+                            state,
+                            current,
+                          );
+                          if (ok && context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                  child: Text(
+                    current.paused || current.state == GoalState.GOAL_FAILED
+                        ? '调整并继续'
+                        : '暂停协作',
+                  ),
+                ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('关闭'),
@@ -393,14 +450,26 @@ class GoalProgress extends StatelessWidget {
   Widget _step(ChatGoal goal, int index) {
     final step = goal.steps[index];
     final current = goal.current;
+    final failedHere = step.dispatches.isEmpty
+        ? index == current
+        : const {
+            DispatchState.DISPATCH_FAILED,
+            DispatchState.DISPATCH_TIMEOUT,
+          }.contains(step.dispatches.last.state);
     final status = step.resultSeq != 0
         ? '已完成'
-        : goal.state == GoalState.GOAL_ACTIVE && index == current
+        : goal.paused
+        ? '已暂停'
+        : goal.state == GoalState.GOAL_ACTIVE &&
+              (step.pendingSeq != 0 ||
+                  (goal.generation == 0 && index == current))
         ? GroupActivity(state).goalNeedsSync
               ? '待同步'
               : '进行中'
-        : goal.state == GoalState.GOAL_FAILED && index == current
+        : goal.state == GoalState.GOAL_FAILED && failedHere
         ? '失败'
+        : goal.state == GoalState.GOAL_FAILED
+        ? '待恢复'
         : goal.state == GoalState.GOAL_STOPPED && index == current
         ? '已中止'
         : goal.state == GoalState.GOAL_STOPPED && index > current
@@ -449,6 +518,13 @@ class GoalProgress extends StatelessWidget {
                   '${_role(step.role)} · $status',
                   style: type(12, color: color),
                 ),
+                if (step.requires.isNotEmpty)
+                  Text(
+                    step.requires.every((i) => i == 0)
+                        ? '可独立执行'
+                        : '依赖第 ${step.requires.where((i) => i > 0).map((i) => i + 1).join("、")} 步',
+                    style: type(12, color: subtle),
+                  ),
                 if (step.assignment.isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Text(
@@ -456,6 +532,7 @@ class GoalProgress extends StatelessWidget {
                     style: type(13, color: body, height: 1.45),
                   ),
                 ],
+                if (step.dispatches.isNotEmpty) GoalDispatches(state, step),
               ],
             ),
           ),
@@ -479,12 +556,20 @@ class GoalProgress extends StatelessWidget {
     final goal = state.goal;
     if (goal == null) return const SizedBox.shrink();
     final total = goal.steps.length;
-    final completed = goal.current.clamp(0, total).toInt();
+    final cursor = goal.current.clamp(0, total).toInt();
+    final completed = goal.generation == 0
+        ? cursor
+        : goal.steps.where((s) => s.resultSeq != 0).length;
+    final running = goal.steps.where((s) => s.pendingSeq > 0).length;
     final active = goal.state == GoalState.GOAL_ACTIVE;
-    final currentStep = active && completed < total
-        ? goal.steps[completed]
-        : null;
-    final summary = active && GroupActivity(state).goalNeedsSync
+    final currentStep = active && cursor < total ? goal.steps[cursor] : null;
+    final summary = goal.paused
+        ? '协作已暂停 · $completed/$total'
+        : active && running > 1
+        ? '$running 项并行中 · $completed/$total'
+        : active && goal.hasConsultation() && goal.consultation.answerSeq == 0
+        ? '同伴求助中 · $completed/$total'
+        : active && GroupActivity(state).goalNeedsSync
         ? '协作进度待同步 · $completed/$total'
         : currentStep == null
         ? switch (goal.state) {

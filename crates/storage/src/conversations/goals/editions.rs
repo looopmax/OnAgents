@@ -226,6 +226,7 @@ pub(in crate::conversations) fn decide(
         goal.revision_request = cmd.text.trim().into();
         goal.set_state(GoalState::GoalActive);
         goal.deadline = now().saturating_add(plan::LIMIT_SECONDS);
+        goal.generation = goal.generation.checked_add(1).ok_or(DB)?;
     } else {
         goal.accepted = true;
     }

@@ -52,6 +52,25 @@ class _State extends WorkspaceController {
   bool localModelAvailable = false;
   bool allowStop = true;
   String? started;
+  bool requestedConsult = false;
+  GoalAdjustment? adjusted;
+  @override
+  bool get ready => true;
+  @override
+  Future<bool> adjustGoal(
+    String thread,
+    String id,
+    GoalAdjustment change,
+  ) async {
+    if (goal?.generation != change.generation ||
+        goal?.id != id ||
+        thread != selected) {
+      return false;
+    }
+    adjusted = change;
+    return true;
+  }
+
   GoalOptions? preparedOptions;
   String? preparedObjective;
   UiEvent? approvedAnswer;
@@ -108,13 +127,18 @@ class _State extends WorkspaceController {
   @override
   bool memberOnline(String id) => id != 'remote/c';
   @override
-  Future<bool> startGoal(String objective) async {
+  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
     started = objective;
+    requestedConsult = allowConsult;
     return true;
   }
 
   @override
-  Future<bool> prepareGoal(String objective, GoalOptions options) async {
+  Future<bool> prepareGoal(
+    String objective,
+    GoalOptions options, {
+    bool allowConsult = false,
+  }) async {
     preparedObjective = objective;
     preparedOptions = options;
     return true;
@@ -296,6 +320,161 @@ void main() {
     expect(state.preparedOptions?.recall, isTrue);
     expect(state.preparedOptions?.ask, isTrue);
     expect(state.started, isNull);
+  });
+
+  testWidgets('定向求助需要主动选择，预算会包含额外的两次调用', (t) async {
+    final state = _State();
+    state.book.supportsGoalControls = true;
+    addTearDown(state.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => editGoal(context, state),
+              child: const Text('新目标'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('新目标'));
+    await t.pumpAndSettle();
+    final allow = find.byKey(const ValueKey('goal-consult'));
+    expect(t.widget<CheckboxListTile>(allow).value, isFalse);
+    await t.ensureVisible(allow);
+    await t.tap(allow);
+    await t.pumpAndSettle();
+    expect(find.textContaining('调用预算：6 次'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('goal-objective')), '一起规划');
+    await t.pumpAndSettle();
+    final button = find.byKey(const ValueKey('start-goal'));
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(state.requestedConsult, isTrue);
+  });
+
+  testWidgets('并行显示多台执行设备，暂停后修改分工需要重新确认费用', (t) async {
+    t.view.physicalSize = const Size(390, 790);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final initial = ChatGoal(
+      id: 'run',
+      generation: 3,
+      current: 1,
+      state: GoalState.GOAL_ACTIVE,
+      objective: '整合路线',
+      steps: [
+        GoalStep(memberId: 'remote/b', name: '小芽', resultSeq: 7),
+        GoalStep(
+          memberId: 'a',
+          name: '阿墨',
+          role: GoalRole.GOAL_CONTRIBUTE,
+          pendingSeq: 8,
+          attempts: 2,
+          dispatches: [
+            GoalDispatch(
+              memberId: 'remote/b',
+              name: '小芽',
+              sequence: 5,
+              started: 120,
+              deadline: 420,
+              finished: 420,
+              state: DispatchState.DISPATCH_TIMEOUT,
+            ),
+            GoalDispatch(
+              memberId: 'a',
+              name: '阿墨',
+              sequence: 8,
+              started: 450,
+              deadline: 950,
+              state: DispatchState.DISPATCH_WAITING,
+            ),
+          ],
+          assignment: '核验',
+          requires: [0],
+        ),
+        GoalStep(
+          memberId: 'remote/c',
+          name: '青禾',
+          role: GoalRole.GOAL_CONTRIBUTE,
+          pendingSeq: 9,
+          assignment: '补充',
+          requires: [0],
+        ),
+        GoalStep(
+          memberId: 'remote/b',
+          name: '小芽',
+          role: GoalRole.GOAL_SYNTHESIZE,
+        ),
+      ],
+    );
+    final state = _State()
+      ..selected = 'group/g'
+      ..activeGoal = initial;
+    state.book.supportsGoalControls = true;
+    addTearDown(state.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: state,
+            builder: (context, _) => GoalProgress(state: state, compact: true),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(Finder finder) async {
+      await t.ensureVisible(finder);
+      await t.tap(finder);
+      await t.pumpAndSettle();
+    }
+
+    expect(find.text('2 项并行中 · 1/4'), findsOneWidget);
+    await tap(find.text('分工'));
+    expect(find.text('协作 · 进行中'), findsNWidgets(2));
+    await tap(find.text('执行记录 · 2'));
+    expect(find.textContaining('等待超时'), findsOneWidget);
+    expect(find.textContaining('等待答复'), findsOneWidget);
+    expect(find.textContaining('实际用量'), findsOneWidget);
+    await tap(find.text('执行记录 · 2'));
+    await tap(find.text('暂停协作'));
+    await tap(find.text('确认暂停'));
+    expect(state.adjusted!.resume, isFalse);
+    final paused = initial.deepCopy()
+      ..generation = 4
+      ..paused = true;
+    for (final s in paused.steps) {
+      s.pendingSeq = 0;
+    }
+    state.updateGoal(paused);
+    await t.pumpAndSettle();
+    await tap(find.text('分工'));
+    await tap(find.text('调整并继续'));
+    final submit = find.byKey(const ValueKey('goal-adjust-submit'));
+    expect(t.widget<FilledButton>(submit).onPressed, isNull);
+    await tap(find.byKey(const ValueKey('goal-change-step')));
+    await tap(find.text('第 2 步 · 阿墨').last);
+    await tap(find.byKey(const ValueKey('goal-change-member-2')));
+    await tap(find.text('小芽 · 平板').last);
+    final fee = find.byKey(const ValueKey('goal-confirm-cost'));
+    await tap(fee);
+    expect(t.widget<FilledButton>(submit).onPressed, isNotNull);
+    await t.enterText(
+      find.byKey(const ValueKey('goal-change-instruction')),
+      '核验日期',
+    );
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(submit).onPressed, isNull);
+    await tap(fee);
+    await tap(submit);
+    expect(state.adjusted!.assignment, '核验日期');
+    expect(state.adjusted!.target, 'remote/b');
+    expect(state.adjusted!.step, 2);
+    expect(state.adjusted!.confirmCost, isTrue);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('窄屏进度条可展开查看分工和失败状态', (tester) async {

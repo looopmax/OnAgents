@@ -466,6 +466,7 @@ enum ConversationAction {
   UPDATE_AGENT_SETTINGS = 13; // Only the two fields in AgentSettings. Requires a fresh read.
   REVISE_GOAL = 14; // One more synthesis, against a specific completed edition.
   ACCEPT_GOAL = 15; // Terminal acknowledgement, never invokes a model.
+  ADJUST_GOAL = 16; // Pause or explicitly resume the observed checkpoint.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -543,7 +544,9 @@ message ConversationCommand {
   // Zero previews without clearing badges. A positive value must match the
   // last committed row displayed at the bottom of the foreground thread.
   optional uint32 visible_through = 17;
-  uint32 goal_version = 18; // One-based, compared with the current edition on the ordering Host.
+  uint32 goal_version = 18; // Edition for accept/revise, checkpoint generation for stop.
+  bool allow_consult = 19; // START/PREPARE only. One bounded public question + response + continuation.
+  GoalAdjustment adjustment = 20; // ADJUST_GOAL only.
 }
 enum ChatState {
   POSTED = 0;
@@ -590,6 +593,7 @@ message ConversationView {
   // The UI can detect new data even if another device already read it.
   map<string,uint32> group_tails = 21;
   bool supports_group_controllers = 22;
+  bool supports_goal_controls = 23;
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,
@@ -611,10 +615,11 @@ message GoalReview {
   bool designing = 9;
   onagents.ui.v1.UiSurface surface = 10;
   string error = 11;
+  bool allow_consult = 12;
 }
 
 // A group goal is one explicitly requested, bounded execution. Step order
-// and the eligible members are fixed before the first model invocation.
+// is a DAG over a fixed membership, modified only by an explicit user decision.
 enum GoalState {
   GOAL_ACTIVE = 0;
   GOAL_SUCCEEDED = 1;
@@ -632,6 +637,41 @@ message GoalStep {
   GoalRole role = 3;
   string assignment = 4;
   uint32 result_seq = 5; // Home's ordered chat sequence.
+  repeated uint32 requires = 6; // Zero-based earlier steps. Empty means a legacy sequential plan.
+  uint32 pending_seq = 7; // In-flight slot on the ordering Host, never a remote command ID.
+  uint32 attempts = 8;
+  repeated GoalDispatch dispatches = 9; // Ordered reservations, never a provider billing record.
+}
+enum DispatchState {
+  DISPATCH_WAITING = 0;
+  DISPATCH_RETURNED = 1;
+  DISPATCH_FAILED = 2;
+  DISPATCH_TIMEOUT = 3;
+  DISPATCH_RETIRED = 4;
+}
+message GoalDispatch {
+  uint32 sequence = 1; // Same home-side slot as pending_seq or result_seq.
+  string member_id = 2;
+  string name = 3;
+  uint32 started = 4;
+  uint32 deadline = 5;
+  uint32 finished = 6;
+  DispatchState state = 7;
+}
+message GoalConsultation {
+  uint32 asker = 1; // Index of an existing contributor.
+  string helper_id = 2; // Fixed existing member.
+  string question = 3;
+  uint32 question_seq = 4;
+  uint32 answer_seq = 5;
+}
+message GoalAdjustment {
+  uint32 generation = 1; // Compare and swap the observed scheduling checkpoint.
+  bool resume = 2; // False pauses all in-flight steps.
+  bool confirm_cost = 3; // Mandatory to issue new work.
+  uint32 step = 4; // One-based step to replace, or zero to keep the plan.
+  string target = 5; // Optional existing contributor.
+  string assignment = 6; // Optional replacement for this contribution only.
 }
 message GoalEdition {
   uint32 result_seq = 1; // Stable home sequence, never interpreted as a guest's local sequence.
@@ -643,7 +683,7 @@ message ChatGoal {
   string objective = 2;
   GoalState state = 3;
   repeated GoalStep steps = 4;
-  uint32 current = 5; // Number of steps completed.
+  uint32 current = 5; // First incomplete step. Independent steps may finish out of order.
   string error = 6;
   uint32 started = 7;
   uint32 deadline = 8;
@@ -651,6 +691,12 @@ message ChatGoal {
   repeated GoalEdition editions = 10;
   bool accepted = 11;
   string revision_request = 12; // Non-empty while revising the last delivered edition.
+  bool allow_consult = 13;
+  GoalConsultation consultation = 14;
+  bool paused = 15;
+  uint32 generation = 16;
+  uint32 resumes = 17; // Explicit restart budget, capped at three per goal.
+  uint32 objective_seq = 18; // Internal home-side history cutoff. Cleared before replication.
 }
 
 

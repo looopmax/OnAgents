@@ -386,6 +386,7 @@ impl ConversationStore {
                 return Err(INVALID.into())
             }
             ConversationAction::StopGoal => goals::stop(&tx, cmd)?,
+            ConversationAction::AdjustGoal => goals::adjust(&tx, cmd, directory)?,
             ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
             ConversationAction::SavePreferences => {
                 let prefs = cmd.preferences.as_ref().ok_or(INVALID)?;
@@ -473,6 +474,7 @@ impl ConversationStore {
         let mut view = ConversationView {
             thread: thread.into(),
             supports_group_controllers: true,
+            supports_goal_controls: true,
             last_thread: self
                 .conn
                 .query_row(

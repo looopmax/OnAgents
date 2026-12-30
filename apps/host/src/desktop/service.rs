@@ -1171,6 +1171,7 @@ impl Host {
                         | ConversationAction::ReviseGoal
                         | ConversationAction::AcceptGoal
                         | ConversationAction::StopGoal
+                        | ConversationAction::AdjustGoal
                 ) {
                 self.next_chat_check = Instant::now();
                 self.group_directory()?
@@ -1182,7 +1183,10 @@ impl Host {
                 .as_mut()
                 .map_err(|e| e.clone())?
                 .apply_with_directory(op, id, digest, available, &directory)?;
-            if op.action() == ConversationAction::StopGoal {
+            if matches!(
+                op.action(),
+                ConversationAction::StopGoal | ConversationAction::AdjustGoal
+            ) {
                 self.abort_stopped_chat().await?;
             }
             if op.action() == ConversationAction::SaveAgent {

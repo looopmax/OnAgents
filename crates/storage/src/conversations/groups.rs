@@ -296,52 +296,85 @@ pub(super) fn save(
     Ok(())
 }
 
-/// Local and remote work use the same projection. A step's assignment
-/// belongs in the request, prior outputs belong only in its background.
+/// A handoff reads the pinned results, never the tail of an unrelated DM
+/// or a concurrently running sibling. Local and remote workers see the same
+/// projection. Only the pre-goal part of the transcript is paged by time.
 pub(super) fn history(
     conn: &Connection,
     cmd: &ConversationCommand,
 ) -> Result<Vec<ChatMessage>, String> {
-    let (mut lines, _) = read_messages(conn, &cmd.owner, &cmd.thread, 0)?;
-    restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
-    if cmd.action() == ConversationAction::StartGoal {
-        let goal = goals::get(conn, &cmd.owner, &cmd.thread)?.ok_or(INVALID)?;
-        if !goal.revision_request.is_empty() {
-            return goals::editions::previous(conn, cmd, &goal);
+    use onagents_scheduler::goals as plan;
+    if cmd.action() != ConversationAction::StartGoal {
+        let (mut lines, _) = read_messages(conn, &cmd.owner, &cmd.thread, 0)?;
+        restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
+        return Ok(lines);
+    }
+    let goal = goals::get(conn, &cmd.owner, &cmd.thread)?.ok_or(INVALID)?;
+    if !goal.revision_request.is_empty() {
+        return goals::editions::previous(conn, cmd, &goal);
+    }
+    let index = (0..goal.steps.len())
+        .find(|&i| plan::ready(&goal, i) && plan::actor(&goal, i) == Some(&cmd.target))
+        .ok_or(DB)?;
+    let step = &goal.steps[index];
+    let mut handoff = Vec::new();
+    let mut row = conn
+        .prepare(
+            "SELECT seq,created,author,name,avatar,body,state,target FROM chat_messages
+        WHERE owner=? AND thread=? AND seq=? AND state=0 AND author<>''",
+        )
+        .map_err(db)?;
+    let mut load = |seq| {
+        row.query_row(params![cmd.owner, cmd.thread, seq], message_row)
+            .map_err(db)
+    };
+    if let Some(help) = goal
+        .consultation
+        .as_ref()
+        .filter(|h| h.asker as usize == index)
+    {
+        if help.answer_seq == 0 {
+            // The helper only needs the public objective and the question.
+            return Ok(vec![]);
         }
-        // During a goal no other posts can interleave. Its objective is
-        // already part of every step's prompt. A team has at most 16 prior
-        // completed steps, so the entire handoff fits one history page.
-        let count = goal.current as usize;
-        if let Some(i) = lines.len().checked_sub(count + 1) {
-            if lines[i].author.is_empty()
-                && lines[i].text == format!("协作目标 · {}", goal.objective)
-            {
-                lines.remove(i);
-            }
-        }
-        let material = briefs::material(conn, &cmd.owner, &cmd.thread, &goal.id)?;
-        let used = material.as_deref().map_or(0, |s| s.chars().count());
-        let limit = 2380usize.saturating_sub(used) / count.max(1);
-        for line in lines.iter_mut().rev().take(count) {
-            line.text = onagents_memory::bounded_excerpt(&line.text, limit);
-        }
-        if let Some(mut body) = material {
-            // Preserve all member contributions within the 16-line relay cap.
-            if lines.len() == 16 {
-                let first = lines.remove(0);
-                if count == 16 {
-                    body.push_str(&format!("\n分工摘要　{}", first.text));
-                }
-            }
-            lines.push(ChatMessage {
-                author: "goal-context".into(),
-                name: "目标资料".into(),
-                text: body,
-                ..Default::default()
-            });
+        handoff.push(load(help.answer_seq)?);
+    }
+    for (n, prior) in goal.steps[..index].iter().enumerate() {
+        if prior.result_seq != 0
+            && (n == 0 || step.requires.is_empty() || step.requires.contains(&(n as u32)))
+        {
+            handoff.push(load(prior.result_seq)?);
         }
     }
+    let material = briefs::material(conn, &cmd.owner, &cmd.thread, &goal.id)?;
+    let used = material.as_deref().map_or(0, |s| s.chars().count());
+    let limit = 2380usize.saturating_sub(used) / handoff.len().max(1);
+    for line in &mut handoff {
+        line.text = onagents_memory::bounded_excerpt(&line.text, limit);
+    }
+    if let Some(body) = material {
+        handoff.push(ChatMessage {
+            author: "goal-context".into(),
+            name: "目标资料".into(),
+            text: body,
+            ..Default::default()
+        });
+    }
+    while handoff.len() > 16 {
+        let first = handoff.remove(0);
+        let end = handoff.last_mut().ok_or(DB)?;
+        end.text
+            .push_str(&format!("\n{}　{}", first.name, first.text));
+    }
+    let keep = 15usize.saturating_sub(handoff.len());
+    let mut lines = Vec::new();
+    if goal.objective_seq > 0 && keep > 0 {
+        lines = read_messages(conn, &cmd.owner, &cmd.thread, goal.objective_seq)?.0;
+        restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
+        lines.retain(|m| m.state() == ChatState::Posted);
+        lines.drain(..lines.len().saturating_sub(keep));
+    }
+    lines.extend(handoff);
     Ok(lines)
 }
 
@@ -378,8 +411,15 @@ pub(super) fn share_goal(
         return Ok(());
     }
     let mut progress = goal.clone();
+    progress.objective_seq = 0;
+    if let Some(help) = &mut progress.consultation {
+        help.helper_id = public_id(&group, &help.helper_id)?.into();
+    }
     for step in &mut progress.steps {
         step.member_id = public_id(&group, &step.member_id)?.into();
+        for item in &mut step.dispatches {
+            item.member_id = public_id(&group, &item.member_id)?.into();
+        }
     }
     for peer in peers(&group) {
         announce(

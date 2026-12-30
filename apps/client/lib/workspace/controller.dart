@@ -241,7 +241,11 @@ class WorkspaceController extends ChangeNotifier {
   bool get canPrepareGoal =>
       book.supportsGoalReview && !isGroupGuest && canStartGoal;
 
-  Future<bool> prepareGoal(String objective, GoalOptions options) {
+  Future<bool> prepareGoal(
+    String objective,
+    GoalOptions options, {
+    bool allowConsult = false,
+  }) {
     final text = objective.trim();
     if (!canPrepareGoal ||
         text.isEmpty ||
@@ -254,6 +258,7 @@ class WorkspaceController extends ChangeNotifier {
       thread: selected,
       text: text,
       goalOptions: options.deepCopy(),
+      allowConsult: allowConsult,
     );
     return _change(() => client.request(cmd));
   }
@@ -315,18 +320,21 @@ class WorkspaceController extends ChangeNotifier {
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   bool get canStopGoal => ready && goalActive && !isGroupGuest;
 
-  final _goalRetries = <String, ({String text, String id})>{};
-  Future<bool> startGoal(String objective) async {
+  final _goalRetries = <String, ({String text, String id, bool consult})>{};
+  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
     final text = objective.trim();
     if (!canStartGoal || text.isEmpty || text.runes.length > 600) return false;
     final thread = selected;
     final last = _goalRetries[thread];
-    final id = last != null && last.text == text ? last.id : client.newId();
-    _goalRetries[thread] = (text: text, id: id);
+    final id = last != null && last.text == text && last.consult == allowConsult
+        ? last.id
+        : client.newId();
+    _goalRetries[thread] = (text: text, id: id, consult: allowConsult);
     final saved = await _change(
       () => client.request(
         ConversationCommand(
           action: ConversationAction.START_GOAL,
+          allowConsult: allowConsult,
           thread: thread,
           text: text,
         ),
@@ -414,12 +422,48 @@ class WorkspaceController extends ChangeNotifier {
     return _change(() => client.request(cmd));
   }
 
+  bool mayAdjust(ChatGoal current) =>
+      book.supportsGoalControls &&
+      !isGroupGuest &&
+      group?.archived == false &&
+      current.generation > 0 &&
+      current.groupRevision == group?.revision &&
+      current.resumes < 3 &&
+      !current.accepted &&
+      review == null &&
+      (current.state == GoalState.GOAL_ACTIVE ||
+          current.state == GoalState.GOAL_FAILED);
+
+  Future<bool> adjustGoal(String thread, String id, GoalAdjustment change) {
+    final current = goal;
+    if (!ready ||
+        current == null ||
+        current.id != id ||
+        selected != thread ||
+        current.generation != change.generation ||
+        !mayAdjust(current) ||
+        (change.resume && (!canPostGroup || !change.confirmCost))) {
+      return Future.value(false);
+    }
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.ADJUST_GOAL,
+          thread: thread,
+          goalId: id,
+          adjustment: change,
+        ),
+      ),
+    );
+  }
+
   Future<bool> stopGoal() {
     if (!canStopGoal) return Future.value(false);
     final cmd = ConversationCommand(
       action: ConversationAction.STOP_GOAL,
       thread: selected,
       goalId: goal!.id,
+      goalVersion: goal!.generation,
     );
     return _change(() => client.request(cmd));
   }
@@ -471,7 +515,9 @@ class WorkspaceController extends ChangeNotifier {
     loaded = true;
     if (older.isEmpty) hasMore = next.hasMore;
     _poll?.cancel();
-    if ((next.pending != 0 || goalActive || review?.designing == true) &&
+    if ((next.pending != 0 ||
+            (goalActive && !goal!.paused) ||
+            review?.designing == true) &&
         online &&
         !_disposed) {
       _poll = Timer(const Duration(milliseconds: 400), _updateReply);
@@ -731,7 +777,10 @@ class WorkspaceController extends ChangeNotifier {
       return true;
     } catch (e) {
       if (generation == _generation) error = _message(e);
-      if ((book.pending != 0 || goalActive || review != null) && !_disposed) {
+      if ((book.pending != 0 ||
+              (goalActive && !goal!.paused) ||
+              review != null) &&
+          !_disposed) {
         _poll?.cancel();
         _poll = Timer(const Duration(seconds: 1), _updateReply);
       }

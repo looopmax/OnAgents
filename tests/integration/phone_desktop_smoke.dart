@@ -230,8 +230,9 @@ Future<void> _exercisePhoneDesktop(
   final ready = await until<ConversationView>(
     'mobile attendee received result',
     () async {
-      if (!(await phone.read('')).groups.any((g) => g.id == 'takeover'))
+      if (!(await phone.read('')).groups.any((g) => g.id == 'takeover')) {
         return null;
+      }
       final v = await phone.read(takeover, visibleThrough: 0);
       return v.goal.state == GoalState.GOAL_SUCCEEDED &&
               v.goal.editions.isNotEmpty

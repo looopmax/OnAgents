@@ -93,10 +93,17 @@ class GroupActivity {
 
   bool get goalNeedsSync {
     final goal = state.goal;
-    if (goal == null || goal.state != GoalState.GOAL_ACTIVE) return false;
+    if (goal == null || goal.paused || goal.state != GoalState.GOAL_ACTIVE) {
+      return false;
+    }
     if (_expired(goal.deadline)) return true;
     if (state.group == null || !shared) return false;
     if (homeUnavailable || group.archived) return true;
+    if (goal.generation > 0) {
+      return goal.steps.indexed
+          .where((pair) => pair.$2.pendingSeq != 0)
+          .any((pair) => _unavailable(_actor(goal, pair.$1)) != null);
+    }
     final step = goal.steps.elementAtOrNull(goal.current);
     return step == null || _unavailable(step.memberId) != null;
   }
@@ -119,6 +126,15 @@ class GroupActivity {
     return null;
   }
 
+  String _actor(ChatGoal goal, int index) {
+    if (goal.hasConsultation() &&
+        goal.consultation.asker == index &&
+        goal.consultation.answerSeq == 0) {
+      return goal.consultation.helperId;
+    }
+    return goal.steps[index].memberId;
+  }
+
   MemberActivity member(String id) {
     final blocked = _unavailable(id);
     if (blocked != null) return (phase: blocked, detail: '');
@@ -137,7 +153,41 @@ class GroupActivity {
     }
     final goal = state.goal;
     if (goal != null && goal.state == GoalState.GOAL_ACTIVE) {
+      if (goal.paused) return (phase: MemberPhase.queued, detail: '协作已暂停');
       if (goalNeedsSync) return sync;
+      if (goal.generation > 0) {
+        final unfinished = goal.steps.indexed.where((p) => p.$2.resultSeq == 0);
+        final active = unfinished.where((p) => p.$2.pendingSeq > 0);
+        final mine = active.where((p) => _actor(goal, p.$1) == id).firstOrNull;
+        if (mine != null) {
+          final task = mine.$2.memberId != id
+              ? '回答同伴求助'
+              : switch (mine.$2.role) {
+                  GoalRole.GOAL_PLAN => '分配任务',
+                  GoalRole.GOAL_SYNTHESIZE => '汇总成果',
+                  _ => '执行分工',
+                };
+          return (phase: MemberPhase.busy, detail: task);
+        }
+        if (goal.hasConsultation() &&
+            goal.consultation.answerSeq == 0 &&
+            goal.steps.elementAtOrNull(goal.consultation.asker)?.memberId ==
+                id) {
+          return (phase: MemberPhase.assisting, detail: '等待同伴答复');
+        }
+        if (id == group.lead && active.isNotEmpty) {
+          return (
+            phase: MemberPhase.assisting,
+            detail: active.length > 1
+                ? '等待 ${active.length} 位成员交付'
+                : '等待${active.first.$2.name}交付',
+          );
+        }
+        if (unfinished.any((p) => p.$2.memberId == id)) {
+          return (phase: MemberPhase.queued, detail: '');
+        }
+        return idle;
+      }
       final current = goal.steps.elementAtOrNull(goal.current);
       if (current == null) return sync;
       if (current.memberId == id) {

@@ -570,6 +570,8 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(14, _omitEnumNames ? '' : 'REVISE_GOAL');
   static const ConversationAction ACCEPT_GOAL =
       ConversationAction._(15, _omitEnumNames ? '' : 'ACCEPT_GOAL');
+  static const ConversationAction ADJUST_GOAL =
+      ConversationAction._(16, _omitEnumNames ? '' : 'ADJUST_GOAL');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -588,10 +590,11 @@ class ConversationAction extends $pb.ProtobufEnum {
     UPDATE_AGENT_SETTINGS,
     REVISE_GOAL,
     ACCEPT_GOAL,
+    ADJUST_GOAL,
   ];
 
   static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 15);
+      $pb.ProtobufEnum.$_initByValueList(values, 16);
   static ConversationAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -683,7 +686,7 @@ class ChatState extends $pb.ProtobufEnum {
 }
 
 /// A group goal is one explicitly requested, bounded execution. Step order
-/// and the eligible members are fixed before the first model invocation.
+/// is a DAG over a fixed membership, modified only by an explicit user decision.
 class GoalState extends $pb.ProtobufEnum {
   static const GoalState GOAL_ACTIVE =
       GoalState._(0, _omitEnumNames ? '' : 'GOAL_ACTIVE');
@@ -729,6 +732,34 @@ class GoalRole extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const GoalRole._(super.value, super.name);
+}
+
+class DispatchState extends $pb.ProtobufEnum {
+  static const DispatchState DISPATCH_WAITING =
+      DispatchState._(0, _omitEnumNames ? '' : 'DISPATCH_WAITING');
+  static const DispatchState DISPATCH_RETURNED =
+      DispatchState._(1, _omitEnumNames ? '' : 'DISPATCH_RETURNED');
+  static const DispatchState DISPATCH_FAILED =
+      DispatchState._(2, _omitEnumNames ? '' : 'DISPATCH_FAILED');
+  static const DispatchState DISPATCH_TIMEOUT =
+      DispatchState._(3, _omitEnumNames ? '' : 'DISPATCH_TIMEOUT');
+  static const DispatchState DISPATCH_RETIRED =
+      DispatchState._(4, _omitEnumNames ? '' : 'DISPATCH_RETIRED');
+
+  static const $core.List<DispatchState> values = <DispatchState>[
+    DISPATCH_WAITING,
+    DISPATCH_RETURNED,
+    DISPATCH_FAILED,
+    DISPATCH_TIMEOUT,
+    DISPATCH_RETIRED,
+  ];
+
+  static final $core.List<DispatchState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static DispatchState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DispatchState._(super.value, super.name);
 }
 
 /// Reported by the executing Host. Never infer a power event from a missed heartbeat.

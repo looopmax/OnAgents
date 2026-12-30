@@ -65,6 +65,8 @@ pub(super) struct Post {
     pub goal_id: String,
     #[prost(uint32, tag = "8")]
     pub version: u32,
+    #[prost(bool, tag = "9")]
+    pub allow_consult: bool,
 }
 
 pub(super) fn encode(thread: &str, position: u64, event: Event) -> Result<Vec<u8>, String> {
@@ -490,8 +492,14 @@ pub(super) fn receive(
                 if group.home_device_id != peer || group.archived {
                     return Err(INVALID.into());
                 }
+                if let Some(help) = &mut goal.consultation {
+                    help.helper_id = member_id(&group, &help.helper_id)?.into();
+                }
                 for step in &mut goal.steps {
                     step.member_id = member_id(&group, &step.member_id)?.into();
+                    for item in &mut step.dispatches {
+                        item.member_id = member_id(&group, &item.member_id)?.into();
+                    }
                 }
                 goals::replica(conn, owner, thread, &group, goal)?;
             }

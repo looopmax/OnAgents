@@ -251,6 +251,7 @@ impl ConversationStore {
             sources: files.manifest(),
             recall: options.recall,
             designing: options.ask,
+            allow_consult: cmd.allow_consult,
             ..Default::default()
         };
         if options.recall {
@@ -410,6 +411,7 @@ impl ConversationStore {
             owner: cmd.owner.clone(),
             thread: cmd.thread.clone(),
             text: review.preview.objective.clone(),
+            allow_consult: review.preview.allow_consult,
             ..Default::default()
         };
         let tx = self.conn.transaction().map_err(db)?;

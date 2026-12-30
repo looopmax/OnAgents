@@ -116,12 +116,20 @@ impl Request {
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
-            ConversationAction::SaveDraft | ConversationAction::StartGoal => {
-                expected.text.clone_from(&op.text)
+            ConversationAction::StartGoal => {
+                expected.allow_consult = op.allow_consult;
+                expected.text.clone_from(&op.text);
             }
-            ConversationAction::StopGoal | ConversationAction::DiscardGoal => {
-                expected.goal_id.clone_from(&op.goal_id)
+            ConversationAction::AdjustGoal => {
+                expected.goal_id.clone_from(&op.goal_id);
+                expected.adjustment.clone_from(&op.adjustment);
             }
+            ConversationAction::SaveDraft => expected.text.clone_from(&op.text),
+            ConversationAction::StopGoal => {
+                expected.goal_id.clone_from(&op.goal_id);
+                expected.goal_version = op.goal_version;
+            }
+            ConversationAction::DiscardGoal => expected.goal_id.clone_from(&op.goal_id),
             ConversationAction::AcceptGoal | ConversationAction::ReviseGoal => {
                 expected.goal_id.clone_from(&op.goal_id);
                 expected.goal_version = op.goal_version;
@@ -132,6 +140,7 @@ impl Request {
             ConversationAction::PrepareGoal => {
                 expected.text.clone_from(&op.text);
                 expected.goal_options.clone_from(&op.goal_options);
+                expected.allow_consult = op.allow_consult;
             }
             ConversationAction::ApproveGoal => {
                 expected.goal_id.clone_from(&op.goal_id);

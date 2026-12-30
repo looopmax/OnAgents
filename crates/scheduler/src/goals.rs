@@ -1,6 +1,6 @@
 //! A deterministic budget and participant set contain a model-directed
 //! division of work. The model can only describe assignments as text.
-use onagents_core::wire::{ChatGoal, GoalRole, GoalState, GoalStep};
+use onagents_core::wire::{ChatGoal, GoalConsultation, GoalRole, GoalState, GoalStep};
 use std::collections::HashSet;
 
 pub const MAX_OBJECTIVE: usize = 600;
@@ -42,6 +42,7 @@ pub fn start(
         role: role as i32,
         assignment,
         result_seq: 0,
+        ..Default::default()
     };
     let mut steps = vec![step(
         leader,
@@ -76,38 +77,99 @@ pub fn start(
     })
 }
 
+/// Empty dependencies are the v18 serial policy. The only new edges a
+/// model can specify point backwards to existing members. No cycles.
+pub fn ready(goal: &ChatGoal, index: usize) -> bool {
+    let Some(step) = goal.steps.get(index) else {
+        return false;
+    };
+    if goal.state() != GoalState::GoalActive
+        || goal.paused
+        || step.result_seq != 0
+        || step.pending_seq != 0
+    {
+        return false;
+    }
+    if index == 0 {
+        return true;
+    }
+    if step.role() == GoalRole::GoalSynthesize || step.requires.is_empty() {
+        return goal.steps[..index].iter().all(|s| s.result_seq != 0);
+    }
+    goal.steps[0].result_seq != 0
+        && step
+            .requires
+            .iter()
+            .all(|&n| (n as usize) < index && goal.steps[n as usize].result_seq != 0)
+}
+
+pub fn actor(goal: &ChatGoal, index: usize) -> Option<&str> {
+    let step = goal.steps.get(index)?;
+    if let Some(help) = goal
+        .consultation
+        .as_ref()
+        .filter(|h| h.asker as usize == index && h.answer_seq == 0)
+    {
+        return Some(&help.helper_id);
+    }
+    Some(&step.member_id)
+}
+
 pub fn prompt(goal: &ChatGoal) -> Result<String, String> {
-    if goal.state() != GoalState::GoalActive {
+    prompt_for(goal, goal.current as usize)
+}
+
+pub fn prompt_for(goal: &ChatGoal, index: usize) -> Result<String, String> {
+    if !ready(goal, index) {
         return Err(INVALID.into());
     }
-    let index = goal.current as usize;
-    let step = goal.steps.get(index).ok_or(INVALID)?;
-    let instruction = match step.role() {
+    let step = &goal.steps[index];
+    let mut instruction=match step.role() {
         GoalRole::GoalPlan => {
-            let team = goal.steps.iter()
-                .skip(1)
-                .take(goal.steps.len().saturating_sub(2))
-                .enumerate()
-                .map(|(i, s)| format!("{} {}", i + 1, s.name))
-                .collect::<Vec<_>>()
-                .join("、");
-            let count = goal.steps.len() - 2;
-            format!(
-                "你负责群内分工。共 {count} 位执行成员，依次是{team}。按名单给每人一项具体、互补的工作，后面的成员可以利用前面的成果。每行格式为「序号 | 任务内容」，任务各限 80 字。只输出 {count} 行，到第 {count} 行结束。最后由你汇总。"
-            )
+            let team = goal.steps.iter().skip(1)
+                .take(goal.steps.len().saturating_sub(2)).enumerate()
+                .map(|(i,s)|format!("{} {}",i+1,s.name)).collect::<Vec<_>>().join("、");
+            let count=goal.steps.len()-2;
+            format!("你负责群内分工。共 {count} 位执行成员，依次是{team}。按名单给每人一项具体、互补的工作，每行写「序号 | 依赖序号 | 任务内容」。独立任务的依赖写 0，可并行。依赖其他成果时只填写较小序号，用逗号分隔。每项限 80 字。只输出 {count} 行。最后由你汇总。")
         }
-        GoalRole::GoalContribute => format!(
-            "你是第 {index} 位执行成员{}。你的分工是{}。请独立完成你的部分，写出新的成果，不要照抄群中原文。若负责检查，明确指出哪一句准确、哪里需要修改和修改理由。",
-            step.name, step.assignment
-        ),
-        GoalRole::GoalSynthesize if !goal.revision_request.is_empty() => format!(
-            "请按用户的修订要求修改上一版成果，直接交付修改后的完整版本，保留未要求改变的内容。只使用群里已交付的文字，不要声称重新读取文件。\n修订要求\n{}",
-            goal.revision_request
-        ),
-        GoalRole::GoalSynthesize => String::from(
-            "你负责最终交付。结合群内各人的成果，重新组织语言，核对遗漏和篇幅，严格按用户要求的视角与格式给出成品。不要照抄任一成员的发言，不要声称做过未执行的外部操作。",
-        ),
+        GoalRole::GoalContribute => format!("你是第 {index} 位执行成员{}。你的分工是{}。请独立完成你的部分，写出新的成果，不要照抄群中原文。若负责检查，明确指出哪一句准确、哪里需要修改和修改理由。",step.name,step.assignment),
+        GoalRole::GoalSynthesize if !goal.revision_request.is_empty()=>format!(
+            "请按用户的修订要求修改上一版成果，直接交付修改后的完整版本，保留未要求改变的内容。只使用群里已交付的文字，不要声称重新读取文件。\n修订要求\n{}",goal.revision_request),
+        GoalRole::GoalSynthesize=>String::from("你负责最终交付。结合群内各人的成果，重新组织语言，核对遗漏和篇幅，严格按用户要求的视角与格式给出成品。不要照抄任一成员的发言，不要声称做过未执行的外部操作。"),
     };
+    if let Some(help) = goal
+        .consultation
+        .as_ref()
+        .filter(|h| h.asker as usize == index)
+    {
+        if help.answer_seq == 0 {
+            instruction = format!(
+                "{}在群内向你求助。请只答复这个问题，给出依据。不要继续转发或委派。\n{}",
+                step.name, help.question
+            );
+        } else {
+            instruction.push_str(&format!(
+                "\n你提出的问题是「{}」。请结合群中同伴答复完成原分工，直接交付，不再转问。",
+                help.question
+            ));
+        }
+    } else if goal.allow_consult
+        && goal.consultation.is_none()
+        && step.role() == GoalRole::GoalContribute
+    {
+        let others = goal
+            .steps
+            .iter()
+            .take(goal.steps.len() - 1)
+            .enumerate()
+            .filter(|(_, s)| s.member_id != step.member_id)
+            // Names are hints. The stable roster number is the address.
+            // Keep space for the full objective and the user's assignment.
+            .map(|(i, s)| format!("{i} {}", s.name.chars().take(24).collect::<String>()))
+            .collect::<Vec<_>>()
+            .join("、");
+        instruction.push_str(&format!("\n如确需同伴帮助，可改为只回复一行「求助 | 同伴序号 | 具体问题」。仅一次，问题不超过 160 字。可选同伴为{others}。"));
+    }
     let text = format!("团队目标\n{}\n\n本轮职责\n{instruction}", goal.objective);
     if text.chars().count() > 1500 {
         return Err(INVALID.into());
@@ -115,42 +177,116 @@ pub fn prompt(goal: &ChatGoal) -> Result<String, String> {
     Ok(text)
 }
 
-pub fn complete_step(goal: &mut ChatGoal, seq: u32, reply: &str) -> Result<(), String> {
-    if goal.state() != GoalState::GoalActive || reply.trim().is_empty() || seq == 0 {
-        return Err(INVALID.into());
-    }
-    let current = goal.current as usize;
-    let step = goal.steps.get_mut(current).ok_or(INVALID)?;
-    if step.result_seq != 0 {
-        return Err(INVALID.into());
-    }
-    step.result_seq = seq;
-    if current == 0 {
-        let mut assigned = HashSet::new();
-        for line in reply.lines().take(40) {
-            let Some((num, task)) = line.trim().split_once(['|', '｜']) else {
-                continue;
-            };
-            let Ok(n) = num.trim().trim_end_matches(['.', '、']).parse::<usize>() else {
-                continue;
-            };
-            let task = task.trim();
-            if n == 0
-                || n >= goal.steps.len() - 1
-                || task.is_empty()
-                || task.contains('\0')
-                || !assigned.insert(n)
-            {
-                continue;
-            }
-            goal.steps[n].assignment = task.chars().take(160).collect();
+fn assign(goal: &mut ChatGoal, reply: &str) {
+    let mut assigned = HashSet::new();
+    for line in reply.lines().take(40) {
+        let Some((num, body)) = line.trim().split_once(['|', '｜']) else {
+            continue;
+        };
+        let Ok(n) = num.trim().trim_end_matches(['.', '、']).parse::<usize>() else {
+            continue;
+        };
+        if n == 0 || n >= goal.steps.len() - 1 || assigned.contains(&n) {
+            continue;
         }
+        let mut dependencies = vec![];
+        let mut task = body.trim();
+        if let Some((numbers, rest)) = task.split_once(['|', '｜']) {
+            let parsed = numbers
+                .split([',', '，', '、'])
+                .map(|s| s.trim().parse::<usize>())
+                .collect::<Result<Vec<_>, _>>();
+            if let Ok(items) = parsed {
+                if items.len() > n || items.iter().any(|&v| v >= n) {
+                    continue;
+                }
+                dependencies = items.into_iter().map(|i| i as u32).collect();
+                dependencies.sort_unstable();
+                dependencies.dedup();
+                task = rest.trim();
+            }
+        }
+        if task.is_empty() || task.contains('\0') {
+            continue;
+        }
+        assigned.insert(n);
+        goal.steps[n].assignment = task.chars().take(160).collect();
+        goal.steps[n].requires = dependencies;
     }
-    goal.current += 1;
+}
+
+fn consultation(goal: &ChatGoal, index: usize, seq: u32, reply: &str) -> Option<GoalConsultation> {
+    if !goal.allow_consult
+        || goal.consultation.is_some()
+        || goal.steps[index].role() != GoalRole::GoalContribute
+    {
+        return None;
+    }
+    let raw = reply.trim();
+    if raw.contains(['\r', '\n', '\0']) {
+        return None;
+    }
+    let mut parts = raw.splitn(3, ['|', '｜']).map(str::trim);
+    if parts.next()? != "求助" {
+        return None;
+    }
+    let helper = parts.next()?.parse::<usize>().ok()?;
+    let question = parts.next()?;
+    let target = goal.steps.get(helper)?;
+    if helper >= goal.steps.len() - 1
+        || target.member_id == goal.steps[index].member_id
+        || question.is_empty()
+        || question.chars().count() > 160
+    {
+        return None;
+    }
+    Some(GoalConsultation {
+        asker: index as u32,
+        helper_id: target.member_id.clone(),
+        question: question.into(),
+        question_seq: seq,
+        answer_seq: 0,
+    })
+}
+
+pub fn complete_at(goal: &mut ChatGoal, index: usize, seq: u32, reply: &str) -> Result<(), String> {
+    let step = goal.steps.get(index).ok_or(INVALID)?;
+    if goal.state() != GoalState::GoalActive
+        || goal.paused
+        || reply.trim().is_empty()
+        || seq == 0
+        || step.result_seq != 0
+        || (step.pending_seq != 0 && step.pending_seq != seq)
+        || (step.pending_seq == 0 && !ready(goal, index))
+    {
+        return Err(INVALID.into());
+    }
+    goal.steps[index].pending_seq = 0;
+    if let Some(help) = goal
+        .consultation
+        .as_mut()
+        .filter(|h| h.asker as usize == index && h.answer_seq == 0)
+    {
+        help.answer_seq = seq;
+        return Ok(());
+    }
+    if let Some(help) = consultation(goal, index, seq, reply) {
+        goal.consultation = Some(help);
+        return Ok(());
+    }
+    goal.steps[index].result_seq = seq;
+    if index == 0 {
+        assign(goal, reply);
+    }
+    goal.current = goal.steps.iter().take_while(|s| s.result_seq != 0).count() as u32;
     if goal.current as usize == goal.steps.len() {
         goal.set_state(GoalState::GoalSucceeded);
     }
     Ok(())
+}
+
+pub fn complete_step(goal: &mut ChatGoal, seq: u32, reply: &str) -> Result<(), String> {
+    complete_at(goal, goal.current as usize, seq, reply)
 }
 
 #[cfg(test)]
@@ -193,6 +329,56 @@ mod tests {
         assert!(prompt(&goal).is_err());
         assert!(complete_step(&mut goal, 5, "重复").is_err());
     }
+    #[test]
+    fn dependencies_cannot_inject_slots_cycles_or_extra_model_calls() {
+        let mut goal = start("g", "目标", "local", &roster(), 1).unwrap();
+        complete_at(&mut goal, 0, 10, "1 | 1 | 自己\n1 | 0 | 完成\n1 | 0 | 重复\n2 | 1,2 | 环\n3 | 0 | 覆盖汇总\n2 | 9 | 越界").unwrap();
+        assert_eq!(goal.steps[1].assignment, "完成");
+        assert!(goal.steps[2].requires.is_empty());
+        assert!(!ready(&goal, 2));
+        assert!(complete_at(&mut goal, 2, 12, "提前交付").is_err());
+        complete_at(&mut goal, 1, 11, "求助 | 0 | 未授权").unwrap();
+        assert!(goal.consultation.is_none());
+        assert!(ready(&goal, 2));
+        goal.allow_consult = true;
+        for bad in [
+            "求助 | 2 | 自己".into(),
+            "求助 | 3 | 汇总".into(),
+            "求助 | 999 | 群外".into(),
+            "求助 | 0 | ".into(),
+            "求助 | 1 | 正文\n求助 | 0 | 第二条".into(),
+            format!("求助 | 0 | {}", "字".repeat(161)),
+        ] {
+            assert!(consultation(&goal, 2, 12, &bad).is_none());
+        }
+        complete_at(&mut goal, 2, 12, "求助｜1｜问题").unwrap();
+        assert_eq!(actor(&goal, 2), Some("remote/one"));
+        complete_at(&mut goal, 2, 13, "求助 | 0 | 嵌套").unwrap();
+        assert_eq!(actor(&goal, 2), Some("remote/two"));
+        complete_at(&mut goal, 2, 14, "求助 | 0 | 再次求助").unwrap();
+        assert_eq!(goal.consultation.as_ref().unwrap().answer_seq, 13);
+        assert!(ready(&goal, 3));
+    }
+
+    #[test]
+    fn full_length_assignment_with_consent_fits_the_transport() {
+        let names: Vec<_> = (0..16).map(|i| (i.to_string(), "人".repeat(32))).collect();
+        let mut g = start("g", &"字".repeat(600), "0", &names, 1).unwrap();
+        g.allow_consult = true;
+        assert!(prompt_for(&g, 0).unwrap().chars().count() <= 1500);
+        let jobs = (1..16)
+            .map(|i| format!("{i} | 0 | {}", "任".repeat(160)))
+            .collect::<Vec<_>>()
+            .join("\n");
+        complete_at(&mut g, 0, 1, &jobs).unwrap();
+        for i in 1..16 {
+            let s = prompt_for(&g, i).unwrap();
+            assert!(s.chars().count() <= 1500);
+            assert!(s.contains("可选同伴"));
+            assert!(s.contains(&"任".repeat(160)));
+        }
+    }
+
     #[test]
     fn bounded_team_and_prompts_have_a_deterministic_fallback() {
         let roster = roster();

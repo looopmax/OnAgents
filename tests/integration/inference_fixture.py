@@ -21,6 +21,9 @@ class InferenceFixture:
         self._lock = threading.RLock()
         self.hold_next = False
         self.release = threading.Event()
+        # This barrier makes a serial implementation fail the collaboration
+        # smoke test, even on very fast machines.
+        self.parallel = threading.Barrier(2, timeout=45)
         self._key_by_label: dict[str, str] = {}
         self._label_by_key: dict[str, str] = {}
         self._counts: dict[str, int] = {}
@@ -97,6 +100,23 @@ class InferenceFixture:
                     }, ensure_ascii=False)
                 elif any("你负责群内分工。" in text for text in texts):
                     answer = "1 | 核对群里的关键事实并解释依据"
+                if any("并发验收清单" in text for text in texts):
+                    prompt = texts[-1]
+                    if "你负责群内分工。" in prompt:
+                        answer = "1 | 0 | 校对时间\n2 | 0 | 核验地点"
+                    elif "在群内向你求助" in prompt:
+                        answer = "周六上午九点"
+                    elif "不再转问" in prompt:
+                        answer = "时间已核对" if any("周六上午九点" in t for t in texts) else "未收到答复"
+                    elif "你是第" in prompt:
+                        try:
+                            fixture.parallel.wait()
+                            answer = "求助 | 0 | 具体时间？" if label == "B" else "地点已核对"
+                        except threading.BrokenBarrierError:
+                            answer = "未并行"
+                    elif "你负责最终交付" in prompt:
+                        answer = "两项就绪" if all(any(item in t for t in texts)
+                                               for item in ("时间已核对", "地点已核对")) else "遗漏前置成果"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache")

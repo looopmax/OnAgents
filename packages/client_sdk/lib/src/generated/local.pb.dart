@@ -4581,6 +4581,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     AgentSettings? settings,
     $core.int? visibleThrough,
     $core.int? goalVersion,
+    $core.bool? allowConsult,
+    GoalAdjustment? adjustment,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4601,6 +4603,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (settings != null) result.settings = settings;
     if (visibleThrough != null) result.visibleThrough = visibleThrough;
     if (goalVersion != null) result.goalVersion = goalVersion;
+    if (allowConsult != null) result.allowConsult = allowConsult;
+    if (adjustment != null) result.adjustment = adjustment;
     return result;
   }
 
@@ -4645,6 +4649,9 @@ class ConversationCommand extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aI(18, _omitFieldNames ? '' : 'goalVersion',
         fieldType: $pb.PbFieldType.OU3)
+    ..aOB(19, _omitFieldNames ? '' : 'allowConsult')
+    ..aOM<GoalAdjustment>(20, _omitFieldNames ? '' : 'adjustment',
+        subBuilder: GoalAdjustment.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4842,6 +4849,26 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasGoalVersion() => $_has(17);
   @$pb.TagNumber(18)
   void clearGoalVersion() => $_clearField(18);
+
+  @$pb.TagNumber(19)
+  $core.bool get allowConsult => $_getBF(18);
+  @$pb.TagNumber(19)
+  set allowConsult($core.bool value) => $_setBool(18, value);
+  @$pb.TagNumber(19)
+  $core.bool hasAllowConsult() => $_has(18);
+  @$pb.TagNumber(19)
+  void clearAllowConsult() => $_clearField(19);
+
+  @$pb.TagNumber(20)
+  GoalAdjustment get adjustment => $_getN(19);
+  @$pb.TagNumber(20)
+  set adjustment(GoalAdjustment value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasAdjustment() => $_has(19);
+  @$pb.TagNumber(20)
+  void clearAdjustment() => $_clearField(20);
+  @$pb.TagNumber(20)
+  GoalAdjustment ensureAdjustment() => $_ensure(19);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -5033,6 +5060,7 @@ class ConversationView extends $pb.GeneratedMessage {
     AgentSettingsResult? remoteSettings,
     $core.Iterable<$core.MapEntry<$core.String, $core.int>>? groupTails,
     $core.bool? supportsGroupControllers,
+    $core.bool? supportsGoalControls,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5061,6 +5089,8 @@ class ConversationView extends $pb.GeneratedMessage {
     if (groupTails != null) result.groupTails.addEntries(groupTails);
     if (supportsGroupControllers != null)
       result.supportsGroupControllers = supportsGroupControllers;
+    if (supportsGoalControls != null)
+      result.supportsGoalControls = supportsGoalControls;
     return result;
   }
 
@@ -5117,6 +5147,7 @@ class ConversationView extends $pb.GeneratedMessage {
         valueFieldType: $pb.PbFieldType.OU3,
         packageName: const $pb.PackageName('onagents.local.v3'))
     ..aOB(22, _omitFieldNames ? '' : 'supportsGroupControllers')
+    ..aOB(23, _omitFieldNames ? '' : 'supportsGoalControls')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5319,6 +5350,15 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsGroupControllers() => $_has(21);
   @$pb.TagNumber(22)
   void clearSupportsGroupControllers() => $_clearField(22);
+
+  @$pb.TagNumber(23)
+  $core.bool get supportsGoalControls => $_getBF(22);
+  @$pb.TagNumber(23)
+  set supportsGoalControls($core.bool value) => $_setBool(22, value);
+  @$pb.TagNumber(23)
+  $core.bool hasSupportsGoalControls() => $_has(22);
+  @$pb.TagNumber(23)
+  void clearSupportsGoalControls() => $_clearField(23);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,
@@ -5409,6 +5449,7 @@ class GoalReview extends $pb.GeneratedMessage {
     $core.bool? designing,
     $0.UiSurface? surface,
     $core.String? error,
+    $core.bool? allowConsult,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -5422,6 +5463,7 @@ class GoalReview extends $pb.GeneratedMessage {
     if (designing != null) result.designing = designing;
     if (surface != null) result.surface = surface;
     if (error != null) result.error = error;
+    if (allowConsult != null) result.allowConsult = allowConsult;
     return result;
   }
 
@@ -5453,6 +5495,7 @@ class GoalReview extends $pb.GeneratedMessage {
     ..aOM<$0.UiSurface>(10, _omitFieldNames ? '' : 'surface',
         subBuilder: $0.UiSurface.create)
     ..aOS(11, _omitFieldNames ? '' : 'error')
+    ..aOB(12, _omitFieldNames ? '' : 'allowConsult')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5567,6 +5610,15 @@ class GoalReview extends $pb.GeneratedMessage {
   $core.bool hasError() => $_has(10);
   @$pb.TagNumber(11)
   void clearError() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.bool get allowConsult => $_getBF(11);
+  @$pb.TagNumber(12)
+  set allowConsult($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasAllowConsult() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearAllowConsult() => $_clearField(12);
 }
 
 class GoalStep extends $pb.GeneratedMessage {
@@ -5576,6 +5628,10 @@ class GoalStep extends $pb.GeneratedMessage {
     GoalRole? role,
     $core.String? assignment,
     $core.int? resultSeq,
+    $core.Iterable<$core.int>? requires,
+    $core.int? pendingSeq,
+    $core.int? attempts,
+    $core.Iterable<GoalDispatch>? dispatches,
   }) {
     final result = create();
     if (memberId != null) result.memberId = memberId;
@@ -5583,6 +5639,10 @@ class GoalStep extends $pb.GeneratedMessage {
     if (role != null) result.role = role;
     if (assignment != null) result.assignment = assignment;
     if (resultSeq != null) result.resultSeq = resultSeq;
+    if (requires != null) result.requires.addAll(requires);
+    if (pendingSeq != null) result.pendingSeq = pendingSeq;
+    if (attempts != null) result.attempts = attempts;
+    if (dispatches != null) result.dispatches.addAll(dispatches);
     return result;
   }
 
@@ -5606,6 +5666,11 @@ class GoalStep extends $pb.GeneratedMessage {
         enumValues: GoalRole.values)
     ..aOS(4, _omitFieldNames ? '' : 'assignment')
     ..aI(5, _omitFieldNames ? '' : 'resultSeq', fieldType: $pb.PbFieldType.OU3)
+    ..p<$core.int>(6, _omitFieldNames ? '' : 'requires', $pb.PbFieldType.KU3)
+    ..aI(7, _omitFieldNames ? '' : 'pendingSeq', fieldType: $pb.PbFieldType.OU3)
+    ..aI(8, _omitFieldNames ? '' : 'attempts', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<GoalDispatch>(9, _omitFieldNames ? '' : 'dispatches',
+        subBuilder: GoalDispatch.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5670,6 +5735,377 @@ class GoalStep extends $pb.GeneratedMessage {
   $core.bool hasResultSeq() => $_has(4);
   @$pb.TagNumber(5)
   void clearResultSeq() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $pb.PbList<$core.int> get requires => $_getList(5);
+
+  @$pb.TagNumber(7)
+  $core.int get pendingSeq => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set pendingSeq($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasPendingSeq() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearPendingSeq() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get attempts => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set attempts($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasAttempts() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearAttempts() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $pb.PbList<GoalDispatch> get dispatches => $_getList(8);
+}
+
+class GoalDispatch extends $pb.GeneratedMessage {
+  factory GoalDispatch({
+    $core.int? sequence,
+    $core.String? memberId,
+    $core.String? name,
+    $core.int? started,
+    $core.int? deadline,
+    $core.int? finished,
+    DispatchState? state,
+  }) {
+    final result = create();
+    if (sequence != null) result.sequence = sequence;
+    if (memberId != null) result.memberId = memberId;
+    if (name != null) result.name = name;
+    if (started != null) result.started = started;
+    if (deadline != null) result.deadline = deadline;
+    if (finished != null) result.finished = finished;
+    if (state != null) result.state = state;
+    return result;
+  }
+
+  GoalDispatch._();
+
+  factory GoalDispatch.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalDispatch.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalDispatch',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'sequence', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'memberId')
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aI(4, _omitFieldNames ? '' : 'started', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'deadline', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'finished', fieldType: $pb.PbFieldType.OU3)
+    ..aE<DispatchState>(7, _omitFieldNames ? '' : 'state',
+        enumValues: DispatchState.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalDispatch clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalDispatch copyWith(void Function(GoalDispatch) updates) =>
+      super.copyWith((message) => updates(message as GoalDispatch))
+          as GoalDispatch;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalDispatch create() => GoalDispatch._();
+  @$core.override
+  GoalDispatch createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalDispatch getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalDispatch>(create);
+  static GoalDispatch? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get sequence => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set sequence($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSequence() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSequence() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get memberId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set memberId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMemberId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMemberId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get started => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set started($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStarted() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStarted() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get deadline => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set deadline($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDeadline() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDeadline() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get finished => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set finished($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasFinished() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearFinished() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  DispatchState get state => $_getN(6);
+  @$pb.TagNumber(7)
+  set state(DispatchState value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasState() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearState() => $_clearField(7);
+}
+
+class GoalConsultation extends $pb.GeneratedMessage {
+  factory GoalConsultation({
+    $core.int? asker,
+    $core.String? helperId,
+    $core.String? question,
+    $core.int? questionSeq,
+    $core.int? answerSeq,
+  }) {
+    final result = create();
+    if (asker != null) result.asker = asker;
+    if (helperId != null) result.helperId = helperId;
+    if (question != null) result.question = question;
+    if (questionSeq != null) result.questionSeq = questionSeq;
+    if (answerSeq != null) result.answerSeq = answerSeq;
+    return result;
+  }
+
+  GoalConsultation._();
+
+  factory GoalConsultation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalConsultation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalConsultation',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'asker', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'helperId')
+    ..aOS(3, _omitFieldNames ? '' : 'question')
+    ..aI(4, _omitFieldNames ? '' : 'questionSeq',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'answerSeq', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalConsultation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalConsultation copyWith(void Function(GoalConsultation) updates) =>
+      super.copyWith((message) => updates(message as GoalConsultation))
+          as GoalConsultation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalConsultation create() => GoalConsultation._();
+  @$core.override
+  GoalConsultation createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalConsultation getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalConsultation>(create);
+  static GoalConsultation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get asker => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set asker($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAsker() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAsker() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get helperId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set helperId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHelperId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHelperId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get question => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set question($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasQuestion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearQuestion() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get questionSeq => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set questionSeq($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasQuestionSeq() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearQuestionSeq() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get answerSeq => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set answerSeq($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAnswerSeq() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAnswerSeq() => $_clearField(5);
+}
+
+class GoalAdjustment extends $pb.GeneratedMessage {
+  factory GoalAdjustment({
+    $core.int? generation,
+    $core.bool? resume,
+    $core.bool? confirmCost,
+    $core.int? step,
+    $core.String? target,
+    $core.String? assignment,
+  }) {
+    final result = create();
+    if (generation != null) result.generation = generation;
+    if (resume != null) result.resume = resume;
+    if (confirmCost != null) result.confirmCost = confirmCost;
+    if (step != null) result.step = step;
+    if (target != null) result.target = target;
+    if (assignment != null) result.assignment = assignment;
+    return result;
+  }
+
+  GoalAdjustment._();
+
+  factory GoalAdjustment.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalAdjustment.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalAdjustment',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'generation', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(2, _omitFieldNames ? '' : 'resume')
+    ..aOB(3, _omitFieldNames ? '' : 'confirmCost')
+    ..aI(4, _omitFieldNames ? '' : 'step', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'target')
+    ..aOS(6, _omitFieldNames ? '' : 'assignment')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalAdjustment clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalAdjustment copyWith(void Function(GoalAdjustment) updates) =>
+      super.copyWith((message) => updates(message as GoalAdjustment))
+          as GoalAdjustment;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalAdjustment create() => GoalAdjustment._();
+  @$core.override
+  GoalAdjustment createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalAdjustment getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalAdjustment>(create);
+  static GoalAdjustment? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get generation => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set generation($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasGeneration() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearGeneration() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get resume => $_getBF(1);
+  @$pb.TagNumber(2)
+  set resume($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasResume() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearResume() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get confirmCost => $_getBF(2);
+  @$pb.TagNumber(3)
+  set confirmCost($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasConfirmCost() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearConfirmCost() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get step => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set step($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStep() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStep() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get target => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set target($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTarget() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTarget() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get assignment => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set assignment($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasAssignment() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearAssignment() => $_clearField(6);
 }
 
 class GoalEdition extends $pb.GeneratedMessage {
@@ -5765,6 +6201,12 @@ class ChatGoal extends $pb.GeneratedMessage {
     $core.Iterable<GoalEdition>? editions,
     $core.bool? accepted,
     $core.String? revisionRequest,
+    $core.bool? allowConsult,
+    GoalConsultation? consultation,
+    $core.bool? paused,
+    $core.int? generation,
+    $core.int? resumes,
+    $core.int? objectiveSeq,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -5779,6 +6221,12 @@ class ChatGoal extends $pb.GeneratedMessage {
     if (editions != null) result.editions.addAll(editions);
     if (accepted != null) result.accepted = accepted;
     if (revisionRequest != null) result.revisionRequest = revisionRequest;
+    if (allowConsult != null) result.allowConsult = allowConsult;
+    if (consultation != null) result.consultation = consultation;
+    if (paused != null) result.paused = paused;
+    if (generation != null) result.generation = generation;
+    if (resumes != null) result.resumes = resumes;
+    if (objectiveSeq != null) result.objectiveSeq = objectiveSeq;
     return result;
   }
 
@@ -5812,6 +6260,15 @@ class ChatGoal extends $pb.GeneratedMessage {
         subBuilder: GoalEdition.create)
     ..aOB(11, _omitFieldNames ? '' : 'accepted')
     ..aOS(12, _omitFieldNames ? '' : 'revisionRequest')
+    ..aOB(13, _omitFieldNames ? '' : 'allowConsult')
+    ..aOM<GoalConsultation>(14, _omitFieldNames ? '' : 'consultation',
+        subBuilder: GoalConsultation.create)
+    ..aOB(15, _omitFieldNames ? '' : 'paused')
+    ..aI(16, _omitFieldNames ? '' : 'generation',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(17, _omitFieldNames ? '' : 'resumes', fieldType: $pb.PbFieldType.OU3)
+    ..aI(18, _omitFieldNames ? '' : 'objectiveSeq',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5927,6 +6384,62 @@ class ChatGoal extends $pb.GeneratedMessage {
   $core.bool hasRevisionRequest() => $_has(11);
   @$pb.TagNumber(12)
   void clearRevisionRequest() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.bool get allowConsult => $_getBF(12);
+  @$pb.TagNumber(13)
+  set allowConsult($core.bool value) => $_setBool(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasAllowConsult() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearAllowConsult() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  GoalConsultation get consultation => $_getN(13);
+  @$pb.TagNumber(14)
+  set consultation(GoalConsultation value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasConsultation() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearConsultation() => $_clearField(14);
+  @$pb.TagNumber(14)
+  GoalConsultation ensureConsultation() => $_ensure(13);
+
+  @$pb.TagNumber(15)
+  $core.bool get paused => $_getBF(14);
+  @$pb.TagNumber(15)
+  set paused($core.bool value) => $_setBool(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasPaused() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearPaused() => $_clearField(15);
+
+  @$pb.TagNumber(16)
+  $core.int get generation => $_getIZ(15);
+  @$pb.TagNumber(16)
+  set generation($core.int value) => $_setUnsignedInt32(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasGeneration() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearGeneration() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.int get resumes => $_getIZ(16);
+  @$pb.TagNumber(17)
+  set resumes($core.int value) => $_setUnsignedInt32(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasResumes() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearResumes() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.int get objectiveSeq => $_getIZ(17);
+  @$pb.TagNumber(18)
+  set objectiveSeq($core.int value) => $_setUnsignedInt32(17, value);
+  @$pb.TagNumber(18)
+  $core.bool hasObjectiveSeq() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearObjectiveSeq() => $_clearField(18);
 }
 
 /// Discovery only. A directory row grants no paired-host or file privileges.

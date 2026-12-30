@@ -4,9 +4,9 @@ use super::*;
 use serde::{Deserialize, Serialize};
 
 pub const CHAT_KIND: &str = "agent-chat-v1";
-const DEADLINE: u32 = 300;
+pub(super) const DEADLINE: u32 = 300;
 const FAILED: &str = "远端智能体未能完成回复，请检查所属设备的模型与网络。";
-const EXPIRED: &str = "等待远端回复超时，请检查设备连接。";
+pub(super) const EXPIRED: &str = "等待远端回复超时，请检查设备连接。";
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -119,7 +119,22 @@ pub struct IncomingChat {
 }
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
-    conn.execute_batch(
+    // v18 had a single remote slot per thread. Preserve outstanding envelopes
+    // and their exact sequence numbers across the atomic schema upgrade.
+    let tx = conn.unchecked_transaction().map_err(db)?;
+    let old: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='chat_waiting'
+           AND replace(lower(sql),' ','') LIKE '%unique(owner,thread)%')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    if old {
+        tx.execute_batch("ALTER TABLE chat_waiting RENAME TO chat_waiting_legacy;")
+            .map_err(db)?;
+    }
+    tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS link_cursor(
             owner TEXT NOT NULL, device TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(owner, device));
          CREATE TABLE IF NOT EXISTS chat_outbox(
@@ -129,7 +144,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
          CREATE TABLE IF NOT EXISTS chat_waiting(
             owner TEXT NOT NULL,request TEXT NOT NULL,peer TEXT NOT NULL,agent TEXT NOT NULL,
             thread TEXT NOT NULL,seq INTEGER UNIQUE NOT NULL,expires INTEGER NOT NULL,
-            PRIMARY KEY(owner,request),UNIQUE(owner,thread));
+            PRIMARY KEY(owner,request),UNIQUE(owner,thread,peer));
          CREATE TABLE IF NOT EXISTS chat_incoming(
             owner TEXT NOT NULL,peer TEXT NOT NULL,request TEXT NOT NULL,agent TEXT NOT NULL,
             body TEXT NOT NULL,answer TEXT,state TEXT NOT NULL,expires INTEGER NOT NULL,
@@ -141,7 +156,16 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
          CREATE INDEX IF NOT EXISTS chat_job ON chat_incoming(owner,state);
          CREATE INDEX IF NOT EXISTS chat_history ON chat_incoming(owner,peer,agent,state);
          UPDATE chat_incoming SET state='interrupted' WHERE state='running';"
-    ).map_err(db)
+    ).map_err(db)?;
+    if old {
+        tx.execute_batch(
+            "INSERT INTO chat_waiting(owner,request,peer,agent,thread,seq,expires)
+            SELECT owner,request,peer,agent,thread,seq,expires FROM chat_waiting_legacy;
+            DROP TABLE chat_waiting_legacy;",
+        )
+        .map_err(db)?;
+    }
+    tx.commit().map_err(db)
 }
 
 fn queue(
@@ -729,8 +753,8 @@ pub(super) fn send_turn(
     let group = SharedContext::collect(conn, cmd)?;
     if conn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM chat_waiting WHERE owner=? AND thread=?)",
-            params![owner, thread],
+            "SELECT EXISTS(SELECT 1 FROM chat_waiting WHERE owner=? AND thread=? AND (?=0 OR peer=?))",
+            params![owner, thread,cmd.action()==ConversationAction::StartGoal,agent.device_id],
             |r| r.get::<_, bool>(0),
         )
         .map_err(db)?

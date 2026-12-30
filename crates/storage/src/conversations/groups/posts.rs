@@ -49,6 +49,7 @@ pub(super) fn forward(
         decision: if decision { cmd.action } else { 0 },
         goal_id: cmd.goal_id.clone(),
         version: cmd.goal_version,
+        allow_consult: cmd.allow_consult,
     };
     if !post.target.is_empty() {
         let p = group
@@ -255,6 +256,7 @@ pub(super) fn poll(
         text: post.text,
         goal_id: post.goal_id,
         goal_version: post.version,
+        allow_consult: post.allow_consult,
         target: target.to_string(),
         ..Default::default()
     };

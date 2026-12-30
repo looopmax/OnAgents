@@ -345,6 +345,8 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                 '审核有效期：${_expiry(current)}',
                 style: type(12, color: expired ? danger : subtle),
               ),
+              if (current.allowConsult)
+                Text('本次允许一次群内求助，最多额外调用两次模型。', style: type(13, color: subtle)),
               if (current.designing) ...[
                 const SizedBox(height: 16),
                 const Center(child: CircularProgressIndicator()),
