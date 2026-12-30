@@ -838,6 +838,7 @@ mod reviewed {
 }
 
 mod execution;
+mod handoff;
 mod reading;
 
 fn decision(goal: &ChatGoal, change: Option<&str>) -> ConversationCommand {

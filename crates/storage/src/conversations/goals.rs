@@ -527,6 +527,7 @@ impl ConversationStore {
     pub fn stop_account_goals(&mut self, owner: &str) -> Result<(), String> {
         self.reviews.retain(|(user, _), _| user != owner);
         let tx = self.conn.transaction().map_err(db)?;
+        groups::handoff::logout(&tx, owner)?;
         let pending = tx
             .prepare(
                 "SELECT thread FROM chat_goals

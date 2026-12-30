@@ -9,7 +9,7 @@ pub(super) struct Frame {
     pub group: String,
     #[prost(uint64, tag = "2")]
     pub position: u64,
-    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9,10,12")]
+    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9,10,12,13")]
     pub event: Option<Event>,
     #[prost(bool, tag = "11")]
     pub supports_reads: bool,
@@ -37,6 +37,8 @@ pub(super) enum Event {
     // A v1 receiver must never interpret a new control as a chat or goal.
     #[prost(message, tag = "12")]
     Decision(Post),
+    #[prost(message, tag = "13")]
+    Handoff(handoff::Signal),
 }
 
 #[derive(Clone, Message)]

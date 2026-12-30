@@ -345,7 +345,24 @@ impl ConversationStore {
         {
             return Err(INVALID.into());
         }
+        if cmd.thread.starts_with("group/")
+            && !matches!(
+                action,
+                ConversationAction::ReadChat | ConversationAction::SaveDraft
+            )
+        {
+            groups::handoff::writable(&tx, &cmd.owner, &cmd.thread)?;
+        }
         match action {
+            ConversationAction::TransferGroup => {
+                if self
+                    .reviews
+                    .contains_key(&(cmd.owner.clone(), cmd.thread.clone()))
+                {
+                    return Err("请先结束本群的资料审核。".into());
+                }
+                groups::handoff::begin(&tx, cmd, directory)?;
+            }
             ConversationAction::ReadChat => {
                 if cmd.before == 0 && !cmd.thread.is_empty() && groups::reading::mark(&tx, cmd)? {
                     tx.execute(
@@ -475,6 +492,7 @@ impl ConversationStore {
             thread: thread.into(),
             supports_group_controllers: true,
             supports_goal_controls: true,
+            supports_group_transfer: true,
             last_thread: self
                 .conn
                 .query_row(
@@ -555,6 +573,7 @@ impl ConversationStore {
                 .ok_or(INVALID)?;
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
             if thread.starts_with("group/") {
+                view.transfer = groups::handoff::status(&self.conn, owner, thread)?;
                 view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
                 goals::editions::links(&self.conn, owner, thread, &mut view.messages)?;
                 if view

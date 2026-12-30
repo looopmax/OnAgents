@@ -115,6 +115,10 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::TransferGroup => {
+                expected.target.clone_from(&op.target);
+                expected.group_revision = op.group_revision;
+            }
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
             ConversationAction::StartGoal => {
                 expected.allow_consult = op.allow_consult;

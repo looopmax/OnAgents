@@ -526,7 +526,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      remotePending ? '远端设备正在处理' : '等待建群设备确认',
+                      remotePending ? '远端设备正在处理' : '等待调度设备确认',
                       style: type(12, color: subtle),
                     ),
                   ),

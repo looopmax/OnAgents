@@ -332,6 +332,7 @@ const ConversationAction$json = {
     {'1': 'REVISE_GOAL', '2': 14},
     {'1': 'ACCEPT_GOAL', '2': 15},
     {'1': 'ADJUST_GOAL', '2': 16},
+    {'1': 'TRANSFER_GROUP', '2': 17},
   ],
 };
 
@@ -342,7 +343,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'RVJFTkNFUxAFEhAKDENBTkNFTF9SRVBMWRAGEg4KClNUQVJUX0dPQUwQBxINCglTVE9QX0dPQU'
     'wQCBIQCgxQUkVQQVJFX0dPQUwQCRIQCgxBUFBST1ZFX0dPQUwQChIQCgxESVNDQVJEX0dPQUwQ'
     'CxIYChRGRVRDSF9BR0VOVF9TRVRUSU5HUxAMEhkKFVVQREFURV9BR0VOVF9TRVRUSU5HUxANEg'
-    '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQ');
+    '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
+    'QU5TRkVSX0dST1VQEBE=');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -1903,6 +1905,7 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.GoalAdjustment',
       '10': 'adjustment'
     },
+    {'1': 'group_revision', '3': 21, '4': 1, '5': 13, '10': 'groupRevision'},
   ],
   '8': [
     {'1': '_visible_through'},
@@ -1926,7 +1929,8 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'ZXR0aW5ncxIsCg92aXNpYmxlX3Rocm91Z2gYESABKA1IAFIOdmlzaWJsZVRocm91Z2iIAQESIQ'
     'oMZ29hbF92ZXJzaW9uGBIgASgNUgtnb2FsVmVyc2lvbhIjCg1hbGxvd19jb25zdWx0GBMgASgI'
     'UgxhbGxvd0NvbnN1bHQSQQoKYWRqdXN0bWVudBgUIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLk'
-    'dvYWxBZGp1c3RtZW50UgphZGp1c3RtZW50QhIKEF92aXNpYmxlX3Rocm91Z2g=');
+    'dvYWxBZGp1c3RtZW50UgphZGp1c3RtZW50EiUKDmdyb3VwX3JldmlzaW9uGBUgASgNUg1ncm91'
+    'cFJldmlzaW9uQhIKEF92aXNpYmxlX3Rocm91Z2g=');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -2095,6 +2099,21 @@ const ConversationView$json = {
       '5': 8,
       '10': 'supportsGoalControls'
     },
+    {
+      '1': 'supports_group_transfer',
+      '3': 24,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsGroupTransfer'
+    },
+    {
+      '1': 'transfer',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupTransfer',
+      '10': 'transfer'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2146,9 +2165,32 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'dlbnRzLmxvY2FsLnYzLkNvbnZlcnNhdGlvblZpZXcuR3JvdXBUYWlsc0VudHJ5Ugpncm91cFRh'
     'aWxzEjwKGnN1cHBvcnRzX2dyb3VwX2NvbnRyb2xsZXJzGBYgASgIUhhzdXBwb3J0c0dyb3VwQ2'
     '9udHJvbGxlcnMSNAoWc3VwcG9ydHNfZ29hbF9jb250cm9scxgXIAEoCFIUc3VwcG9ydHNHb2Fs'
-    'Q29udHJvbHMaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA'
-    '1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFs'
-    'dWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'Q29udHJvbHMSNgoXc3VwcG9ydHNfZ3JvdXBfdHJhbnNmZXIYGCABKAhSFXN1cHBvcnRzR3JvdX'
+    'BUcmFuc2ZlchI8Cgh0cmFuc2ZlchgZIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwVHJh'
+    'bnNmZXJSCHRyYW5zZmVyGjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbH'
+    'VlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5'
+    'EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
+
+@$core.Deprecated('Use groupTransferDescriptor instead')
+const GroupTransfer$json = {
+  '1': 'GroupTransfer',
+  '2': [
+    {'1': 'device_id', '3': 1, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'expires', '3': 3, '4': 1, '5': 13, '10': 'expires'},
+    {'1': 'committed', '3': 4, '4': 1, '5': 8, '10': 'committed'},
+    {'1': 'expired', '3': 5, '4': 1, '5': 8, '10': 'expired'},
+    {'1': 'confirmed', '3': 6, '4': 1, '5': 13, '10': 'confirmed'},
+    {'1': 'devices', '3': 7, '4': 1, '5': 13, '10': 'devices'},
+  ],
+};
+
+/// Descriptor for `GroupTransfer`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupTransferDescriptor = $convert.base64Decode(
+    'Cg1Hcm91cFRyYW5zZmVyEhsKCWRldmljZV9pZBgBIAEoCVIIZGV2aWNlSWQSGgoIcmV2aXNpb2'
+    '4YAiABKA1SCHJldmlzaW9uEhgKB2V4cGlyZXMYAyABKA1SB2V4cGlyZXMSHAoJY29tbWl0dGVk'
+    'GAQgASgIUgljb21taXR0ZWQSGAoHZXhwaXJlZBgFIAEoCFIHZXhwaXJlZBIcCgljb25maXJtZW'
+    'QYBiABKA1SCWNvbmZpcm1lZBIYCgdkZXZpY2VzGAcgASgNUgdkZXZpY2Vz');
 
 @$core.Deprecated('Use goalOptionsDescriptor instead')
 const GoalOptions$json = {

@@ -56,6 +56,63 @@ Finder _phase(String id, String text) => find.descendant(
 );
 
 void _groupMemberTests() {
+  for (final size in [const Size(390, 790), const Size(1280, 840)]) {
+    testWidgets('从当前调度设备转交给无智能体的手机并核对状态 $size', (t) async {
+      final link = _withSharedGroup()..supportsTransfer = true;
+      link.groups.single.controllers.add('phone');
+      link.directory.devices.add(
+        AccountDevice(
+          id: 'phone',
+          name: '随身设备',
+          platform: 'android',
+          online: true,
+        ),
+      );
+      await _start(t, link, size: size);
+      await t.enterText(_input, '交接期间的草稿');
+      await _tap(t, find.byTooltip('群成员'));
+      expect(find.byKey(const ValueKey('group-host-phone')), findsOneWidget);
+      expect(find.text('仅参与群聊和验收'), findsOneWidget);
+      final button = find.byKey(const ValueKey('show-transfer'));
+      await t.ensureVisible(button);
+      await _tap(t, button);
+      final confirm = find.byKey(const ValueKey('confirm-transfer'));
+      expect(t.widget<FilledButton>(confirm).onPressed, isNull);
+      await _tap(t, find.byKey(const ValueKey('transfer-to-phone')));
+      await t.ensureVisible(confirm);
+      await _tap(t, confirm);
+      expect(link.moves.single.target, 'phone');
+      expect(link.moves.single.groupRevision, 1);
+      expect(find.textContaining('准备转交给'), findsOneWidget);
+      expect(link.drafts[_shared], '交接期间的草稿');
+      expect(link.sent, isEmpty);
+      link.transfer!.expired = true;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(find.textContaining('设备确认超时'), findsOneWidget);
+      expect(link.moves.length, 1);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+  }
+
+  testWidgets('离线成员、旧版本和非调度设备不能触发转交', (t) async {
+    final link = _groupAcrossHosts()..supportsTransfer = true;
+    link.directory.devices.first.online = false;
+    await _start(t, link);
+    await _tap(t, find.byTooltip('群成员'));
+    final button = find.byKey(const ValueKey('show-transfer'));
+    await t.ensureVisible(button);
+    expect(t.widget<TextButton>(button).onPressed, isNull);
+    expect(find.textContaining('等待群内所有设备在线'), findsOneWidget);
+    link.groups.single.homeDeviceId = 'studio1';
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(button, findsNothing);
+    expect(link.moves, isEmpty);
+    await _close(t);
+  });
+
   testWidgets('group members distinguish busy Hosts from active Agents', (
     t,
   ) async {

@@ -662,6 +662,91 @@ Future<void> main(List<String> args) async {
       'PASS  pause on mobile home, consent enforced, late answer fenced and three steps resumed exactly once',
     );
 
+    final lastRun = (await again.read(thread)).goal;
+    await again.request(
+      ConversationCommand(
+        action: ConversationAction.ACCEPT_GOAL,
+        thread: thread,
+        goalId: lastRun.id,
+        goalVersion: lastRun.editions.length,
+      ),
+    );
+    final phoneId = roster.localDeviceId;
+    final desktopId = (await a.read('')).accountDirectory.localDeviceId;
+    final currentGroup = (await again.read(
+      thread,
+    )).groups.singleWhere((g) => 'group/${g.id}' == thread);
+    final transfer = ConversationCommand(
+      action: ConversationAction.TRANSFER_GROUP,
+      thread: thread,
+      target: desktopId,
+      groupRevision: currentGroup.revision,
+    );
+    final transferId = again.newId();
+    await until<bool>('all delivery ACKs before handoff', () async {
+      try {
+        await again.request(transfer, id: transferId);
+      } on ChatFailure catch (e) {
+        if (!e.message.contains('收齐消息')) rethrow;
+        return null;
+      }
+      return true;
+    }, seconds: 80);
+    await again.request(transfer, id: transferId);
+    for (final device in [again, a, b]) {
+      await until<bool>('one new authority everywhere', () async {
+        final v = await device.read(thread, visibleThrough: 0);
+        if (v.hasTransfer()) {
+          check(!v.transfer.expired, 'handoff expired');
+          return null;
+        }
+        final g = v.groups.singleWhere((g) => 'group/${g.id}' == thread);
+        if (g.homeDeviceId != desktopId) return null;
+        check(
+          g.revision == currentGroup.revision + 1 &&
+              g.controllers.contains(phoneId) &&
+              v.goal.accepted &&
+              v.goal.editions.last.body == lastRun.editions.last.body,
+          'transfer changed history, lost the phone or moved twice',
+        );
+        return true;
+      }, seconds: 130);
+    }
+    var staleDenied = false;
+    try {
+      await again.request(transfer);
+    } on ChatFailure {
+      staleDenied = true;
+    }
+    check(staleDenied, 'former owner transferred twice');
+    final afterMove = await calls();
+    await again.request(
+      ConversationCommand(
+        action: ConversationAction.START_GOAL,
+        thread: thread,
+        text: '转交调度后的检查',
+      ),
+    );
+    for (final device in [a, b, again]) {
+      await until<bool>('new desktop scheduled the phone goal', () async {
+        final v = await device.read(thread, visibleThrough: 0);
+        if (!v.hasGoal() || v.goal.id == lastRun.id) return null;
+        check(
+          v.goal.state != GoalState.GOAL_FAILED,
+          'new owner could not schedule',
+        );
+        return v.goal.state == GoalState.GOAL_SUCCEEDED &&
+                v.goal.steps.every((s) => s.attempts == 1) &&
+                v.goal.editions.single.body.isNotEmpty
+            ? true
+            : null;
+      }, seconds: 160);
+    }
+    check(await calls() == afterMove + 3, 'second writer after handoff');
+    log(
+      'PASS  mobile released ordering to A, the old home remained a controller, next goal ran once on A and B',
+    );
+
     final audit = await response({'action': 'account_audit'}) as Map;
     final observed = (audit['observed'] as List).cast<String>().toSet();
     check(

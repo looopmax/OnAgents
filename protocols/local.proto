@@ -467,6 +467,7 @@ enum ConversationAction {
   REVISE_GOAL = 14; // One more synthesis, against a specific completed edition.
   ACCEPT_GOAL = 15; // Terminal acknowledgement, never invokes a model.
   ADJUST_GOAL = 16; // Pause or explicitly resume the observed checkpoint.
+  TRANSFER_GROUP = 17; // Planned release to an existing device under the same account.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -547,6 +548,7 @@ message ConversationCommand {
   uint32 goal_version = 18; // Edition for accept/revise, checkpoint generation for stop.
   bool allow_consult = 19; // START/PREPARE only. One bounded public question + response + continuation.
   GoalAdjustment adjustment = 20; // ADJUST_GOAL only.
+  uint32 group_revision = 21; // TRANSFER_GROUP only. The target is a device ID.
 }
 enum ChatState {
   POSTED = 0;
@@ -594,6 +596,17 @@ message ConversationView {
   map<string,uint32> group_tails = 21;
   bool supports_group_controllers = 22;
   bool supports_goal_controls = 23;
+  bool supports_group_transfer = 24;
+  GroupTransfer transfer = 25; // Local status on the device initiating a handoff.
+}
+message GroupTransfer {
+  string device_id = 1;
+  uint32 revision = 2;
+  uint32 expires = 3; // The preflight can expire. A committed release cannot.
+  bool committed = 4;
+  bool expired = 5;
+  uint32 confirmed = 6;
+  uint32 devices = 7;
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,

@@ -4,6 +4,7 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 mod delivery;
+pub(super) mod handoff;
 mod posts;
 pub(super) mod reading;
 use delivery::{announce, publish, Event, Frame, Post};
@@ -99,6 +100,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS group_request ON group_command(owner,accepted);"
     ).map_err(db)?;
     reading::initialize(conn)?;
+    handoff::initialize(conn)?;
     // A prior process may have exited between reserving a local reply and
     // completing it. The local recovery code has now made it terminal.
     let pending = conn
@@ -201,7 +203,7 @@ pub(super) fn save(
     if previous.archived
         || (!previous.home_device_id.is_empty() && previous.home_device_id != ctx.local)
     {
-        return Err("只能在建群设备上修改群组。".into());
+        return Err("只能在调度设备上修改群组。".into());
     }
     if busy(conn, owner, thread)? || goals::active(conn, owner, thread)? {
         return Err(PENDING.into());
@@ -548,6 +550,9 @@ impl ConversationStore {
         let thread = format!("group/{}", frame.group);
         let tx = self.conn.transaction().map_err(db)?;
         let result = match frame.event {
+            Some(Event::Handoff(signal)) if frame.position == 0 => {
+                handoff::receive(&tx, owner, &thread, peer, ctx, signal)
+            }
             Some(Event::Post(post)) if frame.position == 0 && post.decision == 0 => {
                 posts::receive(&tx, owner, &thread, peer, ctx, post)
             }
@@ -592,6 +597,7 @@ impl ConversationStore {
         can_infer: bool,
     ) -> Result<Option<ChatJob>, String> {
         let tx = self.conn.transaction().map_err(db)?;
+        handoff::retry(&tx, owner, ctx)?;
         delivery::retry(&tx, owner, ctx)?;
         reading::retry(&tx, owner, ctx)?;
         let job = posts::poll(&tx, owner, ctx, can_infer)?;

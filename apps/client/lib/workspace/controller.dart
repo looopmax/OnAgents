@@ -159,12 +159,82 @@ class WorkspaceController extends ChangeNotifier {
     return memberOnline(id) ? '在线' : '离线';
   }
 
+  GroupTransfer? get transfer =>
+      selected.startsWith('group/') &&
+          selected == book.thread &&
+          book.hasTransfer()
+      ? book.transfer
+      : null;
+  bool get transferPending => transfer != null && !transfer!.expired;
+
+  List<AccountDevice> get transferCandidates {
+    final g = group;
+    if (g == null ||
+        g.homeDeviceId.isEmpty ||
+        g.homeDeviceId != localDeviceId ||
+        g.archived ||
+        !book.supportsGroupTransfer) {
+      return const [];
+    }
+    final ids = {for (final a in g.participants) a.deviceId, ...g.controllers}
+      ..remove(localDeviceId);
+    return accountDevices.where((d) => ids.contains(d.id)).toList();
+  }
+
+  String get transferBlocker {
+    final g = group;
+    if (g == null ||
+        g.archived ||
+        !book.supportsGroupTransfer ||
+        g.homeDeviceId.isEmpty ||
+        isGroupGuest) {
+      return '只能从当前调度设备发起转交';
+    }
+    if (transferPending) return '正在转交群调度';
+    if (generating || goalActive || review != null) return '请先结束当前回复、目标或资料审核';
+    final result = goal;
+    if (result != null &&
+        result.groupRevision == g.revision &&
+        result.state == GoalState.GOAL_SUCCEEDED &&
+        result.editions.isNotEmpty &&
+        !result.accepted) {
+      return '请先验收本次成果';
+    }
+    final ids = {for (final a in g.participants) a.deviceId, ...g.controllers}
+      ..remove(localDeviceId);
+    if (ids.isEmpty) return '请先邀请另一台设备加入群聊';
+    if (!directoryReady ||
+        transferCandidates.length != ids.length ||
+        transferCandidates.any((d) => !d.reachable())) {
+      return '请等待群内所有设备在线';
+    }
+    return '';
+  }
+
+  Future<bool> transferGroup(String thread, int revision, String id) {
+    if (selected != thread ||
+        !ready ||
+        group?.revision != revision ||
+        transferBlocker.isNotEmpty ||
+        !transferCandidates.any((d) => d.id == id)) {
+      return Future.value(false);
+    }
+    final cmd = ConversationCommand(
+      action: ConversationAction.TRANSFER_GROUP,
+      thread: thread,
+      groupRevision: revision,
+      target: id,
+    );
+    return _change(() => client.request(cmd));
+  }
+
   bool get isGroupGuest =>
       group != null &&
       group!.homeDeviceId.isNotEmpty &&
       group!.homeDeviceId != localDeviceId;
   bool mayEditGroup(ChatGroup value) =>
       !value.archived &&
+      (value.id != group?.id || !transferPending) &&
       (value.homeDeviceId.isEmpty ||
           (directoryReady && value.homeDeviceId == localDeviceId));
   bool get canEditGroup => group != null && mayEditGroup(group!);
@@ -192,14 +262,16 @@ class WorkspaceController extends ChangeNotifier {
     if (group?.archived == true) return '此群已归档，不能继续发送';
     if (!online) return '本机 Harness 未连接，草稿会暂存在窗口中';
     if (!directoryReady) return '设备目录重连中，草稿会保留，恢复后请手动发送';
+    if (transferPending) return '群调度交接中，发言与新目标已暂停，草稿会保留';
     final host = groupHome;
-    if (host == null) return '暂时找不到建群设备，发言与新目标已暂停';
+    if (host == null) return '暂时找不到调度设备，发言与新目标已暂停';
     final reason = host.sleeping() ? '已报告休眠' : '离线';
-    return '建群设备「${accountDeviceLabel(host)}」$reason，发言与新目标已暂停，草稿会保留';
+    return '调度设备「${accountDeviceLabel(host)}」$reason，发言与新目标已暂停，草稿会保留';
   }
 
   bool get canPostGroup =>
       group != null &&
+      !transferPending &&
       !group!.archived &&
       online &&
       (group!.homeDeviceId.isEmpty || directoryReady) &&
@@ -424,6 +496,7 @@ class WorkspaceController extends ChangeNotifier {
 
   bool mayAdjust(ChatGoal current) =>
       book.supportsGoalControls &&
+      !transferPending &&
       !isGroupGuest &&
       group?.archived == false &&
       current.generation > 0 &&
@@ -584,6 +657,7 @@ class WorkspaceController extends ChangeNotifier {
       }
       if (selected.startsWith('group/') &&
           (groupsChanged ||
+              transferPending ||
               review != null ||
               next.groupTails[selected] != book.groupTails[selected] ||
               (next.unread[selected] ?? 0) > 0 ||

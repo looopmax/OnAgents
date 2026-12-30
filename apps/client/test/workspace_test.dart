@@ -69,6 +69,9 @@ class _ChatLink extends MemoryLink {
   int activeReply = 0;
   bool failSend = false;
   bool supportsControllers = false;
+  bool supportsTransfer = false;
+  GroupTransfer? transfer;
+  final moves = <ConversationCommand>[];
   bool supportsVisibility = true;
   bool supportsSettings = true;
   final settingsCommands = <ConversationCommand>[];
@@ -173,6 +176,14 @@ class _ChatLink extends MemoryLink {
         } else {
           agents[existing] = a;
         }
+      case ConversationAction.TRANSFER_GROUP:
+        moves.add(cmd.deepCopy());
+        transfer = GroupTransfer(
+          deviceId: cmd.target,
+          revision: cmd.groupRevision,
+          devices: 2,
+          confirmed: 1,
+        );
       case ConversationAction.SAVE_GROUP:
         groups.add(cmd.group.deepCopy()..revision = 1);
       case ConversationAction.SAVE_DRAFT:
@@ -218,6 +229,8 @@ class _ChatLink extends MemoryLink {
       accountDirectory: directory,
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
+      supportsGroupTransfer: supportsTransfer,
+      transfer: thread == _shared ? transfer : null,
       supportsRemoteSettings: supportsSettings,
       remoteSettings: thread == 'remote/editor' ? latestSettings : null,
       remoteAgent: thread.startsWith('remote/')
@@ -1089,7 +1102,7 @@ void main() {
     ];
     await _start(t, link);
     expect(find.byType(ThreadPane), findsOneWidget);
-    expect(find.text('等待建群设备确认'), findsOneWidget);
+    expect(find.text('等待调度设备确认'), findsOneWidget);
     expect(find.byTooltip('群组设置'), findsNothing);
 
     await t.enterText(_input, '继续整理');

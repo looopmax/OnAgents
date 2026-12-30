@@ -1166,6 +1166,7 @@ impl Host {
                 && matches!(
                     op.action(),
                     ConversationAction::SaveGroup
+                        | ConversationAction::TransferGroup
                         | ConversationAction::SendChat
                         | ConversationAction::StartGoal
                         | ConversationAction::ReviseGoal

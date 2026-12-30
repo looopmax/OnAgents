@@ -4583,6 +4583,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.int? goalVersion,
     $core.bool? allowConsult,
     GoalAdjustment? adjustment,
+    $core.int? groupRevision,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4605,6 +4606,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (goalVersion != null) result.goalVersion = goalVersion;
     if (allowConsult != null) result.allowConsult = allowConsult;
     if (adjustment != null) result.adjustment = adjustment;
+    if (groupRevision != null) result.groupRevision = groupRevision;
     return result;
   }
 
@@ -4652,6 +4654,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOB(19, _omitFieldNames ? '' : 'allowConsult')
     ..aOM<GoalAdjustment>(20, _omitFieldNames ? '' : 'adjustment',
         subBuilder: GoalAdjustment.create)
+    ..aI(21, _omitFieldNames ? '' : 'groupRevision',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4869,6 +4873,15 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearAdjustment() => $_clearField(20);
   @$pb.TagNumber(20)
   GoalAdjustment ensureAdjustment() => $_ensure(19);
+
+  @$pb.TagNumber(21)
+  $core.int get groupRevision => $_getIZ(20);
+  @$pb.TagNumber(21)
+  set groupRevision($core.int value) => $_setUnsignedInt32(20, value);
+  @$pb.TagNumber(21)
+  $core.bool hasGroupRevision() => $_has(20);
+  @$pb.TagNumber(21)
+  void clearGroupRevision() => $_clearField(21);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -5061,6 +5074,8 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, $core.int>>? groupTails,
     $core.bool? supportsGroupControllers,
     $core.bool? supportsGoalControls,
+    $core.bool? supportsGroupTransfer,
+    GroupTransfer? transfer,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5091,6 +5106,9 @@ class ConversationView extends $pb.GeneratedMessage {
       result.supportsGroupControllers = supportsGroupControllers;
     if (supportsGoalControls != null)
       result.supportsGoalControls = supportsGoalControls;
+    if (supportsGroupTransfer != null)
+      result.supportsGroupTransfer = supportsGroupTransfer;
+    if (transfer != null) result.transfer = transfer;
     return result;
   }
 
@@ -5148,6 +5166,9 @@ class ConversationView extends $pb.GeneratedMessage {
         packageName: const $pb.PackageName('onagents.local.v3'))
     ..aOB(22, _omitFieldNames ? '' : 'supportsGroupControllers')
     ..aOB(23, _omitFieldNames ? '' : 'supportsGoalControls')
+    ..aOB(24, _omitFieldNames ? '' : 'supportsGroupTransfer')
+    ..aOM<GroupTransfer>(25, _omitFieldNames ? '' : 'transfer',
+        subBuilder: GroupTransfer.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5359,6 +5380,153 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsGoalControls() => $_has(22);
   @$pb.TagNumber(23)
   void clearSupportsGoalControls() => $_clearField(23);
+
+  @$pb.TagNumber(24)
+  $core.bool get supportsGroupTransfer => $_getBF(23);
+  @$pb.TagNumber(24)
+  set supportsGroupTransfer($core.bool value) => $_setBool(23, value);
+  @$pb.TagNumber(24)
+  $core.bool hasSupportsGroupTransfer() => $_has(23);
+  @$pb.TagNumber(24)
+  void clearSupportsGroupTransfer() => $_clearField(24);
+
+  @$pb.TagNumber(25)
+  GroupTransfer get transfer => $_getN(24);
+  @$pb.TagNumber(25)
+  set transfer(GroupTransfer value) => $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasTransfer() => $_has(24);
+  @$pb.TagNumber(25)
+  void clearTransfer() => $_clearField(25);
+  @$pb.TagNumber(25)
+  GroupTransfer ensureTransfer() => $_ensure(24);
+}
+
+class GroupTransfer extends $pb.GeneratedMessage {
+  factory GroupTransfer({
+    $core.String? deviceId,
+    $core.int? revision,
+    $core.int? expires,
+    $core.bool? committed,
+    $core.bool? expired,
+    $core.int? confirmed,
+    $core.int? devices,
+  }) {
+    final result = create();
+    if (deviceId != null) result.deviceId = deviceId;
+    if (revision != null) result.revision = revision;
+    if (expires != null) result.expires = expires;
+    if (committed != null) result.committed = committed;
+    if (expired != null) result.expired = expired;
+    if (confirmed != null) result.confirmed = confirmed;
+    if (devices != null) result.devices = devices;
+    return result;
+  }
+
+  GroupTransfer._();
+
+  factory GroupTransfer.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GroupTransfer.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GroupTransfer',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'deviceId')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'expires', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(4, _omitFieldNames ? '' : 'committed')
+    ..aOB(5, _omitFieldNames ? '' : 'expired')
+    ..aI(6, _omitFieldNames ? '' : 'confirmed', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'devices', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupTransfer clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupTransfer copyWith(void Function(GroupTransfer) updates) =>
+      super.copyWith((message) => updates(message as GroupTransfer))
+          as GroupTransfer;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GroupTransfer create() => GroupTransfer._();
+  @$core.override
+  GroupTransfer createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GroupTransfer getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GroupTransfer>(create);
+  static GroupTransfer? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get deviceId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set deviceId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDeviceId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDeviceId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get expires => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set expires($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpires() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpires() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get committed => $_getBF(3);
+  @$pb.TagNumber(4)
+  set committed($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCommitted() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCommitted() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get expired => $_getBF(4);
+  @$pb.TagNumber(5)
+  set expired($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasExpired() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearExpired() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get confirmed => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set confirmed($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasConfirmed() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearConfirmed() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get devices => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set devices($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDevices() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDevices() => $_clearField(7);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,

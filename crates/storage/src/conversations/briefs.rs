@@ -154,6 +154,7 @@ fn scope(
     {
         return Err(UNAVAILABLE.into());
     }
+    groups::handoff::writable(conn, &cmd.owner, &cmd.thread)?;
     if goals::active(conn, &cmd.owner, &cmd.thread)? || groups::busy(conn, &cmd.owner, &cmd.thread)?
     {
         return Err(goals::ACTIVE.into());

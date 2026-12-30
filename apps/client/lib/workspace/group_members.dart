@@ -6,6 +6,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
 import 'group_activity.dart';
+import 'group_transfer.dart';
 
 /// The same group can contain several Agents on a single Host. Group by
 /// device IDs, even if two devices and all their Agents have identical names.
@@ -55,7 +56,7 @@ class _GroupMembersState extends State<GroupMembers> {
     }
     final home = activity.shared ? group.homeDeviceId : state.localDeviceId;
     // A mobile controller can own the group without owning an Agent.
-    final order = {home, ...hosts.keys};
+    final order = {home, ...hosts.keys, ...group.controllers};
     return Material(
       color: const Color(0xfffbfcfa),
       child: DecoratedBox(
@@ -108,11 +109,15 @@ class _GroupMembersState extends State<GroupMembers> {
                       _device(activity, host, home == host),
                       const SizedBox(height: 10),
                       if (hosts[host] == null)
-                        Text('仅负责群消息排序和调度', style: type(13, color: subtle))
+                        Text(
+                          host == home ? '仅负责群消息排序和调度' : '仅参与群聊和验收',
+                          style: type(13, color: subtle),
+                        )
                       else
                         for (final id in hosts[host]!) _member(activity, id),
                     ],
-                    const SizedBox(height: 25),
+                    GroupTransferControl(state: state),
+                    const SizedBox(height: 20),
                     Text(
                       group.archived ? '这里只保留归档时的成员记录。' : '状态仅反映这个群里的回复和分工。',
                       style: type(12, color: muted, height: 1.6),
@@ -157,7 +162,7 @@ class _GroupMembersState extends State<GroupMembers> {
         ),
         if (local || home)
           Text(
-            [if (local) '本机', if (home && activity.shared) '建群设备'].join(' · '),
+            [if (local) '本机', if (home && activity.shared) '调度设备'].join(' · '),
             style: type(12, color: subtle),
           ),
       ],

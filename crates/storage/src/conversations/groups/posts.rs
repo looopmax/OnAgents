@@ -1,7 +1,7 @@
 //! A participant submits a post to its group's home. The signed origin,
 //! membership revision and target are checked again at execution time.
 use super::*;
-const REJECTED: &str = "建群设备未能接收这条消息，请检查群成员与设备状态。";
+const REJECTED: &str = "调度设备未能接收这条消息，请检查群成员与设备状态。";
 
 impl Post {
     pub(super) fn is_decision(&self) -> bool {
@@ -138,7 +138,7 @@ pub(super) fn receive(
         return Err(INVALID.into());
     }
     let g = record::<ChatGroup>(conn, owner, thread)?;
-    if !allowed(&g, ctx, peer, &post) {
+    if !allowed(&g, ctx, peer, &post) || handoff::preparing(conn, owner, thread)? {
         return delivery::send(conn, owner, thread, peer, 0, Event::Rejected(post.request));
     }
     conn.execute(

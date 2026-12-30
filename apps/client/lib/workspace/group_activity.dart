@@ -68,7 +68,11 @@ class GroupActivity {
     }
 
     if (shared) {
-      final hosts = {group.homeDeviceId, ...group.agentIds.map(deviceId)};
+      final hosts = {
+        group.homeDeviceId,
+        ...group.agentIds.map(deviceId),
+        ...group.controllers,
+      };
       for (final d in state.accountDevices.where((d) => hosts.contains(d.id))) {
         consider(d.presenceExpiresAt);
       }

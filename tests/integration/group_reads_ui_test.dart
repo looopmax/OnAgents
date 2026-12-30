@@ -315,6 +315,65 @@ void main() {
         }, seconds: 70);
         await t.pumpAndSettle();
         await ui.capture('group-accepted');
+        final original = (await a.read(
+          thread,
+          visibleThrough: 0,
+        )).groups.singleWhere((g) => g.id == 'studio');
+        final from = original.homeDeviceId;
+        final to = guest.deviceId;
+        final move = ConversationCommand(
+          action: ConversationAction.TRANSFER_GROUP,
+          thread: thread,
+          groupRevision: original.revision,
+          target: to,
+        );
+        final moveId = a.newId();
+        await until<bool>('request after all group ACKs', () async {
+          try {
+            await a.request(move, id: moveId);
+            return true;
+          } on ChatFailure catch (e) {
+            if (!e.message.contains('收齐消息')) rethrow;
+            return null;
+          }
+        }, seconds: 65);
+        await until<bool>('B becomes the sole ordering Host', () async {
+          await t.pump(const Duration(milliseconds: 200));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          final prior = await a.read(thread, visibleThrough: 0);
+          if (prior.hasTransfer() || state.group?.homeDeviceId != to) {
+            return null;
+          }
+          expect(state.goal!.accepted, isTrue);
+          expect(state.group!.revision, original.revision + 1);
+          expect(state.isGroupGuest, isFalse);
+          expect(state.goal!.editions.last.body, prior.goal.editions.last.body);
+          return true;
+        }, seconds: 110);
+        if (find.byType(GroupMembers).evaluate().isEmpty) {
+          await ui.tap(t, find.byTooltip('群成员'));
+        }
+        await ui.tap(t, find.byKey(const ValueKey('show-transfer')));
+        await ui.tap(t, find.byKey(ValueKey('transfer-to-$from')));
+        await ui.capture('group-transfer');
+        await ui.tap(t, find.byKey(const ValueKey('confirm-transfer')));
+        await until<bool>('handoff back to A through UI', () async {
+          await t.pump(const Duration(milliseconds: 200));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          if (state.transfer != null || state.group?.homeDeviceId != from) {
+            return null;
+          }
+          expect(state.group!.revision, original.revision + 2);
+          expect(state.isGroupGuest, isTrue);
+          expect(state.goal!.accepted, isTrue);
+          expect(
+            (await a.read(thread, visibleThrough: 0)).goal.accepted,
+            isTrue,
+          );
+          return true;
+        }, seconds: 110);
+        await t.pumpAndSettle();
+        await ui.capture('group-returned');
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());
@@ -330,6 +389,6 @@ void main() {
       }
     },
     skip: !ui.env.containsKey('OA_TEST_HOST'),
-    timeout: const Timeout(Duration(minutes: 8)),
+    timeout: const Timeout(Duration(minutes: 12)),
   );
 }
