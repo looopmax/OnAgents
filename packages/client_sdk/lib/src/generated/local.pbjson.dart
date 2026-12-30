@@ -377,6 +377,7 @@ const ConversationAction$json = {
     {'1': 'SOURCE_FACT', '2': 21},
     {'1': 'SAVE_FACT', '2': 22},
     {'1': 'REMOVE_FACT', '2': 23},
+    {'1': 'SEARCH_CHAT', '2': 24},
   ],
 };
 
@@ -390,7 +391,7 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
     'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxASEhUKEUNIRUNLX1RBU0tfQ09QSUVTEB'
     'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQSDwoLU09VUkNFX0ZBQ1QQFRINCglTQVZFX0ZBQ1QQ'
-    'FhIPCgtSRU1PVkVfRkFDVBAX');
+    'FhIPCgtSRU1PVkVfRkFDVBAXEg8KC1NFQVJDSF9DSEFUEBg=');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -2114,6 +2115,14 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.FactSelection',
       '10': 'factSelection'
     },
+    {
+      '1': 'search',
+      '3': 27,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatSearch',
+      '10': 'search'
+    },
   ],
   '8': [
     {'1': '_visible_through'},
@@ -2143,7 +2152,8 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'VGFza1VwbG9hZBIkCg5jb3B5X3Jldmlld19pZBgYIAEoCVIMY29weVJldmlld0lkEi8KBGZhY3'
     'QYGSABKAsyGy5vbmFnZW50cy5sb2NhbC52My5GYWN0RWRpdFIEZmFjdBJHCg5mYWN0X3NlbGVj'
     'dGlvbhgaIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RTZWxlY3Rpb25SDWZhY3RTZWxlY3'
-    'Rpb25CEgoQX3Zpc2libGVfdGhyb3VnaA==');
+    'Rpb24SNQoGc2VhcmNoGBsgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFIGc2Vh'
+    'cmNoQhIKEF92aXNpYmxlX3Rocm91Z2g=');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -2338,6 +2348,81 @@ final $typed_data.Uint8List chatMessageDescriptor = $convert.base64Decode(
     'CVIGdGFyZ2V0EiQKDnJlc3VsdF9nb2FsX2lkGAkgASgJUgxyZXN1bHRHb2FsSWQSJQoOcmVzdW'
     'x0X3ZlcnNpb24YCiABKA1SDXJlc3VsdFZlcnNpb24=');
 
+@$core.Deprecated('Use chatSearchDescriptor instead')
+const ChatSearch$json = {
+  '1': 'ChatSearch',
+  '2': [
+    {'1': 'text', '3': 1, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'thread', '3': 2, '4': 1, '5': 9, '10': 'thread'},
+    {'1': 'device_id', '3': 3, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'author', '3': 4, '4': 1, '5': 9, '9': 0, '10': 'author', '17': true},
+    {'1': 'since', '3': 5, '4': 1, '5': 13, '10': 'since'},
+    {'1': 'until', '3': 6, '4': 1, '5': 13, '10': 'until'},
+    {'1': 'before', '3': 7, '4': 1, '5': 13, '10': 'before'},
+    {'1': 'related', '3': 8, '4': 1, '5': 8, '10': 'related'},
+    {'1': 'source', '3': 9, '4': 1, '5': 13, '10': 'source'},
+  ],
+  '8': [
+    {'1': '_author'},
+  ],
+};
+
+/// Descriptor for `ChatSearch`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatSearchDescriptor = $convert.base64Decode(
+    'CgpDaGF0U2VhcmNoEhIKBHRleHQYASABKAlSBHRleHQSFgoGdGhyZWFkGAIgASgJUgZ0aHJlYW'
+    'QSGwoJZGV2aWNlX2lkGAMgASgJUghkZXZpY2VJZBIbCgZhdXRob3IYBCABKAlIAFIGYXV0aG9y'
+    'iAEBEhQKBXNpbmNlGAUgASgNUgVzaW5jZRIUCgV1bnRpbBgGIAEoDVIFdW50aWwSFgoGYmVmb3'
+    'JlGAcgASgNUgZiZWZvcmUSGAoHcmVsYXRlZBgIIAEoCFIHcmVsYXRlZBIWCgZzb3VyY2UYCSAB'
+    'KA1SBnNvdXJjZUIJCgdfYXV0aG9y');
+
+@$core.Deprecated('Use chatSearchHitDescriptor instead')
+const ChatSearchHit$json = {
+  '1': 'ChatSearchHit',
+  '2': [
+    {'1': 'thread', '3': 1, '4': 1, '5': 9, '10': 'thread'},
+    {'1': 'title', '3': 2, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'device_id', '3': 3, '4': 1, '5': 9, '10': 'deviceId'},
+    {
+      '1': 'message',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatMessage',
+      '10': 'message'
+    },
+    {'1': 'related', '3': 5, '4': 1, '5': 8, '10': 'related'},
+    {'1': 'truncated', '3': 6, '4': 1, '5': 8, '10': 'truncated'},
+  ],
+};
+
+/// Descriptor for `ChatSearchHit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatSearchHitDescriptor = $convert.base64Decode(
+    'Cg1DaGF0U2VhcmNoSGl0EhYKBnRocmVhZBgBIAEoCVIGdGhyZWFkEhQKBXRpdGxlGAIgASgJUg'
+    'V0aXRsZRIbCglkZXZpY2VfaWQYAyABKAlSCGRldmljZUlkEjgKB21lc3NhZ2UYBCABKAsyHi5v'
+    'bmFnZW50cy5sb2NhbC52My5DaGF0TWVzc2FnZVIHbWVzc2FnZRIYCgdyZWxhdGVkGAUgASgIUg'
+    'dyZWxhdGVkEhwKCXRydW5jYXRlZBgGIAEoCFIJdHJ1bmNhdGVk');
+
+@$core.Deprecated('Use chatSearchResultsDescriptor instead')
+const ChatSearchResults$json = {
+  '1': 'ChatSearchResults',
+  '2': [
+    {
+      '1': 'hits',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatSearchHit',
+      '10': 'hits'
+    },
+    {'1': 'before', '3': 2, '4': 1, '5': 13, '10': 'before'},
+  ],
+};
+
+/// Descriptor for `ChatSearchResults`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatSearchResultsDescriptor = $convert.base64Decode(
+    'ChFDaGF0U2VhcmNoUmVzdWx0cxI0CgRoaXRzGAEgAygLMiAub25hZ2VudHMubG9jYWwudjMuQ2'
+    'hhdFNlYXJjaEhpdFIEaGl0cxIWCgZiZWZvcmUYAiABKA1SBmJlZm9yZQ==');
+
 @$core.Deprecated('Use conversationViewDescriptor instead')
 const ConversationView$json = {
   '1': 'ConversationView',
@@ -2511,6 +2596,15 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.FactBook',
       '10': 'facts'
     },
+    {
+      '1': 'search_results',
+      '3': 29,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatSearchResults',
+      '10': 'searchResults'
+    },
+    {'1': 'supports_search', '3': 30, '4': 1, '5': 8, '10': 'supportsSearch'},
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2567,9 +2661,11 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'bnNmZXJSCHRyYW5zZmVyEj4KCXRhc2tfc3luYxgaIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLl'
     'Rhc2tTeW5jUG9saWN5Ugh0YXNrU3luYxJCCgt0YXNrX2NvcGllcxgbIAEoCzIhLm9uYWdlbnRz'
     'LmxvY2FsLnYzLlRhc2tDb3B5UmV2aWV3Ugp0YXNrQ29waWVzEjEKBWZhY3RzGBwgASgLMhsub2'
-    '5hZ2VudHMubG9jYWwudjMuRmFjdEJvb2tSBWZhY3RzGjkKC1VucmVhZEVudHJ5EhAKA2tleRgB'
-    'IAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5Eh'
-    'AKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
+    '5hZ2VudHMubG9jYWwudjMuRmFjdEJvb2tSBWZhY3RzEksKDnNlYXJjaF9yZXN1bHRzGB0gASgL'
+    'MiQub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFJlc3VsdHNSDXNlYXJjaFJlc3VsdHMSJw'
+    'oPc3VwcG9ydHNfc2VhcmNoGB4gASgIUg5zdXBwb3J0c1NlYXJjaBo5CgtVbnJlYWRFbnRyeRIQ'
+    'CgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbH'
+    'NFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

@@ -74,6 +74,10 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         "CREATE TABLE IF NOT EXISTS group_home(
             owner TEXT NOT NULL,thread TEXT NOT NULL,shared_since INTEGER NOT NULL,published INTEGER NOT NULL,
             PRIMARY KEY(owner,thread));
+        CREATE TABLE IF NOT EXISTS group_search_scope(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,shared_since INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread));
+        INSERT OR IGNORE INTO group_search_scope SELECT owner,thread,shared_since FROM group_home;
         CREATE TABLE IF NOT EXISTS group_stream(
             owner TEXT NOT NULL,thread TEXT NOT NULL,peer TEXT NOT NULL,sent INTEGER NOT NULL,
             PRIMARY KEY(owner,thread,peer));
@@ -183,6 +187,33 @@ pub(super) fn busy(conn: &Connection, owner: &str, thread: &str) -> Result<bool,
     .map_err(db)
 }
 
+fn has_new_guests(previous: &ChatGroup, group: &ChatGroup) -> bool {
+    previous.archived
+        || group
+            .controllers
+            .iter()
+            .any(|id| !previous.controllers.contains(id))
+        || group.participants.iter().any(|p| {
+            !previous
+                .participants
+                .iter()
+                .any(|old| old.id == p.id && old.device_id == p.device_id)
+        })
+}
+
+// Read access follows membership, independently of the current writer.
+// Handing off ordering must not expose pre-invite messages at the old home
+// or hide the guest's entire history just because it took over ordering.
+fn advance_search_scope(conn: &Connection, owner: &str, thread: &str) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO group_search_scope VALUES(?1,?2,coalesce(
+        (SELECT max(seq) FROM chat_messages WHERE owner=?1 AND thread=?2),0))
+        ON CONFLICT(owner,thread) DO UPDATE SET shared_since=max(shared_since,excluded.shared_since)",
+        params![owner,thread],
+    ).map_err(db)?;
+    Ok(())
+}
+
 pub(super) fn save(
     conn: &Connection,
     cmd: &ConversationCommand,
@@ -267,16 +298,10 @@ pub(super) fn save(
             .map_err(db)?;
         // Renaming a group leaves its context intact, but a new member
         // must never receive a pre-invite prompt.
-        let newly_invited = group
-            .controllers
-            .iter()
-            .any(|id| !previous.controllers.contains(id))
-            || group.participants.iter().any(|p| {
-                !previous
-                    .participants
-                    .iter()
-                    .any(|old| old.id == p.id && old.device_id == p.device_id)
-            });
+        let newly_invited = has_new_guests(&previous, &group);
+        if newly_invited {
+            advance_search_scope(conn, owner, thread)?;
+        }
         conn.execute(
             "INSERT INTO group_home VALUES(?1,?2,?3,?3)
             ON CONFLICT(owner,thread) DO UPDATE SET shared_since=excluded.shared_since WHERE ?4",

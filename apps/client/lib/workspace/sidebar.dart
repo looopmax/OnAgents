@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/remote_sessions_page.dart';
+import 'chat_search.dart';
 import 'controller.dart';
 import 'devices.dart';
 
@@ -384,8 +385,31 @@ class _SidebarState extends State<WorkspaceSidebar> {
                         color: Colors.white,
                         weight: FontWeight.w700,
                       ).copyWith(letterSpacing: -.7),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  if (state.book.supportsSearch)
+                    IconButton(
+                      key: const ValueKey('open-chat-search'),
+                      tooltip: '搜索聊天记录',
+                      icon: const Icon(
+                        LucideIcons.search,
+                        size: 19,
+                        color: navText,
+                      ),
+                      onPressed: !state.online
+                          ? null
+                          : () async {
+                              final thread = await chatSearchPanel(
+                                context,
+                                state,
+                              );
+                              if (mounted && thread != null && state.online) {
+                                widget.select(thread);
+                              }
+                            },
+                    ),
                 ],
               ),
             ),

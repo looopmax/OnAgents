@@ -16,7 +16,7 @@ from inference_fixture import InferenceFixture
 def run(binary: Path, home: Path) -> None:
     audit = AccountAudit()
     for key, marker in [("user source", "我喜欢简洁的要点"), ("private fact", "三条以内"),
-                        ("correction", "不超过两句")]:
+                        ("correction", "不超过两句"), ("search query", "哪天发版")]:
         audit.protect(key, marker)
     with AccountFixture(audit) as account, InferenceFixture() as ai:
         config = account.sign_in(home, "shared")
@@ -34,8 +34,9 @@ def run(binary: Path, home: Path) -> None:
                     "unused correction reached model")
             require(all("我喜欢简洁的要点" not in text for text in prompts[3:]),
                     "prior context crossed the boundary")
+            require(all("哪天发版" not in text for text in prompts), "search query reached model")
             require(not audit.report()["violations"], "private material appeared in the account API")
-            print("PASS  only the selected reply used the private fact, no leak to account service", file=sys.stderr)
+            print("PASS  only the selected reply used the private fact, search remained local", file=sys.stderr)
 
 
 if __name__ == "__main__":

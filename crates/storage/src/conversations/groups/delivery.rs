@@ -319,9 +319,13 @@ fn welcome(
             remove(conn, owner, thread, peer)?;
             return Ok(false);
         }
+        if has_new_guests(&old, &g) {
+            advance_search_scope(conn, owner, thread)?;
+        }
     } else if declined {
         return Ok(false);
     } else {
+        advance_search_scope(conn, owner, thread)?;
         let count: usize = conn
             .query_row(
                 "SELECT count(*) FROM chat_threads WHERE owner=? AND thread LIKE 'group/%'",

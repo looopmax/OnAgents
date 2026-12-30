@@ -117,3 +117,9 @@ git diff -- packages/demo/lib/src/generated packages/client_sdk/lib/src/generate
 模拟协议验证程序让 Rust 编码一条批准命令，Dart 解码后检查字段，再把有中文修改意见的命令交给 Rust 解码。两次传输都附带一个未知字段，并单独断言拒绝主版本冲突。该程序只供工程测试，不是用户端 CLI。
 
 `./tool/check.sh` 覆盖客户端、两种协议的 Rust/Dart 互测以及 Linux 上的 Host 测试。安装 protoc-gen-dart 后会自动在临时目录重新生成并比对两套代码。Linux 的[进程测试](../apps/host/tests/ipc.rs)通过真实套接字检查帧错误、单实例、目录权限和持久化。另用 [Dart 与真实推理组件的端到端测试](../apps/host/README.md)核对本机工作流。
+
+### 搜索聊天记录
+
+支持本机检索的桌面和前台移动端设置 `ConversationView.supports_search`。`SEARCH_CHAT` 要求外层 `thread` 为空，只允许携带 `owner`、`action` 和 `search`。读取当前账号的本机记录，不建立命令回执，不改变选中会话、未读数或提示词。`author` 缺省代表所有人，显式空串代表本人。时间为左闭右开区间，零代表不限。
+
+结果只放在 `search_results` 中。`before` 是下一批的排他游标，未命中但游标非零时仍可继续。按 `source` 和确切的 `thread` 阅读原文必须清空游标，保留原始筛选条件。Host 再次按当前权限检查来源。细节见[本机检索](../docs/memory.md#search)。

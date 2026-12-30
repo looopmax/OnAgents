@@ -90,6 +90,8 @@ class _ChatLink extends MemoryLink {
   int sharedFor = 0;
   String inspectionId = '';
   Completer<Reply>? nextRead;
+  Future<ChatSearchResults> Function(ChatSearch)? search;
+  final searches = <ChatSearch>[];
 
   @override
   Future<Reply> request(Command c) async {
@@ -137,6 +139,16 @@ class _ChatLink extends MemoryLink {
     expect(c.commandId, hasLength(32));
     expect(c.hasHosts(), isFalse);
     switch (cmd.action) {
+      case ConversationAction.SEARCH_CHAT:
+        expect(cmd.thread, isEmpty);
+        searches.add(cmd.search);
+        return Reply(
+          version: protocolVersion,
+          conversation: ConversationView(
+            supportsSearch: true,
+            searchResults: await search!(cmd.search),
+          ),
+        );
       case ConversationAction.READ_CHAT:
         if (copies?.pending == true && thread.isEmpty) {
           final deleting =
@@ -271,6 +283,7 @@ class _ChatLink extends MemoryLink {
       pending: thread == _shared ? activeReply : 0,
       lastThread: last,
       accountDirectory: directory,
+      supportsSearch: search != null,
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
       supportsGroupTransfer: supportsTransfer,
@@ -355,11 +368,106 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  testWidgets(
+    'search drops an older request and clears an open source on revocation',
+    (t) async {
+      final delayed = Completer<ChatSearchResults>();
+      ChatSearchResults matches(String value) => ChatSearchResults(
+        hits: [
+          ChatSearchHit(
+            thread: 'remote/editor',
+            title: '纸鸢',
+            deviceId: 'owner',
+            message: ChatMessage(
+              sequence: 35,
+              text: value,
+              author: 'remote/editor',
+              name: '纸鸢',
+            ),
+          ),
+        ],
+      );
+      final link = _withRemoteEditor()
+        ..search = (q) async => q.text == '旧' ? delayed.future : matches('新结果');
+      await _start(t, link);
+      await _tap(t, find.byTooltip('搜索聊天记录'));
+      final field = find.byKey(const ValueKey('chat-search-input'));
+      await t.enterText(field, '旧');
+      await t.pump();
+      await t.tap(find.byTooltip('查找消息'));
+      await t.pump();
+      await t.enterText(field, '新');
+      await _tap(t, find.byTooltip('查找消息'));
+      delayed.complete(matches('旧结果'));
+      await t.pumpAndSettle();
+      expect(find.text('旧结果'), findsNothing);
+      await _tap(t, find.byKey(const ValueKey('search-hit-35')));
+      expect(find.text('新结果', findRichText: true), findsOneWidget);
+      link.directory.devices.clear();
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(find.text('新结果', findRichText: true), findsNothing);
+      expect(find.text('打开对话'), findsNothing);
+      await _close(t);
+    },
+  );
   for (final size in [
     const Size(320, 640),
     const Size(568, 320),
     const Size(1290, 840),
   ]) {
+    testWidgets(
+      'search scopes a preview and leaves the chat untouched on $size',
+      (t) async {
+        final link = _ChatLink()
+          ..last = 'agent/one'
+          ..search = (q) async => ChatSearchResults(
+            hits: [
+              ChatSearchHit(
+                thread: 'agent/two',
+                title: '小芽',
+                deviceId: 'local',
+                related: true,
+                truncated: q.source == 0,
+                message: ChatMessage(
+                  sequence: 29,
+                  created: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                  author: 'two',
+                  name: '小芽',
+                  text: q.source == 0 ? '周五发布…' : '周五发布本月书单。',
+                ),
+              ),
+            ],
+          );
+        await _start(t, link, size: size);
+        if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+        await _tap(t, find.byKey(const ValueKey('open-chat-search')));
+        await _tap(t, find.byKey(const ValueKey('chat-search-filters')));
+        await _tap(t, find.byKey(const ValueKey('search-time-0')));
+        await _tap(t, find.text('近 7 天').last);
+        await _tap(t, find.byKey(const ValueKey('search-device-')));
+        await _tap(t, find.text('本机 · 书房').last);
+        await t.enterText(
+          find.byKey(const ValueKey('chat-search-input')),
+          '哪天发版',
+        );
+        await _tap(t, find.byTooltip('查找消息'));
+        expect(link.searches.single.text, '哪天发版');
+        expect(link.searches.single.hasAuthor(), isFalse);
+        expect(link.searches.single.deviceId, 'local');
+        expect(link.searches.single.since, greaterThan(0));
+        await _tap(t, find.byKey(const ValueKey('search-hit-29')));
+        expect(link.searches.last.source, 29);
+        expect(link.searches.last.thread, 'agent/two');
+        expect(find.text('周五发布本月书单。', findRichText: true), findsOneWidget);
+        expect(link.last, 'agent/one');
+        expect(link.sent, isEmpty);
+        await _tap(t, find.text('打开对话'));
+        expect(link.last, 'agent/two');
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
     testWidgets(
       'private facts are previewed once and scoped to the active agent on $size',
       (t) async {

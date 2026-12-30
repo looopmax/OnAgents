@@ -1039,3 +1039,59 @@ fn agentless_controller_requires_explicit_invitation_and_cannot_send_after_remov
     assert!(b.say("已离开", "").is_err());
     assert_eq!(a.texts(), ["不共享历史", "加入后的消息", "审阅通过"]);
 }
+
+#[test]
+fn search_honors_invite_boundaries_speakers_and_revocation_on_both_hosts() {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    b.dir.devices.insert("A".into());
+    a.create(&["writer"], 0).unwrap();
+    a.say("旧版预算", "").unwrap();
+    a.create(&["writer", "remote/agent-B"], 1).unwrap();
+    let job = a.say("新版预算", "writer").unwrap().unwrap();
+    a.db.finish(&job, Ok("新的预算结论".into())).unwrap();
+    deliver(&mut a, &mut b);
+    let search = |host: &Device, q: &ChatSearch| {
+        host.db
+            .search_chat(
+                &ConversationCommand {
+                    owner: OWNER.into(),
+                    action: ConversationAction::SearchChat.into(),
+                    search: Some(q.clone()),
+                    ..Default::default()
+                },
+                &host.dir,
+            )
+            .unwrap()
+            .search_results
+            .unwrap()
+            .hits
+    };
+    let mut q = ChatSearch {
+        text: "预算".into(),
+        ..Default::default()
+    };
+    assert_eq!(search(&a, &q).len(), 2);
+    assert_eq!(search(&b, &q).len(), 2);
+    q.author = Some("remote/agent-A".into());
+    q.device_id = "A".into();
+    let hit = search(&b, &q).pop().unwrap();
+    q.source = hit.message.unwrap().sequence;
+    q.thread = hit.thread;
+    assert_eq!(search(&b, &q).len(), 1);
+    a.create(&["writer"], 2).unwrap();
+    deliver(&mut a, &mut b);
+    assert!(b.view().groups[0].archived);
+    assert!(search(&b, &q).is_empty());
+    let old = q.source;
+    q.source = 0;
+    assert!(search(&b, &q).is_empty());
+    a.create(&["writer", "remote/agent-B"], 3).unwrap();
+    a.say("再次邀请后的预算", "").unwrap();
+    deliver(&mut a, &mut b);
+    q.author = None;
+    q.device_id.clear();
+    assert_eq!(search(&b, &q).len(), 1);
+    q.source = old;
+    assert!(search(&b, &q).is_empty());
+    assert!(b.view().messages.len() >= 3);
+}

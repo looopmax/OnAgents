@@ -13,6 +13,7 @@ mod goals;
 pub mod groups;
 pub mod inspection;
 pub mod remote;
+mod search;
 pub mod settings;
 use groups::GroupDirectory;
 
@@ -271,6 +272,7 @@ impl ConversationStore {
                 avatar INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL DEFAULT '',
                 state INTEGER NOT NULL DEFAULT 0, target TEXT NOT NULL DEFAULT '');
              CREATE INDEX IF NOT EXISTS chat_page ON chat_messages(owner,thread,seq);
+             CREATE INDEX IF NOT EXISTS chat_by_owner ON chat_messages(owner,seq);
              CREATE UNIQUE INDEX IF NOT EXISTS one_reply ON chat_messages(state) WHERE state=1;
              CREATE TABLE IF NOT EXISTS chat_prefs(owner TEXT PRIMARY KEY, data BLOB NOT NULL);
              CREATE TABLE IF NOT EXISTS chat_selection(owner TEXT PRIMARY KEY, thread TEXT NOT NULL);
@@ -317,6 +319,9 @@ impl ConversationStore {
         directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
+        if cmd.search.is_some() {
+            return Err(INVALID.into());
+        }
         if cmd.fact_selection.is_some()
             && (action != ConversationAction::SendChat || !cmd.thread.starts_with("agent/"))
         {
@@ -377,6 +382,7 @@ impl ConversationStore {
             groups::handoff::writable(&tx, &cmd.owner, &cmd.thread)?;
         }
         match action {
+            ConversationAction::SearchChat => return Err(INVALID.into()),
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {

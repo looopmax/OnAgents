@@ -33,6 +33,59 @@ class _MemoryPort extends BinaryTransport {
 }
 
 void main() {
+  test('local search rejects a mismatched scope, cursor or original', () async {
+    final port = _MemoryPort();
+    final client = ConversationClient(port, 'owner');
+    final query = ChatSearch(
+      text: '回顾',
+      thread: 'agent/a',
+      deviceId: 'local',
+      author: 'a',
+      source: 4,
+      since: 10,
+      until: 20,
+    );
+    final hit = ChatSearchHit(
+      thread: 'agent/a',
+      deviceId: 'local',
+      message: ChatMessage(sequence: 4, text: '回顾', author: 'a', created: 15),
+    );
+    void returns(ChatSearchHit value, {int before = 0}) {
+      port.response = Reply(
+        version: protocolVersion,
+        conversation: ConversationView(
+          supportsSearch: true,
+          searchResults: ChatSearchResults(hits: [value], before: before),
+        ),
+      ).writeToBuffer();
+    }
+
+    returns(hit);
+    expect((await client.search(query)).hits.single, hit);
+    final sent = port.commands.single.conversation;
+    expect(sent.owner, 'owner');
+    expect(sent.thread, isEmpty);
+    expect(sent.search, query);
+    for (final bad in [
+      hit.deepCopy()..thread = 'group/a',
+      hit.deepCopy()..deviceId = 'stale',
+      hit.deepCopy()..message.author = 'b',
+      hit.deepCopy()..message.created = 20,
+      hit.deepCopy()..message.sequence = 5,
+      hit.deepCopy()..message.state = ChatState.REPLY_FAILED,
+      hit.deepCopy()..truncated = true,
+      hit.deepCopy()..related = true,
+    ]) {
+      returns(bad);
+      await expectLater(client.search(query), throwsA(isA<ChatFailure>()));
+    }
+    returns(hit, before: 9);
+    await expectLater(client.search(query), throwsA(isA<ChatFailure>()));
+    await expectLater(
+      client.search(ChatSearch(text: '回顾', before: 9)),
+      throwsA(isA<ChatFailure>()),
+    );
+  });
   test(
     'direct actions use the displayed profile, generation and revision only',
     () async {

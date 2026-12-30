@@ -323,3 +323,49 @@ fn preparation_rejects_an_in_flight_post_and_keeps_both_drafts() {
     );
     assert!(a.view().transfer.is_none());
 }
+
+#[test]
+fn search_preserves_only_post_invite_matches_after_a_handoff_and_reopen() {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    a.dir.devices.insert("B".into());
+    b.dir.devices.insert("A".into());
+    a.create(&["writer"], 0).unwrap();
+    a.say("私有记录", "").unwrap();
+    a.create(MEMBERS, 1).unwrap();
+    a.say("共同记录", "").unwrap();
+    deliver(&mut a, &mut b);
+    deliver(&mut b, &mut a);
+    a.apply(transfer("B", 2)).unwrap();
+    for _ in 0..2 {
+        deliver(&mut a, &mut b);
+        deliver(&mut b, &mut a);
+    }
+    assert_eq!(home(&a), "B");
+    let tmp = tempfile::tempdir().unwrap();
+    for d in [&mut a, &mut b] {
+        let file = tmp.path().join(format!("{}.db", d.dir.local));
+        d.db.conn
+            .execute("VACUUM INTO ?1", [file.to_str().unwrap()])
+            .unwrap();
+        d.db = ConversationStore::open(&file).unwrap();
+        let hits =
+            d.db.search_chat(
+                &ConversationCommand {
+                    owner: OWNER.into(),
+                    action: ConversationAction::SearchChat.into(),
+                    search: Some(ChatSearch {
+                        text: "记录".into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                &d.dir,
+            )
+            .unwrap()
+            .search_results
+            .unwrap()
+            .hits;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message.as_ref().unwrap().text, "共同记录");
+    }
+}

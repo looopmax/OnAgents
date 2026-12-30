@@ -38,6 +38,46 @@ class ConversationClient {
     return reply.conversation;
   }
 
+  /// Search and source reads never pass through the thread-selection path.
+  Future<ChatSearchResults> search(ChatSearch query) async {
+    final view = await request(
+      ConversationCommand(
+        action: ConversationAction.SEARCH_CHAT,
+        search: query,
+      ),
+    );
+    final page = view.searchResults;
+    final original = query.source != 0;
+    final seen = <int>{};
+    if (!view.supportsSearch ||
+        !view.hasSearchResults() ||
+        page.hits.length > (original ? 1 : 12) ||
+        (original && page.before != 0) ||
+        (query.before > 0 && page.before >= query.before) ||
+        page.hits.any((hit) {
+          final m = hit.message;
+          return !hit.hasMessage() ||
+              m.sequence == 0 ||
+              !seen.add(m.sequence) ||
+              m.state != ChatState.POSTED ||
+              m.text.isEmpty ||
+              !RegExp(
+                r'^(agent|remote|group)/[A-Za-z0-9_-]{1,64}$',
+              ).hasMatch(hit.thread) ||
+              (original && (hit.truncated || m.sequence != query.source)) ||
+              (query.before != 0 && m.sequence >= query.before) ||
+              (query.thread.isNotEmpty && hit.thread != query.thread) ||
+              (query.deviceId.isNotEmpty && hit.deviceId != query.deviceId) ||
+              (query.hasAuthor() && m.author != query.author) ||
+              (query.since > m.created ||
+                  (query.until > 0 && m.created >= query.until)) ||
+              (hit.related && !query.related);
+        })) {
+      throw const ChatFailure('本机服务未能确认搜索范围，请重新搜索。');
+    }
+    return page;
+  }
+
   /// For groups, zero previews without marking messages. A positive value
   /// confirms the newest local row actually shown in the foreground. Omit
   /// it to keep legacy, local-only behavior.

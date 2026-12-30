@@ -1252,6 +1252,19 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
+        if op.action() == ConversationAction::SearchChat {
+            let directory = self.group_directory()?;
+            let view = self
+                .chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .search_chat(op, &directory)?;
+            return Ok(Reply {
+                version: PROTOCOL_VERSION,
+                conversation: Some(view),
+                ..Default::default()
+            });
+        }
         if let Some(selection) = &op.fact_selection {
             self.refresh_provider(file_stamp(&self.provider_path));
             let agent = self
@@ -1377,6 +1390,7 @@ impl Host {
                 view.partial = partial.borrow().clone();
             }
         }
+        view.supports_search = true;
         view.supports_goal_review = true;
         if bound {
             view.task_sync = self.harness.repository().task_sync_policy()?;

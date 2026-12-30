@@ -137,6 +137,9 @@ impl Controller {
         }
         let view = self.view();
         let dir = GroupDirectory::from_roster(&view);
+        if op.action() == ConversationAction::SearchChat {
+            return store.search_chat(op, &dir);
+        }
         if op.action() == ConversationAction::StartGoal {
             let group = store
                 .view(&self.owner, &op.thread, 0)?
@@ -159,6 +162,7 @@ impl Controller {
             return Err("本机未接入推理执行器。".into());
         }
         let mut result = store.view_for(op)?;
+        result.supports_search = true;
         result.supports_remote_settings = true;
         result.account_directory = Some(view);
         Ok(result)

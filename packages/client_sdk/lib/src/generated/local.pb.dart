@@ -4966,6 +4966,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.String? copyReviewId,
     FactEdit? fact,
     FactSelection? factSelection,
+    ChatSearch? search,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4994,6 +4995,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (copyReviewId != null) result.copyReviewId = copyReviewId;
     if (fact != null) result.fact = fact;
     if (factSelection != null) result.factSelection = factSelection;
+    if (search != null) result.search = search;
     return result;
   }
 
@@ -5051,6 +5053,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: FactEdit.create)
     ..aOM<FactSelection>(26, _omitFieldNames ? '' : 'factSelection',
         subBuilder: FactSelection.create)
+    ..aOM<ChatSearch>(27, _omitFieldNames ? '' : 'search',
+        subBuilder: ChatSearch.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5328,6 +5332,17 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearFactSelection() => $_clearField(26);
   @$pb.TagNumber(26)
   FactSelection ensureFactSelection() => $_ensure(25);
+
+  @$pb.TagNumber(27)
+  ChatSearch get search => $_getN(26);
+  @$pb.TagNumber(27)
+  set search(ChatSearch value) => $_setField(27, value);
+  @$pb.TagNumber(27)
+  $core.bool hasSearch() => $_has(26);
+  @$pb.TagNumber(27)
+  void clearSearch() => $_clearField(27);
+  @$pb.TagNumber(27)
+  ChatSearch ensureSearch() => $_ensure(26);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -6153,6 +6168,338 @@ class ChatMessage extends $pb.GeneratedMessage {
   void clearResultVersion() => $_clearField(10);
 }
 
+/// All filters are evaluated against the active account on this device.
+/// A source read re-applies the same filters and current membership.
+class ChatSearch extends $pb.GeneratedMessage {
+  factory ChatSearch({
+    $core.String? text,
+    $core.String? thread,
+    $core.String? deviceId,
+    $core.String? author,
+    $core.int? since,
+    $core.int? until,
+    $core.int? before,
+    $core.bool? related,
+    $core.int? source,
+  }) {
+    final result = create();
+    if (text != null) result.text = text;
+    if (thread != null) result.thread = thread;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (author != null) result.author = author;
+    if (since != null) result.since = since;
+    if (until != null) result.until = until;
+    if (before != null) result.before = before;
+    if (related != null) result.related = related;
+    if (source != null) result.source = source;
+    return result;
+  }
+
+  ChatSearch._();
+
+  factory ChatSearch.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatSearch.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatSearch',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'text')
+    ..aOS(2, _omitFieldNames ? '' : 'thread')
+    ..aOS(3, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(4, _omitFieldNames ? '' : 'author')
+    ..aI(5, _omitFieldNames ? '' : 'since', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'until', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'before', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(8, _omitFieldNames ? '' : 'related')
+    ..aI(9, _omitFieldNames ? '' : 'source', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearch clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearch copyWith(void Function(ChatSearch) updates) =>
+      super.copyWith((message) => updates(message as ChatSearch)) as ChatSearch;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatSearch create() => ChatSearch._();
+  @$core.override
+  ChatSearch createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatSearch getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatSearch>(create);
+  static ChatSearch? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get text => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set text($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasText() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearText() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get thread => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set thread($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasThread() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearThread() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get deviceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set deviceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDeviceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDeviceId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get author => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set author($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAuthor() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAuthor() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get since => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set since($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSince() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSince() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get until => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set until($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasUntil() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearUntil() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get before => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set before($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasBefore() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearBefore() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get related => $_getBF(7);
+  @$pb.TagNumber(8)
+  set related($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasRelated() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearRelated() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get source => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set source($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasSource() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearSource() => $_clearField(9);
+}
+
+class ChatSearchHit extends $pb.GeneratedMessage {
+  factory ChatSearchHit({
+    $core.String? thread,
+    $core.String? title,
+    $core.String? deviceId,
+    ChatMessage? message,
+    $core.bool? related,
+    $core.bool? truncated,
+  }) {
+    final result = create();
+    if (thread != null) result.thread = thread;
+    if (title != null) result.title = title;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (message != null) result.message = message;
+    if (related != null) result.related = related;
+    if (truncated != null) result.truncated = truncated;
+    return result;
+  }
+
+  ChatSearchHit._();
+
+  factory ChatSearchHit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatSearchHit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatSearchHit',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'thread')
+    ..aOS(2, _omitFieldNames ? '' : 'title')
+    ..aOS(3, _omitFieldNames ? '' : 'deviceId')
+    ..aOM<ChatMessage>(4, _omitFieldNames ? '' : 'message',
+        subBuilder: ChatMessage.create)
+    ..aOB(5, _omitFieldNames ? '' : 'related')
+    ..aOB(6, _omitFieldNames ? '' : 'truncated')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearchHit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearchHit copyWith(void Function(ChatSearchHit) updates) =>
+      super.copyWith((message) => updates(message as ChatSearchHit))
+          as ChatSearchHit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatSearchHit create() => ChatSearchHit._();
+  @$core.override
+  ChatSearchHit createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatSearchHit getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatSearchHit>(create);
+  static ChatSearchHit? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get thread => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set thread($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasThread() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearThread() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get title => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set title($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTitle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTitle() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get deviceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set deviceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDeviceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDeviceId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  ChatMessage get message => $_getN(3);
+  @$pb.TagNumber(4)
+  set message(ChatMessage value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMessage() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMessage() => $_clearField(4);
+  @$pb.TagNumber(4)
+  ChatMessage ensureMessage() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  $core.bool get related => $_getBF(4);
+  @$pb.TagNumber(5)
+  set related($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRelated() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRelated() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get truncated => $_getBF(5);
+  @$pb.TagNumber(6)
+  set truncated($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTruncated() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTruncated() => $_clearField(6);
+}
+
+class ChatSearchResults extends $pb.GeneratedMessage {
+  factory ChatSearchResults({
+    $core.Iterable<ChatSearchHit>? hits,
+    $core.int? before,
+  }) {
+    final result = create();
+    if (hits != null) result.hits.addAll(hits);
+    if (before != null) result.before = before;
+    return result;
+  }
+
+  ChatSearchResults._();
+
+  factory ChatSearchResults.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatSearchResults.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatSearchResults',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..pPM<ChatSearchHit>(1, _omitFieldNames ? '' : 'hits',
+        subBuilder: ChatSearchHit.create)
+    ..aI(2, _omitFieldNames ? '' : 'before', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearchResults clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatSearchResults copyWith(void Function(ChatSearchResults) updates) =>
+      super.copyWith((message) => updates(message as ChatSearchResults))
+          as ChatSearchResults;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatSearchResults create() => ChatSearchResults._();
+  @$core.override
+  ChatSearchResults createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatSearchResults getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatSearchResults>(create);
+  static ChatSearchResults? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ChatSearchHit> get hits => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $core.int get before => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set before($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasBefore() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearBefore() => $_clearField(2);
+}
+
 class ConversationView extends $pb.GeneratedMessage {
   factory ConversationView({
     $core.Iterable<ChatAgent>? agents,
@@ -6183,6 +6530,8 @@ class ConversationView extends $pb.GeneratedMessage {
     TaskSyncPolicy? taskSync,
     TaskCopyReview? taskCopies,
     FactBook? facts,
+    ChatSearchResults? searchResults,
+    $core.bool? supportsSearch,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -6219,6 +6568,8 @@ class ConversationView extends $pb.GeneratedMessage {
     if (taskSync != null) result.taskSync = taskSync;
     if (taskCopies != null) result.taskCopies = taskCopies;
     if (facts != null) result.facts = facts;
+    if (searchResults != null) result.searchResults = searchResults;
+    if (supportsSearch != null) result.supportsSearch = supportsSearch;
     return result;
   }
 
@@ -6285,6 +6636,9 @@ class ConversationView extends $pb.GeneratedMessage {
         subBuilder: TaskCopyReview.create)
     ..aOM<FactBook>(28, _omitFieldNames ? '' : 'facts',
         subBuilder: FactBook.create)
+    ..aOM<ChatSearchResults>(29, _omitFieldNames ? '' : 'searchResults',
+        subBuilder: ChatSearchResults.create)
+    ..aOB(30, _omitFieldNames ? '' : 'supportsSearch')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6549,6 +6903,26 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearFacts() => $_clearField(28);
   @$pb.TagNumber(28)
   FactBook ensureFacts() => $_ensure(27);
+
+  @$pb.TagNumber(29)
+  ChatSearchResults get searchResults => $_getN(28);
+  @$pb.TagNumber(29)
+  set searchResults(ChatSearchResults value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasSearchResults() => $_has(28);
+  @$pb.TagNumber(29)
+  void clearSearchResults() => $_clearField(29);
+  @$pb.TagNumber(29)
+  ChatSearchResults ensureSearchResults() => $_ensure(28);
+
+  @$pb.TagNumber(30)
+  $core.bool get supportsSearch => $_getBF(29);
+  @$pb.TagNumber(30)
+  set supportsSearch($core.bool value) => $_setBool(29, value);
+  @$pb.TagNumber(30)
+  $core.bool hasSupportsSearch() => $_has(29);
+  @$pb.TagNumber(30)
+  void clearSupportsSearch() => $_clearField(30);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

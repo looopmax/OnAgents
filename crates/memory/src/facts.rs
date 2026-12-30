@@ -216,7 +216,16 @@ fn grams(text: &str) -> BTreeSet<(char, char)> {
 
 fn topics(text: &str) -> u32 {
     TOPICS.iter().enumerate().fold(0, |mask, (i, topic)| {
-        if has(text, topic) {
+        if topic.iter().any(|term| {
+            if !term.is_ascii() {
+                return text.contains(term);
+            }
+            text.match_indices(term).any(|(start, _)| {
+                let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+                !text[..start].chars().next_back().is_some_and(word)
+                    && !text[start + term.len()..].chars().next().is_some_and(word)
+            })
+        }) {
             mask | (1 << i)
         } else {
             mask
@@ -243,16 +252,53 @@ impl Query {
     }
 
     pub fn score(&self, body: &str) -> u32 {
+        self.find(body, true).0
+    }
+
+    /// Score and approximate character offset for the excerpt. Only retain
+    /// pairs present in the small query, never build a full response index.
+    pub fn find(&self, body: &str, allow_related: bool) -> (u32, usize) {
         if self.raw.is_empty() {
-            return 0;
+            return (0, 0);
         }
         let target = body.to_lowercase();
-        if target.contains(&self.raw) {
-            return 1000;
+        if let Some(start) = target.find(&self.raw) {
+            return (1000, target[..start].chars().count());
         }
-        let related = (topics(&target) & self.topics).count_ones();
-        let shared = grams(&target).intersection(&self.pairs).count().min(64) as u32;
-        related * 30 + shared
+        if !allow_related {
+            return (0, 0);
+        }
+        let overlap = if self.topics == 0 {
+            0
+        } else {
+            topics(&target) & self.topics
+        };
+        let mut first = None;
+        if overlap != 0 {
+            first = TOPICS
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| overlap & (1 << i) != 0)
+                .flat_map(|(_, words)| words.iter().filter_map(|word| target.find(word)))
+                .min()
+                .map(|i| target[..i].chars().count());
+        }
+        let mut shared = BTreeSet::new();
+        for (i, pair) in target.chars().zip(target.chars().skip(1)).enumerate() {
+            if self.pairs.contains(&pair) {
+                first.get_or_insert(i);
+                shared.insert(pair);
+            }
+        }
+        // A lone two-character overlap (especially an English bigram)
+        // is weak evidence when no known topic matched.
+        if overlap == 0 && shared.len() < 2.max(self.pairs.len().div_ceil(2)) {
+            return (0, 0);
+        }
+        (
+            overlap.count_ones() * 30 + shared.len().min(64) as u32,
+            first.unwrap_or_default(),
+        )
     }
 }
 
@@ -310,5 +356,10 @@ mod tests {
         assert_eq!(query.score("我喜欢吃苹果"), 0);
         assert!(Query::new("费用").score("the budget is approved") > 0);
         assert_eq!(Query::new("  ").score("任何文字"), 0);
+        assert_eq!(Query::new("哪天").score("update filename"), 0);
+        assert_eq!(Query::new("需求说明").score("明天有需求"), 0);
+        assert_eq!(Query::new("上线").find("🔎release tomorrow", true), (30, 1));
+        assert_eq!(Query::new("成本").find("budget", false), (0, 0));
+        assert_eq!(Query::new("BUDGET").find("新 budget", false), (1000, 2));
     }
 }

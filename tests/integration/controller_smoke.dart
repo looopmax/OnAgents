@@ -376,6 +376,44 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  controller created an all-remote group and mentioned B, both Hosts saw the transcript',
     );
+    // Preview and open an original on each local journal. A group row can
+    // have a different local sequence and author alias on each participant.
+    final bDevice = roster.devices
+        .singleWhere((d) => d.agents.any((p) => 'remote/${p.id}' == editor))
+        .id;
+    final groupQuery = ChatSearch(
+      text: '第 2 次回复',
+      thread: thread,
+      author: editor,
+      deviceId: bDevice,
+    );
+    for (final peer in [client, a, b]) {
+      final query = peer == b
+          ? ChatSearch(text: groupQuery.text, thread: thread, deviceId: 'local')
+          : groupQuery;
+      final hits = await peer.search(query);
+      final hit = hits.hits.single;
+      final opened = await peer.search(
+        query.deepCopy()..source = hit.message.sequence,
+      );
+      check(
+        opened.hits.single.message.text == 'B · 第 2 次回复' && !hit.related,
+        'search mapped the wrong speaker or thread',
+      );
+    }
+    check(
+      (await client.read('')).unread[thread] == 1 &&
+          (await a.read('')).unread[thread] == 2 &&
+          (await b.read('')).unread[thread] == 2,
+      'search incorrectly marked the group read',
+    );
+    final direct = await client.search(
+      ChatSearch(text: '第 1 次回复', thread: editor, deviceId: bDevice),
+    );
+    check(direct.hits.single.thread == editor, 'mobile direct search failed');
+    log(
+      'PASS  scoped group and private previews opened locally on mobile and both Hosts without marking read',
+    );
     await a.read(thread, visibleThrough: onA.messages.last.sequence);
     await until<bool>('A read to controller and B', () async {
       final home = await client.read('');
@@ -469,6 +507,17 @@ Future<void> main(List<String> args) async {
       refused = true;
     }
     check(refused, 'stale command accepted');
+    check(
+      (await outsider.search(groupQuery)).hits.isEmpty,
+      'another account searched group history',
+    );
+    refused = false;
+    try {
+      await client.search(groupQuery);
+    } on HarnessInactive {
+      refused = true;
+    }
+    check(refused, 'stale search crossed the mobile foreground lease');
     final again = await login();
     check(
       (await directory(again, 2)).localDeviceId == roster.localDeviceId,

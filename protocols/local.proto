@@ -518,6 +518,7 @@ enum ConversationAction {
   SOURCE_FACT = 21; // Preview a local private source, without selecting the thread.
   SAVE_FACT = 22; // Explicit user confirmation only.
   REMOVE_FACT = 23;
+  SEARCH_CHAT = 24; // Local read only. Never advances selection, badges or prompts.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -604,6 +605,7 @@ message ConversationCommand {
   string copy_review_id = 24; // DELETE_TASK_COPIES only. No caller-defined device or filters.
   FactEdit fact = 25;
   FactSelection fact_selection = 26; // Optional one-send selection.
+  ChatSearch search = 27;
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -681,6 +683,31 @@ message ChatMessage {
   string result_goal_id = 9; // Local-only link to an edition in this group.
   uint32 result_version = 10;
 }
+// All filters are evaluated against the active account on this device.
+// A source read re-applies the same filters and current membership.
+message ChatSearch {
+  string text = 1;
+  string thread = 2; // Optional exact agent, remote or group thread.
+  string device_id = 3; // local, or a current remote device. Groups filter by speaker.
+  optional string author = 4; // Empty means the account owner. Omit for everybody.
+  uint32 since = 5; // Inclusive UTC seconds.
+  uint32 until = 6; // Exclusive UTC seconds.
+  uint32 before = 7; // Exclusive local sequence, for the next scan only.
+  bool related = 8; // Also allow lexical and bilingual topic matches.
+  uint32 source = 9; // Read one original. Requires an exact thread and no cursor.
+}
+message ChatSearchHit {
+  string thread = 1;
+  string title = 2;
+  string device_id = 3; // Empty for group posts with no recorded speaker device.
+  ChatMessage message = 4; // Bounded excerpt, or the full message for a source read.
+  bool related = 5;
+  bool truncated = 6;
+}
+message ChatSearchResults {
+  repeated ChatSearchHit hits = 1;
+  uint32 before = 2; // Zero at end, even an empty page can have more to scan.
+}
 message ConversationView {
   repeated ChatAgent agents = 1;
   repeated ChatGroup groups = 2;
@@ -712,6 +739,8 @@ message ConversationView {
   TaskSyncPolicy task_sync = 26; // Present only when supported and bound to this account.
   TaskCopyReview task_copies = 27; // Local desktop only. Empty when available but never checked.
   FactBook facts = 28; // Selected local private agent only.
+  ChatSearchResults search_results = 29;
+  bool supports_search = 30;
 }
 message GroupTransfer {
   string device_id = 1;

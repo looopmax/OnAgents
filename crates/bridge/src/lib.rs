@@ -3,8 +3,8 @@
 #![forbid(unsafe_code)]
 use onagents_core::{
     wire::{
-        Command, ConversationAction, ConversationCommand, HostControl, InspectionCommand,
-        LinkFrame, Operation, Reply,
+        ChatSearch, Command, ConversationAction, ConversationCommand, HostControl,
+        InspectionCommand, LinkFrame, Operation, Reply,
     },
     PROTOCOL_VERSION,
 };
@@ -108,6 +108,12 @@ impl Request {
                         expected.goal_id.clone_from(&op.goal_id);
                     }
                 }
+            }
+            ConversationAction::SearchChat => {
+                if !op.thread.is_empty() || !op.search.as_ref().is_some_and(ChatSearch::is_valid) {
+                    return Err("请检查搜索内容与范围。".into());
+                }
+                expected.search.clone_from(&op.search);
             }
             ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
             ConversationAction::FetchAgentSettings => {}
@@ -327,6 +333,101 @@ mod tests {
         cmd.conversation = None;
         cmd.set_operation(Operation::Start);
         assert!(parse(&cmd).inspection().is_err());
+    }
+
+    #[test]
+    fn search_never_selects_a_thread_or_smuggles_another_action() {
+        let accepts = |op: &ConversationCommand| {
+            let cmd = Command {
+                version: PROTOCOL_VERSION,
+                command_id: "search".into(),
+                operation: Operation::Conversation.into(),
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            Request::decode(&cmd.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok()
+        };
+        let valid = ConversationCommand {
+            owner: "owner".into(),
+            action: ConversationAction::SearchChat.into(),
+            search: Some(ChatSearch {
+                text: "发布".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(accepts(&valid));
+        for bad in [
+            ConversationCommand {
+                thread: "agent/m".into(),
+                ..valid.clone()
+            },
+            ConversationCommand {
+                text: "send".into(),
+                ..valid.clone()
+            },
+            ConversationCommand {
+                action: ConversationAction::SendChat.into(),
+                ..valid.clone()
+            },
+            ConversationCommand {
+                action: ConversationAction::ReadChat.into(),
+                ..valid.clone()
+            },
+            ConversationCommand {
+                visible_through: Some(0),
+                ..valid.clone()
+            },
+            ConversationCommand {
+                search: None,
+                ..valid.clone()
+            },
+        ] {
+            assert!(!accepts(&bad));
+        }
+        let q = valid.search.clone().unwrap();
+        for bad in [
+            ChatSearch::default(),
+            ChatSearch {
+                text: "a\nb".into(),
+                ..q.clone()
+            },
+            ChatSearch {
+                text: "字".repeat(65),
+                ..q.clone()
+            },
+            ChatSearch {
+                since: 20,
+                until: 20,
+                ..q.clone()
+            },
+            ChatSearch {
+                thread: "group/../m".into(),
+                ..q.clone()
+            },
+            ChatSearch {
+                author: Some("group/x".into()),
+                ..q.clone()
+            },
+            ChatSearch {
+                source: 3,
+                ..q.clone()
+            },
+            ChatSearch {
+                source: 3,
+                thread: "agent/m".into(),
+                before: 4,
+                ..q.clone()
+            },
+        ] {
+            assert!(!accepts(&ConversationCommand {
+                search: Some(bad),
+                ..valid.clone()
+            }));
+        }
     }
 
     #[test]
