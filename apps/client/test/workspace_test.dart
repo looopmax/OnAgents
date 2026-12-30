@@ -57,6 +57,7 @@ class _ChatLink extends MemoryLink {
   String last = '';
   String busyThread = '';
   bool failSend = false;
+  bool supportsVisibility = true;
   Completer<Reply>? nextRead;
 
   @override
@@ -120,6 +121,7 @@ class _ChatLink extends MemoryLink {
       busyThread: busyThread,
       lastThread: last,
       accountDirectory: directory,
+      supportsAccountVisibility: supportsVisibility,
       remoteAgent: thread.startsWith('remote/')
           ? directory.devices
                 .expand((device) => device.agents)
@@ -235,6 +237,74 @@ void main() {
       await _close(t);
     },
   );
+
+  testWidgets('account visibility is opt-out, saved per agent and reversible', (
+    t,
+  ) async {
+    final link = _ChatLink();
+    await _start(t, link);
+    final control = find.byKey(const ValueKey('account-visibility'));
+    await _tap(t, find.byTooltip('智能体设置'));
+    expect(t.widget<SwitchListTile>(control).value, isTrue);
+    await _tap(t, control);
+    expect(link.agents.first.hiddenFromAccount, isFalse);
+    await _tap(t, find.text('保存'));
+    expect(link.agents.first.hiddenFromAccount, isTrue);
+    expect(link.agents.last.hasHiddenFromAccount(), isFalse);
+    expect(find.byKey(const ValueKey('agent-one')), findsOneWidget);
+    await _tap(t, find.byTooltip('智能体设置'));
+    expect(t.widget<SwitchListTile>(control).value, isFalse);
+    await _tap(t, control);
+    await _tap(t, find.text('保存'));
+    expect(link.agents.first.hasHiddenFromAccount(), isTrue);
+    expect(link.agents.first.hiddenFromAccount, isFalse);
+    await _close(t);
+  });
+
+  testWidgets(
+    'an older Host cannot offer a visibility change it would ignore',
+    (t) async {
+      final link = _ChatLink()..supportsVisibility = false;
+      await _start(t, link);
+      await _tap(t, find.byTooltip('智能体设置'));
+      expect(find.byKey(const ValueKey('account-visibility')), findsNothing);
+      await _tap(t, find.text('保存'));
+      expect(link.agents.first.hasHiddenFromAccount(), isFalse);
+      await _close(t);
+    },
+  );
+
+  testWidgets('a hidden local agent can only join a local group', (t) async {
+    final link = _ChatLink();
+    link.agents.first.hiddenFromAccount = true;
+    link.directory.devices.add(
+      AccountDevice(
+        id: 'second',
+        hostId: 'other',
+        name: '笔记本',
+        online: true,
+        agents: [
+          AccountAgent(id: 'other-agent', deviceId: 'second', name: '松子'),
+        ],
+      ),
+    );
+    await _start(t, link);
+    await _tap(t, find.text('发起群聊'));
+    final local = find.byKey(const ValueKey('group-candidate-one'));
+    final peer = find.byKey(
+      const ValueKey('group-candidate-remote/other-agent'),
+    );
+    expect(t.widget<CheckboxListTile>(peer).onChanged, isNull);
+    await _tap(t, local);
+    await _tap(t, peer);
+    expect(t.widget<CheckboxListTile>(local).onChanged, isNull);
+    await _tap(t, peer);
+    await _tap(t, local);
+    await t.enterText(find.widgetWithText(TextField, '为这个群取个名字'), '本机组');
+    await _tap(t, find.text('创建'));
+    expect(link.groups.single.agentIds, ['one']);
+    await _close(t);
+  });
 
   testWidgets(
     'restore last selection, isolate drafts, retain failed send ID and ignore stale reads',

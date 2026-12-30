@@ -275,7 +275,13 @@ impl Controller {
                             &body,
                         )?;
                     } else {
-                        store.receive_chat(&self.owner, &view.local_device_id, &peer.id, &body)?;
+                        store.receive_chat(
+                            &self.owner,
+                            &view.local_device_id,
+                            &peer.id,
+                            &body,
+                            |id| self.roster.local_key(id).is_some(),
+                        )?;
                     }
                 }
             } else if (-10..25).contains(&time.saturating_sub(row.created_at)) {

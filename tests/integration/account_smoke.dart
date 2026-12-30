@@ -27,6 +27,7 @@ Future<ChatAgent> save(
   ConversationClient client,
   String name, {
   int revision = 0,
+  bool? hidden,
 }) async {
   // Identical local IDs on different devices must never shadow one another.
   final view = await client.request(
@@ -36,6 +37,7 @@ Future<ChatAgent> save(
       agent: ChatAgent(
         id: 'writer',
         revision: revision,
+        hiddenFromAccount: hidden,
         role: '编辑',
         style: 'auto',
         member: Member(name: name, avatar: 2, instructions: '仅供本机使用的指令'),
@@ -246,6 +248,7 @@ Future<void> main(List<String> args) async {
       'restart lost private history',
     );
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
+    await exerciseVisibility(a, b, atB, control);
     await sharedGroup(a, b, c, atA, atB, control);
     try {
       await exerciseGoalReview(a, b, atB, control);
@@ -387,6 +390,94 @@ Future<void> main(List<String> args) async {
     await stderrPump.cancel();
     check(code == 0, 'cluster exited with $code');
   }
+}
+
+Future<void> exerciseVisibility(
+  ConversationClient a,
+  ConversationClient b,
+  AccountAgent atB,
+  Future<dynamic> Function(Map<String, dynamic>) control,
+) async {
+  final thread = 'remote/${atB.id}';
+  final history = (await a.read(thread)).messages.toList();
+  final before = await control({'action': 'inferences'});
+  final current = await b.read('');
+  check(
+    current.supportsAccountVisibility,
+    'missing account visibility support',
+  );
+  final hidden = await save(
+    b,
+    '远端编辑',
+    revision: current.agents.single.revision,
+    hidden: true,
+  );
+  check(hidden.hiddenFromAccount, 'visibility not saved');
+  await until<bool>('withdrawn profile but online device', () async {
+    final dir = await roster(a);
+    return dir.ready &&
+            dir.devices.any(
+              (device) =>
+                  device.id == atB.deviceId &&
+                  device.online &&
+                  device.agents.isEmpty,
+            )
+        ? true
+        : null;
+  });
+  final visibleAfterEdit = await save(b, '未公开的名称', revision: hidden.revision);
+  check(visibleAfterEdit.hiddenFromAccount, 'legacy edit republished profile');
+  await control({'action': 'restart', 'host': 'B'});
+  await findAgent(b, '同名编辑');
+  final restored = (await b.read('')).agents.single;
+  check(restored.hiddenFromAccount, 'restart republished profile');
+  for (final operation in [
+    () async => a.send(thread, '已隐藏的成员不应收到', id: a.newId()),
+    () async => a.request(
+      ConversationCommand(
+        action: ConversationAction.SAVE_GROUP,
+        thread: 'group/invalid-invite',
+        group: ChatGroup(
+          id: 'invalid-invite',
+          name: '不可见邀请',
+          lead: 'writer',
+          agentIds: ['writer', thread],
+        ),
+      ),
+    ),
+  ]) {
+    var rejected = false;
+    try {
+      await operation();
+    } on ChatFailure {
+      rejected = true;
+    }
+    check(rejected, 'withdrew a profile but accepted a new request');
+  }
+  final retained = (await a.read(thread)).messages;
+  check(
+    retained.length == history.length &&
+        history.asMap().entries.every(
+          (entry) => retained[entry.key] == entry.value,
+        ) &&
+        await control({'action': 'inferences'}) == before,
+    'withdrawal changed history or triggered inference',
+  );
+  final relisted = await save(
+    b,
+    '远端编辑',
+    revision: restored.revision,
+    hidden: false,
+  );
+  check(!relisted.hiddenFromAccount, 'unhide was ignored');
+  final back = await findAgent(a, '远端编辑');
+  check(
+    back.id == atB.id && back.deviceId == atB.deviceId,
+    'relisting changed route',
+  );
+  log(
+    'PASS  visibility survives a legacy edit and restart, blocks DM and invite, retains history and original Agent identity',
+  );
 }
 
 Future<void> sharedGroup(

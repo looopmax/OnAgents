@@ -410,7 +410,7 @@ class _ThreadPaneState extends State<ThreadPane> {
         (state.book.pending != 0 || state.session.working);
     final groupUnavailable = group != null && !state.canPostGroup;
     final memberUnavailable =
-        target.startsWith('remote/') && !state.memberOnline(target);
+        group != null && target.isNotEmpty && !state.memberOnline(target);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -436,7 +436,9 @@ class _ThreadPaneState extends State<ThreadPane> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  state.isRemote
+                  state.remoteUnavailable
+                      ? '智能体已不在同账号目录中，历史消息和草稿会保留'
+                      : state.isRemote
                       ? !state.remoteOnline
                             ? '远端设备离线，草稿会保留'
                             : '远端设备正在处理消息…'
@@ -445,7 +447,9 @@ class _ThreadPaneState extends State<ThreadPane> {
                             ? '此群已归档，不能继续发送'
                             : '建群设备离线，暂时不能发送'
                       : memberUnavailable
-                      ? '所选成员离线，暂时不能 @'
+                      ? state.findAgent(target)?.hiddenFromAccount == true
+                            ? '该智能体未向同账号设备开放'
+                            : '所选成员离线，暂时不能 @'
                       : !state.online
                       ? '本机 Harness 未连接，草稿会暂存在窗口中'
                       : !state.session.supportsInference

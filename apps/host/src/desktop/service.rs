@@ -1195,6 +1195,7 @@ impl Host {
             }
         }
         view.supports_goal_review = true;
+        view.supports_account_visibility = true;
         view.account_directory = Some(
             self.supabase
                 .as_ref()

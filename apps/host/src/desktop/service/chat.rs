@@ -28,6 +28,9 @@ impl Host {
             .view(owner, "", 0)?
             .agents
         {
+            if !a.account_visible() {
+                continue;
+            }
             if let (Some(id), Some(member)) = (sync.local_profile_id(&chat_key(&a.id)), a.member) {
                 directory.members.insert(
                     a.id,
@@ -107,7 +110,8 @@ impl Host {
         msg: &super::super::bridge_sync::RelayMessage,
     ) -> Result<(), String> {
         let (_, owner) = self.account_user_key.as_ref().ok_or("未登录")?;
-        let roster = self.supabase.as_ref().ok_or("未登录")?.directory();
+        let sync = self.supabase.as_ref().ok_or("未登录")?;
+        let roster = sync.directory();
         let Some(from) = roster.devices.iter().find(|d| d.id == msg.from_device_id) else {
             // A newly signed-in device can see this Host before the next
             // directory heartbeat here. Bound the wait for a missing peer.
@@ -126,6 +130,8 @@ impl Host {
         let Some(body) = route.verify(&from.host_id, &msg.payload, clock_seconds()) else {
             return Ok(());
         };
+        // Resolve local recipients against this Host, even if the sender has
+        // not yet observed a directory withdrawal.
         let applied = if msg.kind == onagents_storage::GROUP_KIND {
             let directory = self.group_directory()?;
             self.chats
@@ -138,6 +144,7 @@ impl Host {
                 &roster.local_device_id,
                 &from.id,
                 &body,
+                |id| sync.local_profile_key(id).is_some(),
             )?
         };
         if applied {
@@ -254,8 +261,11 @@ impl Host {
         };
         let agent = if !job.interrupted && roster.devices.iter().any(|d| d.id == job.peer) {
             let book = store.view(owner, "", 0)?;
-            sync.local_profile_key(&job.agent_id)
-                .and_then(|key| book.agents.into_iter().find(|a| chat_key(&a.id) == key))
+            sync.local_profile_key(&job.agent_id).and_then(|key| {
+                book.agents
+                    .into_iter()
+                    .find(|a| a.account_visible() && chat_key(&a.id) == key)
+            })
         } else {
             None
         };

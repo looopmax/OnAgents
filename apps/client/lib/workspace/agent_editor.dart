@@ -38,6 +38,7 @@ class AgentEditorState extends State<AgentEditor> {
   late ChatBackend backend =
       widget.source?.backend ?? ChatBackend.DEVICE_DEFAULT;
   late String style = widget.source?.style ?? 'auto';
+  late bool listed = !(widget.source?.hiddenFromAccount ?? false);
   late bool editingName = widget.source == null;
   late final id = widget.source?.id ?? widget.state.client.newId();
   late final initial = _value();
@@ -54,6 +55,9 @@ class AgentEditorState extends State<AgentEditor> {
     role: role.text.trim(),
     backend: backend,
     style: style,
+    hiddenFromAccount: widget.state.book.supportsAccountVisibility
+        ? !listed
+        : null,
   );
 
   @override
@@ -334,6 +338,27 @@ class AgentEditorState extends State<AgentEditor> {
                         ),
                       ],
                     ),
+                    if (state.book.supportsAccountVisibility) ...[
+                      const Divider(),
+                      SwitchListTile(
+                        key: const ValueKey('account-visibility'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '同账号设备可见',
+                          style: type(13, weight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          listed
+                              ? '其他设备可以发起私聊或邀请加入群组。'
+                              : '关闭跨设备私聊和群邀请，已有记录保留。单独的配对授权不变。',
+                          style: type(12, color: subtle, height: 1.5),
+                        ),
+                        value: listed,
+                        onChanged: state.ready
+                            ? (value) => setState(() => listed = value)
+                            : null,
+                      ),
+                    ],
                     const Divider(),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 15),

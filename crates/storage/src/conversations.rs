@@ -109,6 +109,12 @@ fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String
         return Err(INVALID.into());
     }
     let before = agent.revision;
+    if before != 0 && agent.hidden_from_account.is_none() {
+        // Clients predating this option can edit a profile without accidentally
+        // making it discoverable. The CAS below still guards the whole change.
+        agent.hidden_from_account =
+            record::<ChatAgent>(conn, owner, &cmd.thread)?.hidden_from_account;
+    }
     agent.revision = before.checked_add(1).ok_or(INVALID)?;
     put(
         conn,

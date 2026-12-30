@@ -3628,6 +3628,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     $core.String? role,
     ChatBackend? backend,
     $core.String? style,
+    $core.bool? hiddenFromAccount,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -3636,6 +3637,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     if (role != null) result.role = role;
     if (backend != null) result.backend = backend;
     if (style != null) result.style = style;
+    if (hiddenFromAccount != null) result.hiddenFromAccount = hiddenFromAccount;
     return result;
   }
 
@@ -3660,6 +3662,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     ..aE<ChatBackend>(5, _omitFieldNames ? '' : 'backend',
         enumValues: ChatBackend.values)
     ..aOS(6, _omitFieldNames ? '' : 'style')
+    ..aOB(7, _omitFieldNames ? '' : 'hiddenFromAccount')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3735,6 +3738,16 @@ class ChatAgent extends $pb.GeneratedMessage {
   $core.bool hasStyle() => $_has(5);
   @$pb.TagNumber(6)
   void clearStyle() => $_clearField(6);
+
+  /// Absent on a legacy create means listed. Absent on edit keeps the current policy.
+  @$pb.TagNumber(7)
+  $core.bool get hiddenFromAccount => $_getBF(6);
+  @$pb.TagNumber(7)
+  set hiddenFromAccount($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasHiddenFromAccount() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearHiddenFromAccount() => $_clearField(7);
 }
 
 class ChatGroup extends $pb.GeneratedMessage {
@@ -4365,6 +4378,7 @@ class ConversationView extends $pb.GeneratedMessage {
     ChatGoal? goal,
     GoalReview? review,
     $core.bool? supportsGoalReview,
+    $core.bool? supportsAccountVisibility,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4385,6 +4399,8 @@ class ConversationView extends $pb.GeneratedMessage {
     if (review != null) result.review = review;
     if (supportsGoalReview != null)
       result.supportsGoalReview = supportsGoalReview;
+    if (supportsAccountVisibility != null)
+      result.supportsAccountVisibility = supportsAccountVisibility;
     return result;
   }
 
@@ -4431,6 +4447,7 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOM<GoalReview>(16, _omitFieldNames ? '' : 'review',
         subBuilder: GoalReview.create)
     ..aOB(17, _omitFieldNames ? '' : 'supportsGoalReview')
+    ..aOB(18, _omitFieldNames ? '' : 'supportsAccountVisibility')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4590,6 +4607,15 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsGoalReview() => $_has(16);
   @$pb.TagNumber(17)
   void clearSupportsGoalReview() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.bool get supportsAccountVisibility => $_getBF(17);
+  @$pb.TagNumber(18)
+  set supportsAccountVisibility($core.bool value) => $_setBool(17, value);
+  @$pb.TagNumber(18)
+  $core.bool hasSupportsAccountVisibility() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearSupportsAccountVisibility() => $_clearField(18);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,

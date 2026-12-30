@@ -409,6 +409,8 @@ message ChatAgent {
   string role = 4;
   ChatBackend backend = 5;
   string style = 6; // auto, concise or detailed
+  // Absent on a legacy create means listed. Absent on edit keeps the current policy.
+  optional bool hidden_from_account = 7;
 }
 message ChatGroup {
   string id = 1;
@@ -480,6 +482,7 @@ message ConversationView {
   ChatGoal goal = 15; // Latest goal in the selected group.
   GoalReview review = 16; // Local to this account, device and group.
   bool supports_goal_review = 17;
+  bool supports_account_visibility = 18; // This Host publishes and enforces per-agent account visibility.
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,

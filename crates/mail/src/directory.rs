@@ -30,7 +30,7 @@ pub fn profiles(agents: &[ChatAgent]) -> Vec<PublishedProfile> {
         .iter()
         .filter_map(|a| {
             let m = a.member.as_ref()?;
-            if a.id.is_empty() || !valid_name(&m.name) {
+            if !a.account_visible() || a.id.is_empty() || !valid_name(&m.name) {
                 return None;
             }
             Some(PublishedProfile {
@@ -304,6 +304,24 @@ mod tests {
         roster.observe("one", cert, &[], None);
         assert!(!roster.view(120).ready);
         assert!(roster.local_key("self").is_none());
+    }
+
+    #[test]
+    fn local_visibility_filters_before_registration_and_keeps_the_route_when_relisted() {
+        let mut a = ChatAgent {
+            id: "editor".into(),
+            member: Some(onagents_core::wire::Member {
+                name: "编辑".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let legacy = profiles(std::slice::from_ref(&a));
+        assert_eq!(legacy.len(), 1);
+        a.hidden_from_account = Some(true);
+        assert!(profiles(std::slice::from_ref(&a)).is_empty());
+        a.hidden_from_account = Some(false);
+        assert_eq!(profiles(&[a]), legacy);
     }
 
     #[test]

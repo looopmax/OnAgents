@@ -473,6 +473,7 @@ impl ConversationStore {
         local: &str,
         peer: &str,
         body: &[u8],
+        accepts: impl FnOnce(&str) -> bool,
     ) -> Result<bool, String> {
         if !key(owner) || !key(peer) || !key(local) || local == peer || body.len() > 180_000 {
             return Ok(false);
@@ -498,10 +499,32 @@ impl ConversationStore {
                 {
                     return Ok(false);
                 }
-                let accepted=tx.execute("INSERT OR IGNORE INTO chat_incoming(owner,peer,request,agent,body,state,expires)
-                    VALUES(?,?,?,?,?,'queued',?)",
-                    params![owner,peer,request,agent,text,now().saturating_add(DEADLINE)]).map_err(db)?;
-                if let (1, Some(context)) = (accepted, group) {
+                // Never store a rejected prompt or enqueue it for later. Keep
+                // the same receipt as a failed turn so even a replay after
+                // relisting cannot start an inference.
+                let visible = accepts(&agent);
+                let (prompt, state) = if visible {
+                    (text.as_str(), "queued")
+                } else {
+                    ("", "failed")
+                };
+                let accepted = tx.execute("INSERT OR IGNORE INTO chat_incoming(owner,peer,request,agent,body,state,expires)
+                    VALUES(?,?,?,?,?,?,?)",
+                    params![owner,peer,request,agent,prompt,state,now().saturating_add(DEADLINE)]).map_err(db)?;
+                if accepted == 1 && !visible {
+                    queue(
+                        &tx,
+                        owner,
+                        peer,
+                        &request,
+                        &agent,
+                        Action::Reply {
+                            text: String::new(),
+                            ok: false,
+                            interrupted: false,
+                        },
+                    )?;
+                } else if let (1, Some(context)) = (accepted, group) {
                     let bytes = serde_json::to_vec(&context).map_err(|_| DB)?;
                     tx.execute(
                         "INSERT INTO chat_shared_context VALUES(?,?,?,?)",
@@ -754,6 +777,10 @@ mod tests {
         }
     }
 
+    fn listed(id: &str) -> bool {
+        id == "editor"
+    }
+
     fn turn() -> ConversationCommand {
         ConversationCommand {
             owner: OWNER.into(),
@@ -770,6 +797,36 @@ mod tests {
         let mut items = a.deliveries(OWNER, now()).unwrap();
         assert_eq!(items.len(), 1);
         items.pop().unwrap()
+    }
+
+    #[test]
+    fn withdrawal_refuses_a_stale_request_without_storing_or_replaying_its_prompt() {
+        let (mut a, mut b) = (db(), db());
+        let ask = send(&mut a);
+        for _ in 0..2 {
+            assert!(b
+                .receive_chat(OWNER, "B", "A", &ask.body, |_| false)
+                .unwrap());
+        }
+        // Retried after relisting, the original request still has a failed receipt.
+        assert!(b.receive_chat(OWNER, "B", "A", &ask.body, listed).unwrap());
+        assert!(b.claim_incoming(OWNER).unwrap().is_none());
+        let body: String = b
+            .conn
+            .query_row("SELECT body FROM chat_incoming", [], |r| r.get(0))
+            .unwrap();
+        assert!(body.is_empty());
+        let replies = b.deliveries(OWNER, now()).unwrap();
+        assert_eq!(replies.len(), 1);
+        assert!(a
+            .receive_chat(OWNER, "A", "B", &replies[0].body, |_| false)
+            .unwrap());
+        let view = a.view(OWNER, THREAD, 0).unwrap();
+        assert_eq!(view.pending, 0);
+        assert_eq!(
+            view.messages.last().unwrap().state(),
+            ChatState::ReplyFailed
+        );
     }
 
     #[test]
@@ -792,11 +849,11 @@ mod tests {
         assert_eq!(ask.peer, "B");
         assert!(a.deliveries("other", now() + 20).unwrap().is_empty());
         assert!(a.view("other", THREAD, 0).is_err());
-        assert!(!b.receive_chat(OWNER, "C", "A", &ask.body).unwrap());
-        assert!(!b.receive_chat(OWNER, "B", "B", &ask.body).unwrap());
-        assert!(!b.receive_chat(OWNER, "B", "A", b"[]").unwrap());
+        assert!(!b.receive_chat(OWNER, "C", "A", &ask.body, listed).unwrap());
+        assert!(!b.receive_chat(OWNER, "B", "B", &ask.body, listed).unwrap());
+        assert!(!b.receive_chat(OWNER, "B", "A", b"[]", listed).unwrap());
         for _ in 0..2 {
-            assert!(b.receive_chat(OWNER, "B", "A", &ask.body).unwrap());
+            assert!(b.receive_chat(OWNER, "B", "A", &ask.body, listed).unwrap());
         }
         assert!(b.claim_incoming("other").unwrap().is_none());
         let job = b.claim_incoming(OWNER).unwrap().unwrap();
@@ -804,16 +861,17 @@ mod tests {
         assert!(b.claim_incoming(OWNER).unwrap().is_none());
         b.finish_incoming(&job, Some("第一条")).unwrap();
         b.finish_incoming(&job, Some("第二条")).unwrap();
-        b.receive_chat(OWNER, "B", "A", &ask.body).unwrap();
+        b.receive_chat(OWNER, "B", "A", &ask.body, listed).unwrap();
         assert!(b.claim_incoming(OWNER).unwrap().is_none());
         let replies = b.deliveries(OWNER, now()).unwrap();
         assert_eq!(replies.len(), 1);
         let body = &replies[0].body;
-        a.receive_chat(OWNER, "A", "impostor", body).unwrap();
-        a.receive_chat("other", "A", "B", body).unwrap();
+        a.receive_chat(OWNER, "A", "impostor", body, listed)
+            .unwrap();
+        a.receive_chat("other", "A", "B", body, listed).unwrap();
         assert_ne!(a.view(OWNER, THREAD, 0).unwrap().pending, 0);
         for _ in 0..2 {
-            a.receive_chat(OWNER, "A", "B", body).unwrap();
+            a.receive_chat(OWNER, "A", "B", body, listed).unwrap();
         }
         let result = a.view(OWNER, THREAD, 0).unwrap();
         assert_eq!(result.unread[THREAD], 1);
@@ -833,13 +891,13 @@ mod tests {
             assert!(a.stop_remote(OWNER, THREAD, seq).unwrap());
             let stop = a.deliveries(OWNER, now()).unwrap().pop().unwrap();
             if first {
-                b.receive_chat(OWNER, "B", "A", &stop.body).unwrap();
+                b.receive_chat(OWNER, "B", "A", &stop.body, listed).unwrap();
             }
-            b.receive_chat(OWNER, "B", "A", &ask.body).unwrap();
+            b.receive_chat(OWNER, "B", "A", &ask.body, listed).unwrap();
             if !first {
                 let job = b.claim_incoming(OWNER).unwrap().unwrap();
                 assert!(b.incoming_active(&job).unwrap());
-                b.receive_chat(OWNER, "B", "A", &stop.body).unwrap();
+                b.receive_chat(OWNER, "B", "A", &stop.body, listed).unwrap();
                 assert!(!b.incoming_active(&job).unwrap());
                 b.finish_incoming(&job, Some("已停止的内容")).unwrap();
             }
@@ -859,7 +917,7 @@ mod tests {
             )
             .unwrap();
             let late = b.deliveries(OWNER, now()).unwrap().pop().unwrap();
-            a.receive_chat(OWNER, "A", "B", &late.body).unwrap();
+            a.receive_chat(OWNER, "A", "B", &late.body, listed).unwrap();
             let result = a.view(OWNER, THREAD, 0).unwrap();
             assert_eq!(result.pending, 0);
             assert_eq!(
@@ -884,7 +942,8 @@ mod tests {
         assert_ne!(a.view(OWNER, THREAD, 0).unwrap().pending, 0);
         {
             let mut b = ConversationStore::open(&path_b).unwrap();
-            b.receive_chat(OWNER, "B", "A", &retry.body).unwrap();
+            b.receive_chat(OWNER, "B", "A", &retry.body, listed)
+                .unwrap();
         }
         {
             let mut b = ConversationStore::open(&path_b).unwrap();
@@ -895,7 +954,8 @@ mod tests {
         assert!(abandoned.interrupted);
         b.finish_incoming(&abandoned, None).unwrap();
         let failed = b.deliveries(OWNER, now()).unwrap().pop().unwrap();
-        a.receive_chat(OWNER, "A", "B", &failed.body).unwrap();
+        a.receive_chat(OWNER, "A", "B", &failed.body, listed)
+            .unwrap();
         let view = a.view(OWNER, THREAD, 0).unwrap();
         assert!(view.messages.last().unwrap().text.contains("中断"));
         assert_eq!(view.pending, 0);

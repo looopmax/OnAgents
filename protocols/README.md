@@ -16,6 +16,8 @@
 
 `agent/<id>` 和 `group/<id>` 分别标识私聊和群组。在独立的 `conversations.sqlite3` 中，变更和命令回执一起提交。重复提交相同账户、命令 ID 与原始内容不会触发第二次推理。同 ID 使用不同内容会被拒绝。读取以 `before` 为不包含在内的消息序号上界，每次最多返回 16 条。
 
+当 `ConversationView.supports_account_visibility` 为真，智能体编辑器可以提交 `ChatAgent.hidden_from_account`。缺省创建的智能体保持可见，旧版客户端编辑时遗漏该字段会保留存储值。关闭后，执行端立即拒绝新的账号请求，并在下次目录同步时将已有登记标记为 `retired`。重新开放沿用稳定标识，不会恢复已拒绝的请求。已拒绝的群邀请仅保留版本和投递位置，重新加入需要新的成员版本。该字段不授予或撤销手工配对权限。
+
 普通群消息只保存正文。指定 `target` 后才请求成员回复。`CANCEL_REPLY` 必须带当前界面看到的 `pending` 序号，停止后该条回复使用 `ChatState.REPLY_STOPPED`。进程意外中断时恢复为 `REPLY_FAILED`。暂存中的 `partial` 不会进入后续上下文。
 
 ## M0 模拟协议

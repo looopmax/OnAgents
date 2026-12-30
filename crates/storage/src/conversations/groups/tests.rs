@@ -115,7 +115,9 @@ impl Device {
                 .unwrap()
         } else {
             self.db
-                .receive_chat(OWNER, &self.dir.local, from, &item.body)
+                .receive_chat(OWNER, &self.dir.local, from, &item.body, |id| {
+                    self.dir.accepts(id)
+                })
                 .unwrap()
         }
     }
@@ -125,6 +127,83 @@ impl Device {
     fn texts(&self) -> Vec<String> {
         self.view().messages.into_iter().map(|m| m.text).collect()
     }
+}
+
+#[test]
+fn withdrawn_invitation_is_acknowledged_without_creating_a_transcript_or_replaying_it() {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    let profile = b.dir.members.remove("writer").unwrap();
+    let ids = ["writer", "remote/agent-B"];
+    a.create(&ids, 0).unwrap();
+    a.say("邀请被拒绝", "").unwrap();
+    let delayed = a.sent();
+    assert_eq!(delayed.len(), 2);
+    for msg in delayed.iter().rev() {
+        assert!(b.accept("A", msg));
+    }
+    assert!(b.db.view(OWNER, "", 0).unwrap().groups.is_empty());
+    for ack in b.sent() {
+        assert!(a.accept("B", &ack));
+    }
+    b.dir.members.insert("writer".into(), profile);
+    for msg in &delayed {
+        assert!(b.accept("A", msg));
+    }
+    a.say("尚未重新邀请", "").unwrap();
+    for msg in a.sent() {
+        assert!(b.accept("A", &msg));
+    }
+    assert!(b.db.view(OWNER, "", 0).unwrap().groups.is_empty());
+    a.create(&ids, 1).unwrap();
+    a.say("重新邀请后", "").unwrap();
+    for msg in a.sent() {
+        assert!(b.accept("A", &msg));
+    }
+    assert_eq!(b.texts(), ["重新邀请后"]);
+    b.dir.members.remove("writer");
+    a.create(&ids, 2).unwrap();
+    a.say("已再次关闭", "").unwrap();
+    for msg in a.sent() {
+        assert!(b.accept("A", &msg));
+    }
+    assert!(b.view().groups[0].archived);
+    assert_eq!(b.texts(), ["重新邀请后"]);
+}
+
+#[test]
+fn local_visibility_blocks_existing_shared_mentions_and_goals_but_keeps_local_use() {
+    let mut a = Device::new("A");
+    let ids = ["writer", "remote/agent-B"];
+    a.create(&ids, 0).unwrap();
+    let mut writer = a.view().agents[0].clone();
+    writer.hidden_from_account = Some(true);
+    a.apply(ConversationCommand {
+        thread: "agent/writer".into(),
+        action: ConversationAction::SaveAgent as i32,
+        agent: Some(writer),
+        ..Default::default()
+    })
+    .unwrap();
+    // Even a cached directory that still contains this profile cannot override the local setting.
+    assert!(a.create(&ids, 1).is_err());
+    assert!(a.say("请答复", "writer").is_err());
+    assert!(a
+        .apply(ConversationCommand {
+            thread: THREAD.into(),
+            action: ConversationAction::StartGoal as i32,
+            text: "协作目标".into(),
+            ..Default::default()
+        })
+        .is_err());
+    assert!(a
+        .apply(ConversationCommand {
+            thread: "agent/writer".into(),
+            action: ConversationAction::SendChat as i32,
+            text: "本机私聊".into(),
+            ..Default::default()
+        })
+        .unwrap()
+        .is_some());
 }
 
 #[test]

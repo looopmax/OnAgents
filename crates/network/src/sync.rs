@@ -308,7 +308,11 @@ impl AccountSync {
     }
 
     pub fn local_profile_key(&self, agent_id: &str) -> Option<&str> {
-        self.roster.local_key(agent_id)
+        // The server snapshot may predate a local visibility change. An
+        // incoming request must also target a currently advertised profile.
+        let key = self.roster.local_key(agent_id)?;
+        let (_, profiles) = self.advertised.as_ref()?;
+        profiles.iter().any(|p| p.key == key).then_some(key)
     }
 
     pub fn update_profiles(&mut self, name: &str, profiles: Vec<PublishedProfile>) {

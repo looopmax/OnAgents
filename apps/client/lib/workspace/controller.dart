@@ -50,6 +50,8 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   bool get remoteOnline => online && (remoteDevice?.online ?? false);
+  bool get remoteUnavailable =>
+      isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
   final _retries = <String, ({String text, String target, String id})>{};
   Future<void> _draftQueue = Future.value();
@@ -100,8 +102,13 @@ class WorkspaceController extends ChangeNotifier {
     return '${source.name} · $suffix';
   }
 
-  bool memberOnline(String id) =>
-      online && (!id.startsWith('remote/') || (_source(id)?.online ?? false));
+  bool memberOnline(String id) {
+    if (!online) return false;
+    if (id.startsWith('remote/')) return _source(id)?.online ?? false;
+    return group?.homeDeviceId.isNotEmpty != true ||
+        findAgent(id)?.hiddenFromAccount == false;
+  }
+
   bool get isGroupGuest =>
       group != null &&
       group!.homeDeviceId.isNotEmpty &&

@@ -45,6 +45,12 @@ impl GroupDirectory {
         directory
     }
 
+    pub(super) fn accepts(&self, agent: &str) -> bool {
+        self.members
+            .values()
+            .any(|p| p.device_id == self.local && p.id == agent)
+    }
+
     fn id_for(&self, public: &AccountAgent) -> String {
         if public.device_id == self.local {
             if let Some((id, _)) = self
@@ -74,6 +80,9 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS group_pending ON group_delivery(owner,retry);
         CREATE TABLE IF NOT EXISTS group_received(
             owner TEXT NOT NULL,thread TEXT NOT NULL,home TEXT NOT NULL,seen INTEGER NOT NULL,
+            PRIMARY KEY(owner,thread));
+        CREATE TABLE IF NOT EXISTS group_declined(
+            owner TEXT NOT NULL,thread TEXT NOT NULL,revision INTEGER NOT NULL,
             PRIMARY KEY(owner,thread));
         CREATE TABLE IF NOT EXISTS group_buffer(
             owner TEXT NOT NULL,thread TEXT NOT NULL,home TEXT NOT NULL,position INTEGER NOT NULL,payload BLOB NOT NULL,
@@ -197,7 +206,10 @@ pub(super) fn save(
             if !key(id) {
                 return Err(INVALID.into());
             }
-            let _: ChatAgent = record(conn, owner, &format!("agent/{id}"))?;
+            let agent: ChatAgent = record(conn, owner, &format!("agent/{id}"))?;
+            if shared && !agent.account_visible() {
+                return Err("请移除未向同账号设备开放的智能体，或先在智能体设置中开启。".into());
+            }
         }
         if shared {
             let profile = ctx
@@ -413,6 +425,13 @@ fn submit_at_home(
         }
         remote::send_turn(conn, cmd, id, profile)?;
         return Ok(None);
+    }
+    if !cmd.target.is_empty()
+        && !group.home_device_id.is_empty()
+        && !record::<ChatAgent>(conn, &cmd.owner, &format!("agent/{}", cmd.target))?
+            .account_visible()
+    {
+        return Err("这个智能体未向同账号设备开放。".into());
     }
     queue(conn, cmd, inference)
 }

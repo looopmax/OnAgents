@@ -228,7 +228,7 @@ fn welcome(
     peer: &str,
     ctx: &GroupDirectory,
     mut g: ChatGroup,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if g.home_device_id != peer
         || g.archived
         || !valid_members(&g)
@@ -240,10 +240,16 @@ fn welcome(
         return Err(INVALID.into());
     }
     let mut lead = None;
+    let mut declined = false;
     for (id, p) in g.agent_ids.iter_mut().zip(&g.participants) {
         if *id != p.id || !key(&p.id) || !key(&p.device_id) || !valid_name(&p.name) || p.avatar > 4
         {
             return Err(INVALID.into());
+        }
+        // A stale invitation must never reinterpret a withdrawn local agent
+        // as a remote member, even if the inviter still has the public ID.
+        if p.device_id == ctx.local && !ctx.accepts(&p.id) {
+            declined = true;
         }
         let local = ctx.id_for(p);
         if *id == g.lead {
@@ -268,6 +274,12 @@ fn welcome(
         if old.home_device_id != peer || old.revision >= g.revision {
             return Err(INVALID.into());
         }
+        if declined {
+            remove(conn, owner, thread, peer)?;
+            return Ok(false);
+        }
+    } else if declined {
+        return Ok(false);
     } else {
         let count: usize = conn
             .query_row(
@@ -283,7 +295,7 @@ fn welcome(
     conn.execute("INSERT INTO chat_threads(owner,thread,profile,revision) VALUES(?,?,?,?)
         ON CONFLICT(owner,thread) DO UPDATE SET profile=excluded.profile,revision=excluded.revision",
         params![owner,thread,g.encode_to_vec(),g.revision]).map_err(db)?;
-    Ok(())
+    Ok(true)
 }
 
 fn append(
@@ -379,6 +391,17 @@ pub(super) fn receive(
         )
         .map_err(db)?;
     }
+    // Keep ordering and acknowledgements for a declined invitation without
+    // creating a transcript. Relisting alone cannot revive that invitation.
+    let refused = conn
+        .query_row(
+            "SELECT revision FROM group_declined WHERE owner=? AND thread=?",
+            params![owner, thread],
+            |r| r.get::<_, u32>(0),
+        )
+        .optional()
+        .map_err(db)?;
+    let mut declined = refused;
     // Rows can arrive out of order. Advance only across contiguous commits.
     while let Some(body) = conn
         .query_row(
@@ -391,7 +414,15 @@ pub(super) fn receive(
     {
         let next = Frame::decode(&body[..]).map_err(|_| INVALID)?;
         match next.event.ok_or(INVALID)? {
-            Event::Welcome(group) => welcome(conn, owner, thread, peer, ctx, group)?,
+            Event::Welcome(group) => {
+                let revision = group.revision;
+                if declined.is_none_or(|r| r < revision) {
+                    let accepted = welcome(conn, owner, thread, peer, ctx, group)?;
+                    declined = (!accepted).then_some(revision);
+                }
+            }
+            Event::Message(_) | Event::Progress(_) | Event::Removed(true) if declined.is_some() => {
+            }
             Event::Message(row) => append(conn, owner, thread, peer, row)?,
             Event::Removed(true) => remove(conn, owner, thread, peer)?,
             Event::Progress(mut goal) => {
@@ -412,6 +443,21 @@ pub(super) fn receive(
             params![owner, thread, peer, seen],
         )
         .map_err(db)?;
+    }
+    if declined != refused {
+        if let Some(revision) = declined {
+            conn.execute(
+                "INSERT OR REPLACE INTO group_declined VALUES(?,?,?)",
+                params![owner, thread, revision],
+            )
+            .map_err(db)?;
+        } else {
+            conn.execute(
+                "DELETE FROM group_declined WHERE owner=? AND thread=?",
+                params![owner, thread],
+            )
+            .map_err(db)?;
+        }
     }
     if seen > 0 {
         conn.execute("INSERT INTO group_received VALUES(?,?,?,?) ON CONFLICT(owner,thread) DO UPDATE SET seen=excluded.seen",

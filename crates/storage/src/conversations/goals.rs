@@ -130,6 +130,9 @@ pub(super) fn team(
                 p.name.clone()
             } else {
                 let local = record::<ChatAgent>(conn, owner, &format!("agent/{id}"))?;
+                if !group.home_device_id.is_empty() && !local.account_visible() {
+                    return Err(UNAVAILABLE.into());
+                }
                 member(&local)?.name.clone()
             };
             Ok((id.clone(), name))
@@ -310,6 +313,13 @@ fn advance(
         remote::send_turn(conn, &cmd, &request, agent)?;
         None
     } else {
+        if !group.home_device_id.is_empty()
+            && !record::<ChatAgent>(conn, owner, &format!("agent/{}", cmd.target))?
+                .account_visible()
+        {
+            halt(conn, owner, thread, &mut goal, 0, UNAVAILABLE)?;
+            return Ok(None);
+        }
         queue(conn, &cmd, true)?
     };
     // A remote send appends transport rows after the chat placeholder.

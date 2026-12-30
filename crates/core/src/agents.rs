@@ -1,7 +1,15 @@
 //! Local registry projection for a trusted OnAgents embedding. Slot keys and
 //! group names stay local. The network and scheduling layers need no knowledge
 //! of the current workspace's team shape, workflow or model backend.
-use crate::wire::{Member, Team};
+use crate::wire::{ChatAgent, Member, Team};
+
+impl ChatAgent {
+    /// Existing local profiles predate the opt-out. Pairing grants are
+    /// independent of whether an agent is listed on the account.
+    pub fn account_visible(&self) -> bool {
+        !self.hidden_from_account.unwrap_or(false)
+    }
+}
 
 pub struct LocalAgent<'a> {
     pub slot: String,

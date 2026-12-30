@@ -1419,6 +1419,18 @@ const ChatAgent$json = {
       '10': 'backend'
     },
     {'1': 'style', '3': 6, '4': 1, '5': 9, '10': 'style'},
+    {
+      '1': 'hidden_from_account',
+      '3': 7,
+      '4': 1,
+      '5': 8,
+      '9': 0,
+      '10': 'hiddenFromAccount',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_hidden_from_account'},
   ],
 };
 
@@ -1427,7 +1439,9 @@ final $typed_data.Uint8List chatAgentDescriptor = $convert.base64Decode(
     'CglDaGF0QWdlbnQSDgoCaWQYASABKAlSAmlkEhoKCHJldmlzaW9uGAIgASgNUghyZXZpc2lvbh'
     'IxCgZtZW1iZXIYAyABKAsyGS5vbmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJlchISCgRy'
     'b2xlGAQgASgJUgRyb2xlEjgKB2JhY2tlbmQYBSABKA4yHi5vbmFnZW50cy5sb2NhbC52My5DaG'
-    'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGU=');
+    'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGUSMwoTaGlkZGVuX2Zyb21f'
+    'YWNjb3VudBgHIAEoCEgAUhFoaWRkZW5Gcm9tQWNjb3VudIgBAUIWChRfaGlkZGVuX2Zyb21fYW'
+    'Njb3VudA==');
 
 @$core.Deprecated('Use chatGroupDescriptor instead')
 const ChatGroup$json = {
@@ -1677,6 +1691,13 @@ const ConversationView$json = {
       '5': 8,
       '10': 'supportsGoalReview'
     },
+    {
+      '1': 'supports_account_visibility',
+      '3': 18,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsAccountVisibility'
+    },
   ],
   '3': [ConversationView_UnreadEntry$json],
 };
@@ -1707,8 +1728,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'RlX2FnZW50GA4gASgLMh8ub25hZ2VudHMubG9jYWwudjMuQWNjb3VudEFnZW50UgtyZW1vdGVB'
     'Z2VudBIvCgRnb2FsGA8gASgLMhsub25hZ2VudHMubG9jYWwudjMuQ2hhdEdvYWxSBGdvYWwSNQ'
     'oGcmV2aWV3GBAgASgLMh0ub25hZ2VudHMubG9jYWwudjMuR29hbFJldmlld1IGcmV2aWV3EjAK'
-    'FHN1cHBvcnRzX2dvYWxfcmV2aWV3GBEgASgIUhJzdXBwb3J0c0dvYWxSZXZpZXcaOQoLVW5yZW'
-    'FkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'FHN1cHBvcnRzX2dvYWxfcmV2aWV3GBEgASgIUhJzdXBwb3J0c0dvYWxSZXZpZXcSPgobc3VwcG'
+    '9ydHNfYWNjb3VudF92aXNpYmlsaXR5GBIgASgIUhlzdXBwb3J0c0FjY291bnRWaXNpYmlsaXR5'
+    'GjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZT'
+    'oCOAE=');
 
 @$core.Deprecated('Use goalOptionsDescriptor instead')
 const GoalOptions$json = {

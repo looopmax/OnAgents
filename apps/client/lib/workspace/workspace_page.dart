@@ -354,12 +354,14 @@ class _WorkspacePageState extends State<WorkspacePage>
         a?.member.name ??
         g?.name ??
         '我的工作台';
-    final caption = state.isRemote
+    final caption = state.remoteUnavailable
+        ? '已不在同账号目录'
+        : state.isRemote
         ? '${remoteDeviceName.isNotEmpty ? remoteDeviceName : '远端设备'} · ${state.remoteOnline ? '在线' : '离线'}'
         : remote != null
         ? '${peer?.name ?? '远端设备'} · ${peer?.online == true ? '在线' : '离线'}'
         : a != null
-        ? '${a.role} · ${state.device}'
+        ? '${a.role} · ${state.device}${a.hiddenFromAccount ? ' · 未向其他设备开放' : ''}'
         : g != null
         ? '${g.agentIds.length} 位智能体 · ${state.groupOrigin(g)}'
         : '${state.device} · ${state.online

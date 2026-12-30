@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-login">
+<html lang="zh-CN" data-edition="2026-12-30-directory">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -349,10 +349,10 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">103</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">102</span></a>
 <h2><span>P0</span>核心协作</h2>
 <a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
-<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">7</span></a>
+<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">6</span></a>
 <a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">12</span></a>
 <a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">5</span></a>
 <h2><span>P1</span>运行与网络</h2>
@@ -388,7 +388,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
       <div class="kicker"><svg aria-hidden="true" class="icon"><use href="#i-flag"/></svg>本轮目标</div>
       <h2 id="goal">用同一 GitHub 账号连接两台设备</h2>
       <p>核对两端的智能体目录，<span>再验证私聊、群组和目标协作。</span></p>
-      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 27 项</span></button>
+      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 26 项</span></button>
     </div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
@@ -422,7 +422,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，103 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 138 项，102 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -440,7 +440,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">103</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">73</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">25</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">35</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">102</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">72</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">25</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">36</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -556,7 +556,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg></span>
   <div class="section-title"><h2 id="heading-host"><span class="module-name">设备与 Host</span><span class="priority p0">P0</span></h2><p class="desc">同一账号自动发现各台设备上的 Agent，真实设备仍需核对身份与归属。</p></div>
-  <div class="section-numbers"><span><span class="counter">4 / 11</span><span class="suffix"> 已完成</span></span><progress value="4" max="11" aria-label="设备与 Host已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">5 / 11</span><span class="suffix"> 已完成</span></span><progress value="5" max="11" aria-label="设备与 Host已完成"></progress></div>
 </header>
 <article class="task" data-id="HOST-01" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-HOST-01" checked></label>
@@ -583,8 +583,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-03">同步每台 Host 的工作台智能体</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已验证同名、改名和撤销。逐个成员设置是否公开仍待开发。</p><p><b>验收</b>智能体名称、标识和设备归属能被同账号设备取得。模型密钥、行为指令和工具权限留在执行设备。</p>
-      <div class="sources"><span class="id">HOST-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>同账号设备可同步已开放成员的名称、标识和设备归属。桌面 Host 支持逐个成员关闭目录展示。</p><p><b>验收</b>同名成员可区分，改名不改变身份。模型密钥、行为指令和工具权限留在执行设备。</p>
+      <div class="sources"><span class="id">HOST-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md#1同账号目录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -648,13 +648,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="HOST-10" data-stage="1" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-HOST-10"></label>
+<article class="task" data-id="HOST-10" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-10" checked></label>
   <details>
-    <summary><span class="topic" id="t-HOST-10">按成员选择是否出现在同账号目录</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-10">按成员选择是否出现在同账号目录</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>关闭公开后从其他设备的可选列表移除，拒绝新私聊和新邀请，已有历史按保留策略处理。</p>
-      <div class="sources"><span class="id">HOST-10</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>三台独立 Linux Host 使用本机模拟服务验证了隐藏、旧版编辑、重启、拒绝私聊与群邀请。重新开放后保留原身份和历史。</p><p><b>验收</b>在智能体设置关闭「同账号设备可见」。其他设备同步后仍能看到在线设备，但不能选择该成员。再次开启，历史消息与成员标识保持不变。</p>
+      <div class="sources"><span class="id">HOST-10</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#同账号设备可见">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>

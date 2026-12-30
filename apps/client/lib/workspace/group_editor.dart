@@ -86,9 +86,26 @@ class _GroupEditorState extends State<_GroupEditor> {
     super.dispose();
   }
 
+  bool get shared =>
+      widget.group?.homeDeviceId.isNotEmpty == true ||
+      people.any((id) => id.startsWith('remote/'));
+
+  bool get hasHiddenMember => widget.state.book.agents.any(
+    (a) => people.contains(a.id) && a.hiddenFromAccount,
+  );
+
+  bool unavailable(ChatAgent agent) =>
+      !people.contains(agent.id) &&
+      ((shared && agent.hiddenFromAccount) ||
+          (hasHiddenMember && agent.id.startsWith('remote/')));
+
   Future<void> _save() async {
     if (name.text.trim().isEmpty || people.isEmpty || lead == null) {
       setState(() => error = '请填写群名并选择至少一位成员。');
+      return;
+    }
+    if (shared && hasHiddenMember) {
+      setState(() => error = '请移除未向同账号设备开放的成员，或先在智能体设置中开启。');
       return;
     }
     if (people.length > 16) {
@@ -145,6 +162,15 @@ class _GroupEditorState extends State<_GroupEditor> {
                   style: type(14, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
+                if (hasHiddenMember)
+                  Text(
+                    '已选成员中有智能体未向同账号设备开放，仅可用于本机群组。',
+                    style: type(
+                      13,
+                      color: shared ? danger : subtle,
+                      height: 1.5,
+                    ),
+                  ),
                 if (candidates.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -195,8 +221,9 @@ class _GroupEditorState extends State<_GroupEditor> {
                         overflow: TextOverflow.ellipsis,
                         style: type(15),
                       ),
-                      subtitle:
-                          agent.role.isEmpty || agent.id.startsWith('remote/')
+                      subtitle: agent.hiddenFromAccount
+                          ? const Text('未向同账号设备开放')
+                          : agent.role.isEmpty || agent.id.startsWith('remote/')
                           ? null
                           : Text(
                               agent.role,
@@ -205,6 +232,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                             ),
                       onChanged:
                           busy ||
+                              unavailable(agent) ||
                               (people.length >= 16 &&
                                   !people.contains(agent.id))
                           ? null
