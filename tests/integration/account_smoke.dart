@@ -9,6 +9,7 @@ import 'package:onagents_platform/native.dart';
 import 'goal_review_smoke.dart';
 import 'smoke_support.dart';
 import 'settings_smoke.dart';
+import 'inspection_smoke.dart';
 
 Future<T> until<T>(
   String label,
@@ -231,7 +232,10 @@ Future<void> main(List<String> args) async {
     final sameBuild = !Platform.environment.containsKey(
       'ONAGENTS_TEST_PEER_HOST',
     );
-    if (sameBuild) await waitForActivity(DeviceActivity.ACTIVITY_BUSY);
+    if (sameBuild) {
+      await waitForActivity(DeviceActivity.ACTIVITY_BUSY);
+      await exerciseInspection(a, b, running: true);
+    }
     final stopped = await a.request(
       ConversationCommand(
         action: ConversationAction.CANCEL_REPLY,
@@ -423,6 +427,7 @@ Future<void> main(List<String> args) async {
         'agent-chat-v1',
         'agent-group-v1',
         if (sameBuild) 'agent-settings-v1',
+        if (sameBuild) 'host-status-v1',
       }),
       'missing account request coverage: $observed',
     );

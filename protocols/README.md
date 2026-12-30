@@ -10,6 +10,12 @@
 
 `HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
 
+## 同账号设备状态
+
+`INSPECT_HOST` 是独立的本机 IPC 操作。只接受 `InspectionCommand` 与命令 ID。回执只能包含 `InspectionResult` 或错误。发起查询前核对 `HostCapabilities.host_inspection`。`CHECK_HOST_STATUS` 只查本机临时状态，`REQUEST_HOST_STATUS` 创建一个最长等待 40 秒的查询，使用请求 ID 关联回应。状态查询不触发会话选择或模型推理。
+
+`SHARE_HOST_STATUS` 在执行设备上向当前账号内指定的在线设备签发 5 分钟只读授权，绑定双方设备 ID 和查询端证书指纹。`STOP_SHARING_HOST_STATUS` 允许在目录暂停时撤销。移动控制端不签发。查验 `host-status-v1` 的签名、目标、目录时效和权限后，执行端才构造 `HostReport`。报告白名单仅含默认模型显示名、接口与本机推理状态以及工作类型。接收端仅显示对应查询的结果，最长 30 秒。账号切换、退出或重新启动会清理临时状态和待发记录。
+
 ## 本机私聊与群组
 
 [local.proto](local.proto) 的 `HostCapabilities.conversations` 表示当前 Harness 支持 `Operation.CONVERSATION = 19`。命令只通过本机通道提交，不能和文件、任务或配对控制字段混用，也不能转发到对等设备。`owner` 使用当前账户 ID 划分记录，不能用来证明身份。客户端与服务必须先保护好本机通道。

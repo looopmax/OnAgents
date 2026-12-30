@@ -31,6 +31,7 @@ def main():
         ("agent instructions", "仅供本机使用的指令"),
         ("hidden name", "未公开的名称"),
         ("unsaved edit", "过期名称"),
+        ("model name", "fixture-model"),
         ("private message", "松果"),
         ("group message", "蓝鹭"),
         ("group draft", "本机草稿"),

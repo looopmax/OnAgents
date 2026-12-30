@@ -2,10 +2,14 @@
 //! receipt together. Pending work is never replayed from the database.
 mod conversations;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
+pub use conversations::inspection::INSPECTION_KIND;
 pub use conversations::remote::{DispatchItem, IncomingChat, CHAT_KIND};
 pub use conversations::settings::SETTINGS_KIND;
 pub fn account_message(kind: &str) -> bool {
-    matches!(kind, CHAT_KIND | GROUP_KIND | SETTINGS_KIND)
+    matches!(
+        kind,
+        CHAT_KIND | GROUP_KIND | SETTINGS_KIND | INSPECTION_KIND
+    )
 }
 mod device;
 pub use conversations::{ChatJob, ConversationStore, DesignJob};

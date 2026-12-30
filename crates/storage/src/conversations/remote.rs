@@ -178,10 +178,10 @@ pub(super) fn enqueue(
             kind,
             request,
             raw,
-            now().saturating_add(if kind == settings::SETTINGS_KIND {
-                settings::REQUEST_TTL
-            } else {
-                DEADLINE
+            now().saturating_add(match kind {
+                settings::SETTINGS_KIND => settings::REQUEST_TTL,
+                inspection::INSPECTION_KIND => inspection::REQUEST_TTL,
+                _ => DEADLINE,
             })
         ],
     )

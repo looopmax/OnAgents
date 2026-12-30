@@ -132,6 +132,26 @@ impl Host {
         };
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::INSPECTION_KIND {
+            if !SessionFile::load(&self.account_path)
+                .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            self.chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_inspection(owner, &roster, &from.id, &body, || {
+                    Some(inspection::report(
+                        &self.model,
+                        &self.model_provider,
+                        self.running.as_ref().map(|r| &r.worker),
+                        self.installing.is_some(),
+                    ))
+                })?;
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
         if msg.kind == onagents_storage::SETTINGS_KIND {
             let directory = self.group_directory()?;
             let changed = self

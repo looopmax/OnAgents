@@ -80,8 +80,12 @@ abstract class AccountTransport extends ForegroundTransport {
     final worker = _worker;
     final foreground = _foreground;
     if (_paused) throw const HarnessInactive();
-    if (command.operation == Operation.CONVERSATION) {
-      if (worker == null || worker.owner != command.conversation.owner) {
+    final inspecting = command.operation == Operation.INSPECT_HOST;
+    if (command.operation == Operation.CONVERSATION || inspecting) {
+      final owner = inspecting
+          ? command.inspection.owner
+          : command.conversation.owner;
+      if (worker == null || worker.owner != owner) {
         throw const HarnessInactive();
       }
       await worker.ensureOpen();
@@ -100,9 +104,11 @@ abstract class AccountTransport extends ForegroundTransport {
         reply.snapshot.hasDevice()) {
       _device = reply.snapshot.device.deepCopy();
       _worker?.start(_device!);
-    } else if (command.operation == Operation.CONVERSATION) {
+    } else if (command.operation == Operation.CONVERSATION || inspecting) {
       if (worker != _worker) throw const HarnessInactive();
-      if (command.conversation.action != ConversationAction.READ_CHAT) {
+      if (inspecting
+          ? command.inspection.action == InspectionAction.REQUEST_HOST_STATUS
+          : command.conversation.action != ConversationAction.READ_CHAT) {
         worker?.wake();
       }
     }

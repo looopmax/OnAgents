@@ -10,6 +10,7 @@ mod briefs;
 pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
+pub mod inspection;
 pub mod remote;
 pub mod settings;
 use groups::GroupDirectory;
@@ -269,6 +270,7 @@ impl ConversationStore {
         ).map_err(db)?;
         remote::initialize(&conn)?;
         settings::initialize(&conn)?;
+        inspection::initialize(&conn)?;
         conn.execute(
             "UPDATE chat_messages SET state=2,body=? WHERE state=1",
             [INTERRUPTED],

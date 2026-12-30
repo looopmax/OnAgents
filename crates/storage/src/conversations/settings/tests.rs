@@ -224,7 +224,7 @@ fn grants_do_not_transfer_to_another_device_or_survive_expiry_or_signout() {
                     .execute("UPDATE settings_grant SET expires=0", [])
                     .unwrap();
             }
-            "logout" => b.clear_remote_settings().unwrap(),
+            "logout" => b.clear_account_controls().unwrap(),
             "withdrawn" => directory.members.clear(),
             _ => directory.online.clear(),
         }
@@ -266,10 +266,10 @@ fn expired_round_trips_and_late_responses_cannot_resurrect_access() {
     assert!(request(&mut a, "notfresh", Some(next)).is_err());
     request(&mut a, "another", None).unwrap();
     assert!(!b.receive_settings(OWNER, &home(), "a", &pop(&a)).unwrap());
-    a.clear_remote_settings().unwrap();
+    a.clear_account_controls().unwrap();
     accept_reply(&mut a, &b);
     assert!(a.view(OWNER, THREAD, 0).unwrap().remote_settings.is_none());
     request(&mut a, "last", None).unwrap();
-    a.clear_remote_settings().unwrap();
+    a.clear_account_controls().unwrap();
     assert!(a.deliveries(OWNER, now()).unwrap().is_empty());
 }

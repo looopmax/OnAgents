@@ -63,10 +63,51 @@ class _ChatLink extends MemoryLink {
   AgentSettingsState onRead = AgentSettingsState.SETTINGS_EDITABLE;
   AgentSettingsState onWrite = AgentSettingsState.SETTINGS_SAVED;
   AgentSettingsResult? latestSettings;
+  final inspections = <InspectionAction>[];
+  bool statusAllowed = false;
+  int sharedFor = 0;
+  String inspectionId = '';
   Completer<Reply>? nextRead;
 
   @override
   Future<Reply> request(Command c) async {
+    if (c.operation == Operation.INSPECT_HOST) {
+      final op = c.inspection;
+      expect(op.owner, 'test-user');
+      expect(op.deviceId, 'owner');
+      expect(op.hostId, 'studio');
+      expect(c.hasConversation(), isFalse);
+      inspections.add(op.action);
+      final query = op.action == InspectionAction.REQUEST_HOST_STATUS;
+      if (query) inspectionId = c.commandId;
+      if (op.action == InspectionAction.SHARE_HOST_STATUS) sharedFor = 300;
+      if (op.action == InspectionAction.STOP_SHARING_HOST_STATUS) sharedFor = 0;
+      final state = inspectionId.isEmpty
+          ? InspectionState.INSPECTION_NONE
+          : query
+          ? InspectionState.INSPECTION_PENDING
+          : statusAllowed
+          ? InspectionState.INSPECTION_READY
+          : InspectionState.INSPECTION_DENIED;
+      return Reply(
+        version: protocolVersion,
+        inspection: InspectionResult(
+          deviceId: op.deviceId,
+          shareSeconds: sharedFor,
+          state: state,
+          requestId: inspectionId,
+          freshSeconds: 30,
+          report: state == InspectionState.INSPECTION_READY
+              ? HostReport(
+                  defaultModel: 'sample-model',
+                  apiDefault: true,
+                  apiConfigured: true,
+                  work: HostWork.WORK_GROUP,
+                )
+              : null,
+        ),
+      );
+    }
     if (c.operation != Operation.CONVERSATION) return super.request(c);
     final cmd = c.conversation;
     final thread = cmd.thread;
@@ -206,6 +247,117 @@ void main() {
   final remoteName = find.byKey(const ValueKey('remote-agent-name'));
   final permission = find.byKey(const ValueKey('allow-remote-settings'));
   final settings = find.byTooltip('智能体设置');
+  final query = find.byKey(const ValueKey('query-host-status'));
+  final shareStatus = find.byKey(const ValueKey('share-host-status'));
+
+  Future<void> openStatus(
+    WidgetTester t,
+    _ChatLink link, {
+    bool phone = false,
+  }) async {
+    link.snapshot.capabilities.hostInspection = true;
+    await _start(
+      t,
+      link,
+      size: phone ? const Size(390, 780) : const Size(1320, 860),
+    );
+    if (phone) await _tap(t, find.byTooltip('打开导航'));
+    await _tap(t, _settings);
+    await _tap(t, find.text('设备与 Harness').first);
+    await _tap(t, find.byKey(const ValueKey('settings-host-studio')));
+    expect(find.text('设备运行状态'), findsOneWidget);
+    expect(link.inspections, [InspectionAction.CHECK_HOST_STATUS]);
+  }
+
+  testWidgets(
+    'Host inspection is on demand with no automatic polling after a sample',
+    (t) async {
+      final link = _withRemoteEditor();
+      await openStatus(t, link);
+      expect(find.text('默认模型'), findsNothing);
+      await _tap(t, query);
+      await t.pump(const Duration(seconds: 1));
+      await t.pumpAndSettle();
+      expect(find.textContaining('对方未授权'), findsOneWidget);
+      expect(find.text('sample-model'), findsNothing);
+      link.statusAllowed = true;
+      await _tap(t, query);
+      await t.pump(const Duration(seconds: 1));
+      await t.pumpAndSettle();
+      expect(find.text('sample-model'), findsOneWidget);
+      expect(find.text('群聊回复'), findsOneWidget);
+      expect(
+        link.inspections.where(
+          (a) => a == InspectionAction.REQUEST_HOST_STATUS,
+        ),
+        hasLength(2),
+      );
+      final count = link.inspections.length;
+      await t.pump(const Duration(seconds: 31));
+      await t.pumpAndSettle();
+      expect(find.text('sample-model'), findsNothing);
+      expect(find.textContaining('状态已过期'), findsOneWidget);
+      expect(link.inspections, hasLength(count));
+      expect(link.last, 'remote/editor');
+      expect(link.sent, isEmpty);
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'sharing is separate from requesting and can be revoked while disconnected',
+    (t) async {
+      final link = _withRemoteEditor();
+      await openStatus(t, link);
+      await _tap(t, shareStatus);
+      expect(find.text('共享本机状态？'), findsOneWidget);
+      expect(link.sharedFor, 0);
+      await _tap(t, find.byTooltip('关闭').last);
+      expect(link.sharedFor, 0);
+      await _tap(t, shareStatus);
+      await _tap(t, find.text('允许查看 5 分钟'));
+      expect(link.sharedFor, 300);
+      expect(find.textContaining('已授权至'), findsOneWidget);
+      link.directory
+        ..ready = false
+        ..syncPaused = true;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(t.widget<TextButton>(query).onPressed, isNull);
+      await _tap(t, find.text('停止共享'));
+      expect(link.sharedFor, 0);
+      expect(link.inspections, [
+        InspectionAction.CHECK_HOST_STATUS,
+        InspectionAction.SHARE_HOST_STATUS,
+        InspectionAction.STOP_SHARING_HOST_STATUS,
+      ]);
+      expect(t.widget<OutlinedButton>(shareStatus).onPressed, isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'controller requests a report but cannot share and drops it when identity changes',
+    (t) async {
+      final link = _withRemoteEditor()..statusAllowed = true;
+      link.snapshot.capabilities
+        ..inference = false
+        ..accountLink = true;
+      await openStatus(t, link, phone: true);
+      expect(shareStatus, findsNothing);
+      await _tap(t, query);
+      await t.pump(const Duration(seconds: 1));
+      await t.pumpAndSettle();
+      expect(find.text('sample-model'), findsOneWidget);
+      link.directory.devices.single.hostId = 'replaced-identity';
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(find.text('sample-model'), findsNothing);
+      expect(t.widget<TextButton>(query).onPressed, isNull);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
 
   testWidgets(
     'editing is opt-in, cleared by hiding and never silently restored',
@@ -1318,6 +1470,7 @@ void main() {
       await t.pumpAndSettle();
       await _tap(t, find.text('会话与同步').first);
       expect(find.textContaining('未发送的草稿不会自动投递'), findsOneWidget);
+      expect(find.text('临时共享'), findsOneWidget);
       expect(find.text('跨设备编辑'), findsOneWidget);
       expect(find.text('默认关闭'), findsOneWidget);
       expect(find.text('加密中继'), findsNWidgets(2));

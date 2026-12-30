@@ -6,6 +6,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../collaboration/agents.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
+import 'host_inspection.dart';
 import 'model_overview.dart';
 import 'rows.dart';
 
@@ -33,7 +34,7 @@ enum SettingsSection {
     '设备与 Harness',
     LucideIcons.monitor,
     '查看运行状态与已关联的设备',
-    '设备名 本机服务 启动 停止 连接 在线 关联',
+    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权',
   ),
   models(
     '设备与智能体',
@@ -636,6 +637,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 other.details,
                 key: ValueKey('settings-host-${other.id}'),
                 value: other.status,
+                action:
+                    session.online &&
+                        session.view?.capabilities.hostInspection == true &&
+                        other.account != null
+                    ? () => showHostStatus(context, state, other.account!)
+                    : null,
                 valueColor: other.busy
                     ? amber
                     : other.online
@@ -749,6 +756,11 @@ class _SettingsPageState extends State<SettingsPage> {
               '远端私聊',
               '将发出的消息交给智能体所在设备。执行端保留最近八轮已完成的问答。',
               value: '加密中继',
+            ),
+            SettingsRow(
+              '设备运行状态',
+              '授权后的 5 分钟内，指定设备可查看默认模型、推理能力和当前工作类型。任务正文和密钥不会随状态发送。',
+              value: '临时共享',
             ),
             SettingsRow(
               '跨设备编辑',

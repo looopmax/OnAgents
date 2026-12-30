@@ -156,6 +156,7 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
         result.capabilities,
         Some(HostCapabilities {
             account_link: true,
+            host_inspection: true,
             conversations: true,
             ..Default::default()
         })

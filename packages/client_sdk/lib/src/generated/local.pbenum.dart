@@ -55,6 +55,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(19, _omitEnumNames ? '' : 'CONVERSATION');
   static const Operation ACCOUNT_LINK =
       Operation._(20, _omitEnumNames ? '' : 'ACCOUNT_LINK');
+  static const Operation INSPECT_HOST =
+      Operation._(21, _omitEnumNames ? '' : 'INSPECT_HOST');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -78,10 +80,11 @@ class Operation extends $pb.ProtobufEnum {
     MANAGE_HOSTS,
     CONVERSATION,
     ACCOUNT_LINK,
+    INSPECT_HOST,
   ];
 
   static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 20);
+      $pb.ProtobufEnum.$_initByValueList(values, 21);
   static Operation? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -403,6 +406,92 @@ class InstallStage extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const InstallStage._(super.value, super.name);
+}
+
+/// An inspection never selects a chat. The inspector names a device and
+/// pins the fingerprint from the current account directory.
+class InspectionAction extends $pb.ProtobufEnum {
+  static const InspectionAction CHECK_HOST_STATUS =
+      InspectionAction._(0, _omitEnumNames ? '' : 'CHECK_HOST_STATUS');
+  static const InspectionAction REQUEST_HOST_STATUS =
+      InspectionAction._(1, _omitEnumNames ? '' : 'REQUEST_HOST_STATUS');
+  static const InspectionAction SHARE_HOST_STATUS =
+      InspectionAction._(2, _omitEnumNames ? '' : 'SHARE_HOST_STATUS');
+  static const InspectionAction STOP_SHARING_HOST_STATUS =
+      InspectionAction._(3, _omitEnumNames ? '' : 'STOP_SHARING_HOST_STATUS');
+
+  static const $core.List<InspectionAction> values = <InspectionAction>[
+    CHECK_HOST_STATUS,
+    REQUEST_HOST_STATUS,
+    SHARE_HOST_STATUS,
+    STOP_SHARING_HOST_STATUS,
+  ];
+
+  static final $core.List<InspectionAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static InspectionAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const InspectionAction._(super.value, super.name);
+}
+
+class InspectionState extends $pb.ProtobufEnum {
+  static const InspectionState INSPECTION_NONE =
+      InspectionState._(0, _omitEnumNames ? '' : 'INSPECTION_NONE');
+  static const InspectionState INSPECTION_PENDING =
+      InspectionState._(1, _omitEnumNames ? '' : 'INSPECTION_PENDING');
+  static const InspectionState INSPECTION_READY =
+      InspectionState._(2, _omitEnumNames ? '' : 'INSPECTION_READY');
+  static const InspectionState INSPECTION_DENIED =
+      InspectionState._(3, _omitEnumNames ? '' : 'INSPECTION_DENIED');
+  static const InspectionState INSPECTION_EXPIRED =
+      InspectionState._(4, _omitEnumNames ? '' : 'INSPECTION_EXPIRED');
+
+  static const $core.List<InspectionState> values = <InspectionState>[
+    INSPECTION_NONE,
+    INSPECTION_PENDING,
+    INSPECTION_READY,
+    INSPECTION_DENIED,
+    INSPECTION_EXPIRED,
+  ];
+
+  static final $core.List<InspectionState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static InspectionState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const InspectionState._(super.value, super.name);
+}
+
+class HostWork extends $pb.ProtobufEnum {
+  static const HostWork WORK_IDLE =
+      HostWork._(0, _omitEnumNames ? '' : 'WORK_IDLE');
+  static const HostWork WORK_TASK =
+      HostWork._(1, _omitEnumNames ? '' : 'WORK_TASK');
+  static const HostWork WORK_CHAT =
+      HostWork._(2, _omitEnumNames ? '' : 'WORK_CHAT');
+  static const HostWork WORK_GROUP =
+      HostWork._(3, _omitEnumNames ? '' : 'WORK_GROUP');
+  static const HostWork WORK_COLLABORATION =
+      HostWork._(4, _omitEnumNames ? '' : 'WORK_COLLABORATION');
+  static const HostWork WORK_INSTALLING =
+      HostWork._(5, _omitEnumNames ? '' : 'WORK_INSTALLING');
+
+  static const $core.List<HostWork> values = <HostWork>[
+    WORK_IDLE,
+    WORK_TASK,
+    WORK_CHAT,
+    WORK_GROUP,
+    WORK_COLLABORATION,
+    WORK_INSTALLING,
+  ];
+
+  static final $core.List<HostWork?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static HostWork? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HostWork._(super.value, super.name);
 }
 
 /// Local account-scoped chat. No model keys, OAuth tokens, or filesystem

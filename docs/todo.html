@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-remote-settings">
+<html lang="zh-CN" data-edition="2026-12-30-host-inspection">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -349,10 +349,10 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">98</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">97</span></a>
 <h2><span>P0</span>核心协作</h2>
 <a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
-<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">4</span></a>
+<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">12</span></a>
 <a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">3</span></a>
 <h2><span>P1</span>运行与网络</h2>
@@ -388,7 +388,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
       <div class="kicker"><svg aria-hidden="true" class="icon"><use href="#i-flag"/></svg>本轮目标</div>
       <h2 id="goal">用同一 GitHub 账号连接两台设备</h2>
       <p>核对两端的智能体目录，<span>再验证私聊、群组和目标协作。</span></p>
-      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 22 项</span></button>
+      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 21 项</span></button>
     </div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
@@ -422,7 +422,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，98 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 138 项，97 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -440,7 +440,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">98</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">68</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">25</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">40</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">97</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">67</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">25</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">41</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -556,7 +556,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg></span>
   <div class="section-title"><h2 id="heading-host"><span class="module-name">设备与 Host</span><span class="priority p0">P0</span></h2><p class="desc">同一账号自动发现各台设备上的 Agent，真实设备仍需核对身份与归属。</p></div>
-  <div class="section-numbers"><span><span class="counter">7 / 11</span><span class="suffix"> 已完成</span></span><progress value="7" max="11" aria-label="设备与 Host已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">8 / 11</span><span class="suffix"> 已完成</span></span><progress value="8" max="11" aria-label="设备与 Host已完成"></progress></div>
 </header>
 <article class="task" data-id="HOST-01" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-HOST-01" checked></label>
@@ -608,13 +608,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="HOST-06" data-stage="1" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-HOST-06"></label>
+<article class="task" data-id="HOST-06" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-06" checked></label>
   <details>
-    <summary><span class="topic" id="t-HOST-06">远程管理 Host 和模型</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-06">远程管理 Host 和模型</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>查看推理能力、默认模型与正在执行的任务。远程操作需要明确授权，禁止读取设备的密钥值。</p>
-      <div class="sources"><span class="id">HOST-06</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>按设备临时授权 5 分钟，支持查看默认模型、推理能力和当前工作类型。未开放远端改模型或停机。</p><p><b>验收</b>查看推理能力、默认模型与正在执行的任务。远程操作需要明确授权，禁止读取设备的密钥值。</p>
+      <div class="sources"><span class="id">HOST-06</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/devices.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1900,7 +1900,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-14">演练 Linux 内测包升级和回滚</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已完成 0.6.0+11 → +12 → +11 的真实构建演练，重复安装 +12 被拒绝。12 项更新器测试通过。</p><p><b>验收</b>用预览公钥核验包和版本，临时工作区试启动后切换。损坏包、错误签名、运行中切换和版本重放必须失败。</p>
+      <p><b>现状</b>已完成 0.6.0+12 → +13 → +12 的真实构建演练，重复安装 +13 被拒绝。12 项更新器测试通过。</p><p><b>验收</b>用预览公钥核验包和版本，临时工作区试启动后切换。损坏包、错误签名、运行中切换和版本重放必须失败。</p>
       <div class="sources"><span class="id">SHIP-14</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1910,7 +1910,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-15">验证 Android 测试签名和升级约束</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>+12 三种架构均已验签。测试签名已更换，无法覆盖 +11 和更早版本。模拟器此前已验证同签升级 4008 → 4009，UID 和首次安装时间保持。</p><p><b>验收</b>对 ARMv7、ARM64、x86_64 逐一核验签名、版本、权限和回调，确保异签包与降级被系统拒绝。</p>
+      <p><b>现状</b>+13 三种架构均已验签。测试签名已更换，无法覆盖 +12 和更早版本。模拟器此前已验证同签升级 4008 → 4009，UID 和首次安装时间保持。</p><p><b>验收</b>对 ARMv7、ARM64、x86_64 逐一核验签名、版本、权限和回调，确保异签包与降级被系统拒绝。</p>
       <div class="sources"><span class="id">SHIP-15</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

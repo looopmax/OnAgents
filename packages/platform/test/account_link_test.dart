@@ -301,7 +301,15 @@ void main() {
         conversation: ConversationCommand(owner: 'user'),
       );
       await expectLater(port.request(op), throwsA(isA<HarnessInactive>()));
+      final status = Command(
+        version: 3,
+        operation: Operation.INSPECT_HOST,
+        inspection: InspectionCommand(owner: 'user'),
+      );
+      await expectLater(port.request(status), throwsA(isA<HarnessInactive>()));
       port.pauseSync();
+      status.inspection.owner = 'new';
+      await expectLater(port.request(status), throwsA(isA<HarnessInactive>()));
       op.conversation.owner = 'new';
       await expectLater(port.request(op), throwsA(isA<HarnessInactive>()));
     },

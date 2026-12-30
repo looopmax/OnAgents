@@ -205,6 +205,55 @@ void main() {
     },
   );
 
+  test(
+    'host inspection only accepts a dedicated reply for the selected device',
+    () async {
+      final port = _MemoryPort();
+      final inspect = HostInspector(port, 'owner');
+      final peer = AccountDevice(id: 'expected', hostId: 'certificate');
+      final report = InspectionResult(
+        deviceId: 'expected',
+        state: InspectionState.INSPECTION_READY,
+        report: HostReport(defaultModel: 'verified'),
+        freshSeconds: 30,
+      );
+      final reply = Reply(version: protocolVersion, inspection: report);
+      port.response = reply.writeToBuffer();
+      final result = await inspect.perform(
+        peer,
+        InspectionAction.CHECK_HOST_STATUS,
+      );
+      expect(result, report);
+      expect(port.commands.single.hasConversation(), isFalse);
+      expect(port.commands.single.inspection.hostId, 'certificate');
+      await expectLater(port.request(sync), throwsFormatException);
+      await expectLater(
+        inspect.perform(peer, InspectionAction.REQUEST_HOST_STATUS),
+        throwsA(isA<InspectionFailure>()),
+      );
+      for (final invalid in [
+        report.deepCopy()..deviceId = 'other',
+        report.deepCopy()..freshSeconds = 31,
+        report.deepCopy()..state = InspectionState.INSPECTION_DENIED,
+        report.deepCopy()..clearReport(),
+      ]) {
+        port.response = Reply(
+          version: protocolVersion,
+          inspection: invalid,
+        ).writeToBuffer();
+        await expectLater(
+          inspect.perform(peer, InspectionAction.CHECK_HOST_STATUS),
+          throwsA(isA<InspectionFailure>()),
+        );
+      }
+      port.response = (reply..snapshot = Snapshot()).writeToBuffer();
+      await expectLater(
+        inspect.perform(peer, InspectionAction.CHECK_HOST_STATUS),
+        throwsFormatException,
+      );
+    },
+  );
+
   test('a legacy listener is detected only by a read-only probe', () async {
     for (final version in [1, 2]) {
       final port = _MemoryPort()

@@ -68,8 +68,11 @@ impl ModelProviderConfig {
     }
 
     pub fn is_openai_ready(&self) -> bool {
-        self.is_openai()
-            && !self.base_url.trim().is_empty()
+        self.is_openai() && self.api_configured()
+    }
+
+    pub fn api_configured(&self) -> bool {
+        !self.base_url.trim().is_empty()
             && !self.model.trim().is_empty()
             && !self.api_key.trim().is_empty()
             && self.temperature.is_finite()

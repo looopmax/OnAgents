@@ -42,6 +42,7 @@ class Command extends $pb.GeneratedMessage {
     HostControl? hosts,
     ConversationCommand? conversation,
     LinkFrame? accountLink,
+    InspectionCommand? inspection,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -63,6 +64,7 @@ class Command extends $pb.GeneratedMessage {
     if (hosts != null) result.hosts = hosts;
     if (conversation != null) result.conversation = conversation;
     if (accountLink != null) result.accountLink = accountLink;
+    if (inspection != null) result.inspection = inspection;
     return result;
   }
 
@@ -106,6 +108,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ConversationCommand.create)
     ..aOM<LinkFrame>(19, _omitFieldNames ? '' : 'accountLink',
         subBuilder: LinkFrame.create)
+    ..aOM<InspectionCommand>(20, _omitFieldNames ? '' : 'inspection',
+        subBuilder: InspectionCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -302,6 +306,17 @@ class Command extends $pb.GeneratedMessage {
   void clearAccountLink() => $_clearField(19);
   @$pb.TagNumber(19)
   LinkFrame ensureAccountLink() => $_ensure(18);
+
+  @$pb.TagNumber(20)
+  InspectionCommand get inspection => $_getN(19);
+  @$pb.TagNumber(20)
+  set inspection(InspectionCommand value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasInspection() => $_has(19);
+  @$pb.TagNumber(20)
+  void clearInspection() => $_clearField(20);
+  @$pb.TagNumber(20)
+  InspectionCommand ensureInspection() => $_ensure(19);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3144,6 +3159,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? nearbyDiscovery,
     $core.bool? conversations,
     $core.bool? accountLink,
+    $core.bool? hostInspection,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3151,6 +3167,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (nearbyDiscovery != null) result.nearbyDiscovery = nearbyDiscovery;
     if (conversations != null) result.conversations = conversations;
     if (accountLink != null) result.accountLink = accountLink;
+    if (hostInspection != null) result.hostInspection = hostInspection;
     return result;
   }
 
@@ -3173,6 +3190,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(3, _omitFieldNames ? '' : 'nearbyDiscovery')
     ..aOB(4, _omitFieldNames ? '' : 'conversations')
     ..aOB(5, _omitFieldNames ? '' : 'accountLink')
+    ..aOB(6, _omitFieldNames ? '' : 'hostInspection')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3238,6 +3256,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasAccountLink() => $_has(4);
   @$pb.TagNumber(5)
   void clearAccountLink() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get hostInspection => $_getBF(5);
+  @$pb.TagNumber(6)
+  set hostInspection($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasHostInspection() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearHostInspection() => $_clearField(6);
 }
 
 class Snapshot extends $pb.GeneratedMessage {
@@ -3505,6 +3532,7 @@ class Reply extends $pb.GeneratedMessage {
     $core.bool? stopping,
     ConversationView? conversation,
     LinkState? accountLink,
+    InspectionResult? inspection,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -3513,6 +3541,7 @@ class Reply extends $pb.GeneratedMessage {
     if (stopping != null) result.stopping = stopping;
     if (conversation != null) result.conversation = conversation;
     if (accountLink != null) result.accountLink = accountLink;
+    if (inspection != null) result.inspection = inspection;
     return result;
   }
 
@@ -3539,6 +3568,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: ConversationView.create)
     ..aOM<LinkState>(6, _omitFieldNames ? '' : 'accountLink',
         subBuilder: LinkState.create)
+    ..aOM<InspectionResult>(7, _omitFieldNames ? '' : 'inspection',
+        subBuilder: InspectionResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3618,6 +3649,347 @@ class Reply extends $pb.GeneratedMessage {
   void clearAccountLink() => $_clearField(6);
   @$pb.TagNumber(6)
   LinkState ensureAccountLink() => $_ensure(5);
+
+  @$pb.TagNumber(7)
+  InspectionResult get inspection => $_getN(6);
+  @$pb.TagNumber(7)
+  set inspection(InspectionResult value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasInspection() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearInspection() => $_clearField(7);
+  @$pb.TagNumber(7)
+  InspectionResult ensureInspection() => $_ensure(6);
+}
+
+class InspectionCommand extends $pb.GeneratedMessage {
+  factory InspectionCommand({
+    $core.String? owner,
+    $core.String? deviceId,
+    $core.String? hostId,
+    InspectionAction? action,
+  }) {
+    final result = create();
+    if (owner != null) result.owner = owner;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (hostId != null) result.hostId = hostId;
+    if (action != null) result.action = action;
+    return result;
+  }
+
+  InspectionCommand._();
+
+  factory InspectionCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InspectionCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InspectionCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'owner')
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'hostId')
+    ..aE<InspectionAction>(4, _omitFieldNames ? '' : 'action',
+        enumValues: InspectionAction.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectionCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectionCommand copyWith(void Function(InspectionCommand) updates) =>
+      super.copyWith((message) => updates(message as InspectionCommand))
+          as InspectionCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InspectionCommand create() => InspectionCommand._();
+  @$core.override
+  InspectionCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InspectionCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InspectionCommand>(create);
+  static InspectionCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get owner => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set owner($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOwner() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOwner() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get hostId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set hostId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHostId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHostId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  InspectionAction get action => $_getN(3);
+  @$pb.TagNumber(4)
+  set action(InspectionAction value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAction() => $_clearField(4);
+}
+
+/// A strict projection. Never include the Snapshot, provider configuration,
+/// task identifiers, prompts, profile names, URLs, file paths or credentials.
+class HostReport extends $pb.GeneratedMessage {
+  factory HostReport({
+    $core.String? defaultModel,
+    $core.bool? apiDefault,
+    $core.bool? apiConfigured,
+    $core.bool? localSupported,
+    $core.bool? localReady,
+    HostWork? work,
+  }) {
+    final result = create();
+    if (defaultModel != null) result.defaultModel = defaultModel;
+    if (apiDefault != null) result.apiDefault = apiDefault;
+    if (apiConfigured != null) result.apiConfigured = apiConfigured;
+    if (localSupported != null) result.localSupported = localSupported;
+    if (localReady != null) result.localReady = localReady;
+    if (work != null) result.work = work;
+    return result;
+  }
+
+  HostReport._();
+
+  factory HostReport.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory HostReport.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'HostReport',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'defaultModel')
+    ..aOB(2, _omitFieldNames ? '' : 'apiDefault')
+    ..aOB(3, _omitFieldNames ? '' : 'apiConfigured')
+    ..aOB(4, _omitFieldNames ? '' : 'localSupported')
+    ..aOB(5, _omitFieldNames ? '' : 'localReady')
+    ..aE<HostWork>(6, _omitFieldNames ? '' : 'work',
+        enumValues: HostWork.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostReport clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  HostReport copyWith(void Function(HostReport) updates) =>
+      super.copyWith((message) => updates(message as HostReport)) as HostReport;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static HostReport create() => HostReport._();
+  @$core.override
+  HostReport createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static HostReport getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<HostReport>(create);
+  static HostReport? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get defaultModel => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set defaultModel($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDefaultModel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDefaultModel() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get apiDefault => $_getBF(1);
+  @$pb.TagNumber(2)
+  set apiDefault($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasApiDefault() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearApiDefault() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get apiConfigured => $_getBF(2);
+  @$pb.TagNumber(3)
+  set apiConfigured($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasApiConfigured() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearApiConfigured() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get localSupported => $_getBF(3);
+  @$pb.TagNumber(4)
+  set localSupported($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLocalSupported() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLocalSupported() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get localReady => $_getBF(4);
+  @$pb.TagNumber(5)
+  set localReady($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLocalReady() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLocalReady() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  HostWork get work => $_getN(5);
+  @$pb.TagNumber(6)
+  set work(HostWork value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasWork() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearWork() => $_clearField(6);
+}
+
+class InspectionResult extends $pb.GeneratedMessage {
+  factory InspectionResult({
+    $core.String? deviceId,
+    $core.int? shareSeconds,
+    $core.String? requestId,
+    InspectionState? state,
+    HostReport? report,
+    $core.int? freshSeconds,
+  }) {
+    final result = create();
+    if (deviceId != null) result.deviceId = deviceId;
+    if (shareSeconds != null) result.shareSeconds = shareSeconds;
+    if (requestId != null) result.requestId = requestId;
+    if (state != null) result.state = state;
+    if (report != null) result.report = report;
+    if (freshSeconds != null) result.freshSeconds = freshSeconds;
+    return result;
+  }
+
+  InspectionResult._();
+
+  factory InspectionResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InspectionResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InspectionResult',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'deviceId')
+    ..aI(2, _omitFieldNames ? '' : 'shareSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'requestId')
+    ..aE<InspectionState>(4, _omitFieldNames ? '' : 'state',
+        enumValues: InspectionState.values)
+    ..aOM<HostReport>(5, _omitFieldNames ? '' : 'report',
+        subBuilder: HostReport.create)
+    ..aI(6, _omitFieldNames ? '' : 'freshSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectionResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectionResult copyWith(void Function(InspectionResult) updates) =>
+      super.copyWith((message) => updates(message as InspectionResult))
+          as InspectionResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InspectionResult create() => InspectionResult._();
+  @$core.override
+  InspectionResult createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InspectionResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InspectionResult>(create);
+  static InspectionResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get deviceId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set deviceId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDeviceId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDeviceId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get shareSeconds => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set shareSeconds($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasShareSeconds() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearShareSeconds() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get requestId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set requestId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRequestId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRequestId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  InspectionState get state => $_getN(3);
+  @$pb.TagNumber(4)
+  set state(InspectionState value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasState() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearState() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  HostReport get report => $_getN(4);
+  @$pb.TagNumber(5)
+  set report(HostReport value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasReport() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearReport() => $_clearField(5);
+  @$pb.TagNumber(5)
+  HostReport ensureReport() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  $core.int get freshSeconds => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set freshSeconds($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasFreshSeconds() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearFreshSeconds() => $_clearField(6);
 }
 
 class ChatAgent extends $pb.GeneratedMessage {

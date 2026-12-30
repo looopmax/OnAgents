@@ -1,5 +1,6 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
+mod inspection;
 mod review;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
@@ -342,13 +343,12 @@ impl Host {
             nearby_discovery: true,
             conversations: true,
             account_link: false,
+            host_inspection: true,
         });
         view.hosts = Some(self.directory());
         view.local_model = Some(model.clone());
         view.api_default = self.model_provider.is_openai();
-        let mut api = self.model_provider.clone();
-        api.mode = "openai".into();
-        view.api_ready = api.is_openai_ready();
+        view.api_ready = self.model_provider.api_configured();
         if self.model_provider.is_openai() {
             let ready = self.model_provider.is_openai_ready();
             model.set_stage(if ready {
@@ -586,7 +586,7 @@ impl Host {
         self.coord.reset_account();
         self.bridge_sync.reset_account();
         if let Ok(store) = &mut self.chats {
-            store.clear_remote_settings()?;
+            store.clear_account_controls()?;
         }
         self.retry_inbox_at = Instant::now();
         self.next_chat_check = Instant::now();
@@ -1220,6 +1220,9 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some((op, digest)) = request.inspection()? {
+            return self.inspect(op, &cmd.command_id, digest);
+        }
         if let Some((op, digest)) = request.conversation()? {
             return self.conversation(op, &cmd.command_id, digest).await;
         }

@@ -25,6 +25,7 @@ enum Operation {
   MANAGE_HOSTS = 18; // Owner-only local IPC. Never accepted by the peer endpoint.
   CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
   ACCOUNT_LINK = 20; // Local foreground adapter only. Never a peer or model command.
+  INSPECT_HOST = 21; // Local owner only. No remote control or task dispatch.
 }
 message Command {
   uint32 version = 1;
@@ -46,6 +47,7 @@ message Command {
   HostControl hosts = 17; // Only for MANAGE_HOSTS.
   ConversationCommand conversation = 18;
   LinkFrame account_link = 19;
+  InspectionCommand inspection = 20;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -352,6 +354,7 @@ message HostCapabilities {
   bool nearby_discovery = 3;
   bool conversations = 4;
   bool account_link = 5; // Platform owns authenticated HTTP for this adapter.
+  bool host_inspection = 6; // Ask another Host. Only executing Hosts can grant access.
 }
 message Snapshot {
   Member member = 1;
@@ -379,6 +382,55 @@ message Reply {
   bool stopping = 4;
   ConversationView conversation = 5;
   LinkState account_link = 6;
+  InspectionResult inspection = 7;
+}
+
+// An inspection never selects a chat. The inspector names a device and
+// pins the fingerprint from the current account directory.
+enum InspectionAction {
+  CHECK_HOST_STATUS = 0; // Read the local exchange only, no network.
+  REQUEST_HOST_STATUS = 1;
+  SHARE_HOST_STATUS = 2; // Grant the named peer five minutes of read access.
+  STOP_SHARING_HOST_STATUS = 3;
+}
+message InspectionCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3;
+  InspectionAction action = 4;
+}
+enum InspectionState {
+  INSPECTION_NONE = 0;
+  INSPECTION_PENDING = 1;
+  INSPECTION_READY = 2;
+  INSPECTION_DENIED = 3;
+  INSPECTION_EXPIRED = 4;
+}
+enum HostWork {
+  WORK_IDLE = 0;
+  WORK_TASK = 1;
+  WORK_CHAT = 2;
+  WORK_GROUP = 3;
+  WORK_COLLABORATION = 4;
+  WORK_INSTALLING = 5;
+}
+// A strict projection. Never include the Snapshot, provider configuration,
+// task identifiers, prompts, profile names, URLs, file paths or credentials.
+message HostReport {
+  string default_model = 1;
+  bool api_default = 2;
+  bool api_configured = 3;
+  bool local_supported = 4;
+  bool local_ready = 5;
+  HostWork work = 6;
+}
+message InspectionResult {
+  string device_id = 1;
+  uint32 share_seconds = 2; // This Host's remaining grant to the named peer.
+  string request_id = 3;
+  InspectionState state = 4;
+  HostReport report = 5;
+  uint32 fresh_seconds = 6;
 }
 
 // Local account-scoped chat. No model keys, OAuth tokens, or filesystem

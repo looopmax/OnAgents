@@ -3,7 +3,8 @@
 #![forbid(unsafe_code)]
 use onagents_core::{
     wire::{
-        Command, ConversationAction, ConversationCommand, HostControl, LinkFrame, Operation, Reply,
+        Command, ConversationAction, ConversationCommand, HostControl, InspectionCommand,
+        LinkFrame, Operation, Reply,
     },
     PROTOCOL_VERSION,
 };
@@ -38,6 +39,29 @@ impl Request {
 
     pub fn command(&self) -> &Command {
         &self.command
+    }
+
+    /// Host inspection is a local owner command, never an agent tool.
+    pub fn inspection(&self) -> Result<Option<(&InspectionCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::InspectHost as i32 && cmd.inspection.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.inspection.as_ref().ok_or("缺少设备操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::InspectHost as i32,
+                    inspection: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的设备状态操作。".into());
+        }
+        Ok(Some((op, &self.digest)))
     }
 
     /// Only foreground adapters may consume this operation. It is mutually
@@ -190,6 +214,28 @@ mod tests {
         let b = Request::decode(&bytes).unwrap();
         assert_eq!(a.command(), b.command());
         assert_ne!(a.digest, b.digest);
+    }
+
+    #[test]
+    fn inspection_cannot_also_dispatch_or_mix_with_chat() {
+        let parse = |cmd: &Command| Request::decode(&cmd.encode_to_vec()).unwrap();
+        let mut cmd = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::InspectHost as i32,
+            inspection: Some(InspectionCommand::default()),
+            command_id: "id".into(),
+            ..Default::default()
+        };
+        assert!(parse(&cmd).inspection().unwrap().is_some());
+        cmd.text = "unrelated".into();
+        assert!(parse(&cmd).inspection().is_err());
+        cmd.text.clear();
+        cmd.conversation = Some(ConversationCommand::default());
+        assert!(parse(&cmd).inspection().is_err());
+        assert!(parse(&cmd).conversation().is_err());
+        cmd.conversation = None;
+        cmd.set_operation(Operation::Start);
+        assert!(parse(&cmd).inspection().is_err());
     }
 
     #[test]

@@ -111,7 +111,7 @@ impl Mobile {
                             Some(ConversationStore::open(&dir.join("conversations.sqlite3"))?);
                     }
                     if let (Some(previous), Some(db)) = (&self.controller, &mut self.chats) {
-                        db.clear_remote_settings()?;
+                        db.clear_account_controls()?;
                         if previous.owner() != next.owner() {
                             db.stop_account_goals(previous.owner())?;
                         }
@@ -131,6 +131,24 @@ impl Mobile {
                 return Ok(Reply {
                     version: PROTOCOL_VERSION,
                     account_link: Some(state),
+                    ..Default::default()
+                });
+            }
+            if let Some((op, digest)) = request.inspection()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() {
+                    return Err("设备所属账户已切换。".into());
+                }
+                let db = self.chats.as_mut().ok_or("无法访问设备状态。")?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    inspection: Some(db.inspect_host(
+                        op,
+                        &request.command().command_id,
+                        digest,
+                        &link.view(),
+                        false,
+                    )?),
                     ..Default::default()
                 });
             }
@@ -209,6 +227,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
             let mut snapshot = harness.snapshot(work.selected, work.offset, None)?;
             snapshot.capabilities = Some(HostCapabilities {
                 account_link: true,
+                host_inspection: true,
                 conversations: true,
                 ..Default::default()
             });

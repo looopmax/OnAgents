@@ -60,6 +60,7 @@ abstract class BinaryTransport implements LocalTransport {
               reply.hasSnapshot(),
               reply.hasConversation(),
               reply.hasAccountLink(),
+              reply.hasInspection(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
@@ -68,6 +69,9 @@ abstract class BinaryTransport implements LocalTransport {
         (reply.error.isEmpty &&
             reply.hasAccountLink() !=
                 (command.operation == Operation.ACCOUNT_LINK)) ||
+        (reply.error.isEmpty &&
+            reply.hasInspection() !=
+                (command.operation == Operation.INSPECT_HOST)) ||
         (reply.error.isEmpty &&
             reply.hasConversation() !=
                 (command.operation == Operation.CONVERSATION))) {

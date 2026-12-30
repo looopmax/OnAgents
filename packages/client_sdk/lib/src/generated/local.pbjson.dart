@@ -39,6 +39,7 @@ const Operation$json = {
     {'1': 'MANAGE_HOSTS', '2': 18},
     {'1': 'CONVERSATION', '2': 19},
     {'1': 'ACCOUNT_LINK', '2': 20},
+    {'1': 'INSPECT_HOST', '2': 21},
   ],
 };
 
@@ -50,7 +51,7 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
     'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
-    'TlRfTElOSxAU');
+    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAV');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -231,6 +232,60 @@ const InstallStage$json = {
 final $typed_data.Uint8List installStageDescriptor = $convert.base64Decode(
     'CgxJbnN0YWxsU3RhZ2USCwoHTUlTU0lORxAAEg8KC0RPV05MT0FESU5HEAESCwoHQ09QWUlORx'
     'ACEg0KCVZFUklGWUlORxADEgsKB1RFU1RJTkcQBBIJCgVSRUFEWRAF');
+
+@$core.Deprecated('Use inspectionActionDescriptor instead')
+const InspectionAction$json = {
+  '1': 'InspectionAction',
+  '2': [
+    {'1': 'CHECK_HOST_STATUS', '2': 0},
+    {'1': 'REQUEST_HOST_STATUS', '2': 1},
+    {'1': 'SHARE_HOST_STATUS', '2': 2},
+    {'1': 'STOP_SHARING_HOST_STATUS', '2': 3},
+  ],
+};
+
+/// Descriptor for `InspectionAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List inspectionActionDescriptor = $convert.base64Decode(
+    'ChBJbnNwZWN0aW9uQWN0aW9uEhUKEUNIRUNLX0hPU1RfU1RBVFVTEAASFwoTUkVRVUVTVF9IT1'
+    'NUX1NUQVRVUxABEhUKEVNIQVJFX0hPU1RfU1RBVFVTEAISHAoYU1RPUF9TSEFSSU5HX0hPU1Rf'
+    'U1RBVFVTEAM=');
+
+@$core.Deprecated('Use inspectionStateDescriptor instead')
+const InspectionState$json = {
+  '1': 'InspectionState',
+  '2': [
+    {'1': 'INSPECTION_NONE', '2': 0},
+    {'1': 'INSPECTION_PENDING', '2': 1},
+    {'1': 'INSPECTION_READY', '2': 2},
+    {'1': 'INSPECTION_DENIED', '2': 3},
+    {'1': 'INSPECTION_EXPIRED', '2': 4},
+  ],
+};
+
+/// Descriptor for `InspectionState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List inspectionStateDescriptor = $convert.base64Decode(
+    'Cg9JbnNwZWN0aW9uU3RhdGUSEwoPSU5TUEVDVElPTl9OT05FEAASFgoSSU5TUEVDVElPTl9QRU'
+    '5ESU5HEAESFAoQSU5TUEVDVElPTl9SRUFEWRACEhUKEUlOU1BFQ1RJT05fREVOSUVEEAMSFgoS'
+    'SU5TUEVDVElPTl9FWFBJUkVEEAQ=');
+
+@$core.Deprecated('Use hostWorkDescriptor instead')
+const HostWork$json = {
+  '1': 'HostWork',
+  '2': [
+    {'1': 'WORK_IDLE', '2': 0},
+    {'1': 'WORK_TASK', '2': 1},
+    {'1': 'WORK_CHAT', '2': 2},
+    {'1': 'WORK_GROUP', '2': 3},
+    {'1': 'WORK_COLLABORATION', '2': 4},
+    {'1': 'WORK_INSTALLING', '2': 5},
+  ],
+};
+
+/// Descriptor for `HostWork`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List hostWorkDescriptor = $convert.base64Decode(
+    'CghIb3N0V29yaxINCglXT1JLX0lETEUQABINCglXT1JLX1RBU0sQARINCglXT1JLX0NIQVQQAh'
+    'IOCgpXT1JLX0dST1VQEAMSFgoSV09SS19DT0xMQUJPUkFUSU9OEAQSEwoPV09SS19JTlNUQUxM'
+    'SU5HEAU=');
 
 @$core.Deprecated('Use conversationActionDescriptor instead')
 const ConversationAction$json = {
@@ -460,6 +515,14 @@ const Command$json = {
       '6': '.onagents.local.v3.LinkFrame',
       '10': 'accountLink'
     },
+    {
+      '1': 'inspection',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InspectionCommand',
+      '10': 'inspection'
+    },
   ],
 };
 
@@ -478,7 +541,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQSNAoFaG9zdHMYESABKAsyHi5vbmFnZW50cy5sb2NhbC'
     '52My5Ib3N0Q29udHJvbFIFaG9zdHMSSgoMY29udmVyc2F0aW9uGBIgASgLMiYub25hZ2VudHMu'
     'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9uEj8KDGFjY291bnRfbG'
-    'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbms=');
+    'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbmsSRAoK'
+    'aW5zcGVjdGlvbhgUIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25Db21tYW5kUg'
+    'ppbnNwZWN0aW9u');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1241,6 +1306,7 @@ const HostCapabilities$json = {
     {'1': 'nearby_discovery', '3': 3, '4': 1, '5': 8, '10': 'nearbyDiscovery'},
     {'1': 'conversations', '3': 4, '4': 1, '5': 8, '10': 'conversations'},
     {'1': 'account_link', '3': 5, '4': 1, '5': 8, '10': 'accountLink'},
+    {'1': 'host_inspection', '3': 6, '4': 1, '5': 8, '10': 'hostInspection'},
   ],
 };
 
@@ -1249,7 +1315,8 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'ChBIb3N0Q2FwYWJpbGl0aWVzEhwKCWluZmVyZW5jZRgBIAEoCFIJaW5mZXJlbmNlEikKEG1vZG'
     'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
     'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
-    'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5r');
+    'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
+    'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24=');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -1421,6 +1488,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.LinkState',
       '10': 'accountLink'
     },
+    {
+      '1': 'inspection',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InspectionResult',
+      '10': 'inspection'
+    },
   ],
 };
 
@@ -1431,7 +1506,95 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'dBIaCghzdG9wcGluZxgEIAEoCFIIc3RvcHBpbmcSRwoMY29udmVyc2F0aW9uGAUgASgLMiMub2'
     '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9uEj8KDGFjY291'
     'bnRfbGluaxgGIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtTdGF0ZVILYWNjb3VudExpbm'
-    's=');
+    'sSQwoKaW5zcGVjdGlvbhgHIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25SZXN1'
+    'bHRSCmluc3BlY3Rpb24=');
+
+@$core.Deprecated('Use inspectionCommandDescriptor instead')
+const InspectionCommand$json = {
+  '1': 'InspectionCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'action',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.InspectionAction',
+      '10': 'action'
+    },
+  ],
+};
+
+/// Descriptor for `InspectionCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List inspectionCommandDescriptor = $convert.base64Decode(
+    'ChFJbnNwZWN0aW9uQ29tbWFuZBIUCgVvd25lchgBIAEoCVIFb3duZXISGwoJZGV2aWNlX2lkGA'
+    'IgASgJUghkZXZpY2VJZBIXCgdob3N0X2lkGAMgASgJUgZob3N0SWQSOwoGYWN0aW9uGAQgASgO'
+    'MiMub25hZ2VudHMubG9jYWwudjMuSW5zcGVjdGlvbkFjdGlvblIGYWN0aW9u');
+
+@$core.Deprecated('Use hostReportDescriptor instead')
+const HostReport$json = {
+  '1': 'HostReport',
+  '2': [
+    {'1': 'default_model', '3': 1, '4': 1, '5': 9, '10': 'defaultModel'},
+    {'1': 'api_default', '3': 2, '4': 1, '5': 8, '10': 'apiDefault'},
+    {'1': 'api_configured', '3': 3, '4': 1, '5': 8, '10': 'apiConfigured'},
+    {'1': 'local_supported', '3': 4, '4': 1, '5': 8, '10': 'localSupported'},
+    {'1': 'local_ready', '3': 5, '4': 1, '5': 8, '10': 'localReady'},
+    {
+      '1': 'work',
+      '3': 6,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HostWork',
+      '10': 'work'
+    },
+  ],
+};
+
+/// Descriptor for `HostReport`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List hostReportDescriptor = $convert.base64Decode(
+    'CgpIb3N0UmVwb3J0EiMKDWRlZmF1bHRfbW9kZWwYASABKAlSDGRlZmF1bHRNb2RlbBIfCgthcG'
+    'lfZGVmYXVsdBgCIAEoCFIKYXBpRGVmYXVsdBIlCg5hcGlfY29uZmlndXJlZBgDIAEoCFINYXBp'
+    'Q29uZmlndXJlZBInCg9sb2NhbF9zdXBwb3J0ZWQYBCABKAhSDmxvY2FsU3VwcG9ydGVkEh8KC2'
+    'xvY2FsX3JlYWR5GAUgASgIUgpsb2NhbFJlYWR5Ei8KBHdvcmsYBiABKA4yGy5vbmFnZW50cy5s'
+    'b2NhbC52My5Ib3N0V29ya1IEd29yaw==');
+
+@$core.Deprecated('Use inspectionResultDescriptor instead')
+const InspectionResult$json = {
+  '1': 'InspectionResult',
+  '2': [
+    {'1': 'device_id', '3': 1, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'share_seconds', '3': 2, '4': 1, '5': 13, '10': 'shareSeconds'},
+    {'1': 'request_id', '3': 3, '4': 1, '5': 9, '10': 'requestId'},
+    {
+      '1': 'state',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.InspectionState',
+      '10': 'state'
+    },
+    {
+      '1': 'report',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HostReport',
+      '10': 'report'
+    },
+    {'1': 'fresh_seconds', '3': 6, '4': 1, '5': 13, '10': 'freshSeconds'},
+  ],
+};
+
+/// Descriptor for `InspectionResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List inspectionResultDescriptor = $convert.base64Decode(
+    'ChBJbnNwZWN0aW9uUmVzdWx0EhsKCWRldmljZV9pZBgBIAEoCVIIZGV2aWNlSWQSIwoNc2hhcm'
+    'Vfc2Vjb25kcxgCIAEoDVIMc2hhcmVTZWNvbmRzEh0KCnJlcXVlc3RfaWQYAyABKAlSCXJlcXVl'
+    'c3RJZBI4CgVzdGF0ZRgEIAEoDjIiLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25TdGF0ZV'
+    'IFc3RhdGUSNQoGcmVwb3J0GAUgASgLMh0ub25hZ2VudHMubG9jYWwudjMuSG9zdFJlcG9ydFIG'
+    'cmVwb3J0EiMKDWZyZXNoX3NlY29uZHMYBiABKA1SDGZyZXNoU2Vjb25kcw==');
 
 @$core.Deprecated('Use chatAgentDescriptor instead')
 const ChatAgent$json = {
