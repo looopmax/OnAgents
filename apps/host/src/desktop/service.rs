@@ -43,7 +43,7 @@ enum Worker {
         job: Box<onagents_storage::IncomingChat>,
         ticket: TextTicket,
     },
-    Workspace(Ticket),
+    Workspace(Ticket, Box<ModelProviderConfig>),
     Conversation {
         job: Box<ChatJob>,
         ticket: TextTicket,
@@ -90,6 +90,8 @@ pub struct Host {
     provider_path: PathBuf,
     provider_stamp: Option<(std::time::SystemTime, u64)>,
     next_provider_check: Instant,
+    provider_revision: u64,
+    provider_epoch: std::time::SystemTime,
     running: Option<Run>,
     discovery: Option<Discovery>,
     links: Result<Links, String>,
@@ -202,6 +204,8 @@ impl Host {
             provider_path: dir.join("model-provider.json"),
             provider_stamp: file_stamp(&dir.join("model-provider.json")),
             next_provider_check: Instant::now(),
+            provider_revision: 0,
+            provider_epoch: std::time::SystemTime::now(),
             model: model::status(&dir),
             dir,
             running: None,
@@ -245,7 +249,13 @@ impl Host {
             call,
             remaining,
         } = invocation;
-        self.launch_worker(Worker::Workspace(ticket), call, remaining)
+        let provider = self.model_provider.clone();
+        self.launch_with_provider(
+            Worker::Workspace(ticket, Box::new(provider.clone())),
+            call,
+            remaining,
+            provider,
+        )
     }
 
     fn launch_worker(&mut self, worker: Worker, call: Call, remaining: Duration) {
@@ -259,7 +269,7 @@ impl Host {
         remaining: Duration,
         provider_cfg: ModelProviderConfig,
     ) {
-        let preview = matches!(worker, Worker::Workspace(_) | Worker::Conversation { .. });
+        let preview = matches!(worker, Worker::Workspace(..) | Worker::Conversation { .. });
         let model = self.dir.join(model::ACTIVE);
         let (output, partial) = watch::channel(String::new());
         let handle = tokio::spawn(async move {
@@ -322,7 +332,7 @@ impl Host {
 
     fn snapshot(&self, id: u32, offset: u32) -> Result<Snapshot, String> {
         let mut view = if let Some(Run {
-            worker: Worker::Workspace(ticket),
+            worker: Worker::Workspace(ticket, _),
             partial,
             ..
         }) = &self.running
@@ -347,9 +357,11 @@ impl Host {
             conversations: true,
             account_link: false,
             host_inspection: true,
+            task_tools: true,
         });
         view.hosts = Some(self.directory());
         view.local_model = Some(model.clone());
+        view.task_recipient = Some(self.task_recipient());
         view.api_default = self.model_provider.is_openai();
         view.api_ready = self.model_provider.api_configured();
         if self.model_provider.is_openai() {
@@ -461,7 +473,7 @@ impl Host {
                         }
                     }
                 }
-                Worker::Workspace(_) => {}
+                Worker::Workspace(..) => {}
             }
         }
     }
@@ -542,8 +554,60 @@ impl Host {
         if stamp == self.provider_stamp {
             return;
         }
+        self.refresh_provider(stamp);
+    }
+
+    fn refresh_provider(&mut self, stamp: Option<(std::time::SystemTime, u64)>) {
         self.provider_stamp = stamp;
-        self.model_provider = ModelProviderConfig::load(&self.provider_path);
+        let next = ModelProviderConfig::load(&self.provider_path);
+        if next != self.model_provider {
+            self.provider_revision = self.provider_revision.wrapping_add(1);
+            self.model_provider = next;
+        }
+    }
+
+    fn task_recipient(&self) -> TaskRecipient {
+        // An opaque configuration revision, never derived from a credential,
+        // URL or prompt. Restarting the Host also invalidates open dialogs.
+        let revision = format!(
+            "{}|{:?}|{}|{}",
+            self.device.id,
+            self.provider_epoch,
+            std::process::id(),
+            self.provider_revision
+        );
+        let external = self.model_provider.is_openai();
+        let label = if external {
+            reqwest::Url::parse(&self.model_provider.chat_url())
+                .ok()
+                .filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
+                .map(|u| u.origin().ascii_serialization())
+                .unwrap_or_else(|| "未配置的模型接口".into())
+        } else {
+            "本机模型".into()
+        };
+        TaskRecipient {
+            binding: format!("{:x}", Sha256::digest(revision)),
+            label,
+            external,
+        }
+    }
+
+    fn check_task_recipient(&mut self, cmd: &Command) -> Result<(), String> {
+        if !cmd.operation().may_run_task() {
+            return Ok(());
+        }
+        // Read through the periodic cache before touching a selected file.
+        // Atomic replacements can keep the same mtime and byte length.
+        self.refresh_provider(file_stamp(&self.provider_path));
+        let required = cmd.tools.is_some()
+            || (cmd.operation() == Operation::Approve && self.model_provider.is_openai());
+        if (required || !cmd.expected_recipient.is_empty())
+            && cmd.expected_recipient != self.task_recipient().binding
+        {
+            return Err("模型接收方已变化或客户端版本过旧，请刷新并核对接收方后重试。".into());
+        }
+        Ok(())
     }
 
     async fn refresh_account(&mut self) -> Result<(), String> {
@@ -998,9 +1062,17 @@ impl Host {
                         }
                     }
                 }
-                Worker::Workspace(ticket) => {
-                    if let Some(invocation) = self.harness.advance(ticket, result)? {
-                        self.launch(invocation);
+                Worker::Workspace(ticket, provider) => {
+                    if let Some(inv) = self.harness.advance(ticket, result)? {
+                        // A hot reload applies only to the next generation. An
+                        // active grant must never cross provider boundaries.
+                        let cfg = (*provider).clone();
+                        self.launch_with_provider(
+                            Worker::Workspace(inv.ticket, provider),
+                            inv.call,
+                            inv.remaining,
+                            cfg,
+                        );
                     }
                 }
                 Worker::Isolated { id, ticket } => {
@@ -1310,6 +1382,7 @@ impl Host {
         if let Some(control) = request.host_control()? {
             return self.manage(cmd, control).await;
         }
+        self.check_task_recipient(cmd)?;
         let env = self.conditions(cmd);
         let Dispatch {
             selected: id,
@@ -1406,6 +1479,54 @@ mod tests {
             user_id: "00000000-0000-0000-0000-000000000001".into(),
         };
         s.save(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn stale_grants_fail_before_the_next_periodic_reload_even_for_key_only_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        let initial = host.task_recipient();
+        let mut approve = Command {
+            operation: Operation::Approve.into(),
+            expected_recipient: initial.binding,
+            ..Default::default()
+        };
+        let provider = r#"{"mode":"openai","base_url":"https://u:p@example.org:444/private?api=hidden","api_key":"test-key","model":"a"}"#;
+        fs::write(&host.provider_path, provider).unwrap();
+        host.next_provider_check = Instant::now() + Duration::from_secs(30);
+        assert!(host.check_task_recipient(&approve).is_err());
+        let new = host.snapshot(0, 0).unwrap().task_recipient.unwrap();
+        assert_eq!(new.label, "https://example.org:444");
+        assert!(new.external);
+        approve.expected_recipient = new.binding;
+        host.check_task_recipient(&approve).unwrap();
+        fs::write(
+            &host.provider_path,
+            provider.replace("test-key", "next-key"),
+        )
+        .unwrap();
+        assert!(host.check_task_recipient(&approve).is_err());
+        for op in [
+            Operation::Retry,
+            Operation::SubmitInput,
+            Operation::Revise,
+            Operation::Start,
+        ] {
+            approve.set_operation(op);
+            assert!(host.check_task_recipient(&approve).is_err());
+        }
+        approve.set_operation(Operation::Approve);
+        approve.expected_recipient.clear();
+        assert!(host.check_task_recipient(&approve).is_err());
+        approve.set_operation(Operation::Start);
+        host.check_task_recipient(&approve).unwrap();
+        approve.tools = Some(TaskTools {
+            calculation: true,
+            documents: false,
+        });
+        assert!(host.check_task_recipient(&approve).is_err());
+        approve.expected_recipient = host.task_recipient().binding;
+        host.check_task_recipient(&approve).unwrap();
     }
 
     #[tokio::test]

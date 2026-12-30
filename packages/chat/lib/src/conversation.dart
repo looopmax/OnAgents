@@ -19,7 +19,7 @@ class InputPreference extends StatelessWidget {
     contentPadding: EdgeInsets.zero,
     title: Text('让 AI 先提问', style: type(14, weight: FontWeight.w600)),
     subtitle: Text(
-      '由成员设计问题和选项，等你回复后再执行。会多调用一次本机模型。',
+      '由成员设计问题和选项，等你回复后再执行。会额外调用一次模型。',
       style: type(12, color: subtle, height: 1.5),
     ),
     onChanged: onChanged,

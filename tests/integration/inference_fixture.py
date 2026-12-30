@@ -100,6 +100,14 @@ class InferenceFixture:
                     }, ensure_ascii=False)
                 elif any("你负责群内分工。" in text for text in texts):
                     answer = "1 | 核对群里的关键事实并解释依据"
+                if any("核算蓝区座位" in text for text in texts):
+                    prompts = texts[-1].count("本轮工具请求：")
+                    answer = [
+                        'OA_TOOL {"tool":"find","document":1,"query":"座位"}',
+                        'OA_TOOL {"tool":"lines","document":1,"start":2,"count":1}',
+                        'OA_TOOL {"tool":"calculate","op":"mul","a":6,"b":7}',
+                        "合计 42 席。",
+                    ][min(prompts, 3)]
                 if any("并发验收清单" in text for text in texts):
                     prompt = texts[-1]
                     if "你负责群内分工。" in prompt:

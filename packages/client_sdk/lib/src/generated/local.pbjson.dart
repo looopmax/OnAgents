@@ -239,6 +239,44 @@ final $typed_data.Uint8List sessionEventKindDescriptor = $convert.base64Decode(
     'NJT05fUkVRVUVTVEVEEAkSDAoIRklOSVNIRUQQChILCgdTVE9QUEVEEAsSCgoGRkFJTEVEEAwS'
     'CwoHUkVTVU1FRBANEg0KCUNPTVBBQ1RFRBAOEg0KCVVOQ0hBTkdFRBAP');
 
+@$core.Deprecated('Use toolKindDescriptor instead')
+const ToolKind$json = {
+  '1': 'ToolKind',
+  '2': [
+    {'1': 'UNKNOWN_TOOL', '2': 0},
+    {'1': 'CALCULATE', '2': 1},
+    {'1': 'FIND_IN_DOCUMENT', '2': 2},
+    {'1': 'READ_LINES', '2': 3},
+  ],
+};
+
+/// Descriptor for `ToolKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List toolKindDescriptor = $convert.base64Decode(
+    'CghUb29sS2luZBIQCgxVTktOT1dOX1RPT0wQABINCglDQUxDVUxBVEUQARIUChBGSU5EX0lOX0'
+    'RPQ1VNRU5UEAISDgoKUkVBRF9MSU5FUxAD');
+
+@$core.Deprecated('Use toolOutcomeDescriptor instead')
+const ToolOutcome$json = {
+  '1': 'ToolOutcome',
+  '2': [
+    {'1': 'TOOL_UNSPECIFIED', '2': 0},
+    {'1': 'TOOL_SUCCEEDED', '2': 1},
+    {'1': 'TOOL_INVALID', '2': 2},
+    {'1': 'TOOL_DENIED', '2': 3},
+    {'1': 'TOOL_OUT_OF_RANGE', '2': 4},
+    {'1': 'TOOL_TIMED_OUT', '2': 5},
+    {'1': 'TOOL_CANCELLED', '2': 6},
+    {'1': 'TOOL_BUDGET', '2': 7},
+  ],
+};
+
+/// Descriptor for `ToolOutcome`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List toolOutcomeDescriptor = $convert.base64Decode(
+    'CgtUb29sT3V0Y29tZRIUChBUT09MX1VOU1BFQ0lGSUVEEAASEgoOVE9PTF9TVUNDRUVERUQQAR'
+    'IQCgxUT09MX0lOVkFMSUQQAhIPCgtUT09MX0RFTklFRBADEhUKEVRPT0xfT1VUX09GX1JBTkdF'
+    'EAQSEgoOVE9PTF9USU1FRF9PVVQQBRISCg5UT09MX0NBTkNFTExFRBAGEg8KC1RPT0xfQlVER0'
+    'VUEAc=');
+
 @$core.Deprecated('Use installStageDescriptor instead')
 const InstallStage$json = {
   '1': 'InstallStage',
@@ -575,6 +613,21 @@ const Command$json = {
       '6': '.onagents.local.v3.InspectionCommand',
       '10': 'inspection'
     },
+    {
+      '1': 'tools',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskTools',
+      '10': 'tools'
+    },
+    {
+      '1': 'expected_recipient',
+      '3': 22,
+      '4': 1,
+      '5': 9,
+      '10': 'expectedRecipient'
+    },
   ],
 };
 
@@ -595,7 +648,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9uEj8KDGFjY291bnRfbG'
     'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbmsSRAoK'
     'aW5zcGVjdGlvbhgUIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25Db21tYW5kUg'
-    'ppbnNwZWN0aW9u');
+    'ppbnNwZWN0aW9uEjIKBXRvb2xzGBUgASgLMhwub25hZ2VudHMubG9jYWwudjMuVGFza1Rvb2xz'
+    'UgV0b29scxItChJleHBlY3RlZF9yZWNpcGllbnQYFiABKAlSEWV4cGVjdGVkUmVjaXBpZW50');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1226,6 +1280,59 @@ final $typed_data.Uint8List sessionViewDescriptor = $convert.base64Decode(
     'VuY2USRAoNcmVjZW50X2V2ZW50cxgGIAMoCzIfLm9uYWdlbnRzLmxvY2FsLnYzLlNlc3Npb25F'
     'dmVudFIMcmVjZW50RXZlbnRzEiEKDGNhbl9jb250aW51ZRgHIAEoCFILY2FuQ29udGludWU=');
 
+@$core.Deprecated('Use taskToolsDescriptor instead')
+const TaskTools$json = {
+  '1': 'TaskTools',
+  '2': [
+    {'1': 'calculation', '3': 1, '4': 1, '5': 8, '10': 'calculation'},
+    {'1': 'documents', '3': 2, '4': 1, '5': 8, '10': 'documents'},
+  ],
+};
+
+/// Descriptor for `TaskTools`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List taskToolsDescriptor = $convert.base64Decode(
+    'CglUYXNrVG9vbHMSIAoLY2FsY3VsYXRpb24YASABKAhSC2NhbGN1bGF0aW9uEhwKCWRvY3VtZW'
+    '50cxgCIAEoCFIJZG9jdW1lbnRz');
+
+@$core.Deprecated('Use toolEventDescriptor instead')
+const ToolEvent$json = {
+  '1': 'ToolEvent',
+  '2': [
+    {
+      '1': 'kind',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ToolKind',
+      '10': 'kind'
+    },
+    {
+      '1': 'outcome',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ToolOutcome',
+      '10': 'outcome'
+    },
+    {'1': 'revision', '3': 3, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'attempt', '3': 4, '4': 1, '5': 13, '10': 'attempt'},
+    {'1': 'created', '3': 5, '4': 1, '5': 13, '10': 'created'},
+    {'1': 'elapsed_ms', '3': 6, '4': 1, '5': 13, '10': 'elapsedMs'},
+    {'1': 'document', '3': 7, '4': 1, '5': 13, '10': 'document'},
+    {'1': 'input_tokens', '3': 8, '4': 1, '5': 13, '10': 'inputTokens'},
+    {'1': 'output_tokens', '3': 9, '4': 1, '5': 13, '10': 'outputTokens'},
+  ],
+};
+
+/// Descriptor for `ToolEvent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List toolEventDescriptor = $convert.base64Decode(
+    'CglUb29sRXZlbnQSLwoEa2luZBgBIAEoDjIbLm9uYWdlbnRzLmxvY2FsLnYzLlRvb2xLaW5kUg'
+    'RraW5kEjgKB291dGNvbWUYAiABKA4yHi5vbmFnZW50cy5sb2NhbC52My5Ub29sT3V0Y29tZVIH'
+    'b3V0Y29tZRIaCghyZXZpc2lvbhgDIAEoDVIIcmV2aXNpb24SGAoHYXR0ZW1wdBgEIAEoDVIHYX'
+    'R0ZW1wdBIYCgdjcmVhdGVkGAUgASgNUgdjcmVhdGVkEh0KCmVsYXBzZWRfbXMYBiABKA1SCWVs'
+    'YXBzZWRNcxIaCghkb2N1bWVudBgHIAEoDVIIZG9jdW1lbnQSIQoMaW5wdXRfdG9rZW5zGAggAS'
+    'gNUgtpbnB1dFRva2VucxIjCg1vdXRwdXRfdG9rZW5zGAkgASgNUgxvdXRwdXRUb2tlbnM=');
+
 @$core.Deprecated('Use taskDescriptor instead')
 const Task$json = {
   '1': 'Task',
@@ -1307,6 +1414,22 @@ const Task$json = {
       '6': '.onagents.local.v3.Interaction',
       '10': 'interaction'
     },
+    {
+      '1': 'tools',
+      '3': 15,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskTools',
+      '10': 'tools'
+    },
+    {
+      '1': 'tool_events',
+      '3': 16,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ToolEvent',
+      '10': 'toolEvents'
+    },
   ],
 };
 
@@ -1323,7 +1446,9 @@ final $typed_data.Uint8List taskDescriptor = $convert.base64Decode(
     'cm5SBXR1cm5zEikKEGJ1ZGdldF9leGhhdXN0ZWQYDCABKAhSD2J1ZGdldEV4aGF1c3RlZBJLCh'
     'BleGVjdXRpb25fZGV2aWNlGA4gASgLMiAub25hZ2VudHMubG9jYWwudjMuRGV2aWNlUHJvZmls'
     'ZVIPZXhlY3V0aW9uRGV2aWNlEkAKC2ludGVyYWN0aW9uGA0gASgLMh4ub25hZ2VudHMubG9jYW'
-    'wudjMuSW50ZXJhY3Rpb25SC2ludGVyYWN0aW9u');
+    'wudjMuSW50ZXJhY3Rpb25SC2ludGVyYWN0aW9uEjIKBXRvb2xzGA8gASgLMhwub25hZ2VudHMu'
+    'bG9jYWwudjMuVGFza1Rvb2xzUgV0b29scxI9Cgt0b29sX2V2ZW50cxgQIAMoCzIcLm9uYWdlbn'
+    'RzLmxvY2FsLnYzLlRvb2xFdmVudFIKdG9vbEV2ZW50cw==');
 
 @$core.Deprecated('Use modelDescriptor instead')
 const Model$json = {
@@ -1376,6 +1501,7 @@ const HostCapabilities$json = {
     {'1': 'conversations', '3': 4, '4': 1, '5': 8, '10': 'conversations'},
     {'1': 'account_link', '3': 5, '4': 1, '5': 8, '10': 'accountLink'},
     {'1': 'host_inspection', '3': 6, '4': 1, '5': 8, '10': 'hostInspection'},
+    {'1': 'task_tools', '3': 7, '4': 1, '5': 8, '10': 'taskTools'},
   ],
 };
 
@@ -1385,7 +1511,23 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
     'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
     'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
-    'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24=');
+    'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
+    'xz');
+
+@$core.Deprecated('Use taskRecipientDescriptor instead')
+const TaskRecipient$json = {
+  '1': 'TaskRecipient',
+  '2': [
+    {'1': 'binding', '3': 1, '4': 1, '5': 9, '10': 'binding'},
+    {'1': 'label', '3': 2, '4': 1, '5': 9, '10': 'label'},
+    {'1': 'external', '3': 3, '4': 1, '5': 8, '10': 'external'},
+  ],
+};
+
+/// Descriptor for `TaskRecipient`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List taskRecipientDescriptor = $convert.base64Decode(
+    'Cg1UYXNrUmVjaXBpZW50EhgKB2JpbmRpbmcYASABKAlSB2JpbmRpbmcSFAoFbGFiZWwYAiABKA'
+    'lSBWxhYmVsEhoKCGV4dGVybmFsGAMgASgIUghleHRlcm5hbA==');
 
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
@@ -1492,6 +1634,14 @@ const Snapshot$json = {
     },
     {'1': 'api_ready', '3': 16, '4': 1, '5': 8, '10': 'apiReady'},
     {'1': 'api_default', '3': 17, '4': 1, '5': 8, '10': 'apiDefault'},
+    {
+      '1': 'task_recipient',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskRecipient',
+      '10': 'taskRecipient'
+    },
   ],
   '3': [Snapshot_PendingByTeamEntry$json],
 };
@@ -1523,8 +1673,10 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
     'YmlsaXRpZXNSDGNhcGFiaWxpdGllcxI2CgVob3N0cxgOIAEoCzIgLm9uYWdlbnRzLmxvY2FsLn'
     'YzLkhvc3REaXJlY3RvcnlSBWhvc3RzEjkKC2xvY2FsX21vZGVsGA8gASgLMhgub25hZ2VudHMu'
     'bG9jYWwudjMuTW9kZWxSCmxvY2FsTW9kZWwSGwoJYXBpX3JlYWR5GBAgASgIUghhcGlSZWFkeR'
-    'IfCgthcGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYXVsdBpAChJQZW5kaW5nQnlUZWFtRW50cnkS'
-    'EAoDa2V5GAEgASgNUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'IfCgthcGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYXVsdBJHCg50YXNrX3JlY2lwaWVudBgSIAEo'
+    'CzIgLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSZWNpcGllbnRSDXRhc2tSZWNpcGllbnQaQAoSUG'
+    'VuZGluZ0J5VGVhbUVudHJ5EhAKA2tleRgBIAEoDVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1'
+    'ZToCOAE=');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {

@@ -10,6 +10,7 @@ mod record;
 mod repository;
 pub mod session;
 mod task;
+mod tools;
 use onagents_core::{agent_ui, wire};
 use onagents_models::{self as engine, Completion};
 use onagents_tools::FileAccess;
@@ -99,7 +100,10 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
         if op == Operation::ManageHosts || cmd.hosts.is_some() {
             return Err("设备关联仅由本机网络宿主管理。".into());
         }
-        if (cmd.request_input || cmd.continue_from != 0) && op != Operation::Start
+        if (cmd.request_input || cmd.continue_from != 0 || cmd.tools.is_some())
+            && op != Operation::Start
+            || (!cmd.expected_recipient.is_empty()
+                && (!op.may_run_task() || cmd.expected_recipient.len() > 96))
             || (!cmd.device_id.is_empty()
                 && !matches!(op, Operation::RenameDevice | Operation::DiscoverDevices))
             || cmd.ui_event.is_some() != (op == Operation::SubmitInput)
@@ -225,6 +229,70 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
             tx.append(&rec, SessionEventKind::Invoked, step)?;
             Ok(())
         })
+    }
+
+    /// Save the redacted tool receipt and reserve any continuation in the
+    /// same transaction. A crash can never turn this into uncharged inference.
+    pub fn record_tool(
+        &self,
+        id: u32,
+        revision: u32,
+        elapsed: Duration,
+        mut event: ToolEvent,
+    ) -> Result<(), String> {
+        let blocked = self.storage.transaction(|tx| {
+            let mut rec = tx.record(id)?;
+            let policy = rec.task.tools.as_ref().ok_or(CONFLICT)?;
+            if rec.row().stage() != Stage::Running
+                || rec.row().revision != revision
+                || rec.task.team.is_some()
+                || rec.task.attempts != event.attempt
+                || rec
+                    .task
+                    .tool_events
+                    .last()
+                    .is_some_and(|e| e.attempt >= event.attempt)
+                || event.outcome() == ToolOutcome::ToolUnspecified
+                || event.attempt > MAX_CALLS
+            {
+                return Err(CONFLICT.into());
+            }
+            let mut resume = event.outcome() == ToolOutcome::ToolSucceeded;
+            if resume
+                && !match event.kind() {
+                    ToolKind::Calculate => policy.calculation && event.document == 0,
+                    ToolKind::FindInDocument | ToolKind::ReadLines => {
+                        policy.documents
+                            && event.document > 0
+                            && event.document as usize <= rec.task.sources.len()
+                    }
+                    ToolKind::UnknownTool => false,
+                }
+            {
+                return Err(CONFLICT.into());
+            }
+            rec.spent_ms = elapsed.as_millis() as u64;
+            let mut blocked = None;
+            if resume {
+                if let Err(reason) = rec.check_budget() {
+                    event.set_outcome(ToolOutcome::ToolBudget);
+                    blocked = Some(reason);
+                    resume = false;
+                }
+            }
+            event.created = tx.now();
+            event.revision = revision;
+            rec.task.tool_events.push(event);
+            if resume {
+                rec.task.attempts += 1;
+            }
+            tx.save(&rec)?;
+            if resume {
+                tx.append(&rec, SessionEventKind::Invoked, Step::Idle)?;
+            }
+            Ok(blocked)
+        })?;
+        blocked.map_or(Ok(()), Err)
     }
 
     // Persist a small active-time checkpoint. Offline time is not charged.

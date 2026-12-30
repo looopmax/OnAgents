@@ -15,10 +15,15 @@ const INVALID: &str = "小组没有返回可核对的结果。请检查资料并
 pub enum Next {
     Run(Call),
     Finish(Completion),
+    Tool {
+        event: crate::wire::ToolEvent,
+        followup: Result<Call, String>,
+    },
 }
 
 pub struct Flow {
     task: Task,
+    tools: Option<crate::tools::ToolLoop>,
     candidates: Vec<Citation>,
     pub step: Step,
     pub turns: Vec<Turn>,
@@ -100,6 +105,7 @@ impl Flow {
             return Ok((
                 Self {
                     task,
+                    tools: None,
                     candidates: vec![],
                     step: Step::Design,
                     turns: vec![],
@@ -110,7 +116,13 @@ impl Flow {
         let goal = crate::agent_loop::goal(&task)?;
         task.row.as_mut().ok_or(INVALID)?.goal = goal;
         let mut candidates = vec![];
-        let (step, call) = if let Some(team) = &task.team {
+        let mut tools = None;
+        let (step, call) = if task.tools.is_some() {
+            let run = crate::tools::ToolLoop::new(&task, docs)?;
+            let call = run.call(&task)?;
+            tools = Some(run);
+            (Step::Idle, call)
+        } else if let Some(team) = &task.team {
             let member = team.researcher.as_ref().ok_or(INVALID)?;
             let goal = &task.row.as_ref().ok_or(INVALID)?.goal;
             candidates = index(&docs)?;
@@ -138,6 +150,7 @@ impl Flow {
         Ok((
             Self {
                 task,
+                tools,
                 candidates,
                 step,
                 turns: vec![],
@@ -191,7 +204,31 @@ impl Flow {
         Ok(Call::new(mode, engine::chat(&system, &query, None)))
     }
 
-    pub fn advance(&mut self, mut output: Completion) -> Result<Next, String> {
+    pub fn set_history(&mut self, call: &mut Call, history: onagents_memory::Memory) {
+        if let Some(state) = self.tools.as_mut() {
+            state.history = history.clone();
+        }
+        call.history = history;
+    }
+
+    pub fn uses_tools(&self) -> bool {
+        self.tools.is_some()
+    }
+
+    pub fn advance(&mut self, output: Completion) -> Result<Next, String> {
+        self.advance_with_budget(output, std::time::Duration::from_millis(crate::LIMIT_MS))
+    }
+
+    pub fn advance_with_budget(
+        &mut self,
+        mut output: Completion,
+        remaining: std::time::Duration,
+    ) -> Result<Next, String> {
+        if let Some(state) = self.tools.as_mut() {
+            if let Some(next) = state.advance(&self.task, &mut output, remaining) {
+                return Ok(next);
+            }
+        }
         let text = output.text.trim();
         if text.is_empty() {
             return Err(INVALID.into());

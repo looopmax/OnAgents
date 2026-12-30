@@ -143,18 +143,6 @@ fn openai_messages(call: &Call) -> Vec<serde_json::Value> {
     out
 }
 
-fn redact_secret(text: &str, api_key: &str) -> String {
-    let key = api_key.trim();
-    if key.is_empty() {
-        return text.to_owned();
-    }
-    let mut out = text.replace(key, "***");
-    if api_key != key && !api_key.is_empty() {
-        out = out.replace(api_key, "***");
-    }
-    out
-}
-
 const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
 
 /// Incremental OpenAI SSE parser. Operates on raw bytes so multi-byte UTF-8
@@ -165,7 +153,7 @@ const MAX_SSE_LINE_BYTES: usize = 1024 * 1024;
 pub struct SseAccumulator {
     buf: Vec<u8>,
     event_data: Vec<String>,
-    api_key: String,
+    event_bytes: usize,
     error: Option<String>,
     finish_reason: Option<String>,
     pub text: String,
@@ -175,13 +163,6 @@ pub struct SseAccumulator {
 }
 
 impl SseAccumulator {
-    pub fn with_api_key(api_key: impl Into<String>) -> Self {
-        Self {
-            api_key: api_key.into(),
-            ..Self::default()
-        }
-    }
-
     pub fn feed(&mut self, bytes: &[u8]) -> Result<bool, String> {
         if let Some(err) = &self.error {
             return Err(err.clone());
@@ -245,6 +226,7 @@ impl SseAccumulator {
         self.error = Some(err.clone());
         self.buf.clear();
         self.event_data.clear();
+        self.event_bytes = 0;
         err
     }
 
@@ -256,11 +238,9 @@ impl SseAccumulator {
                     "content_filter" => {
                         "模型输出被内容安全策略拦截，未作为完整成果提交。".to_owned()
                     }
-                    other => format!(
-                        "模型流式响应未正常结束（finish_reason={other}），未作为完整成果提交。"
-                    ),
+                    _ => "模型流式响应未正常结束，未作为完整成果提交。".to_owned(),
                 };
-                return Err(redact_secret(&msg, &self.api_key));
+                return Err(msg);
             }
         }
         Ok(())
@@ -282,6 +262,10 @@ impl SseAccumulator {
             self.finished = true;
             return Ok(added);
         }
+        self.event_bytes = self.event_bytes.saturating_add(data.len() + 1);
+        if self.event_bytes > MAX_SSE_LINE_BYTES || self.event_data.len() >= 4096 {
+            return Err("流式响应单个事件超出上限。".into());
+        }
         self.event_data.push(data.to_owned());
         Ok(false)
     }
@@ -292,6 +276,7 @@ impl SseAccumulator {
         }
         let data = self.event_data.join("\n");
         self.event_data.clear();
+        self.event_bytes = 0;
         if data.trim().is_empty() {
             return Ok(false);
         }
@@ -303,17 +288,10 @@ impl SseAccumulator {
             // Ignore non-JSON keepalive data frames rather than failing a whole stream.
             return Ok(false);
         };
-        if let Some(err) = v.get("error") {
-            let msg = err
-                .get("message")
-                .and_then(|m| m.as_str())
-                .or_else(|| err.as_str())
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or("模型流式接口返回错误");
-            return Err(format!(
-                "流式模型错误：{}",
-                redact_secret(msg, &self.api_key)
-            ));
+        if v.get("error").is_some_and(|e| !e.is_null()) {
+            // Providers can echo the whole request, including approved source
+            // text. Raw error details must never become durable task errors.
+            return Err("模型接口报告错误，请检查模型配置或稍后重试。".into());
         }
         if let Some(u) = v.get("usage") {
             if let Some(t) = u.get("prompt_tokens").and_then(|x| x.as_u64()) {
@@ -337,6 +315,9 @@ impl SseAccumulator {
                     .and_then(|c| c.as_str())
                 {
                     if !delta.is_empty() {
+                        if self.text.len().saturating_add(delta.len()) > MAX_TEXT {
+                            return Err("模型输出超出长度上限。".into());
+                        }
                         self.text.push_str(delta);
                         added = true;
                     }
@@ -352,6 +333,7 @@ async fn send_openai_stream(
     req_body: &serde_json::Value,
 ) -> Result<reqwest::Response, String> {
     let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(cfg.timeout_secs.clamp(5, 900)))
         .build()
@@ -360,11 +342,38 @@ async fn send_openai_stream(
     if !cfg.api_key.trim().is_empty() {
         req = req.bearer_auth(cfg.api_key.trim());
     }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("模型流式接口请求失败（{e}）：请检查 Base URL、网络与超时设置。"))?;
+    let resp = req.send().await.map_err(|e| {
+        if e.is_timeout() {
+            "模型接口请求超时，请稍后重试或调整超时设置。".to_string()
+        } else {
+            "无法连接模型接口，请检查地址与网络后重试。".to_string()
+        }
+    })?;
     Ok(resp)
+}
+
+fn model_http_error(status: u16) -> String {
+    let hint = match status {
+        300..=399 => "已阻止重定向。请核实模型接口的最终地址。",
+        401 | 403 => "鉴权失败，请检查密钥与模型访问权限。",
+        404 => "未找到模型接口，请核对地址与模型名称。",
+        429 => "模型接口限流，请稍后重试或查看服务额度。",
+        500..=599 => "模型服务暂时不可用，请稍后重试。",
+        _ => "请检查模型设置及请求限制后重试。",
+    };
+    format!("模型接口返回 HTTP {status}。{hint}")
+}
+
+async fn rejects_usage_options(resp: &mut reqwest::Response) -> bool {
+    const LIMIT: usize = 8192;
+    let mut prefix = Vec::new();
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        prefix.extend_from_slice(&chunk[..chunk.len().min(LIMIT - prefix.len())]);
+        if prefix.len() == LIMIT {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&prefix).contains("stream_options")
 }
 
 pub async fn infer_openai(
@@ -394,47 +403,24 @@ pub async fn infer_openai(
     }
 
     let mut resp = send_openai_stream(cfg, &req_body).await?;
-    if resp.status().as_u16() == 400 {
-        let txt = resp.text().await.unwrap_or_default();
-        if txt.contains("stream_options") {
-            // Older OpenAI-compatible servers may reject stream_options; retry without it.
-            let mut fallback = req_body.clone();
-            if let Some(obj) = fallback.as_object_mut() {
-                obj.remove("stream_options");
-            }
-            resp = send_openai_stream(cfg, &fallback).await?;
-        } else {
-            let snippet: String = txt.chars().take(300).collect();
-            let snippet = if cfg.api_key.trim().is_empty() {
-                snippet
-            } else {
-                snippet.replace(cfg.api_key.trim(), "***")
-            };
-            return Err(format!("模型流式接口返回 HTTP 400：{snippet}"));
+    if resp.status().as_u16() == 400 && rejects_usage_options(&mut resp).await {
+        // Older compatible servers may reject usage reporting. The one retry
+        // uses the identical destination, prompt, and credential.
+        if let Some(obj) = req_body.as_object_mut() {
+            obj.remove("stream_options");
         }
+        resp = send_openai_stream(cfg, &req_body).await?;
     }
     if !resp.status().is_success() {
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        let snippet: String = text.chars().take(300).collect();
-        let snippet = if cfg.api_key.trim().is_empty() {
-            snippet
-        } else {
-            snippet.replace(cfg.api_key.trim(), "***")
-        };
-        return Err(format!(
-            "模型流式接口返回 HTTP {}：{}",
-            status.as_u16(),
-            snippet
-        ));
+        return Err(model_http_error(resp.status().as_u16()));
     }
 
-    let mut acc = SseAccumulator::with_api_key(&cfg.api_key);
+    let mut acc = SseAccumulator::default();
     while !acc.finished {
         let Some(chunk) = resp
             .chunk()
             .await
-            .map_err(|e| format!("流式响应读取中断：{e}"))?
+            .map_err(|_| "模型响应中断，请检查网络后重试。".to_string())?
         else {
             break;
         };
@@ -806,13 +792,13 @@ mod provider_tests {
     }
 
     #[test]
-    fn sse_error_message_redacts_api_key_with_context() {
+    fn sse_error_never_echoes_credentials_or_approved_content() {
         let key = "sk-secret-key-987654";
-        let mut acc = SseAccumulator::with_api_key(key);
+        let mut acc = SseAccumulator::default();
         let raw = format!("data: {{\"error\":{{\"message\":\"鉴权失败：{key} 无效\"}}}}\n\n");
         let err = acc.feed(raw.as_bytes()).unwrap_err();
-        assert!(err.contains("鉴权失败"), "{err}");
-        assert!(err.contains("***"), "{err}");
+        assert!(!err.contains("鉴权失败"), "{err}");
+        assert!(err.contains("模型接口报告错误"), "{err}");
         assert!(!err.contains(key), "{err}");
         assert!(acc.feed(b"data: {}\n\n").is_err());
     }
@@ -849,6 +835,60 @@ mod provider_tests {
         );
         stream.write_all(resp.as_bytes()).await.unwrap();
         stream.shutdown().await.unwrap();
+    }
+
+    #[test]
+    fn sse_limits_cover_payload_split_across_lines_and_events() {
+        let mut acc = SseAccumulator::default();
+        let data = "data: ".to_owned() + &"x".repeat(MAX_SSE_LINE_BYTES / 2) + "\n";
+        acc.feed(data.as_bytes()).unwrap();
+        assert!(acc.feed(data.as_bytes()).is_err());
+        let mut acc = SseAccumulator::default();
+        let payload = json!({"choices":[{"delta":{"content": "z".repeat(super::MAX_TEXT)}}]});
+        acc.feed(format!("data: {payload}\n\n").as_bytes()).unwrap();
+        assert!(acc
+            .feed(b"data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n")
+            .is_err());
+        assert_eq!(acc.text.len(), super::MAX_TEXT);
+    }
+
+    #[tokio::test]
+    async fn model_never_forwards_a_prompt_on_redirect_or_echoes_failure_payloads() {
+        use tokio::{io::AsyncWriteExt, net::TcpListener};
+        let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let other_addr = other.local_addr().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = ModelProviderConfig {
+            base_url: format!("http://{}/private-endpoint", listener.local_addr().unwrap()),
+            api_key: "test-token".into(),
+            timeout_secs: 5,
+            ..Default::default()
+        };
+        let server = tokio::spawn(async move {
+            let (mut first, _) = listener.accept().await.unwrap();
+            let _ = read_http_request(&mut first).await;
+            let msg = format!("HTTP/1.1 307 Temporary Redirect\r\nLocation: http://{other_addr}/other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            first.write_all(msg.as_bytes()).await.unwrap();
+            first.shutdown().await.unwrap();
+            for status in [429, 401, 400] {
+                let (mut s, _) = listener.accept().await.unwrap();
+                let _ = read_http_request(&mut s).await;
+                write_http_response(&mut s, status, "private-content test-token").await;
+            }
+        });
+        for reason in ["重定向", "限流", "鉴权", "400", "连接"] {
+            let call = Call::new(Mode::Text, chat("system", "private-content", None));
+            let result = infer_openai(&cfg, call, |_| {}).await;
+            let err = result.expect_err("failed request");
+            assert!(err.contains(reason), "{err}");
+            assert!(!err.contains("private-") && !err.contains(&cfg.api_key));
+        }
+        server.await.unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(100), other.accept())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

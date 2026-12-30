@@ -9,6 +9,14 @@ fn start(tx: &dyn Journal, files: &dyn FileAccess, cmd: &Command) -> Result<Reco
     if team.is_some() && cmd.paths.is_empty() {
         return Err("请为小组选择需要核对的资料。".into());
     }
+    if let Some(policy) = &cmd.tools {
+        if team.is_some()
+            || (!policy.calculation && !policy.documents)
+            || policy.documents == cmd.paths.is_empty()
+        {
+            return Err("请为个人任务选择有效的工具和资料范围。".into());
+        }
+    }
     let default_member = match &team {
         Some(t) => t.editor.clone().ok_or(DB)?,
         None => tx.member()?.ok_or("请先创建本机成员。")?,
@@ -23,6 +31,7 @@ fn start(tx: &dyn Journal, files: &dyn FileAccess, cmd: &Command) -> Result<Reco
     let member = previous.unwrap_or(default_member);
     let task = Task {
         execution_device: Some(tx.device()?),
+        tools: cmd.tools,
         interaction: cmd.request_input.then(Interaction::default),
         row: Some(TaskRow {
             id: selected,

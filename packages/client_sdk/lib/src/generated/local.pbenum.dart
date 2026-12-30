@@ -418,6 +418,68 @@ class SessionEventKind extends $pb.ProtobufEnum {
   const SessionEventKind._(super.value, super.name);
 }
 
+class ToolKind extends $pb.ProtobufEnum {
+  static const ToolKind UNKNOWN_TOOL =
+      ToolKind._(0, _omitEnumNames ? '' : 'UNKNOWN_TOOL');
+  static const ToolKind CALCULATE =
+      ToolKind._(1, _omitEnumNames ? '' : 'CALCULATE');
+  static const ToolKind FIND_IN_DOCUMENT =
+      ToolKind._(2, _omitEnumNames ? '' : 'FIND_IN_DOCUMENT');
+  static const ToolKind READ_LINES =
+      ToolKind._(3, _omitEnumNames ? '' : 'READ_LINES');
+
+  static const $core.List<ToolKind> values = <ToolKind>[
+    UNKNOWN_TOOL,
+    CALCULATE,
+    FIND_IN_DOCUMENT,
+    READ_LINES,
+  ];
+
+  static final $core.List<ToolKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static ToolKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ToolKind._(super.value, super.name);
+}
+
+class ToolOutcome extends $pb.ProtobufEnum {
+  static const ToolOutcome TOOL_UNSPECIFIED =
+      ToolOutcome._(0, _omitEnumNames ? '' : 'TOOL_UNSPECIFIED');
+  static const ToolOutcome TOOL_SUCCEEDED =
+      ToolOutcome._(1, _omitEnumNames ? '' : 'TOOL_SUCCEEDED');
+  static const ToolOutcome TOOL_INVALID =
+      ToolOutcome._(2, _omitEnumNames ? '' : 'TOOL_INVALID');
+  static const ToolOutcome TOOL_DENIED =
+      ToolOutcome._(3, _omitEnumNames ? '' : 'TOOL_DENIED');
+  static const ToolOutcome TOOL_OUT_OF_RANGE =
+      ToolOutcome._(4, _omitEnumNames ? '' : 'TOOL_OUT_OF_RANGE');
+  static const ToolOutcome TOOL_TIMED_OUT =
+      ToolOutcome._(5, _omitEnumNames ? '' : 'TOOL_TIMED_OUT');
+  static const ToolOutcome TOOL_CANCELLED =
+      ToolOutcome._(6, _omitEnumNames ? '' : 'TOOL_CANCELLED');
+  static const ToolOutcome TOOL_BUDGET =
+      ToolOutcome._(7, _omitEnumNames ? '' : 'TOOL_BUDGET');
+
+  static const $core.List<ToolOutcome> values = <ToolOutcome>[
+    TOOL_UNSPECIFIED,
+    TOOL_SUCCEEDED,
+    TOOL_INVALID,
+    TOOL_DENIED,
+    TOOL_OUT_OF_RANGE,
+    TOOL_TIMED_OUT,
+    TOOL_CANCELLED,
+    TOOL_BUDGET,
+  ];
+
+  static final $core.List<ToolOutcome?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static ToolOutcome? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ToolOutcome._(super.value, super.name);
+}
+
 class InstallStage extends $pb.ProtobufEnum {
   static const InstallStage MISSING =
       InstallStage._(0, _omitEnumNames ? '' : 'MISSING');

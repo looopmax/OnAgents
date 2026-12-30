@@ -44,7 +44,7 @@ pub(super) fn report(
     installing: bool,
 ) -> HostReport {
     let work = match worker {
-        Some(Worker::Workspace(_)) => HostWork::WorkTask,
+        Some(Worker::Workspace(..)) => HostWork::WorkTask,
         Some(Worker::Conversation { job, .. }) if job.thread.starts_with("group/") => {
             HostWork::WorkGroup
         }

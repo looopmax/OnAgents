@@ -366,6 +366,7 @@ fn same_named_members_do_not_inherit_another_teams_evidence_after_restart() {
         assert!(!call.prompt.contains("SUMMARY_FOR_A"));
         match flow.advance(completion(out)).unwrap() {
             Next::Run(next) => call = next,
+            Next::Tool { .. } => panic!("team handoff cannot invoke a personal task tool"),
             Next::Finish(done) => {
                 assert!(!serde_json::to_string(&done.turns)
                     .unwrap()

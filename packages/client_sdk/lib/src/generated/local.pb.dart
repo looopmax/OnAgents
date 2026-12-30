@@ -43,6 +43,8 @@ class Command extends $pb.GeneratedMessage {
     ConversationCommand? conversation,
     LinkFrame? accountLink,
     InspectionCommand? inspection,
+    TaskTools? tools,
+    $core.String? expectedRecipient,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -65,6 +67,8 @@ class Command extends $pb.GeneratedMessage {
     if (conversation != null) result.conversation = conversation;
     if (accountLink != null) result.accountLink = accountLink;
     if (inspection != null) result.inspection = inspection;
+    if (tools != null) result.tools = tools;
+    if (expectedRecipient != null) result.expectedRecipient = expectedRecipient;
     return result;
   }
 
@@ -110,6 +114,9 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: LinkFrame.create)
     ..aOM<InspectionCommand>(20, _omitFieldNames ? '' : 'inspection',
         subBuilder: InspectionCommand.create)
+    ..aOM<TaskTools>(21, _omitFieldNames ? '' : 'tools',
+        subBuilder: TaskTools.create)
+    ..aOS(22, _omitFieldNames ? '' : 'expectedRecipient')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -317,6 +324,26 @@ class Command extends $pb.GeneratedMessage {
   void clearInspection() => $_clearField(20);
   @$pb.TagNumber(20)
   InspectionCommand ensureInspection() => $_ensure(19);
+
+  @$pb.TagNumber(21)
+  TaskTools get tools => $_getN(20);
+  @$pb.TagNumber(21)
+  set tools(TaskTools value) => $_setField(21, value);
+  @$pb.TagNumber(21)
+  $core.bool hasTools() => $_has(20);
+  @$pb.TagNumber(21)
+  void clearTools() => $_clearField(21);
+  @$pb.TagNumber(21)
+  TaskTools ensureTools() => $_ensure(20);
+
+  @$pb.TagNumber(22)
+  $core.String get expectedRecipient => $_getSZ(21);
+  @$pb.TagNumber(22)
+  set expectedRecipient($core.String value) => $_setString(21, value);
+  @$pb.TagNumber(22)
+  $core.bool hasExpectedRecipient() => $_has(21);
+  @$pb.TagNumber(22)
+  void clearExpectedRecipient() => $_clearField(22);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -2794,6 +2821,228 @@ class SessionView extends $pb.GeneratedMessage {
   void clearCanContinue() => $_clearField(7);
 }
 
+/// Frozen for this task. Document access still needs the separate one-use grant.
+class TaskTools extends $pb.GeneratedMessage {
+  factory TaskTools({
+    $core.bool? calculation,
+    $core.bool? documents,
+  }) {
+    final result = create();
+    if (calculation != null) result.calculation = calculation;
+    if (documents != null) result.documents = documents;
+    return result;
+  }
+
+  TaskTools._();
+
+  factory TaskTools.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TaskTools.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TaskTools',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'calculation')
+    ..aOB(2, _omitFieldNames ? '' : 'documents')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskTools clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskTools copyWith(void Function(TaskTools) updates) =>
+      super.copyWith((message) => updates(message as TaskTools)) as TaskTools;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TaskTools create() => TaskTools._();
+  @$core.override
+  TaskTools createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TaskTools getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TaskTools>(create);
+  static TaskTools? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get calculation => $_getBF(0);
+  @$pb.TagNumber(1)
+  set calculation($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCalculation() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCalculation() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get documents => $_getBF(1);
+  @$pb.TagNumber(2)
+  set documents($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDocuments() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDocuments() => $_clearField(2);
+}
+
+/// Local metadata only. Never store parameters, search terms, paths, or tool output here.
+class ToolEvent extends $pb.GeneratedMessage {
+  factory ToolEvent({
+    ToolKind? kind,
+    ToolOutcome? outcome,
+    $core.int? revision,
+    $core.int? attempt,
+    $core.int? created,
+    $core.int? elapsedMs,
+    $core.int? document,
+    $core.int? inputTokens,
+    $core.int? outputTokens,
+  }) {
+    final result = create();
+    if (kind != null) result.kind = kind;
+    if (outcome != null) result.outcome = outcome;
+    if (revision != null) result.revision = revision;
+    if (attempt != null) result.attempt = attempt;
+    if (created != null) result.created = created;
+    if (elapsedMs != null) result.elapsedMs = elapsedMs;
+    if (document != null) result.document = document;
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (outputTokens != null) result.outputTokens = outputTokens;
+    return result;
+  }
+
+  ToolEvent._();
+
+  factory ToolEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ToolEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ToolEvent',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<ToolKind>(1, _omitFieldNames ? '' : 'kind',
+        enumValues: ToolKind.values)
+    ..aE<ToolOutcome>(2, _omitFieldNames ? '' : 'outcome',
+        enumValues: ToolOutcome.values)
+    ..aI(3, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'attempt', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'elapsedMs', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'document', fieldType: $pb.PbFieldType.OU3)
+    ..aI(8, _omitFieldNames ? '' : 'inputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(9, _omitFieldNames ? '' : 'outputTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolEvent copyWith(void Function(ToolEvent) updates) =>
+      super.copyWith((message) => updates(message as ToolEvent)) as ToolEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ToolEvent create() => ToolEvent._();
+  @$core.override
+  ToolEvent createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ToolEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ToolEvent>(create);
+  static ToolEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ToolKind get kind => $_getN(0);
+  @$pb.TagNumber(1)
+  set kind(ToolKind value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  ToolOutcome get outcome => $_getN(1);
+  @$pb.TagNumber(2)
+  set outcome(ToolOutcome value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOutcome() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOutcome() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get revision => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set revision($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRevision() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRevision() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get attempt => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set attempt($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAttempt() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAttempt() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get created => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set created($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCreated() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCreated() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get elapsedMs => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set elapsedMs($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasElapsedMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearElapsedMs() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get document => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set document($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDocument() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDocument() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get inputTokens => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set inputTokens($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasInputTokens() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearInputTokens() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get outputTokens => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set outputTokens($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasOutputTokens() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearOutputTokens() => $_clearField(9);
+}
+
 class Task extends $pb.GeneratedMessage {
   factory Task({
     TaskRow? row,
@@ -2810,6 +3059,8 @@ class Task extends $pb.GeneratedMessage {
     $core.bool? budgetExhausted,
     Interaction? interaction,
     DeviceProfile? executionDevice,
+    TaskTools? tools,
+    $core.Iterable<ToolEvent>? toolEvents,
   }) {
     final result = create();
     if (row != null) result.row = row;
@@ -2826,6 +3077,8 @@ class Task extends $pb.GeneratedMessage {
     if (budgetExhausted != null) result.budgetExhausted = budgetExhausted;
     if (interaction != null) result.interaction = interaction;
     if (executionDevice != null) result.executionDevice = executionDevice;
+    if (tools != null) result.tools = tools;
+    if (toolEvents != null) result.toolEvents.addAll(toolEvents);
     return result;
   }
 
@@ -2860,6 +3113,10 @@ class Task extends $pb.GeneratedMessage {
         subBuilder: Interaction.create)
     ..aOM<DeviceProfile>(14, _omitFieldNames ? '' : 'executionDevice',
         subBuilder: DeviceProfile.create)
+    ..aOM<TaskTools>(15, _omitFieldNames ? '' : 'tools',
+        subBuilder: TaskTools.create)
+    ..pPM<ToolEvent>(16, _omitFieldNames ? '' : 'toolEvents',
+        subBuilder: ToolEvent.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2997,6 +3254,20 @@ class Task extends $pb.GeneratedMessage {
   void clearExecutionDevice() => $_clearField(14);
   @$pb.TagNumber(14)
   DeviceProfile ensureExecutionDevice() => $_ensure(13);
+
+  @$pb.TagNumber(15)
+  TaskTools get tools => $_getN(14);
+  @$pb.TagNumber(15)
+  set tools(TaskTools value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasTools() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearTools() => $_clearField(15);
+  @$pb.TagNumber(15)
+  TaskTools ensureTools() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  $pb.PbList<ToolEvent> get toolEvents => $_getList(15);
 }
 
 class Model extends $pb.GeneratedMessage {
@@ -3185,6 +3456,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? conversations,
     $core.bool? accountLink,
     $core.bool? hostInspection,
+    $core.bool? taskTools,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3193,6 +3465,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (conversations != null) result.conversations = conversations;
     if (accountLink != null) result.accountLink = accountLink;
     if (hostInspection != null) result.hostInspection = hostInspection;
+    if (taskTools != null) result.taskTools = taskTools;
     return result;
   }
 
@@ -3216,6 +3489,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(4, _omitFieldNames ? '' : 'conversations')
     ..aOB(5, _omitFieldNames ? '' : 'accountLink')
     ..aOB(6, _omitFieldNames ? '' : 'hostInspection')
+    ..aOB(7, _omitFieldNames ? '' : 'taskTools')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3290,6 +3564,94 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasHostInspection() => $_has(5);
   @$pb.TagNumber(6)
   void clearHostInspection() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get taskTools => $_getBF(6);
+  @$pb.TagNumber(7)
+  set taskTools($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTaskTools() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTaskTools() => $_clearField(7);
+}
+
+class TaskRecipient extends $pb.GeneratedMessage {
+  factory TaskRecipient({
+    $core.String? binding,
+    $core.String? label,
+    $core.bool? external,
+  }) {
+    final result = create();
+    if (binding != null) result.binding = binding;
+    if (label != null) result.label = label;
+    if (external != null) result.external = external;
+    return result;
+  }
+
+  TaskRecipient._();
+
+  factory TaskRecipient.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TaskRecipient.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TaskRecipient',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'binding')
+    ..aOS(2, _omitFieldNames ? '' : 'label')
+    ..aOB(3, _omitFieldNames ? '' : 'external')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskRecipient clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TaskRecipient copyWith(void Function(TaskRecipient) updates) =>
+      super.copyWith((message) => updates(message as TaskRecipient))
+          as TaskRecipient;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TaskRecipient create() => TaskRecipient._();
+  @$core.override
+  TaskRecipient createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TaskRecipient getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TaskRecipient>(create);
+  static TaskRecipient? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get binding => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set binding($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBinding() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBinding() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get label => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set label($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLabel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLabel() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get external => $_getBF(2);
+  @$pb.TagNumber(3)
+  set external($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExternal() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExternal() => $_clearField(3);
 }
 
 class Snapshot extends $pb.GeneratedMessage {
@@ -3311,6 +3673,7 @@ class Snapshot extends $pb.GeneratedMessage {
     Model? localModel,
     $core.bool? apiReady,
     $core.bool? apiDefault,
+    TaskRecipient? taskRecipient,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -3330,6 +3693,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (localModel != null) result.localModel = localModel;
     if (apiReady != null) result.apiReady = apiReady;
     if (apiDefault != null) result.apiDefault = apiDefault;
+    if (taskRecipient != null) result.taskRecipient = taskRecipient;
     return result;
   }
 
@@ -3375,6 +3739,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: Model.create)
     ..aOB(16, _omitFieldNames ? '' : 'apiReady')
     ..aOB(17, _omitFieldNames ? '' : 'apiDefault')
+    ..aOM<TaskRecipient>(18, _omitFieldNames ? '' : 'taskRecipient',
+        subBuilder: TaskRecipient.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3547,6 +3913,17 @@ class Snapshot extends $pb.GeneratedMessage {
   $core.bool hasApiDefault() => $_has(16);
   @$pb.TagNumber(17)
   void clearApiDefault() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  TaskRecipient get taskRecipient => $_getN(17);
+  @$pb.TagNumber(18)
+  set taskRecipient(TaskRecipient value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasTaskRecipient() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearTaskRecipient() => $_clearField(18);
+  @$pb.TagNumber(18)
+  TaskRecipient ensureTaskRecipient() => $_ensure(17);
 }
 
 class Reply extends $pb.GeneratedMessage {

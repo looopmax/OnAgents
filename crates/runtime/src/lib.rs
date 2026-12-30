@@ -250,6 +250,20 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
                     Err(reason) => Err(reason),
                 }
             }
+            Ok(Next::Tool { event, followup }) => {
+                match self
+                    .scheduler
+                    .record_tool(ticket.task, ticket.revision, active.elapsed(), event)
+                    .and(followup)
+                {
+                    Ok(call) => {
+                        let invocation = active.next(call);
+                        self.active = Some(active);
+                        return Ok(Some(invocation));
+                    }
+                    Err(reason) => Err(reason),
+                }
+            }
             Ok(Next::Finish(completion)) => Ok(completion),
             Err(reason) => Err(reason),
         };

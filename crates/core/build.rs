@@ -10,6 +10,7 @@ fn main() {
         .field_attribute("Task.budget_exhausted", "#[serde(skip)]")
         .field_attribute("Task.step", "#[serde(default)]")
         .field_attribute("Task.turns", "#[serde(default)]")
+        .field_attribute("Task.tool_events", "#[serde(default)]")
         .field_attribute("Draft.turns", "#[serde(default)]")
         .compile_protos(
             &[

@@ -58,6 +58,10 @@ done
   dart format --output=none --set-exit-if-changed ./*.dart
   dart analyze --fatal-infos
 )
+if [[ "$(uname -s)" == Linux ]]; then
+  cargo build --locked -p onagents-host
+  python3 tests/integration/check_task_tools.py "$target/debug/onagents-host"
+fi
 python3 tool/check_architecture.py
 python3 tool/test_architecture.py
 python3 tool/test_progress.py

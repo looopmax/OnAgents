@@ -142,6 +142,111 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  for (final size in [const Size(390, 790), const Size(1320, 860)]) {
+    testWidgets(
+      'tool access and file approvals bind the visible model at $size',
+      (t) async {
+        Snapshot setup(Stage? stage) => fixture(stage)
+          ..capabilities = HostCapabilities(inference: true, taskTools: true)
+          ..apiDefault = true
+          ..taskRecipient = TaskRecipient(
+            binding: 'initial',
+            label: 'https://model.example.test:9443',
+            external: true,
+          );
+
+        final link = MemoryLink(setup(null));
+        await show(t, link, size: size);
+        expect(
+          find.textContaining('https://model.example.test:9443'),
+          findsOneWidget,
+        );
+        await t.enterText(find.byType(TextField), '帮我计算 42 乘 101');
+        final toggle = find.byKey(const ValueKey('use-task-tools'));
+        expect(t.widget<SwitchListTile>(toggle).value, isFalse);
+        await tap(t, find.text('使用本机工具'));
+        await tap(t, find.text('发起任务'));
+        final cmd = link.requests.last;
+        expect(cmd.operation, Operation.START);
+        expect(cmd.expectedRecipient, 'initial');
+        expect(cmd.tools.calculation, isTrue);
+        expect(cmd.tools.documents, isFalse);
+        await t.pumpWidget(const SizedBox());
+
+        final waiting = setup(Stage.WAITING);
+        waiting.selected.tools = TaskTools(calculation: true, documents: true);
+        final grant = MemoryLink(waiting);
+        await show(t, grant, size: size);
+        expect(find.textContaining('按需读取的片段'), findsOneWidget);
+        expect(find.textContaining('只交给本机模型'), findsNothing);
+        await tap(t, find.text('允许本次'));
+        expect(grant.requests.last.operation, Operation.APPROVE);
+        expect(grant.requests.last.expectedRecipient, 'initial');
+        expect(grant.requests.last.hasTools(), isFalse);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+
+        final review = setup(Stage.REVIEW);
+        review.selected
+          ..tools = TaskTools(calculation: true, documents: true)
+          ..toolEvents.addAll([
+            ToolEvent(
+              kind: ToolKind.FIND_IN_DOCUMENT,
+              outcome: ToolOutcome.TOOL_SUCCEEDED,
+              document: 1,
+              attempt: 1,
+              created: 100,
+            ),
+            ToolEvent(
+              kind: ToolKind.READ_LINES,
+              outcome: ToolOutcome.TOOL_DENIED,
+              attempt: 2,
+              created: 180,
+            ),
+          ]);
+        review.session = SessionView(
+          recentEvents: [
+            SessionEvent(
+              taskId: 7,
+              created: 80,
+              kind: SessionEventKind.GRANT_ALLOWED,
+            ),
+            SessionEvent(
+              taskId: 8,
+              created: 89,
+              kind: SessionEventKind.GRANT_DENIED,
+            ),
+          ],
+        );
+        await show(t, MemoryLink(review), size: size);
+        if (size.width < 900) {
+          await tap(t, find.textContaining('任务详情 · '));
+        }
+        expect(find.text('查找关键词 · 资料 1 · 完成'), findsOneWidget);
+        expect(find.text('按行读取 · 未授权'), findsOneWidget);
+        expect(find.textContaining('本机用户批准读取'), findsOneWidget);
+        expect(find.textContaining('本机用户拒绝读取'), findsNothing);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('older API hosts cannot silently take a file grant', (t) async {
+    final waiting = fixture(Stage.WAITING)..apiDefault = true;
+    final grant = MemoryLink(waiting);
+    await show(t, grant);
+    expect(find.textContaining('无法核对模型接口'), findsOneWidget);
+    final button = find.ancestor(
+      of: find.text('允许本次'),
+      matching: find.bySubtype<FilledButton>(),
+    );
+    expect(t.widget<FilledButton>(button).onPressed, isNull);
+    await tap(t, find.text('拒绝'));
+    expect(grant.requests.last.operation, Operation.DECLINE);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'initial interaction is opt-in and answers are not file approvals',
     (t) async {

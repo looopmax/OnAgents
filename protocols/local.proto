@@ -48,6 +48,8 @@ message Command {
   ConversationCommand conversation = 18;
   LinkFrame account_link = 19;
   InspectionCommand inspection = 20;
+  TaskTools tools = 21; // START only, local single-member task. Omitted means no tools.
+  string expected_recipient = 22; // Model shown for START, APPROVE, REVISE, RETRY or SUBMIT_INPUT.
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -323,6 +325,39 @@ message SessionView {
   repeated SessionEvent recent_events = 6; // Last 32, in order. No prompts.
   bool can_continue = 7;
 }
+// Frozen for this task. Document access still needs the separate one-use grant.
+message TaskTools {
+  bool calculation = 1;
+  bool documents = 2;
+}
+enum ToolKind {
+  UNKNOWN_TOOL = 0;
+  CALCULATE = 1;
+  FIND_IN_DOCUMENT = 2;
+  READ_LINES = 3;
+}
+enum ToolOutcome {
+  TOOL_UNSPECIFIED = 0;
+  TOOL_SUCCEEDED = 1;
+  TOOL_INVALID = 2;
+  TOOL_DENIED = 3;
+  TOOL_OUT_OF_RANGE = 4;
+  TOOL_TIMED_OUT = 5;
+  TOOL_CANCELLED = 6;
+  TOOL_BUDGET = 7;
+}
+// Local metadata only. Never store parameters, search terms, paths, or tool output here.
+message ToolEvent {
+  ToolKind kind = 1;
+  ToolOutcome outcome = 2;
+  uint32 revision = 3;
+  uint32 attempt = 4;
+  uint32 created = 5;
+  uint32 elapsed_ms = 6;
+  uint32 document = 7; // 1-based approved slot or zero.
+  uint32 input_tokens = 8;
+  uint32 output_tokens = 9;
+}
 message Task {
   TaskRow row = 1;
   Member member = 2;
@@ -338,6 +373,8 @@ message Task {
   bool budget_exhausted = 12; // Snapshot only. Cannot afford another full generation.
   DeviceProfile execution_device = 14; // Frozen when creating a task. Absent on v1/v2 imports.
   Interaction interaction = 13; // Absent for direct tasks. Saved with the task.
+  TaskTools tools = 15;
+  repeated ToolEvent tool_events = 16; // Bounded by the model call budget.
 }
 enum InstallStage {
   MISSING = 0;
@@ -369,6 +406,12 @@ message HostCapabilities {
   bool conversations = 4;
   bool account_link = 5; // Platform owns authenticated HTTP for this adapter.
   bool host_inspection = 6; // Ask another Host. Only executing Hosts can grant access.
+  bool task_tools = 7; // Bounded calculation and lookup on approved documents.
+}
+message TaskRecipient {
+  string binding = 1; // Opaque local revision, never a provider key.
+  string label = 2; // Origin without credentials, query or path.
+  bool external = 3;
 }
 message Snapshot {
   Member member = 1;
@@ -388,6 +431,7 @@ message Snapshot {
   Model local_model = 15; // GGUF installation, independent of selected API.
   bool api_ready = 16; // Configured, not a connectivity test.
   bool api_default = 17;
+  TaskRecipient task_recipient = 18;
 }
 message Reply {
   uint32 version = 1;

@@ -260,7 +260,10 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       _Nav(
                         leading: const Icon(LucideIcons.cpu, color: navText),
                         title: '本地模型',
-                        trailing: session.ready
+                        trailing:
+                            (view.hasLocalModel()
+                                ? view.localModel.stage == InstallStage.READY
+                                : !view.apiDefault && session.ready)
                             ? LucideIcons.check
                             : LucideIcons.chevronRight,
                         onTap: () {
@@ -272,7 +275,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       key: const ValueKey('model-provider'),
                       leading: const Icon(LucideIcons.settings, color: navText),
                       title: '模型接口设置',
-                      caption: 'OpenAI 接口 / 本地 GGUF',
+                      caption: view.apiDefault ? '当前使用 API' : '当前使用本机模型',
                       trailing: LucideIcons.chevronRight,
                       onTap: () {
                         closeMenu();

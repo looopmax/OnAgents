@@ -40,8 +40,8 @@ impl Active {
             }
             onagents_tools::read_granted(files, &rec.files)?
         };
-        let (flow, mut call) = Flow::begin(rec.task, docs)?;
-        call.history = rec.context;
+        let (mut flow, mut call) = Flow::begin(rec.task, docs)?;
+        flow.set_history(&mut call, rec.context);
         let run = Self {
             ticket,
             id: command.command_id.clone(),
@@ -71,7 +71,10 @@ impl Active {
     pub(super) fn preview<'a>(&self, preview: Option<(Ticket, &'a str)>) -> &'a str {
         match preview {
             Some((ticket, text))
-                if ticket == self.ticket && self.mode == Mode::Text && text.len() <= MAX_TEXT =>
+                if ticket == self.ticket
+                    && self.mode == Mode::Text
+                    && !self.flow.uses_tools()
+                    && text.len() <= MAX_TEXT =>
             {
                 text
             }
@@ -102,7 +105,8 @@ impl Active {
             return Err(BAD_REPLY.into());
         }
         result.text = result.text.trim().to_owned();
-        self.flow.advance(result)
+        self.flow
+            .advance_with_budget(result, LIMIT.saturating_sub(self.elapsed()))
     }
 
     pub(super) fn next(&mut self, call: Call) -> Invocation {

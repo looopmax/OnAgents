@@ -28,6 +28,8 @@ Command command(
   String text = '',
   List<String> paths = const [],
   String? commandId,
+  TaskTools? tools,
+  String? expectedRecipient,
 }) => Command(
   version: 3,
   commandId: commandId ?? id(),
@@ -39,6 +41,8 @@ Command command(
   team: team,
   text: text,
   paths: paths,
+  tools: tools,
+  expectedRecipient: expectedRecipient,
 );
 
 Future<Reply> ok(String socket, Command cmd) async {

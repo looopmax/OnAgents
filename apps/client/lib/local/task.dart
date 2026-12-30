@@ -8,6 +8,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../devices/devices.dart';
 import 'setup.dart';
+import 'task_tools.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -30,6 +31,7 @@ String dateLabel(int seconds) {
 class LocalEntry {
   String goal = '';
   bool requestInput = false;
+  bool useTools = false;
   final files = <String>[];
 }
 
@@ -108,11 +110,15 @@ class _NewLocalTaskState extends State<NewLocalTask> {
     }
   }
 
-  Future<void> submit() async {
+  Future<void> submit(TaskRecipient? recipient, bool useTools) async {
     if (await widget.session.submit(
           Operation.START,
           team: widget.team,
           requestInput: widget.entry.requestInput,
+          tools: useTools
+              ? TaskTools(calculation: true, documents: files.isNotEmpty)
+              : null,
+          expectedRecipient: recipient?.binding,
           text: goal.text.trim(),
           paths: List.of(files),
         ) &&
@@ -126,6 +132,12 @@ class _NewLocalTaskState extends State<NewLocalTask> {
     final session = widget.session;
     final team = widget.team;
     final member = team?.editor ?? session.view!.member;
+    final recipient = shownRecipient(session.view);
+    final canUseTools =
+        team == null &&
+        recipient != null &&
+        session.view!.capabilities.taskTools;
+    final canVerify = recipient != null || !session.view!.apiDefault;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(26),
@@ -262,10 +274,14 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                               onPressed:
                                   value.text.trim().isEmpty ||
                                       (team != null && files.isEmpty) ||
+                                      !canVerify ||
                                       session.sending ||
                                       session.working
                                   ? null
-                                  : submit,
+                                  : () => submit(
+                                      recipient,
+                                      canUseTools && widget.entry.useTools,
+                                    ),
                               icon: const Icon(LucideIcons.arrowUp, size: 18),
                               label: const Text('发起任务'),
                             ),
@@ -281,11 +297,31 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                 session.working
                     ? '本机正在处理另一项工作，完成后即可发起新任务。'
                     : team != null
-                    ? '请选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取，每版调用本机模型 4 次。'
+                    ? '请选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取，每版调用模型 4 次。'
                     : '可选 1–3 份 UTF-8 的 .txt 或 .md 文件，共 12 KiB 以内。批准后才会读取。',
                 style: type(13, color: subtle),
               ),
               const SizedBox(height: 12),
+              RecipientNote(session.view),
+              const SizedBox(height: 8),
+              if (canUseTools)
+                SwitchListTile.adaptive(
+                  key: const ValueKey('use-task-tools'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '使用本机工具',
+                    style: type(14, weight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    files.isEmpty
+                        ? '允许成员按需做整数计算。每轮最多 4 次，每次会追加一次模型调用。'
+                        : '允许整数计算和资料查找。批准后按需发送片段，每轮最多 4 次，每次会追加一次模型调用。',
+                    style: type(12, color: subtle, height: 1.5),
+                  ),
+                  value: widget.entry.useTools,
+                  onChanged: (value) =>
+                      setState(() => widget.entry.useTools = value),
+                ),
               InputPreference(
                 value: widget.entry.requestInput,
                 onChanged: (value) =>
@@ -337,6 +373,8 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
 
   Future<void> revise() async {
     final displayed = task;
+    final view = session.view;
+    final recipient = shownRecipient(view);
     var text = '';
     final edit = await panel<String>(
       context,
@@ -353,11 +391,14 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
               decoration: const InputDecoration(hintText: '例如，把风险和下一步放在前面'),
               onChanged: (v) => update(() => text = v),
             ),
+            if (view?.apiDefault == true) RecipientNote(view),
             if (displayed.sources.isNotEmpty)
               Text('修改需要再次授权读取原资料。旧版本仍可查看。', style: type(13, color: subtle)),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: text.trim().isEmpty
+              onPressed:
+                  text.trim().isEmpty ||
+                      (view?.apiDefault == true && recipient == null)
                   ? null
                   : () => Navigator.pop(context, text.trim()),
               child: const Text('提交修改意见'),
@@ -367,7 +408,12 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       ),
     );
     if (mounted && edit != null) {
-      await session.submit(Operation.REVISE, target: displayed, text: edit);
+      await session.submit(
+        Operation.REVISE,
+        target: displayed,
+        text: edit,
+        expectedRecipient: recipient?.binding,
+      );
     }
   }
 
@@ -432,69 +478,97 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
     ],
   );
 
-  Widget _approval() => DecoratedBox(
-    decoration: _sheet,
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(LucideIcons.shieldCheck, color: accent),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text('申请读取资料', style: type(17, weight: FontWeight.w700)),
-              ),
-              const Label('只读'),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            task.hasTeam()
-                ? '允许资料员${task.team.researcher.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？'
-                      '审校${task.team.reviewer.name}和编辑${task.team.editor.name}通过摘录和问答协作。'
-                      '${task.drafts.isEmpty ? '' : '编辑还会参考上一版和修改意见。'}'
-                      '最多共享 8 段原文，每段不超过 96 个字符。文件路径、摘录、问答和成果会保存在本机。本次最多调用 4 次。'
-                : '允许${task.member.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？正文只交给本机模型，成果与文件路径会保存在本机。',
-            style: type(14, color: body, height: 1.7),
-          ),
-          const SizedBox(height: 12),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(11),
+  Widget _approval() {
+    final displayed = task;
+    final view = session.view;
+    final recipient = shownRecipient(view);
+    final canVerify =
+        recipient != null ||
+        (view?.apiDefault == false && !displayed.hasTools());
+    return DecoratedBox(
+      decoration: _sheet,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(LucideIcons.shieldCheck, color: accent),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    '申请读取资料',
+                    style: type(17, weight: FontWeight.w700),
+                  ),
+                ),
+                const Label('只读'),
+              ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: _files(full: true),
+            const SizedBox(height: 10),
+            Text(
+              task.hasTeam()
+                  ? '允许资料员${task.team.researcher.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？'
+                        '审校${task.team.reviewer.name}和编辑${task.team.editor.name}通过摘录和问答协作。'
+                        '${task.drafts.isEmpty ? '' : '编辑还会参考上一版和修改意见。'}'
+                        '最多共享 8 段原文，每段不超过 96 个字符。文件路径、摘录、问答和成果会保存在本机。本次最多调用 4 次。'
+                  : '允许${task.member.name}为本次${task.drafts.isEmpty ? '任务' : '改稿'}读取下列文件？成果与文件路径会保存在本机。',
+              style: type(14, color: body, height: 1.7),
             ),
-          ),
-          const SizedBox(height: 18),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              OutlinedButton(
-                onPressed: enabled
-                    ? () => session.submit(Operation.DECLINE, target: task)
-                    : null,
-                child: const Text('拒绝'),
+            const SizedBox(height: 12),
+            RecipientNote(view, approval: displayed),
+            const SizedBox(height: 8),
+            Text(
+              displayed.tools.documents
+                  ? '只允许本轮生成。按行读取每次最多返回 3 行，每轮最多调用 4 次工具。重试和改稿时需要重新批准。'
+                  : '只允许本轮生成。重试和改稿时需要重新批准。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(11),
               ),
-              FilledButton.icon(
-                onPressed: enabled && session.ready && !session.working
-                    ? () => session.submit(Operation.APPROVE, target: task)
-                    : null,
-                icon: const Icon(LucideIcons.check, size: 17),
-                label: const Text('允许本次'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                child: _files(full: true),
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: enabled
+                      ? () => session.submit(Operation.DECLINE, target: task)
+                      : null,
+                  child: const Text('拒绝'),
+                ),
+                FilledButton.icon(
+                  onPressed:
+                      enabled && canVerify && session.ready && !session.working
+                      ? () => session.submit(
+                          Operation.APPROVE,
+                          target: displayed,
+                          expectedRecipient: recipient?.binding,
+                        )
+                      : null,
+                  icon: const Icon(LucideIcons.check, size: 17),
+                  label: const Text('允许本次'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _result() {
     final draft = task.drafts[(chosen ?? task.drafts.length) - 1];
@@ -647,22 +721,35 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
 
   Widget _interaction() {
     final displayed = task;
+    final view = session.view;
+    final recipient = shownRecipient(view);
     if (!displayed.hasInteraction() || !displayed.interaction.hasSurface()) {
       return const Text('无法读取交互内容，请重新连接。');
     }
-    return AgentSurface(
-      key: ValueKey(displayed.interaction.surface.id),
-      surface: displayed.interaction.surface,
-      enabled: enabled && session.ready && !session.working,
-      onSubmit: (event) => session.submit(
-        Operation.SUBMIT_INPUT,
-        target: displayed,
-        uiEvent: event,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (view?.apiDefault == true) RecipientNote(view),
+        AgentSurface(
+          key: ValueKey(displayed.interaction.surface.id),
+          surface: displayed.interaction.surface,
+          enabled:
+              enabled &&
+              session.ready &&
+              !session.working &&
+              (recipient != null || view?.apiDefault != true),
+          onSubmit: (event) => session.submit(
+            Operation.SUBMIT_INPUT,
+            target: displayed,
+            uiEvent: event,
+            expectedRecipient: recipient?.binding,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _status() => switch (stage) {
+  Widget _status(TaskRecipient? recipient) => switch (stage) {
     Stage.NEEDS_INPUT => _interaction(),
     Stage.WAITING => _approval(),
     Stage.RUNNING => Column(
@@ -676,14 +763,18 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             (!task.hasTeam() || task.partial.isNotEmpty)) ...[
           if (task.hasTeam()) const SizedBox(height: 14),
           Text(
-            task.partial.isEmpty ? '正在加载本机模型…' : '${task.partial} ▍',
+            task.hasTools()
+                ? '正在处理第 ${task.attempts} 次模型请求，已调用 ${task.toolEvents.length} 次工具…'
+                : task.partial.isEmpty
+                ? '正在等待模型响应…'
+                : '${task.partial} ▍',
             style: type(16, color: body, height: 1.7),
           ),
         ],
         const SizedBox(height: 16),
         const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 10),
-        Text('正在本机生成，关闭窗口后仍会继续。', style: type(13, color: subtle)),
+        Text('本机服务正在处理，关闭窗口后仍会继续。', style: type(13, color: subtle)),
       ],
     ),
     Stage.DECLINED || Stage.INTERRUPTED => Column(
@@ -694,12 +785,22 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           style: type(15, color: body),
         ),
         const SizedBox(height: 12),
+        if (session.view?.apiDefault == true && !task.budgetExhausted)
+          RecipientNote(session.view),
         if (task.budgetExhausted)
           Text('剩余调用次数或时间不足以重试。请取消当前任务后新建任务。', style: type(13, color: subtle))
         else
           OutlinedButton(
-            onPressed: enabled && session.ready && !session.working
-                ? () => session.submit(Operation.RETRY, target: task)
+            onPressed:
+                enabled &&
+                    session.ready &&
+                    !session.working &&
+                    (recipient != null || session.view?.apiDefault != true)
+                ? () => session.submit(
+                    Operation.RETRY,
+                    target: task,
+                    expectedRecipient: recipient?.binding,
+                  )
                 : null,
             child: Text(task.sources.isEmpty ? '重新生成' : '重新申请读取'),
           ),
@@ -728,8 +829,9 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       const SizedBox(height: 16),
       if (session.view?.hasSession() == true)
         SessionInfo(session.view!.session),
-      Text('本地推理 · ${task.attempts} / 12 次调用', style: type(13, color: subtle)),
+      Text('模型请求 · ${task.attempts} / 12 次调用', style: type(13, color: subtle)),
       ExecutionDevice(task: task, session: session),
+      ToolHistory(task, session.view?.session, time: dateLabel),
       const SizedBox(height: 18),
       const Divider(),
       const SizedBox(height: 18),
@@ -797,6 +899,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final displayed = task;
+      final recipient = shownRecipient(session.view);
       final wide = box.maxWidth >= 900;
       final narrow = box.maxWidth < 550;
       final showCancel = stage != Stage.ACCEPTED && stage != Stage.CANCELLED;
@@ -908,29 +1011,35 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           event: task.interaction.response,
                         ),
                       if (stage != Stage.REVIEW && stage != Stage.ACCEPTED) ...[
-                        _status(),
+                        _status(recipient),
                         const SizedBox(height: 22),
                       ],
                       if (task.drafts.isNotEmpty) _result(),
                       if ((stage == Stage.ACCEPTED ||
                               stage == Stage.CANCELLED) &&
                           chosen == null &&
-                          session.view?.session.canContinue == true)
+                          session.view?.session.canContinue == true) ...[
+                        if (session.view?.apiDefault == true)
+                          RecipientNote(session.view),
                         NextTurn(
                           key: ValueKey(task.row.id),
                           cancelled: stage == Stage.CANCELLED,
                           onSubmit:
                               session.ready &&
                                   !session.working &&
+                                  (recipient != null ||
+                                      session.view?.apiDefault != true) &&
                                   !session.sending
                               ? (text, ask) => session.submit(
                                   Operation.START,
                                   target: displayed,
                                   text: text,
                                   requestInput: ask,
+                                  expectedRecipient: recipient?.binding,
                                 )
                               : null,
                         ),
+                      ],
                     ],
                   ),
                 ),
