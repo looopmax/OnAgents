@@ -26,9 +26,11 @@ Future<void> main(List<String> args) async {
   final lines = StreamIterator(
     fx.stdout.transform(utf8.decoder).transform(const LineSplitter()),
   );
-  Future<dynamic> control([String? action]) async {
+  Future<dynamic> control([String? action, String? device]) async {
     if (action != null) {
-      fx.stdin.writeln(jsonEncode({'action': action, 'host': 'B'}));
+      fx.stdin.writeln(
+        jsonEncode({'action': action, 'host': 'B', 'device': ?device}),
+      );
     }
     check(
       await lines.moveNext().timeout(const Duration(seconds: 45)),
@@ -52,7 +54,10 @@ Future<void> main(List<String> args) async {
     final source = sync('B');
     Future<TaskSyncPolicy> policy(ConversationClient chat) async {
       final view = await chat.read('');
-      check(view.hasTaskSync(), 'missing desktop task sync setting');
+      check(
+        view.deviceOnly && view.hasTaskSync() && view.taskSync.deviceOnly,
+        'missing device-only sharing',
+      );
       return view.taskSync;
     }
 
@@ -109,11 +114,15 @@ Future<void> main(List<String> args) async {
         (report['violations'] as List).isEmpty,
         'private task material appeared on the wire',
       );
+      check(
+        report['rows'] == 0,
+        'unexpected tasks or ciphertext in account storage',
+      );
+      if (sharing) {
+        check(seen.contains('sealed live frame'), 'no live peer delivery');
+      }
       for (final name in ['session.pull', 'session.push']) {
-        check(
-          seen.contains(name) == sharing,
-          'unexpected request category $name',
-        );
+        check(!seen.contains(name), 'unexpected request category $name');
       }
     }
 
@@ -147,12 +156,13 @@ Future<void> main(List<String> args) async {
     );
     const shared = '只同步这项新任务，请描述窗外的颜色。';
     final task = await run(shared);
-    await until<bool>(
-      'first opt-in push',
-      () async =>
-          ((await source.status())['session_pushes'] as int) > 0 ? true : null,
+    await Future<void>.delayed(const Duration(seconds: 3));
+    check(
+      (await source.status())['session_pushes'] == 0 &&
+          (await mirror.listSessions()).isEmpty,
+      'disabled peer received task data',
     );
-    check((await mirror.listSessions()).isEmpty, 'disabled peer read a mirror');
+    await audit();
     await toggle(a, true);
     final uid = await until<String>('one new task in mirror', () async {
       final sessions = await mirror.listSessions();
@@ -180,6 +190,42 @@ Future<void> main(List<String> args) async {
     await audit(sharing: true);
     log(
       'PASS  explicit opt-in on two Hosts, no old task or draft, accepted text visible',
+    );
+    await control('offline');
+    final queued = await mirror.sendContinuation(uid, '只在设备间接续，请描述天空。');
+    check(queued['routed'] == 'device', 'missing device outbox');
+    await audit(sharing: true);
+    await control('online');
+    final follow = await until<RemoteSessionEvent>(
+      'cross-device continuation after restart',
+      () async {
+        final events = await mirror.listEvents(uid);
+        return events.where((e) => e.goal.contains('只在设备间接续')).firstOrNull;
+      },
+    );
+    final continued = selected(
+      await waitFor(
+        socket('B'),
+        (reply) =>
+            reply.snapshot.selected.row.goal == follow.goal &&
+            reply.snapshot.selected.row.stage == Stage.REVIEW,
+        'remote followup ready',
+      ),
+    );
+    await accept(continued);
+    await until<bool>('accepted continuation arrived', () async {
+      final events = await mirror.listEvents(uid);
+      return events.any(
+            (e) =>
+                e.goal == follow.goal &&
+                e.replyText == continued.drafts.last.text,
+          )
+          ? true
+          : null;
+    });
+    await audit(sharing: true);
+    log(
+      'PASS  signed continuation stayed on A until B reconnected, B accepted once and A received it',
     );
     await toggle(c, true);
     check((await sync('C').listSessions()).isEmpty, 'another user read a copy');
@@ -249,9 +295,21 @@ Future<void> main(List<String> args) async {
       }
     }
 
+    check(
+      (await copies(b)).sessions == 0,
+      'fresh tasks unexpectedly reached cloud storage',
+    );
+    check(
+      await control(
+            'seed_legacy',
+            (await source.status())['device_uuid'] as String,
+          ) ==
+          true,
+      'synthetic 0009 records missing',
+    );
     final scope = await copies(b);
     check(
-      scope.sessions == 2 &&
+      scope.sessions == 1 &&
           scope.events > 0 &&
           scope.reviewId.isNotEmpty &&
           !scope.deleted,
@@ -319,13 +377,13 @@ Future<void> main(List<String> args) async {
     await toggle(b, false);
     final next = await copies(b);
     check(
-      next.sessions == 1 && next.events > 0,
+      next.sessions == 0 && next.events == 0,
       'retired content was re-uploaded',
     );
     await reject(b, fresh.reviewId);
     await audit(sharing: true);
     log(
-      'PASS  fresh opt-in writes only one new task after clearing the old generation',
+      'PASS  fresh opt-in delivers just the new task to the peer, account tables still empty',
     );
   } finally {
     await fx.stdin.close();

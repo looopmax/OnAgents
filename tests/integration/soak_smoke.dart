@@ -80,7 +80,7 @@ Future<void> exerciseSoak(
     );
     final audit = await control({'action': 'account_audit'}) as Map;
     check(
-      (audit['violations'] as List).isEmpty,
+      audit['rows'] == 0 && (audit['violations'] as List).isEmpty,
       'local-only data in account traffic',
     );
     log(

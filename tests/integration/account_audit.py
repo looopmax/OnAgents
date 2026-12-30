@@ -30,6 +30,26 @@ class AccountAudit:
         request = unquote_plus(target) + '\n' + json.dumps(body, ensure_ascii=False)
         samples = [request.encode()]
         with self._lock:
+            if method == "WS":
+                try:
+                    packet = body["payload"]
+                    raw = packet["payload"]
+                    if (set(body) != {"topic", "event", "ref", "payload"} or body["event"] != "broadcast"
+                        or set(packet) != {"type", "event", "payload"} or packet["type"] != "broadcast"
+                        or packet["event"] != "oa" or set(raw) != {"sealed"}):
+                        raise ValueError
+                    decoded = b64decode(raw["sealed"], validate=True)
+                    samples.append(decoded)
+                    if not (61 < len(decoded) <= 180061 and decoded[0] == 1):
+                        raise ValueError
+                    self._observed.add("sealed live frame")
+                except (KeyError, TypeError, ValueError, binascii.Error):
+                    self._violations.add("invalid live broadcast")
+            if path in {"/rest/v1/" + name for name in (
+                "agent_sessions", "agent_session_events", "tasks", "task_steps", "artifacts",
+                "groups", "group_members", "group_events", "relay_envelopes")} or (
+                path == "/functions/v1/coordinator" and isinstance(body, dict) and body.get("action") != "net.whoami"):
+                self._violations.add("legacy task endpoint")
             if method == "POST" and path == "/rest/v1/devices":
                 self._observed.add("device")
             if method == "POST" and path == "/rest/v1/agents":

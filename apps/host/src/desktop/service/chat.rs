@@ -109,29 +109,17 @@ impl Host {
 
     pub(super) fn receive_chat(
         &mut self,
-        msg: &super::super::bridge_sync::RelayMessage,
+        msg: &onagents_network::live::Received,
     ) -> Result<(), String> {
         let (_, owner) = self.account_user_key.as_ref().ok_or("未登录")?;
         let sync = self.supabase.as_ref().ok_or("未登录")?;
         let roster = sync.directory();
-        let Some(from) = roster.devices.iter().find(|d| d.id == msg.from_device_id) else {
-            // A newly signed-in device can see this Host before the next
-            // directory heartbeat here. Bound the wait for a missing peer.
-            if (0..25).contains(&(clock_seconds() as i64).saturating_sub(msg.created_at)) {
-                return Err("正在确认发送设备。".into());
-            }
-            return Ok(());
-        };
-        let route = onagents_network::links::mail::Route {
-            owner,
-            from: &from.id,
-            to: &roster.local_device_id,
-            kind: &msg.kind,
-            envelope: &msg.envelope_id,
-        };
-        let Some(body) = route.verify(&from.host_id, &msg.payload, clock_seconds()) else {
-            return Ok(());
-        };
+        let from = roster
+            .devices
+            .iter()
+            .find(|d| d.id == msg.from)
+            .ok_or("发送设备已移除。")?;
+        let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
         if msg.kind == onagents_storage::INSPECTION_KIND {
@@ -143,7 +131,7 @@ impl Host {
             self.chats
                 .as_mut()
                 .map_err(|e| e.clone())?
-                .receive_inspection(owner, &roster, &from.id, &body, || {
+                .receive_inspection(owner, &roster, &from.id, body, || {
                     Some(inspection::report(
                         &self.model,
                         &self.model_provider,
@@ -160,7 +148,7 @@ impl Host {
                 .chats
                 .as_mut()
                 .map_err(|e| e.clone())?
-                .receive_settings(owner, &directory, &from.id, &body)?;
+                .receive_settings(owner, &directory, &from.id, body)?;
             self.next_chat_check = Instant::now();
             if changed {
                 self.refresh_catalog();
@@ -172,13 +160,13 @@ impl Host {
             self.chats
                 .as_mut()
                 .map_err(|e| e.clone())?
-                .receive_group(owner, &directory, &from.id, &body)?
+                .receive_group(owner, &directory, &from.id, body)?
         } else {
             self.chats.as_mut().map_err(|e| e.clone())?.receive_chat(
                 owner,
                 &roster.local_device_id,
                 &from.id,
-                &body,
+                body,
                 |id| sync.local_profile_key(id).is_some(),
             )?
         };
@@ -252,9 +240,6 @@ impl Host {
         else {
             return Ok(());
         };
-        for id in self.bridge_sync.take_acknowledged() {
-            store.acknowledge_delivery(owner, &id)?;
-        }
         let roster = sync.directory();
         if roster.ready {
             if let Some(job) = store.poll_groups(
@@ -266,26 +251,25 @@ impl Host {
             }
         }
         let time = clock_seconds() as u32;
-        for item in store.deliveries(owner, time)? {
-            if roster.ready
-                && roster.devices.iter().any(|d| d.id == item.peer)
-                && self.bridge_sync.device_uuid.as_deref() == Some(&roster.local_device_id)
-            {
-                let route = onagents_network::links::mail::Route {
-                    owner,
-                    from: &roster.local_device_id,
-                    to: &item.peer,
-                    kind: &item.kind,
-                    envelope: &item.id,
-                };
-                let signed = self
-                    .links
-                    .as_ref()
-                    .map_err(Clone::clone)?
-                    .sign_account_mail(route, &item.body, item.expires.into())?;
-                if let Err(reason) = self.bridge_sync.queue_delivery(&item, &signed) {
-                    self.bridge_sync.last_error = reason;
-                    self.bridge_sync.request_peer_keys();
+        let outgoing = store.deliveries(owner, time)?;
+        if roster.ready && self.bridge_sync.connected() {
+            let links = self.links.as_ref().map_err(Clone::clone)?;
+            for item in outgoing {
+                if onagents_storage::account_message(&item.kind) {
+                    self.bridge_sync.deliver(links, owner, &roster, &item)?;
+                }
+            }
+            if self.bridge_sync.task_sync_enabled() {
+                let peers = roster
+                    .devices
+                    .iter()
+                    .filter(|d| {
+                        matches!(d.platform.to_ascii_lowercase().as_str(), "linux" | "macos")
+                    })
+                    .map(|d| d.id.clone())
+                    .collect::<Vec<_>>();
+                for item in self.harness.repository().task_deliveries(&peers, time)? {
+                    self.bridge_sync.deliver(links, owner, &roster, &item)?;
                 }
             }
         }

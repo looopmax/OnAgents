@@ -22,8 +22,34 @@ class AccountAuditTests(unittest.TestCase):
         })
         self.assertEqual(audit.report(), {
             "observed": ["agent-chat-v1"],
-            "violations": ["draft", "file", "prompt", "unexpected agent field"],
+            "violations": ["draft", "file", "legacy task endpoint", "prompt", "unexpected agent field"],
         })
+
+    def test_live_broadcast_rejects_storage_options_and_unsealed_content(self):
+        sample = b64encode(b"\x01" + b"x" * 92).decode()
+        packet = {"type": "broadcast", "event": "oa", "payload": {"sealed": sample}}
+        frame = {"topic": "realtime:oa-dummy", "event": "broadcast", "ref": "2", "payload": packet}
+        audit = AccountAudit()
+        audit.protect("objective", "私密目标")
+        audit.observe("WS", "/realtime/v1/websocket", frame)
+        self.assertEqual(audit.report(), {"observed": ["sealed live frame"], "violations": []})
+        for extra in ({"persist": True}, {"meta": {"replayed": True}},
+                      {"payload": {"sealed": sample, "text": "私密目标"}},
+                      {"payload": {"sealed": b64encode("私密目标".encode()).decode()}}):
+            with self.subTest(field=next(iter(extra))):
+                test = AccountAudit()
+                test.protect("objective", "私密目标")
+                test.observe("WS", "/realtime/v1/websocket", {**frame, "payload": {**packet, **extra}})
+                self.assertFalse(test.report()["observed"])
+                self.assertIn("invalid live broadcast", test.report()["violations"])
+                if "payload" in extra:
+                    self.assertIn("objective", test.report()["violations"])
+
+    def test_legacy_relays_and_groups_are_rejected_even_if_empty(self):
+        for path in ("relay_envelopes", "tasks", "group_events", "agent_session_events"):
+            audit = AccountAudit()
+            audit.observe("POST", "/rest/v1/" + path, [])
+            self.assertEqual(audit.report()["violations"], ["legacy task endpoint"])
 
     def test_task_sync_detects_unrequested_fields_and_memory(self):
         audit = AccountAudit()
@@ -36,7 +62,7 @@ class AccountAuditTests(unittest.TestCase):
         })
         self.assertEqual(audit.report(), {
             "observed": ["session.pull", "session.push"],
-            "violations": ["session memory", "unexpected task field"],
+            "violations": ["legacy task endpoint", "session memory", "unexpected task field"],
         })
 
     def test_empty_or_malformed_relay_is_not_counted_as_evidence(self):
@@ -45,7 +71,7 @@ class AccountAuditTests(unittest.TestCase):
             audit.observe("POST", "/functions/v1/coordinator", {
                 "action": "relay.push", "kind": "agent-group-v1", "payload_b64": value,
             })
-        self.assertEqual(audit.report(), {"observed": [], "violations": ["invalid envelope"]})
+        self.assertEqual(audit.report(), {"observed": [], "violations": ["invalid envelope", "legacy task endpoint"]})
 
 
 if __name__ == "__main__":

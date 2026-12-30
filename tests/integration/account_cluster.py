@@ -47,6 +47,9 @@ def main():
         ("group member instructions", "只用一句中文回答"),
         ("offline draft", "暂时断网，等我确认后再发"),
         ("unsynced task", "禁止上传的任务"),
+        ("shared task", "只同步这项新任务"),
+        ("continuation", "只在设备间接续"),
+        ("shared task after cleanup", "清理后明确同意的新任务"),
         ("private task instructions", "只在本机生效的任务指令"),
     ):
         audit.protect(category, marker)
@@ -151,8 +154,17 @@ def main():
                 from host_metrics import sample
                 result = {key: sample(child, homes[key]) for key, child in processes.items()}
                 result["renewed"] = fx.renewal_count()
+            elif action == "seed_legacy":
+                result = fx.seed_legacy(request["device"])
+            elif action == "chat_queue":
+                from contextlib import closing
+                import sqlite3
+                db = homes[request["host"]] / ".local/share/onagents/conversations.sqlite3"
+                with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+                    result = conn.execute("select count(*) from chat_outbox where kind='agent-chat-v1'").fetchone()[0]
             elif action == "account_audit":
                 result = audit.report()
+                result.update(frames=fx.live.frames, duplicates=fx.live.duplicates, rows=fx.task_rows())
             elif action == "directory_offline":
                 fx.directory_offline = request["offline"]
                 result = True
@@ -172,14 +184,15 @@ def main():
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "interrupt_next_receipt":
-                fx.interrupt_next_reply(request["sender"])
+                fx.live.interrupt()
                 result = True
             elif action == "delivery_recovered":
-                result = fx.recovered_delivery()
-            elif action == "replay":
-                result = fx.replay_last("shared", request["kind"])
-            elif action == "count":
-                result = fx.relay_count("shared", request["kind"])
+                result = fx.live.recovered
+            elif action == "duplicate_live":
+                fx.live.duplicate_next()
+                result = True
+            elif action == "task_rows":
+                result = fx.task_rows()
             else:
                 raise ValueError("Unknown fixture command")
             print(json.dumps(result), flush=True)

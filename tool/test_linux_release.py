@@ -32,7 +32,7 @@ class ReleaseTest(unittest.TestCase):
 
     def bundle(self, build=1, *, extra=None, omit=None, **fields):
         identity = dict(application=package.APP, target=package.TARGET, build=build,
-                        version="0.6.0", login=True, workspace=7)
+                        version="0.6.0", login=True, workspace=8)
         identity.update(fields)
         path = self.base / f"app-{build}.tar.gz"
         with tarfile.open(path, "w:gz") as out:
@@ -92,25 +92,25 @@ class ReleaseTest(unittest.TestCase):
                 self.install()
             self.assert_active(2)
 
-    def test_v5_and_v6_are_valid_history_but_cannot_replace_a_v7_release(self):
+    def test_v5_to_v7_are_valid_history_but_cannot_replace_a_v8_release(self):
         history = []
-        for version in (5, 6):
+        for version in (5, 6, 7):
             with patch.object(package, "CURRENT_WORKSPACE", version):
                 archive = self.bundle(15 + version, workspace=version)
                 manifest = archive.with_suffix(".json")
                 manifest.write_bytes(package.sign(archive, self.private, "preview", 1))
                 self.install(archive, manifest)
                 history.append((archive, manifest))
-        self.install(*self.signed(22))
+        self.install(*self.signed(26))
         for previous in history:
             with self.assertRaisesRegex(ValueError, "workspace schema"):
                 self.install(*previous)
-            self.assert_active(22)
+            self.assert_active(26)
 
     def test_reject_wrong_receipt(self):
         for kwargs in (
             dict(build=True), dict(build=0), dict(login=False), dict(application="unrelated"),
-            dict(target="linux-arm64"), dict(workspace=5), dict(workspace=6), dict(workspace=8), dict(version="0.1"),
+            dict(target="linux-arm64"), dict(workspace=5), dict(workspace=6), dict(workspace=7), dict(workspace=9), dict(version="0.1"),
             dict(extra_field=1), dict(omit="OnAgents/onagents-host"),
         ):
             with self.subTest(parameters=kwargs), self.assertRaises(ValueError):

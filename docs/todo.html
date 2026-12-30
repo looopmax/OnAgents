@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-25">
+<html lang="zh-CN" data-edition="2026-12-30-26">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -848,7 +848,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>0010 已通过四组隔离数据库测试，生产仍为 0009。新版正在移除云端任务和离线信封的读写路径，旧版仍可能上传。</p><p><b>验收</b>任务、记忆、接续请求和加密信封均不写入账号数据库。验证在线实时转发、发送端离线排队、设备回执、重启去重和身份变化。</p>
+      <p><b>现状</b>本机 0009 和 0010 两套隔离数据库均已验证，九张旧表未新增任务或信封。断线、丢回执、重启、301 秒过期及撤销检查通过。客户端可区分本机排队与对端已接收。还需线上真机确认。</p><p><b>验收</b>断线、重启、丢失回执和更换账号后，账号库不写入任务或信封，原设备保留队列，接收端不重复执行。</p>
       <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/supabase/pending/README.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -858,7 +858,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-02">区分本机保存、直连任务与账号同步</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已在「设置 → 会话与同步」列出数据去向，文档逐项说明来源、可见对象和保留条件。三个 Host 和移动控制端的测试请求均未检出预置的草稿、指令、文件路径或接口密钥标记。</p><p><b>验收</b>在隔离账号服务检查目录请求和中继信封，同时用含明文、未知字段和仅经 Base64 编码的反例验证检查有效。外部模型和线上数据保留策略另行验收。</p>
+      <p><b>现状</b>设置中已说明双方授权、实时加密、发送设备本地排队与模型调用边界。已通过五项隔离审计测试，包括明文、Base64、额外字段、持久化选项、重放和旧端点。</p><p><b>验收</b>在隔离账号服务检查目录请求和中继信封，同时用含明文、未知字段和仅经 Base64 编码的反例验证检查有效。外部模型和线上数据保留策略另行验收。</p>
       <div class="sources"><span class="id">BOUND-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/data-boundaries.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -898,7 +898,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-06">按项目和账号隔离远端镜像与队列</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>工作区按项目及用户隔离同步权限、镜像和队列。v6 迁移先备份，旧任务不会自动加入新的上传队列。原设备的历史仍受操作系统账号保护。</p><p><b>验收</b>切换用户后旧目录和远端镜像不可见，原账号的任务不混入新账号的上传队列。</p>
+      <p><b>现状</b>v5、v6、v7 实际工作区在迁移中强制中断，重启后完成 v8，备份可冷恢复。任务、群成果和设备身份保留，旧授权失效，新共享默认关闭。</p><p><b>验收</b>切换项目或账号后不可见其他范围的任务。关闭共享取消待发，重新授权不补发旧任务。</p>
       <div class="sources"><span class="id">BOUND-06</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1433,7 +1433,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-12">在两台真机上验证断网后的跨设备接续</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已有本地双 Host 联测，还需在真实网络下复验。</p><p><b>验收</b>两台设备分处不同网络。阻断 UDP 后发送接续指令，重启原设备并恢复网络，核对执行次数、轮次顺序、回执和镜像。恢复直连时不重复执行。</p>
+      <p><b>现状</b>双桌面隔离联测通过。接收端离线时请求只留在发起设备，重连后仅执行一次。还需真实网络复验。</p><p><b>验收</b>在两个网络下用真实账号发起接续，原设备重启并恢复网络后核对执行次数、轮次顺序、回执和镜像。</p>
       <div class="sources"><span class="id">NET-12</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

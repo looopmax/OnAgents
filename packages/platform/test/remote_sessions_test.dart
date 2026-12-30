@@ -20,7 +20,7 @@ void main() {
               jsonDecode(utf8.decode(data).trim()) as Map<String, dynamic>;
           final method = req['method'];
           Map<String, dynamic> reply;
-          if (method == 'send_continuation') {
+          if (method == 'send_peer_continuation') {
             reply = {'ok': false, 'error': '本机未找到该会话'};
           } else if (method == 'list_remote_sessions') {
             reply = {

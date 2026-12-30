@@ -295,7 +295,8 @@ Future<void> _exercisePhoneDesktop(
   final audit = await control({'action': 'account_audit'}) as Map;
   final observed = (audit['observed'] as List).cast<String>().toSet();
   check(
-    observed.containsAll({'device', 'agent-chat-v1', 'agent-group-v1'}) &&
+    observed.containsAll({'device', 'sealed live frame'}) &&
+        audit['rows'] == 0 &&
         (audit['violations'] as List).isEmpty,
     'account requests were missing or exposed private text',
   );

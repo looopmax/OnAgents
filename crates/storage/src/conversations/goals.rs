@@ -162,11 +162,10 @@ pub(super) fn team(
         .map(|id| {
             let name = if id.starts_with("remote/") {
                 let p = dir.members.get(id).ok_or(UNAVAILABLE)?;
-                if !dir.online.contains(&p.device_id)
-                    || !group
-                        .participants
-                        .iter()
-                        .any(|g| g.id == p.id && g.device_id == p.device_id)
+                if !group
+                    .participants
+                    .iter()
+                    .any(|g| g.id == p.id && g.device_id == p.device_id)
                 {
                     return Err(UNAVAILABLE.into());
                 }
@@ -366,11 +365,10 @@ fn available<'a>(
     target: &str,
 ) -> Option<&'a AccountAgent> {
     dir.members.get(target).filter(|a| {
-        dir.online.contains(&a.device_id)
-            && group
-                .participants
-                .iter()
-                .any(|p| p.id == a.id && p.device_id == a.device_id)
+        group
+            .participants
+            .iter()
+            .any(|p| p.id == a.id && p.device_id == a.device_id)
     })
 }
 

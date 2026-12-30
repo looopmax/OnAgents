@@ -20,7 +20,6 @@ llama-cpp-2 = { version = "=0.1.161", default-features = false, optional = true 
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "system-proxy"] }
 serde.workspace = true
 serde_json.workspace = true
-base64 = "0.22"
 sha2.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
 

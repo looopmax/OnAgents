@@ -184,6 +184,7 @@ fn timeout_is_terminal_until_reassigned_and_an_old_stop_cannot_cancel_the_retry(
     assert_eq!(count(&a), 0);
     assert!(run(&mut a).is_none());
     a.dir.online.remove("B");
+    a.dir.members.remove("remote/agent-B");
     let mut resume = adjust(&failed, true);
     resume.adjustment.as_mut().unwrap().step = 2;
     resume.adjustment.as_mut().unwrap().target = "remote/agent-B".into();

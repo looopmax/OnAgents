@@ -45,6 +45,7 @@ class _ChatLink extends MemoryLink {
     snapshot
       ..device = DeviceProfile(name: '书房', platform: 'Linux')
       ..capabilities = HostCapabilities(
+        deviceOnly: true,
         inference: true,
         modelManagement: true,
         conversations: true,
@@ -269,6 +270,7 @@ class _ChatLink extends MemoryLink {
   Reply reply(String thread) => Reply(
     version: protocolVersion,
     conversation: ConversationView(
+      deviceOnly: true,
       thread: thread,
       agents: agents,
       groups: groups,
@@ -984,6 +986,7 @@ void main() {
     (t) async {
       final link = _ChatLink()..agents.clear();
       link.snapshot.capabilities = HostCapabilities(
+        deviceOnly: true,
         conversations: true,
         accountLink: true,
       );
@@ -1478,58 +1481,63 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('offline remote group members cannot be @ mentioned', (t) async {
-    final link = _ChatLink()..last = 'group/offline-group';
-    link.directory = AccountDirectory(
-      localDeviceId: 'local-device-id',
-      ready: true,
-      devices: [
-        AccountDevice(
-          id: 'offline-device-id',
-          hostId: 'offline-host',
-          name: '离线笔记本',
-          platform: 'Linux',
-          online: false,
-          agents: [
-            AccountAgent(
-              id: 'offline-agent-id',
-              deviceId: 'offline-device-id',
-              name: '离线成员',
-              avatar: 2,
-            ),
-          ],
+  testWidgets(
+    'a known offline group member can be addressed and queued on demand',
+    (t) async {
+      final link = _ChatLink()..last = 'group/offline-group';
+      link.directory = AccountDirectory(
+        localDeviceId: 'local-device-id',
+        ready: true,
+        devices: [
+          AccountDevice(
+            id: 'offline-device-id',
+            hostId: 'offline-host',
+            name: '离线笔记本',
+            platform: 'Linux',
+            online: false,
+            agents: [
+              AccountAgent(
+                id: 'offline-agent-id',
+                deviceId: 'offline-device-id',
+                name: '离线成员',
+                avatar: 2,
+              ),
+            ],
+          ),
+        ],
+      );
+      link.groups.add(
+        ChatGroup(
+          id: 'offline-group',
+          revision: 1,
+          name: '离线测试群',
+          agentIds: ['remote/offline-agent-id'],
+          lead: 'remote/offline-agent-id',
+          homeDeviceId: 'local-device-id',
         ),
-      ],
-    );
-    link.groups.add(
-      ChatGroup(
-        id: 'offline-group',
-        revision: 1,
-        name: '离线测试群',
-        agentIds: ['remote/offline-agent-id'],
-        lead: 'remote/offline-agent-id',
-        homeDeviceId: 'local-device-id',
-      ),
-    );
-    await _start(t, link);
-    await t.enterText(_input, '等待远端');
-    await _tap(t, find.byTooltip('选择回复成员'));
-    await _tap(t, find.textContaining('@离线成员 · 离线笔记本 · 离线'));
-    expect(find.text('所选成员离线，暂时不能 @'), findsOneWidget);
-    expect(
-      t
-          .widget<IconButton>(
-            find.ancestor(
-              of: find.byTooltip('发送消息'),
-              matching: find.byType(IconButton),
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
-    expect(link.sent, isEmpty);
-    await _close(t);
-  });
+      );
+      await _start(t, link);
+      await t.enterText(_input, '等待远端');
+      await _tap(t, find.byTooltip('选择回复成员'));
+      await _tap(t, find.textContaining('@离线成员 · 离线笔记本 · 离线'));
+      expect(find.text('成员离线，发送后由调度设备在本机排队，5 分钟后超时'), findsOneWidget);
+      expect(
+        t
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('发送消息'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(link.sent, isEmpty);
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.single.conversation.target, 'remote/offline-agent-id');
+      await _close(t);
+    },
+  );
 
   testWidgets('archived groups cannot send and cannot edit settings', (
     t,
@@ -1699,7 +1707,7 @@ void main() {
       await t.pumpAndSettle();
       expect(status(), '休眠');
       expect(find.text('客厅电脑 · 休眠'), findsOneWidget);
-      expect(find.text('远端设备已报告休眠，草稿会保留'), findsOneWidget);
+      expect(find.text('设备休眠，发送后仅在本机排队，5 分钟后超时'), findsOneWidget);
       expect(
         t
             .widget<IconButton>(
@@ -1709,7 +1717,7 @@ void main() {
               ),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
       computer
         ..online = true
@@ -1850,14 +1858,15 @@ void main() {
     expect(link.sent.single.conversation.thread, 'remote/cloud-agent-paired');
     expect(link.sent.single.conversation.text, '从设备 A 发给设备 B');
 
-    // A known offline account device retains the thread but cannot send.
+    // A known offline account device can receive a locally queued message.
     await _tap(
       t,
       find.byKey(const ValueKey('account-agent-cloud-agent-offline')),
     );
     expect(find.text('离线成员'), findsWidgets);
     await t.enterText(_input, '等设备上线');
-    expect(find.text('远端设备离线，草稿会保留'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.text('设备离线，发送后仅在本机排队，5 分钟后超时'), findsOneWidget);
     expect(
       t
           .widget<IconButton>(
@@ -1867,10 +1876,13 @@ void main() {
             ),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(find.text('配置所选模型后即可回复'), findsNothing);
     expect(link.sent.length, 1);
+    await _tap(t, find.byTooltip('发送消息'));
+    expect(link.sent.last.conversation.thread, 'remote/cloud-agent-offline');
+    expect(link.sent.last.conversation.text, '等设备上线');
 
     // The P2P entry remains separately addressable and keeps its old action.
     await _tap(t, find.byKey(const ValueKey('p2p-agent-p2p-address')));
@@ -2026,7 +2038,11 @@ void main() {
     ) async {
       final link = _ChatLink()
         ..last = 'agent/one'
-        ..syncPolicy = TaskSyncPolicy(binding: 'a' * 32, revision: 1)
+        ..syncPolicy = TaskSyncPolicy(
+          deviceOnly: true,
+          binding: 'a' * 32,
+          revision: 1,
+        )
         ..copies = TaskCopyReview();
       link.drafts['agent/one'] = '不丢失本机草稿';
       await _start(t, link, size: size);
@@ -2050,7 +2066,11 @@ void main() {
         ConversationAction.CHECK_TASK_COPIES,
       );
       await _tap(t, open);
-      link.syncPolicy = TaskSyncPolicy(binding: 'b' * 32, revision: 1);
+      link.syncPolicy = TaskSyncPolicy(
+        deviceOnly: true,
+        binding: 'b' * 32,
+        revision: 1,
+      );
       await t.pump(const Duration(seconds: 4));
       await t.pumpAndSettle();
       await _tap(t, clear);
@@ -2091,7 +2111,11 @@ void main() {
       (t) async {
         final link = _ChatLink()
           ..last = 'agent/one'
-          ..syncPolicy = TaskSyncPolicy(binding: 'a' * 32, revision: 1);
+          ..syncPolicy = TaskSyncPolicy(
+            deviceOnly: true,
+            binding: 'a' * 32,
+            revision: 1,
+          );
         link.drafts['agent/one'] = '本地草稿';
         await _start(t, link, size: size);
         if (size.width < 600) await _tap(t, find.byTooltip('打开导航'));
@@ -2102,7 +2126,7 @@ void main() {
         final toggle = find.byKey(const ValueKey('task-sync'));
         expect(t.widget<Switch>(toggle).value, isFalse);
         await _tap(t, toggle);
-        expect(find.textContaining('账号服务能读取这些正文'), findsOneWidget);
+        expect(find.textContaining('双方在线时端到端加密传送，离线只在发送设备排队'), findsOneWidget);
         expect(link.syncChanges, isEmpty);
         await _tap(t, find.text('保持关闭'));
         expect(link.syncChanges, isEmpty);
@@ -2115,7 +2139,11 @@ void main() {
         expect(link.syncChanges.length, 2);
         expect(link.syncChanges.last.confirmTaskUpload, isFalse);
         await _tap(t, toggle);
-        link.syncPolicy = TaskSyncPolicy(binding: 'b' * 32, revision: 1);
+        link.syncPolicy = TaskSyncPolicy(
+          deviceOnly: true,
+          binding: 'b' * 32,
+          revision: 1,
+        );
         await t.pump(const Duration(seconds: 4));
         await t.pumpAndSettle();
         await _tap(t, find.text('仅同步新任务'));
@@ -2143,7 +2171,7 @@ void main() {
       expect(find.text('临时共享'), findsOneWidget);
       expect(find.text('跨设备编辑'), findsOneWidget);
       expect(find.text('默认关闭'), findsOneWidget);
-      expect(find.text('加密中继'), findsNWidgets(2));
+      expect(find.text('端到端加密'), findsNWidgets(2));
       expect(find.text('设备直连'), findsOneWidget);
       await t.ensureVisible(find.text('模型调用'));
       await t.pumpAndSettle();

@@ -1,9 +1,10 @@
 //! Optional Host transport. Discovery is untrusted and never grants membership.
 pub mod account;
 pub mod direct;
-pub use onagents_mail::{directory, envelope};
+pub use onagents_mail::{directory, envelope, live};
 pub mod links;
 pub mod punch;
+pub mod realtime;
 pub mod sync;
 use onagents_core::wire::{DeviceProfile, DiscoveryView, NearbyDevice};
 use serde::{Deserialize, Serialize};

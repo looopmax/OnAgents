@@ -3457,6 +3457,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? accountLink,
     $core.bool? hostInspection,
     $core.bool? taskTools,
+    $core.bool? deviceOnly,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3466,6 +3467,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (accountLink != null) result.accountLink = accountLink;
     if (hostInspection != null) result.hostInspection = hostInspection;
     if (taskTools != null) result.taskTools = taskTools;
+    if (deviceOnly != null) result.deviceOnly = deviceOnly;
     return result;
   }
 
@@ -3490,6 +3492,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'accountLink')
     ..aOB(6, _omitFieldNames ? '' : 'hostInspection')
     ..aOB(7, _omitFieldNames ? '' : 'taskTools')
+    ..aOB(8, _omitFieldNames ? '' : 'deviceOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3573,6 +3576,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasTaskTools() => $_has(6);
   @$pb.TagNumber(7)
   void clearTaskTools() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get deviceOnly => $_getBF(7);
+  @$pb.TagNumber(8)
+  set deviceOnly($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDeviceOnly() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDeviceOnly() => $_clearField(8);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -5803,11 +5815,13 @@ class TaskSyncPolicy extends $pb.GeneratedMessage {
     $core.String? binding,
     $core.int? revision,
     $core.bool? enabled,
+    $core.bool? deviceOnly,
   }) {
     final result = create();
     if (binding != null) result.binding = binding;
     if (revision != null) result.revision = revision;
     if (enabled != null) result.enabled = enabled;
+    if (deviceOnly != null) result.deviceOnly = deviceOnly;
     return result;
   }
 
@@ -5828,6 +5842,7 @@ class TaskSyncPolicy extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'binding')
     ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
     ..aOB(3, _omitFieldNames ? '' : 'enabled')
+    ..aOB(4, _omitFieldNames ? '' : 'deviceOnly')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5875,6 +5890,15 @@ class TaskSyncPolicy extends $pb.GeneratedMessage {
   $core.bool hasEnabled() => $_has(2);
   @$pb.TagNumber(3)
   void clearEnabled() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get deviceOnly => $_getBF(3);
+  @$pb.TagNumber(4)
+  set deviceOnly($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasDeviceOnly() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearDeviceOnly() => $_clearField(4);
 }
 
 class FactEdit extends $pb.GeneratedMessage {
@@ -6847,6 +6871,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ChatSearchResults? searchResults,
     $core.bool? supportsSearch,
     ChatModelOptions? modelOptions,
+    $core.bool? deviceOnly,
+    $core.Iterable<$core.int>? queuedMessages,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -6886,6 +6912,8 @@ class ConversationView extends $pb.GeneratedMessage {
     if (searchResults != null) result.searchResults = searchResults;
     if (supportsSearch != null) result.supportsSearch = supportsSearch;
     if (modelOptions != null) result.modelOptions = modelOptions;
+    if (deviceOnly != null) result.deviceOnly = deviceOnly;
+    if (queuedMessages != null) result.queuedMessages.addAll(queuedMessages);
     return result;
   }
 
@@ -6957,6 +6985,9 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOB(30, _omitFieldNames ? '' : 'supportsSearch')
     ..aOM<ChatModelOptions>(31, _omitFieldNames ? '' : 'modelOptions',
         subBuilder: ChatModelOptions.create)
+    ..aOB(32, _omitFieldNames ? '' : 'deviceOnly')
+    ..p<$core.int>(
+        33, _omitFieldNames ? '' : 'queuedMessages', $pb.PbFieldType.KU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7252,6 +7283,18 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearModelOptions() => $_clearField(31);
   @$pb.TagNumber(31)
   ChatModelOptions ensureModelOptions() => $_ensure(30);
+
+  @$pb.TagNumber(32)
+  $core.bool get deviceOnly => $_getBF(31);
+  @$pb.TagNumber(32)
+  set deviceOnly($core.bool value) => $_setBool(31, value);
+  @$pb.TagNumber(32)
+  $core.bool hasDeviceOnly() => $_has(31);
+  @$pb.TagNumber(32)
+  void clearDeviceOnly() => $_clearField(32);
+
+  @$pb.TagNumber(33)
+  $pb.PbList<$core.int> get queuedMessages => $_getList(32);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {
@@ -8914,6 +8957,7 @@ class LinkState extends $pb.GeneratedMessage {
     $core.String? cursor,
     $core.Iterable<LinkDelivery>? outgoing,
     $core.bool? refreshDirectory,
+    $core.String? liveTopic,
   }) {
     final result = create();
     if (lease != null) result.lease = lease;
@@ -8923,6 +8967,7 @@ class LinkState extends $pb.GeneratedMessage {
     if (cursor != null) result.cursor = cursor;
     if (outgoing != null) result.outgoing.addAll(outgoing);
     if (refreshDirectory != null) result.refreshDirectory = refreshDirectory;
+    if (liveTopic != null) result.liveTopic = liveTopic;
     return result;
   }
 
@@ -8948,6 +8993,7 @@ class LinkState extends $pb.GeneratedMessage {
     ..pPM<LinkDelivery>(6, _omitFieldNames ? '' : 'outgoing',
         subBuilder: LinkDelivery.create)
     ..aOB(7, _omitFieldNames ? '' : 'refreshDirectory')
+    ..aOS(8, _omitFieldNames ? '' : 'liveTopic')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9024,6 +9070,15 @@ class LinkState extends $pb.GeneratedMessage {
   $core.bool hasRefreshDirectory() => $_has(6);
   @$pb.TagNumber(7)
   void clearRefreshDirectory() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get liveTopic => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set liveTopic($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLiveTopic() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLiveTopic() => $_clearField(8);
 }
 
 class LinkDelivery extends $pb.GeneratedMessage {

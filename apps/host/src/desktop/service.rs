@@ -1,11 +1,11 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
 mod inspection;
+mod peer;
 mod review;
 mod task_copies;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
-    coordinator::{CoordAction, CoordinatorRunner},
     engine, model,
     provider::ModelProviderConfig,
 };
@@ -27,7 +27,6 @@ use onagents_storage::{AgentWorkspaces, ChatJob, ConversationStore, HostStore, S
 use onagents_tools::linux::LinuxFiles;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::VecDeque,
     fs,
     path::PathBuf,
     time::{Duration, Instant},
@@ -52,26 +51,12 @@ enum Worker {
         id: String,
         ticket: TextTicket,
     },
-    Coordinator {
-        key: String,
-        ticket: TextTicket,
-    },
 }
 
 struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
     handle: JoinHandle<Result<Completion, String>>,
-}
-
-struct PendingContinuation {
-    session_uid: String,
-    task_id: u32,
-    revision: u32,
-    text: String,
-    command_id: String,
-    attempts: u8,
-    queued_at: Instant,
 }
 
 struct Installation {
@@ -96,10 +81,8 @@ pub struct Host {
     discovery: Option<Discovery>,
     links: Result<Links, String>,
     supabase: Option<AccountSync>,
-    coord: CoordinatorRunner,
     bridge_sync: BridgeSyncRunner,
     task_copies: task_copies::Copies,
-    pending_continuations: VecDeque<PendingContinuation>,
     last_continuation_notice: String,
     device: DeviceProfile,
     account_path: PathBuf,
@@ -107,7 +90,6 @@ pub struct Host {
     account_user_key: Option<(String, String)>,
     next_account_check: Instant,
     next_chat_check: Instant,
-    retry_inbox_at: Instant,
     installing: Option<Installation>,
     checkpoint: Instant,
 }
@@ -187,17 +169,14 @@ impl Host {
             chats,
             links,
             supabase: None,
-            coord: CoordinatorRunner::default(),
             bridge_sync,
             task_copies: Default::default(),
-            pending_continuations: VecDeque::new(),
             last_continuation_notice: String::new(),
             device,
             account_path,
             account_stamp: None,
             account_user_key: None,
             next_chat_check: Instant::now(),
-            retry_inbox_at: Instant::now(),
             next_account_check: Instant::now(),
             harness: Harness::new(store, LinuxFiles),
             model_provider: ModelProviderConfig::load(&dir.join("model-provider.json")),
@@ -358,6 +337,7 @@ impl Host {
             account_link: false,
             host_inspection: true,
             task_tools: true,
+            device_only: true,
         });
         view.hosts = Some(self.directory());
         view.local_model = Some(model.clone());
@@ -458,12 +438,6 @@ impl Host {
                 Worker::Isolated { id, ticket } => {
                     let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
                     self.finish_isolated(&id, None);
-                }
-                Worker::Coordinator { key, ticket } => {
-                    let _ = self
-                        .harness
-                        .end_text(ticket, Err("协调器任务已停止。".into()));
-                    self.coord.local_aborted(&key);
                 }
                 Worker::Conversation { job, ticket } => {
                     let _ = self.harness.end_text(ticket, Err("已停止回复。".into()));
@@ -653,6 +627,7 @@ impl Host {
         // Rotating credentials for the same project/user must not interrupt work.
         if key == self.account_user_key && (key.is_none() || self.supabase.is_some()) {
             if changed {
+                self.bridge_sync.reconnect();
                 self.refresh_catalog();
             }
             return Ok(());
@@ -661,15 +636,12 @@ impl Host {
         // Tear down A *before* opening B, including when B's setup fails.
         self.supabase = None;
         self.account_user_key = None;
-        self.coord.reset_account();
         self.bridge_sync.reset_account();
         self.task_copies = Default::default();
         if let Ok(store) = &mut self.chats {
             store.clear_account_controls()?;
         }
-        self.retry_inbox_at = Instant::now();
         self.next_chat_check = Instant::now();
-        self.pending_continuations.clear();
         self.last_continuation_notice.clear();
         self.harness.repository().set_sync_scope("")?;
         if let (Some(session), Some(key), Ok(links)) = (session, key, self.links.as_ref()) {
@@ -678,7 +650,10 @@ impl Host {
                 &self.device,
                 session,
                 &self.account_path,
-                SyncConfig::default(),
+                SyncConfig {
+                    relay_pubkey: Some(self.bridge_sync.relay_public_key_b64()),
+                    ..SyncConfig::default()
+                },
             ) {
                 let scope = sync_scope(&key);
                 self.harness.repository().set_sync_scope(&scope)?;
@@ -687,7 +662,6 @@ impl Host {
                     .repository()
                     .task_sync_policy()?
                     .ok_or("无法读取本机的任务同步设置。")?;
-                self.bridge_sync.bind_scope(&scope);
                 self.bridge_sync.set_task_sync(policy.enabled);
                 self.supabase = Some(sync);
                 self.account_user_key = Some(key);
@@ -695,142 +669,6 @@ impl Host {
         }
         self.refresh_catalog();
         Ok(())
-    }
-
-    fn enqueue_continuation(
-        &mut self,
-        session_uid: &str,
-        text: &str,
-        dedupe_seed: &str,
-    ) -> Result<(), String> {
-        let text = text.trim();
-        if text.is_empty() || text.chars().count() > 2000 {
-            return Err("接续内容不能为空且不能超过 2000 字。".into());
-        }
-        let (task_id, revision) = self
-            .harness
-            .repository()
-            .local_session_continuation(session_uid)?
-            .ok_or("本机未找到该会话，或最新一轮尚未完成/不可接续。".to_owned())?;
-        let hash = format!("{:x}", Sha256::digest(dedupe_seed.as_bytes()));
-        let command_id = format!("cont-{}", &hash[..32]);
-        if self
-            .pending_continuations
-            .iter()
-            .any(|p| p.command_id == command_id)
-        {
-            return Ok(());
-        }
-        if self.pending_continuations.len() >= 32 {
-            self.pending_continuations.pop_front();
-        }
-        self.pending_continuations.push_back(PendingContinuation {
-            session_uid: session_uid.to_owned(),
-            task_id,
-            revision,
-            text: text.to_owned(),
-            command_id,
-            attempts: 0,
-            queued_at: Instant::now(),
-        });
-        Ok(())
-    }
-
-    fn process_relay_inbox(&mut self) {
-        if Instant::now() < self.retry_inbox_at {
-            return;
-        }
-        if self.bridge_sync.has_account_messages()
-            && !self.supabase.as_ref().is_some_and(|s| s.directory().ready)
-        {
-            return;
-        }
-        let mut messages = self.bridge_sync.take_inbox().into_iter();
-        while let Some(msg) = messages.next() {
-            if onagents_storage::account_message(&msg.kind) {
-                if let Err(reason) = self.receive_chat(&msg) {
-                    self.bridge_sync.last_error = reason;
-                    self.retry_inbox_at = Instant::now() + Duration::from_secs(1);
-                    self.bridge_sync
-                        .retry_inbox(std::iter::once(msg).chain(messages));
-                    return;
-                }
-            } else if msg.kind == "session-continue" && self.bridge_sync.task_sync_enabled() {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&msg.payload) {
-                    let suid = v.get("session_uid").and_then(|x| x.as_str()).unwrap_or("");
-                    let text = v.get("text").and_then(|x| x.as_str()).unwrap_or("");
-                    if !suid.is_empty() {
-                        match self.enqueue_continuation(suid, text, &msg.envelope_id) {
-                            Ok(()) => {
-                                self.last_continuation_notice = format!(
-                                    "已接收对端设备接续请求：{}",
-                                    suid.chars().take(16).collect::<String>()
-                                )
-                            }
-                            Err(e) => {
-                                self.last_continuation_notice = format!("对端接续请求未执行：{e}")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        self.bridge_sync.commit_inbox();
-    }
-
-    fn pump_continuations(&mut self) {
-        if self.running.is_some() || self.harness.stopping() || !self.effective_model_ready() {
-            return;
-        }
-        let Some(mut item) = self.pending_continuations.pop_front() else {
-            return;
-        };
-        if item.queued_at.elapsed() > Duration::from_secs(300) {
-            self.last_continuation_notice =
-                format!("会话 {} 的接续请求已过期丢弃。", item.session_uid);
-            return;
-        }
-        let cmd = Command {
-            version: PROTOCOL_VERSION,
-            command_id: item.command_id.clone(),
-            operation: Operation::Start as i32,
-            text: item.text.clone(),
-            revision: item.revision,
-            continue_from: item.task_id,
-            ..Default::default()
-        };
-        let digest_bytes = Sha256::digest(
-            format!(
-                "{}|{}|{}|{}|{}",
-                cmd.command_id, cmd.text, cmd.revision, cmd.continue_from, cmd.operation
-            )
-            .as_bytes(),
-        );
-        let mut digest = [0u8; 32];
-        digest.copy_from_slice(&digest_bytes);
-        let env = self.conditions(&cmd);
-        match self.harness.submit(&cmd, &digest, env) {
-            Ok(dispatch) => {
-                match dispatch.action {
-                    Action::Infer(inv) => self.launch(inv),
-                    Action::None => {}
-                    _ => {}
-                }
-                self.last_continuation_notice = format!(
-                    "已开始在本机接续会话 {}（任务 #{}）",
-                    item.session_uid, item.task_id
-                );
-            }
-            Err(e) => {
-                item.attempts += 1;
-                if item.attempts >= 5 {
-                    self.last_continuation_notice =
-                        format!("接续会话 {} 失败：{e}", item.session_uid);
-                } else {
-                    self.pending_continuations.push_back(item);
-                }
-            }
-        }
     }
 
     pub fn handle_sync_rpc(
@@ -846,10 +684,10 @@ impl Host {
             .map(session_key);
         if current.is_none() || current != self.account_user_key || self.supabase.is_none() {
             return match method {
-                "status" => Ok(serde_json::json!({"online":false,"session_pushes":0})),
-                "list_remote_sessions" | "list_remote_session_events" | "relay_inbox" => {
-                    Ok(serde_json::json!([]))
-                }
+                "status" => Ok(
+                    serde_json::json!({"online":false,"session_pushes":0,"device_only":true,"live_connected":false,"task_sync_enabled":false}),
+                ),
+                "list_remote_sessions" | "list_remote_session_events" => Ok(serde_json::json!([])),
                 _ => Err("请先使用 GitHub 登录。".into()),
             };
         }
@@ -858,7 +696,7 @@ impl Host {
                 "list_remote_sessions" | "list_remote_session_events" => {
                     return Ok(serde_json::json!([]))
                 }
-                "send_continuation" => return Err("本机已关闭任务同步。".into()),
+                "send_peer_continuation" => return Err("本机已关闭任务同步。".into()),
                 _ => {}
             }
         }
@@ -876,7 +714,9 @@ impl Host {
                     "relay_sent": self.bridge_sync.relay_sent,
                     "relay_received": self.bridge_sync.relay_received,
                     "last_error": self.bridge_sync.last_error,
-                    "pending_continuations": self.pending_continuations.len(),
+                    "pending_continuations": self.harness.repository().pending_followups()?,
+                    "device_only": true,
+                    "live_connected":self.bridge_sync.connected(),
                     "last_continuation_notice": self.last_continuation_notice,
                     "peer_public_keys": peer_keys,
                 }))
@@ -909,45 +749,7 @@ impl Host {
                     .list_remote_session_events(suid, limit)?;
                 serde_json::to_value(rows).map_err(|_| "序列化会话事件失败。".into())
             }
-            "relay_send" => {
-                let to = params
-                    .get("to_device_id")
-                    .and_then(|x| x.as_str())
-                    .unwrap_or("");
-                let kind = params.get("kind").and_then(|x| x.as_str()).unwrap_or("msg");
-                if onagents_storage::account_message(kind) || kind == "session-continue" {
-                    return Err("请使用会话接口向智能体发送消息。".into());
-                }
-                let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");
-                if to.is_empty() || text.trim().is_empty() {
-                    return Err("to_device_id 和 text 不能为空。".into());
-                }
-                let eid = self
-                    .bridge_sync
-                    .queue_relay_send(to, kind, text.as_bytes())?;
-                Ok(serde_json::json!({ "envelope_id": eid }))
-            }
-            "relay_inbox" => {
-                let inbox: Vec<serde_json::Value> = self
-                    .bridge_sync
-                    .inbox()
-                    .into_iter()
-                    .filter(|m| !onagents_storage::account_message(&m.kind))
-                    .rev()
-                    .take(50)
-                    .map(|m| {
-                        serde_json::json!({
-                            "id": m.id,
-                            "from_device_id": m.from_device_id,
-                            "kind": m.kind,
-                            "text": String::from_utf8_lossy(&m.payload),
-                            "created_at": m.created_at,
-                        })
-                    })
-                    .collect();
-                Ok(serde_json::Value::Array(inbox))
-            }
-            "send_continuation" => {
+            "send_peer_continuation" => {
                 let suid = params
                     .get("session_uid")
                     .and_then(|x| x.as_str())
@@ -965,30 +767,21 @@ impl Host {
                     .map(|s| s.origin_device_id);
                 if let Some(owner) = remote_owner {
                     if self.bridge_sync.device_uuid.as_deref() != Some(owner.as_str()) {
-                        let body = serde_json::json!({
-                            "session_uid": suid,
-                            "text": text,
-                            "from_device_id": self.bridge_sync.device_uuid,
-                        });
-                        let bytes = serde_json::to_vec(&body)
-                            .map_err(|_| "序列化接续请求失败。".to_string())?;
-                        let eid = self.bridge_sync.queue_relay_send(
-                            &owner,
-                            "session-continue",
-                            &bytes,
-                        )?;
-                        return Ok(serde_json::json!({ "routed": "relay", "envelope_id": eid }));
+                        if !self.supabase.as_ref().is_some_and(|s| {
+                            let view = s.directory();
+                            view.ready && view.devices.iter().any(|d| d.id == owner)
+                        }) {
+                            return Err("请先核对原设备的账号目录。".into());
+                        }
+                        let id = self
+                            .harness
+                            .repository()
+                            .queue_task_followup(suid, &owner, text)?;
+                        self.next_chat_check = Instant::now();
+                        return Ok(serde_json::json!({"routed":"device","envelope_id":id}));
                     }
                 }
-                let seed = format!(
-                    "ui-{}-{}",
-                    suid,
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos()
-                );
-                self.enqueue_continuation(suid, text, &seed)?;
+                self.harness.repository().queue_local_followup(suid, text)?;
                 self.pump_continuations();
                 Ok(serde_json::json!({ "routed": "local" }))
             }
@@ -1010,6 +803,7 @@ impl Host {
         self.discovery = None;
         self.task_copies = Default::default();
         self.supabase = None;
+        self.bridge_sync.reset_account();
         self.links = Err("本机服务已停止。".into());
         self.harness.shutdown()
     }
@@ -1084,10 +878,6 @@ impl Host {
                     let text = self.harness.end_text(ticket, result).ok();
                     self.finish_isolated(&id, text.as_deref());
                 }
-                Worker::Coordinator { key, ticket } => {
-                    let r = self.harness.end_text(ticket, result);
-                    self.coord.local_finished(&key, r);
-                }
             }
         } else if self.running.is_some() && self.checkpoint.elapsed() > Duration::from_secs(2) {
             self.harness.checkpoint()?;
@@ -1133,103 +923,22 @@ impl Host {
                 }
             }
         }
-        self.tick_coordinator().await;
-        for (key, name) in self.coord.local_agent_registrations() {
-            self.bridge_sync.ensure_agent_registered(&key, &name);
-        }
-        {
-            let local_cert = self
-                .links
-                .as_ref()
-                .map(|l| l.view().host_id)
-                .unwrap_or_default();
-            let repo = self.harness.repository();
-            let transport: Option<&dyn BridgeTransport> =
-                self.supabase.as_ref().map(|s| s as &dyn BridgeTransport);
-            self.bridge_sync.tick(
-                Instant::now(),
-                repo,
-                transport,
-                &local_cert,
-                self.supabase.is_some(),
-            );
+        if let (Some(sync), Some(key)) = (&self.supabase, &self.account_user_key) {
+            self.bridge_sync.tick(sync, key, &self.account_path);
         }
         self.task_copies.poll(
             self.harness.repository(),
             self.bridge_sync.device_uuid.as_deref(),
         );
-        self.process_relay_inbox();
+        if let Err(reason) = self.process_mail() {
+            self.bridge_sync.last_error = reason;
+        }
         if let Err(reason) = self.pump_account_chat().await {
             self.bridge_sync.last_error = reason;
         }
         self.pump_continuations();
         self.schedule_isolated();
         Ok(())
-    }
-
-    async fn tick_coordinator(&mut self) {
-        let local_cert = self
-            .links
-            .as_ref()
-            .map(|l| l.view().host_id)
-            .unwrap_or_default();
-        let model_ready = self.effective_model_ready();
-        let compute_free = self.running.is_none();
-        let (actions, reqs) = self.coord.compute_step(
-            Instant::now(),
-            &local_cert,
-            model_ready,
-            compute_free,
-            self.supabase.is_some(),
-        );
-        for action in actions {
-            match action {
-                CoordAction::StartLocal {
-                    key,
-                    member,
-                    prompt,
-                } => {
-                    if self.running.is_some() {
-                        self.coord.local_start_failed(&key);
-                        continue;
-                    }
-                    let env = self.conditions(&Command::default());
-                    match self.harness.begin_text(&key, &member, &prompt, env) {
-                        Ok(run) => {
-                            self.coord.local_started(&key);
-                            self.launch_worker(
-                                Worker::Coordinator {
-                                    key,
-                                    ticket: run.ticket,
-                                },
-                                run.call,
-                                run.remaining,
-                            );
-                        }
-                        Err(_) => self.coord.local_start_failed(&key),
-                    }
-                }
-                CoordAction::AbortLocal { key } => {
-                    let matches = matches!(
-                        self.running.as_ref().map(|r| &r.worker),
-                        Some(Worker::Coordinator { key: k, .. }) if k == &key
-                    );
-                    if matches {
-                        if let Some(run) = self.running.take() {
-                            run.handle.abort();
-                            let _ = run.handle.await;
-                            if let Worker::Coordinator { ticket, .. } = run.worker {
-                                let _ = self
-                                    .harness
-                                    .end_text(ticket, Err("协调器任务已取消或租约失效。".into()));
-                            }
-                        }
-                    }
-                    self.coord.local_aborted(&key);
-                }
-            }
-        }
-        self.coord.send_out(reqs, self.supabase.as_ref());
     }
 
     async fn conversation(
@@ -1325,7 +1034,6 @@ impl Host {
             self.task_copies = Default::default();
             self.bridge_sync.set_task_sync(policy.enabled);
             if !policy.enabled {
-                self.pending_continuations.clear();
                 self.last_continuation_notice.clear();
             }
             true
@@ -1398,6 +1106,7 @@ impl Host {
             }
         }
         view.model_options = Some(self.model_provider.model_options());
+        view.device_only = true;
         view.supports_search = true;
         view.supports_goal_review = true;
         if bound {
@@ -1890,7 +1599,7 @@ mod tests {
             .unwrap();
         assert_ne!(current.binding, initial.binding);
         assert!(!current.enabled);
-        let follow = serde_json::json!({"method":"send_continuation","params":{"session_uid":"s_1","text":"test"}});
+        let follow = serde_json::json!({"method":"send_peer_continuation","params":{"session_uid":"s_1","text":"test"}});
         assert!(host
             .handle_sync_rpc(&follow)
             .unwrap_err()
@@ -1918,7 +1627,7 @@ mod tests {
         let ptr1 = host.supabase.as_ref().unwrap().instance_id();
 
         // Self token rotation (both access and refresh token change) for same user
-        // must NOT replace AccountSync or reset coordinator jobs.
+        // must preserve the account, profile directory and local jobs.
         write_session(&path, "rt-rotated", "at-rotated");
         host.next_account_check = Instant::now();
         host.reload_account_if_changed().unwrap();

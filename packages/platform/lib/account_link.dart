@@ -10,12 +10,13 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import 'src/live_channel.dart';
 import 'src/auth/supabase.dart' show AuthProject, Json, unixTime;
 
 typedef _Request = Future<Reply> Function(Command);
 
 /// One sync worker per foreground transport. A new login never inherits the
-/// previous lease, outstanding HTTP responses, cursor or retry timer.
+/// previous lease, outstanding HTTP responses, socket or retry timer.
 abstract class AccountTransport extends ForegroundTransport {
   _Worker? _worker;
   DeviceProfile? _device;
@@ -35,6 +36,12 @@ abstract class AccountTransport extends ForegroundTransport {
         current.owner == owner &&
         current.project.origin == project.origin &&
         current.project.key == project.key) {
+      if (current.access() != access() ||
+          current._live?.matches(access()) == false) {
+        current._heartbeat = 0;
+        current._directory = 0;
+        current._dropLive();
+      }
       current.access = access;
       current.wake();
       return;
@@ -126,7 +133,10 @@ class _Worker {
   DeviceProfile? _device;
   http.Client? _client;
   LinkState? _identity;
-  LinkState? _mailbox;
+  LinkState? _roster;
+  LiveChannel? _live;
+  int _retryAfter = 0;
+  int _backoff = 1;
   Future<void>? _opening;
   Timer? _timer;
   bool _running = false;
@@ -153,12 +163,13 @@ class _Worker {
 
   void pause() {
     _epoch++;
+    _dropLive();
     _timer?.cancel();
     _timer = null;
     _client?.close();
     _client = null;
     _identity = null;
-    _mailbox = null;
+    _roster = null;
     _opening = null;
     _running = false;
     _soon = false;
@@ -215,8 +226,9 @@ class _Worker {
         (frame.lease.isNotEmpty && frame.lease != reply.accountLink.lease)) {
       // A dropped engine can invalidate an in-flight read. Never retry
       // application writes here. Re-establish just the account channel.
+      _dropLive();
       _identity = null;
-      _mailbox = null;
+      _roster = null;
       _heartbeat = 0;
       _directory = 0;
       throw const HarnessInactive();
@@ -239,6 +251,7 @@ class _Worker {
     final identity = await _ipc(epoch, LinkFrame(action: LinkAction.LINK_OPEN));
     _check(epoch);
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(identity.fingerprint) ||
+        !RegExp(r'^realtime:oa-[0-9a-f]{64}$').hasMatch(identity.liveTopic) ||
         identity.publicKey.length != 44) {
       throw const FormatException();
     }
@@ -246,7 +259,14 @@ class _Worker {
   }
 
   Future<LinkState> _rows(int epoch, LinkAction action, Json data) async {
-    final bytes = utf8.encode(jsonEncode(data));
+    return _blocks(epoch, action, utf8.encode(jsonEncode(data)));
+  }
+
+  Future<LinkState> _blocks(
+    int epoch,
+    LinkAction action,
+    Uint8List bytes,
+  ) async {
     if (bytes.length > 2 * 1024 * 1024) throw const FormatException();
     const chunk = 48 * 1024;
     late LinkState result;
@@ -326,15 +346,14 @@ class _Worker {
         rethrow;
       }
       _check(epoch);
-      // A route can disappear after the relay has accepted a message.
-      // Drop only the HTTP pool. The native lease and original outbox ID
-      // must remain intact until a positive receipt arrives.
+      // A directory outage stops the live connection. Keep the native
+      // lease and durable outbox while the HTTP pool is replaced.
       if (identical(client, _client)) {
         client.close();
         _client = makeClient();
         _heartbeat = 0;
         _directory = 0;
-        _mailbox = null;
+        _roster = null;
       }
       throw const _RouteLost();
     }
@@ -377,7 +396,7 @@ class _Worker {
       _check(epoch);
       if (_device?.revision == device.revision) _heartbeat = at + 18;
     }
-    if (at < _directory && _mailbox != null) return;
+    if (at < _directory && _roster != null) return;
     const fields =
         'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey';
     Future<List<Json>> devicesPage(String select) => _page(epoch, 'devices', {
@@ -414,7 +433,10 @@ class _Worker {
     });
     _check(epoch);
     if (result.localDeviceId.isEmpty) throw const FormatException();
-    _mailbox = result;
+    if (_roster != null && _roster!.localDeviceId != result.localDeviceId) {
+      _dropLive();
+    }
+    _roster = result;
     _directory = at + 10;
   }
 
@@ -443,65 +465,74 @@ class _Worker {
       rethrow;
     }
     _check(epoch);
-    final local = _mailbox!.localDeviceId;
+    final local = _roster!.localDeviceId;
     final lease = _identity!.lease;
-    final incoming = await _page(epoch, 'relay_envelopes', {
-      'to_device_id': 'eq.$local',
-      'id': 'gt.${_mailbox!.cursor}',
-      'expires_at': 'gt.$unixTime',
-      'order': 'id.asc',
-      'select':
-          'id,user_id,from_device_id,to_device_id,envelope_id,kind,payload_b64,created_at,expires_at',
-    }, 5);
-    if (incoming.isNotEmpty) _activeUntil = unixTime + 15;
-    for (final row in incoming) {
-      final next = await _rows(epoch, LinkAction.LINK_RECEIVE, row);
-      _check(epoch);
-      _mailbox = next;
-      if (next.refreshDirectory) {
-        _directory = 0;
-        break;
+    final token = access()!;
+    final before = _live;
+    if (before != null && (before.closed || !before.matches(token))) {
+      _dropLive();
+      if (before.closed && before.matches(token)) {
+        _retryAfter = unixTime + _backoff;
+        _backoff = min(_backoff * 2, 20);
       }
     }
-    final state = await _ipc(
-      epoch,
-      LinkFrame(action: LinkAction.LINK_TICK, lease: lease),
-    );
-    _check(epoch);
-    if (state.refreshDirectory) _directory = 0;
-    if (state.localDeviceId != local) throw const FormatException();
-    for (final item in state.outgoing) {
-      final receipt = await _web(
-        epoch,
-        '/functions/v1/coordinator',
-        body: {
-          'action': 'relay.push',
-          'from_device_id': local,
-          'to_device_id': item.toDeviceId,
-          'envelope_id': item.deliveryId,
-          'kind': item.kind,
-          'payload_b64': base64.encode(item.sealed),
-          'ttl_secs': item.ttl,
-        },
-      );
-      if (receipt is! Json ||
-          receipt['ok'] != true ||
-          receipt['id'] is! int ||
-          (receipt['id'] as int) <= 0) {
-        throw const FormatException();
-      }
+    if (_live == null && unixTime >= _retryAfter) {
       await _ipc(
         epoch,
-        LinkFrame(
-          action: LinkAction.LINK_SENT,
-          lease: lease,
-          deliveryId: item.deliveryId,
-        ),
+        LinkFrame(action: LinkAction.LINK_RESET_LIVE, lease: lease),
       );
       _check(epoch);
-      _activeUntil = unixTime + 15;
+      if (access() != token) return;
+      final current = _live = LiveChannel(
+        project,
+        _identity!.liveTopic,
+        token,
+        () {
+          if (epoch == _epoch) wake();
+        },
+      );
+      unawaited(current.start());
     }
-    if (incoming.length == 5 && _directory != 0) _soon = true;
+    final channel = _live;
+    void transmit(LinkState state) {
+      _check(epoch);
+      if (state.refreshDirectory) _directory = 0;
+      if (state.localDeviceId != local) throw const FormatException();
+      if (channel == null || !channel.ready || !channel.matches(access())) {
+        return;
+      }
+      for (final item in state.outgoing) {
+        channel.send(item.sealed);
+        _activeUntil = unixTime + 15;
+      }
+    }
+
+    if (channel != null && channel.ready) {
+      _backoff = 1;
+      for (var i = 0; i < 8 && channel.pending; i++) {
+        final state = await _blocks(
+          epoch,
+          LinkAction.LINK_LIVE,
+          channel.take(),
+        );
+        transmit(state);
+      }
+      if (channel.pending) _soon = true;
+    }
+    // Poll even while disconnected to apply local cancellation and deadlines.
+    transmit(
+      await _ipc(
+        epoch,
+        LinkFrame(action: LinkAction.LINK_POLL_LIVE, lease: lease),
+      ),
+    );
+  }
+
+  void _dropLive() {
+    final previous = _live;
+    _live = null;
+    previous?.close();
+    _retryAfter = 0;
   }
 
   Future<void> _run() async {
@@ -515,6 +546,7 @@ class _Worker {
       _errors = 0;
     } catch (error) {
       if (_epoch != epoch) return;
+      _dropLive();
       _errors = min(_errors + 1, 5);
       // A transport exception and a remote account denial have different
       // semantics. Remove the old directory immediately on explicit denial.
@@ -527,7 +559,7 @@ class _Worker {
         }
       } else if (error is _Denied && _identity != null) {
         _directory = 0;
-        _mailbox = null;
+        _roster = null;
         try {
           await _rows(epoch, LinkAction.LINK_DIRECTORY, const {
             'devices': [],

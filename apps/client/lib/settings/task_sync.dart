@@ -22,23 +22,23 @@ class TaskSyncSettings extends StatelessWidget {
     if (enable) {
       final accepted = await panel<bool>(
         context,
-        '开启这台设备的任务同步？',
+        '在设备间同步新任务？',
         Builder(
           builder: (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '仅适用于「${state.device}」上的当前账号。开启后新建任务的目标、已验收答复和事件信息会上传到账号服务。其他开启同步的桌面设备可查看并请求接续。',
+                '「${state.device}」只与同一账号下也开启同步的桌面设备共享新任务。对方能看到目标、已验收答复和进度，也能请求接续。',
                 style: type(14, height: 1.6),
               ),
               const SizedBox(height: 14),
               Text(
-                '账号服务能读取这些正文。目标或答复中引用的私人内容也会同步。旧任务、未验收草稿、文件授权和会话记忆留在本机。',
+                '双方在线时端到端加密传送，离线只在发送设备排队。服务器不保存任务。请留意目标和答复中引用的私人内容，调用外部模型时仍会发送推理所需内容。',
                 style: type(14, height: 1.6),
               ),
               const SizedBox(height: 14),
               Text(
-                '关闭后停止新的同步，已发出的请求可能完成。已有云端副本不会自动删除。',
+                '旧任务、未验收草稿、文件授权和会话记忆留在本机。关闭会取消待发任务，已经接收的记录和旧版云端副本会保留。',
                 style: type(13, color: muted, height: 1.6),
               ),
               const SizedBox(height: 22),
@@ -70,7 +70,7 @@ class TaskSyncSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final policy = state.book.hasTaskSync() ? state.book.taskSync : null;
-    if (policy == null) {
+    if (policy == null || !policy.deviceOnly) {
       return SettingsRow(
         '任务同步',
         state.session.embedded
@@ -88,8 +88,8 @@ class TaskSyncSettings extends StatelessWidget {
         SettingsRow(
           '同步本机新任务',
           policy.enabled
-              ? '同账号设备可查看任务目标和已验收答复。关闭后不再同步，已有云端副本会保留。'
-              : '已关闭。新任务保存在本机，开启后也不会补传旧会话。设备发现和加密聊天不受影响。',
+              ? '双方在线时加密传送给同样开启同步的桌面设备。离线只在发送设备排队。'
+              : '已关闭。开启后仅在设备间同步新任务，旧任务不会补发。设备发现和加密聊天不受影响。',
           control: Switch(
             key: const ValueKey('task-sync'),
             value: policy.enabled,
@@ -107,8 +107,8 @@ class TaskSyncSettings extends StatelessWidget {
                 : copies.recheckRequired
                 ? '上次删除结果未确认。请先查看副本，再开启同步。'
                 : policy.enabled
-                ? '关闭同步后，可核对并删除这台设备上传的任务记录。'
-                : '查看这台设备上传的会话和事件数量。未主动删除的副本会保留。',
+                ? '关闭同步后，可核对并删除旧版本从这台设备上传的任务记录。'
+                : '仅核对旧版本从这台设备上传的记录。未主动删除的副本会保留。',
             control: TextButton(
               key: const ValueKey('check-task-copies'),
               onPressed: state.ready && !policy.enabled && !copies.pending

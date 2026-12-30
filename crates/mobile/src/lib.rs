@@ -227,6 +227,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
             let mut snapshot = harness.snapshot(work.selected, work.offset, None)?;
             snapshot.capabilities = Some(HostCapabilities {
                 account_link: true,
+                device_only: true,
                 host_inspection: true,
                 conversations: true,
                 ..Default::default()

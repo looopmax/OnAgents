@@ -91,6 +91,12 @@ Snapshot fixture(Stage? stage, {int? versions}) {
     memberName: '小棠',
   );
   return Snapshot(
+    capabilities: HostCapabilities(
+      deviceOnly: true,
+      inference: true,
+      modelManagement: true,
+      nearbyDiscovery: true,
+    ),
     member: member,
     model: Model(
       engine: true,

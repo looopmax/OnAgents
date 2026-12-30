@@ -27,6 +27,7 @@ impl Device {
                 "writer".to_owned()
             } else {
                 this.dir.online.insert(name.into());
+                this.dir.devices.insert(name.into());
                 format!("remote/{id}")
             };
             this.dir.members.insert(
@@ -441,13 +442,14 @@ fn a_goal_hands_off_only_finished_answers_and_a_stale_stop_never_cancels_a_new_t
 }
 
 #[test]
-fn goal_failure_does_not_create_more_work_and_an_offline_member_cannot_start() {
+fn goal_requires_an_existing_member_but_allows_an_offline_peer_to_wait() {
     let mut a = Device::new("A");
     a.create(&["writer", "remote/agent-B"], 0).unwrap();
     a.dir.online.clear();
+    let member = a.dir.members.remove("remote/agent-B").unwrap();
     assert!(a.apply(goal_cmd()).is_err());
     assert!(a.texts().is_empty());
-    a.dir.online.insert("B".into());
+    a.dir.members.insert("remote/agent-B".into(), member);
     a.apply(goal_cmd()).unwrap();
     let first = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
     a.db.finish(&first, Err("provider detail".to_owned()))
@@ -1008,6 +1010,7 @@ fn agentless_controller_requires_explicit_invitation_and_cannot_send_after_remov
         }),
         ..Default::default()
     };
+    a.dir.devices.remove("B");
     assert!(a.apply(cmd.clone()).is_err());
     a.dir.devices.insert("B".into());
     a.dir.online.remove("B");

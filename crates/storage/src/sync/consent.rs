@@ -57,6 +57,7 @@ fn read(conn: &Connection) -> Result<Option<TaskSyncPolicy>, String> {
         |r| {
             Ok(TaskSyncPolicy {
                 binding: r.get(0)?,
+                device_only: true,
                 revision: r.get(1)?,
                 enabled: r.get(2)?,
             })
@@ -136,7 +137,11 @@ impl Sqlite {
         const STALE: &str = "本机任务同步设置已变化，请重新查看后再操作。";
         let tx = self.conn.unchecked_transaction().map_err(db)?;
         let current = read(&tx)?.ok_or(STALE)?;
-        if requested.binding != current.binding || command_id.is_empty() || command_id.len() > 96 {
+        if !requested.device_only
+            || requested.binding != current.binding
+            || command_id.is_empty()
+            || command_id.len() > 96
+        {
             return Err(STALE.into());
         }
         let old: Option<Vec<u8>> = tx
@@ -167,8 +172,13 @@ impl Sqlite {
             [requested.enabled],
         )
         .map_err(db)?;
-        // Discard upload work only. Neither local tasks nor remote mirrors
-        // are erased when a person turns off synchronization.
+        // Cancel queued deliveries and unscheduled continuations for this
+        // account. Never erase local tasks or previously received history.
+        tx.execute_batch(
+            "DELETE FROM peer_progress WHERE scope=(SELECT scope FROM temp.sync_context);
+             DELETE FROM peer_followups WHERE scope=(SELECT scope FROM temp.sync_context);",
+        )
+        .map_err(db)?;
         tx.execute(
             "DELETE FROM sync_dirty WHERE session_id IN (
              SELECT session_id FROM sync_session_owners JOIN temp.sync_context USING(scope))",

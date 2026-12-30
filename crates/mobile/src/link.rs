@@ -2,20 +2,20 @@
 //! platform. The only outgoing bodies here come from the durable chat outbox.
 //! Neither the Flutter engine nor an incoming envelope can supply a signing
 //! request, choose a file, or run a model on this device.
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use onagents_core::wire::{
     AccountDirectory, ConversationAction, ConversationCommand, ConversationView, LinkAction,
     LinkDelivery, LinkFrame, LinkState,
 };
 use onagents_mail::{
     directory::Roster,
-    envelope::{seal_for, RelayKeyPair},
-    AgentRow, DeviceRow, Identity, Route,
+    envelope::RelayKeyPair,
+    live::{self, Channel, Delivery, Input, Presence},
+    AgentRow, DeviceRow, Identity,
 };
 use onagents_storage::{account_message, ConversationStore, GroupDirectory, GROUP_KIND};
 use serde::Deserialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -24,8 +24,6 @@ const INVALID: &str = "无效的账号同步数据。";
 const INACTIVE: &str = "账号连接已切换，请重新同步。";
 const MAX_BLOCK: usize = 48 * 1024;
 const MAX_DIRECTORY: usize = 2 * 1024 * 1024;
-const MAX_ENVELOPE: usize = 360_000;
-
 fn now() -> u32 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -36,31 +34,10 @@ fn now() -> u32 {
 }
 
 #[derive(Deserialize)]
-struct Device {
-    #[serde(flatten)]
-    row: DeviceRow,
-    #[serde(default)]
-    relay_pubkey: Option<String>,
-}
-
-#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Catalog {
-    devices: Vec<Device>,
+    devices: Vec<DeviceRow>,
     agents: Vec<AgentRow>,
-}
-
-#[derive(Deserialize)]
-struct Envelope<'a> {
-    id: i64,
-    user_id: &'a str,
-    from_device_id: &'a str,
-    to_device_id: &'a str,
-    envelope_id: &'a str,
-    kind: &'a str,
-    payload_b64: &'a str,
-    created_at: i64,
-    expires_at: i64,
 }
 
 pub(super) struct Controller {
@@ -71,7 +48,7 @@ pub(super) struct Controller {
     roster: Roster,
     keys: BTreeMap<String, String>,
     partial: Option<(LinkAction, Vec<u8>)>,
-    sent: BTreeSet<String>,
+    presence: Presence,
 }
 
 fn plain(frame: &LinkFrame) -> bool {
@@ -103,7 +80,7 @@ impl Controller {
             roster: Roster::default(),
             keys: BTreeMap::new(),
             partial: None,
-            sent: BTreeSet::new(),
+            presence: Presence::default(),
         })
     }
 
@@ -115,6 +92,7 @@ impl Controller {
         LinkState {
             lease: self.lease.clone(),
             fingerprint: self.identity.fingerprint(),
+            live_topic: live::topic(&self.owner),
             public_key: self.relay.public_key_b64(),
             refresh_directory: true,
             ..Default::default()
@@ -171,6 +149,7 @@ impl Controller {
         }
         let mut result = store.view_for(op)?;
         result.supports_search = true;
+        result.device_only = true;
         result.supports_remote_settings = true;
         result.account_directory = Some(view);
         Ok(result)
@@ -181,7 +160,7 @@ impl Controller {
         let limit = if action == LinkAction::LinkDirectory {
             MAX_DIRECTORY
         } else {
-            MAX_ENVELOPE
+            live::MAX_SEALED
         };
         let pending = self.partial.take();
         let mut bytes = if frame.offset == 0 {
@@ -215,21 +194,10 @@ impl Controller {
         if catalog.devices.len() > 256 || catalog.agents.len() > 4096 {
             return Err(INVALID.into());
         }
-        let mut rows = Vec::with_capacity(catalog.devices.len());
-        let mut keys = BTreeMap::new();
-        let mut ids = BTreeSet::new();
-        for entry in catalog.devices {
-            if !ids.insert(entry.row.id.clone()) {
-                return Err(INVALID.into());
-            }
-            if let Some(key) = entry.relay_pubkey.filter(|s| s.len() == 44) {
-                keys.insert(entry.row.id.clone(), key);
-            }
-            rows.push(entry.row);
-        }
         let cert = self.identity.fingerprint();
         self.roster
-            .observe(&self.owner, &cert, &rows, Some(&catalog.agents));
+            .observe(&self.owner, &cert, &catalog.devices, Some(&catalog.agents));
+        let mut keys = self.roster.live_keys();
         let view = self.roster.view(now().into());
         if !view.ready || keys.get(&view.local_device_id) != Some(&self.relay.public_key_b64()) {
             self.roster = Roster::default();
@@ -240,66 +208,87 @@ impl Controller {
         Ok(())
     }
 
-    /// Return true when a newly registered peer needs another directory read.
-    /// Never move the high water mark past a row that may still be consumed.
-    fn receive(&self, store: &mut ConversationStore, bytes: &[u8]) -> Result<bool, String> {
+    fn receive(
+        &mut self,
+        store: &mut ConversationStore,
+        bytes: &[u8],
+        state: &mut LinkState,
+    ) -> Result<(), String> {
         let view = self.view();
         if !view.ready {
-            return Ok(true);
+            state.refresh_directory = true;
+            return Ok(());
         }
-        let row: Envelope<'_> = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-        if row.user_id != self.owner || row.to_device_id != view.local_device_id || row.id <= 0 {
-            return Err(INVALID.into());
-        }
-        if row.id <= store.link_cursor(&self.owner, &view.local_device_id)? {
-            return Ok(false);
-        }
-        let time = i64::from(now());
-        if account_message(row.kind) && row.expires_at > time && row.envelope_id.len() <= 80 {
-            if let Some(peer) = view.devices.iter().find(|d| d.id == row.from_device_id) {
-                let route = Route {
-                    owner: &self.owner,
-                    from: &peer.id,
-                    to: &view.local_device_id,
-                    kind: row.kind,
-                    envelope: row.envelope_id,
-                };
-                let plaintext = B64
-                    .decode(row.payload_b64)
-                    .ok()
-                    .and_then(|cipher| self.relay.open(&cipher).ok())
-                    .and_then(|proof| route.verify(&peer.host_id, &proof, time as u64));
-                if let Some(body) = plaintext {
-                    if row.kind == onagents_storage::INSPECTION_KIND {
-                        store.receive_inspection(&self.owner, &view, &peer.id, &body, || None)?;
-                    } else if row.kind == onagents_storage::SETTINGS_KIND {
-                        let directory = GroupDirectory::from_roster(&view);
-                        store.receive_settings(&self.owner, &directory, &peer.id, &body)?;
-                    } else if row.kind == GROUP_KIND {
-                        store.receive_group(
-                            &self.owner,
-                            &GroupDirectory::from_roster(&view),
-                            &peer.id,
-                            &body,
-                        )?;
-                    } else {
-                        store.receive_chat(
-                            &self.owner,
-                            &view.local_device_id,
-                            &peer.id,
-                            &body,
-                            |id| self.roster.local_key(id).is_some(),
-                        )?;
-                    }
+        let channel = Channel {
+            owner: &self.owner,
+            directory: &view,
+            keys: &self.keys,
+            local: &self.relay,
+            accepts_tasks: false,
+            now: now().into(),
+        };
+        let Some(input) = channel.incoming(&mut self.presence, bytes, |r, b, e| {
+            self.identity.sign(r, b, e)
+        }) else {
+            // Includes frames addressed to another device on the same channel.
+            return Ok(());
+        };
+        let sealed = match input {
+            Input::ProbeReply(sealed) => sealed,
+            Input::PeerReady(peer) => return store.wake_peer(&self.owner, &peer),
+            Input::Receipt { from, id, kind } => {
+                if account_message(&kind) {
+                    store.acknowledge_peer(&self.owner, &from, &id, &kind)?;
                 }
-            } else if (-10..25).contains(&time.saturating_sub(row.created_at)) {
-                return Ok(true);
+                return Ok(());
             }
-        }
-        // Invalid signatures, stale ciphertext and unsupported kinds cannot
-        // block the entire ordered mailbox. Only committed input advances.
-        store.advance_link(&self.owner, &view.local_device_id, row.id)?;
-        Ok(false)
+            Input::Message(msg) => {
+                if !account_message(&msg.kind) {
+                    return Ok(());
+                }
+                if !store.received_live(&self.owner, &msg.from, &msg.id, &msg.kind)? {
+                    let peer = &msg.from;
+                    let body = &msg.body;
+                    match msg.kind.as_str() {
+                        onagents_storage::INSPECTION_KIND => {
+                            store.receive_inspection(&self.owner, &view, peer, body, || None)?;
+                        }
+                        onagents_storage::SETTINGS_KIND => {
+                            store.receive_settings(
+                                &self.owner,
+                                &GroupDirectory::from_roster(&view),
+                                peer,
+                                body,
+                            )?;
+                        }
+                        GROUP_KIND => {
+                            store.receive_group(
+                                &self.owner,
+                                &GroupDirectory::from_roster(&view),
+                                peer,
+                                body,
+                            )?;
+                        }
+                        _ => {
+                            store.receive_chat(
+                                &self.owner,
+                                &view.local_device_id,
+                                peer,
+                                body,
+                                |id| self.roster.local_key(id).is_some(),
+                            )?;
+                        }
+                    }
+                    store.commit_live(&self.owner, &msg.from, &msg.id, &msg.kind)?;
+                }
+                channel.receipt(&msg, |r, b, e| self.identity.sign(r, b, e))?
+            }
+        };
+        state.outgoing.push(LinkDelivery {
+            sealed,
+            ..Default::default()
+        });
+        Ok(())
     }
 
     fn tick(&mut self, store: &mut ConversationStore, state: &mut LinkState) -> Result<(), String> {
@@ -320,38 +309,40 @@ impl Controller {
             store.finish_incoming(&job, None)?;
         }
         let mut total = 0;
-        self.sent.clear();
+        let channel = Channel {
+            owner: &self.owner,
+            directory: &view,
+            keys: &self.keys,
+            local: &self.relay,
+            accepts_tasks: false,
+            now: at.into(),
+        };
         for item in store.deliveries(&self.owner, at)? {
-            let Some(key) = self.keys.get(&item.peer) else {
-                state.refresh_directory = true;
-                continue;
-            };
             if !account_message(&item.kind) || item.expires <= at {
                 continue;
             }
-            let route = Route {
-                owner: &self.owner,
-                from: &dir.local,
-                to: &item.peer,
+            if !self.keys.contains_key(&item.peer) {
+                continue;
+            }
+            let delivery = Delivery {
+                peer: &item.peer,
+                id: &item.id,
                 kind: &item.kind,
-                envelope: &item.id,
+                body: &item.body,
+                expires: item.expires.into(),
             };
-            let proof = self.identity.sign(route, &item.body, item.expires.into())?;
-            let Ok(sealed) = seal_for(key, &proof) else {
-                state.refresh_directory = true;
+            let Ok(Some(sealed)) = channel.outgoing(&mut self.presence, delivery, |r, b, e| {
+                self.identity.sign(r, b, e)
+            }) else {
                 continue;
             };
             total += sealed.len();
             if total > 720 * 1024 {
                 break;
             } // Leave space for IPC framing and Binder.
-            self.sent.insert(item.id.clone());
             state.outgoing.push(LinkDelivery {
-                delivery_id: item.id,
-                to_device_id: item.peer,
-                kind: item.kind,
                 sealed,
-                ttl: (item.expires - at).clamp(5, 300),
+                ..Default::default()
             });
         }
         Ok(())
@@ -366,7 +357,7 @@ impl Controller {
             return Err(INACTIVE.into());
         }
         let action = frame.action();
-        if (action == LinkAction::LinkSent) == frame.delivery_id.is_empty() {
+        if !frame.delivery_id.is_empty() {
             return Err(INVALID.into());
         }
         let mut state = LinkState {
@@ -374,25 +365,26 @@ impl Controller {
             ..Default::default()
         };
         match action {
-            LinkAction::LinkDirectory | LinkAction::LinkReceive => {
+            LinkAction::LinkDirectory | LinkAction::LinkLive => {
                 if let Some(bytes) = self.collect(frame)? {
                     if action == LinkAction::LinkDirectory {
                         self.observe(&bytes)?;
                     } else {
-                        state.refresh_directory = self.receive(store, &bytes)?;
+                        self.receive(store, &bytes, &mut state)?;
                     }
                 }
             }
-            LinkAction::LinkSent if plain(frame) && self.sent.contains(&frame.delivery_id) => {
-                store.acknowledge_delivery(&self.owner, &frame.delivery_id)?;
-                self.sent.remove(&frame.delivery_id);
+            LinkAction::LinkResetLive if plain(frame) => {
+                self.presence = Presence::default();
+                self.partial = None;
             }
             LinkAction::LinkDirectoryPaused if plain(frame) => {
+                self.presence = Presence::default();
                 self.roster.pause();
                 self.partial = None;
                 state.refresh_directory = true;
             }
-            LinkAction::LinkTick if plain(frame) => self.tick(store, &mut state)?,
+            LinkAction::LinkPollLive if plain(frame) => self.tick(store, &mut state)?,
             LinkAction::LinkClose if plain(frame) => {
                 store.clear_account_controls()?;
                 store.stop_account_goals(&self.owner)?;
@@ -402,11 +394,6 @@ impl Controller {
         }
         let view = self.view();
         state.local_device_id = view.local_device_id;
-        if !state.local_device_id.is_empty() {
-            state.cursor = store
-                .link_cursor(&self.owner, &state.local_device_id)?
-                .to_string();
-        }
         Ok(state)
     }
 }

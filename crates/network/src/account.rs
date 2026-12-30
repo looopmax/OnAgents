@@ -419,9 +419,8 @@ impl SupabaseClient {
         Ok(())
     }
 
-    /// Authenticated JSON call to any path under base_url (REST or Edge
-    /// Functions). Returns HTTP status and parsed JSON even on 4xx/409 so the
-    /// caller can handle coordinator conflicts explicitly.
+    /// Only the user-reviewed 0009 RPC remains on this bridge. Never accept
+    /// an arbitrary REST path, durable mailbox or old coordinator command.
     pub async fn bridge_request(
         &self,
         method: &str,
@@ -430,16 +429,11 @@ impl SupabaseClient {
         session: &mut SessionFile,
         session_path: &Path,
     ) -> Result<serde_json::Value, String> {
-        if !path.starts_with('/') || path.starts_with("//") {
-            return Err("非法的 Supabase 路径。".into());
+        if method != "POST" || path != "/rest/v1/rpc/onagents_task_copies" {
+            return Err("仅允许用户主动核对或清理历史副本。".into());
         }
         let token = self.access_token(session, session_path).await?;
-        let m = match method.to_ascii_uppercase().as_str() {
-            "POST" => reqwest::Method::POST,
-            "DELETE" => reqwest::Method::DELETE,
-            "PATCH" => reqwest::Method::PATCH,
-            _ => reqwest::Method::GET,
-        };
+        let m = reqwest::Method::POST;
         let mut req = self
             .http
             .request(m, format!("{}{}", self.base_url, path))
@@ -1228,6 +1222,7 @@ mod tests {
             id: String::new(),
             user_id: String::new(),
             cert_sha256: "ab".repeat(32),
+            relay_pubkey: None,
             name: "Desk".into(),
             platform: "macos".into(),
             endpoints: vec!["192.168.1.2:1".into()],

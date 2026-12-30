@@ -230,15 +230,20 @@ Future<void> main(List<String> args) async {
     }
 
     await answered(1);
-    const kind = 'agent-chat-v1';
+    final relay = await control({'action': 'account_audit'}) as Map;
     check(
-      await control({'action': 'count', 'kind': kind}) == 2,
-      'wrong relay count',
+      relay['rows'] == 0 && (relay['frames'] as int) >= 4,
+      'no live traffic or stored task data',
     );
-    await control({'action': 'replay', 'kind': kind});
+    await control({'action': 'duplicate_live'});
     await a.send(remote, '请记住刚才的暗号。', id: a.newId());
     await answered(2);
     check(await control({'action': 'inferences'}) == 2, 'duplicate inference');
+    final repeated = await control({'action': 'account_audit'}) as Map;
+    check(
+      (repeated['duplicates'] as int) > 0 && repeated['rows'] == 0,
+      'no duplicates exercised',
+    );
     final inputTexts = (await control({'action': 'texts'}) as List).join(' ');
     check(
       inputTexts.contains('松果') && inputTexts.contains('第 1 次回复'),
@@ -466,15 +471,12 @@ Future<void> main(List<String> args) async {
         'device',
         'published name',
         'withdrawal',
-        'agent-chat-v1',
-        'agent-group-v1',
-        if (sameBuild) 'agent-settings-v1',
-        if (sameBuild) 'host-status-v1',
+        'sealed live frame',
       }),
       'missing account request coverage: $observed',
     );
     check(
-      (audit['violations'] as List).isEmpty,
+      audit['rows'] == 0 && (audit['violations'] as List).isEmpty,
       'unexpected plaintext at account service: ${audit["violations"]}',
     );
     log(
@@ -775,7 +777,7 @@ Future<void> sharedGroup(
     return status.snapshot.apiDefault && status.snapshot.apiReady ? true : null;
   });
   await a.draft(thread, '本机草稿');
-  await control({'action': 'replay', 'kind': 'agent-group-v1'});
+  await control({'action': 'duplicate_live'});
   final guestPost = b.newId();
   final pending = await b.send(
     thread,

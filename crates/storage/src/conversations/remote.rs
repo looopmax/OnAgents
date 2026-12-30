@@ -135,8 +135,10 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
             .map_err(db)?;
     }
     tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS link_cursor(
-            owner TEXT NOT NULL, device TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(owner, device));
+        "CREATE TABLE IF NOT EXISTS live_receipts(
+            owner TEXT NOT NULL,peer TEXT NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,expires INTEGER NOT NULL,
+            PRIMARY KEY(owner,peer,id,kind)) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS live_expiry ON live_receipts(expires);
          CREATE TABLE IF NOT EXISTS chat_outbox(
             id TEXT PRIMARY KEY,owner TEXT NOT NULL,peer TEXT NOT NULL,kind TEXT NOT NULL,
             request TEXT NOT NULL,body BLOB NOT NULL,retry_at INTEGER NOT NULL,expires INTEGER NOT NULL);
@@ -257,32 +259,58 @@ fn retire(
 }
 
 impl ConversationStore {
-    pub fn link_cursor(&self, owner: &str, device: &str) -> Result<i64, String> {
-        self.conn
-            .query_row(
-                "SELECT position FROM link_cursor WHERE owner=? AND device=?",
-                params![owner, device],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(db)
-            .map(|v| v.unwrap_or(0))
-    }
-
-    /// Only after the consumer commits. A crash between commits merely
-    /// replays a deduplicated frame. Cursors never cross accounts or devices.
-    pub fn advance_link(&self, owner: &str, device: &str, position: i64) -> Result<(), String> {
-        if !key(owner) || !key(device) || position <= 0 {
-            return Err(INVALID.into());
-        }
+    /// Only a verified, device-signed receipt can retire a delivery.
+    pub fn acknowledge_peer(
+        &self,
+        owner: &str,
+        peer: &str,
+        id: &str,
+        kind: &str,
+    ) -> Result<bool, String> {
         self.conn
             .execute(
-                "INSERT INTO link_cursor(owner,device,position) VALUES(?,?,?)
-             ON CONFLICT(owner,device) DO UPDATE SET position=max(position,excluded.position)",
-                params![owner, device, position],
+                "DELETE FROM chat_outbox WHERE owner=? AND peer=? AND id=? AND kind=?",
+                params![owner, peer, id, kind],
+            )
+            .map(|count| count == 1)
+            .map_err(db)
+    }
+
+    pub fn wake_peer(&self, owner: &str, peer: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE chat_outbox SET retry_at=0 WHERE owner=? AND peer=?",
+                params![owner, peer],
             )
             .map_err(db)?;
         Ok(())
+    }
+
+    pub fn received_live(
+        &self,
+        owner: &str,
+        peer: &str,
+        id: &str,
+        kind: &str,
+    ) -> Result<bool, String> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM live_receipts WHERE owner=? AND peer=? AND id=? AND kind=? AND expires>?)",
+            params![owner,peer,id,kind,now()], |row|row.get(0)).map_err(db)
+    }
+
+    /// The domain tables deduplicate commands themselves. Keep an opaque ID
+    /// beyond the maximum signed lifetime as well, so losing an ACK never
+    /// reapplies an old group snapshot or settings change.
+    pub fn commit_live(&self, owner: &str, peer: &str, id: &str, kind: &str) -> Result<(), String> {
+        let at = now();
+        let tx = self.conn.unchecked_transaction().map_err(db)?;
+        tx.execute("DELETE FROM live_receipts WHERE expires<=?", [at])
+            .map_err(db)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO live_receipts VALUES(?,?,?,?,?)",
+            params![owner, peer, id, kind, at.saturating_add(420)],
+        )
+        .map_err(db)?;
+        tx.commit().map_err(db)
     }
 
     /// Handle the network-backed actions before generic journal writes.
@@ -328,9 +356,7 @@ impl ConversationStore {
                 if !roster.ready {
                     return Err("设备目录尚未同步，请稍后再试。".into());
                 }
-                let (device, agent) = peer
-                    .filter(|(d, _)| d.online)
-                    .ok_or("远端设备暂时不在线，请稍后再试。")?;
+                let (device, agent) = peer.ok_or("所属设备或智能体已不在账号目录中。")?;
                 if device.id == roster.local_device_id {
                     return Err("不能向本机发送远端请求。".into());
                 }
@@ -489,13 +515,13 @@ impl ConversationStore {
             params![owner, at],
         )
         .map_err(db)?;
-        let list=tx.prepare("SELECT id,peer,kind,body,expires FROM chat_outbox WHERE owner=? AND retry_at<=? ORDER BY rowid LIMIT 8").map_err(db)?
+        let list=tx.prepare("SELECT id,peer,kind,body,expires FROM chat_outbox WHERE owner=? AND retry_at<=? ORDER BY retry_at,rowid LIMIT 8").map_err(db)?
             .query_map(params![owner,at],|r|Ok(DispatchItem{id:r.get(0)?,peer:r.get(1)?,kind:r.get(2)?,body:r.get(3)?,expires:r.get(4)?})).map_err(db)?
             .collect::<rusqlite::Result<Vec<_>>>().map_err(db)?;
         for delivery in &list {
             tx.execute(
                 "UPDATE chat_outbox SET retry_at=? WHERE id=?",
-                params![at.saturating_add(8), delivery.id],
+                params![at.saturating_add(3), delivery.id],
             )
             .map_err(db)?;
         }
@@ -503,6 +529,7 @@ impl ConversationStore {
         Ok(list)
     }
 
+    #[cfg(test)]
     pub fn acknowledge_delivery(&self, owner: &str, id: &str) -> Result<(), String> {
         self.conn
             .execute(
@@ -843,6 +870,45 @@ mod tests {
         let mut items = a.deliveries(OWNER, now()).unwrap();
         assert_eq!(items.len(), 1);
         items.pop().unwrap()
+    }
+
+    #[test]
+    fn known_offline_agent_waits_locally_and_only_its_receipt_retires_the_send() {
+        let mut a = db();
+        let mut view = AccountDirectory {
+            local_device_id: "A".into(),
+            devices: vec![AccountDevice {
+                id: "B".into(),
+                agents: vec![agent()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(a.route_chat(&turn(), "pending", &[1; 32], &view).is_err());
+        view.ready = true;
+        assert!(a.route_chat(&turn(), "pending", &[1; 32], &view).unwrap());
+        let ask = a.deliveries(OWNER, now()).unwrap().pop().unwrap();
+        for (owner, peer, kind) in [
+            ("other", "B", CHAT_KIND),
+            (OWNER, "Z", CHAT_KIND),
+            (OWNER, "B", groups::GROUP_KIND),
+        ] {
+            assert!(!a.acknowledge_peer(owner, peer, &ask.id, kind).unwrap());
+        }
+        let waiting = a.view(OWNER, THREAD, 0).unwrap();
+        assert_ne!(waiting.pending, 0);
+        assert_eq!(waiting.queued_messages, vec![waiting.pending]);
+        a.wake_peer(OWNER, "B").unwrap();
+        assert_eq!(a.deliveries(OWNER, now()).unwrap()[0].id, ask.id);
+        assert!(a.acknowledge_peer(OWNER, "B", &ask.id, CHAT_KIND).unwrap());
+        let received = a.view(OWNER, THREAD, 0).unwrap();
+        assert_eq!(received.pending, waiting.pending);
+        assert!(received.queued_messages.is_empty());
+        assert!(a.deliveries(OWNER, now() + 10).unwrap().is_empty());
+        assert!(!a.received_live(OWNER, "B", &ask.id, CHAT_KIND).unwrap());
+        a.commit_live(OWNER, "B", &ask.id, CHAT_KIND).unwrap();
+        assert!(a.received_live(OWNER, "B", &ask.id, CHAT_KIND).unwrap());
+        assert!(!a.received_live(OWNER, "C", &ask.id, CHAT_KIND).unwrap());
     }
 
     #[test]

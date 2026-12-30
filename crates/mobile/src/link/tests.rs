@@ -61,7 +61,7 @@ fn foreground_leases_route_owner_and_partial_frames_are_bound() {
     let state = a.exchange(&mut db, &block).unwrap();
     assert_eq!(state.local_device_id, "a");
     assert_eq!(a.view().devices[0].agents[0].name, "阿墨");
-    let mut late = frame(&a, LinkAction::LinkTick);
+    let mut late = frame(&a, LinkAction::LinkPollLive);
     late.owner = "v".into();
     assert!(a.exchange(&mut db, &late).is_err());
     let restarted = Controller::open(dir, &opening("u")).unwrap();
@@ -70,7 +70,7 @@ fn foreground_leases_route_owner_and_partial_frames_are_bound() {
     assert_ne!(a.identity.fingerprint(), other.identity.fingerprint());
     assert_eq!(a.identity.fingerprint(), restarted.identity.fingerprint());
     assert!(a
-        .exchange(&mut db, &frame(&restarted, LinkAction::LinkTick))
+        .exchange(&mut db, &frame(&restarted, LinkAction::LinkPollLive))
         .is_err());
     let mut invalid = serde_json::from_slice::<serde_json::Value>(&data).unwrap();
     invalid["devices"][0]["revoked_at"] = json!(now());
@@ -95,7 +95,7 @@ fn paused_mobile_link_keeps_names_but_requires_a_new_snapshot_before_delivery() 
     pause.block.clear();
     assert!(a.exchange(&mut db, &pause).unwrap().refresh_directory);
     let state = a
-        .exchange(&mut db, &frame(&a, LinkAction::LinkTick))
+        .exchange(&mut db, &frame(&a, LinkAction::LinkPollLive))
         .unwrap();
     assert!(state.refresh_directory && state.outgoing.is_empty());
     let view = a.view();
@@ -132,41 +132,46 @@ fn sealed_message_replay_and_unacknowledged_send_preserve_the_journal() {
         .unwrap();
     assert_ne!(view.pending, 0);
     let state = a
-        .exchange(&mut left, &frame(&a, LinkAction::LinkTick))
+        .exchange(&mut left, &frame(&a, LinkAction::LinkPollLive))
         .unwrap();
-    let item = &state.outgoing[0];
-    assert_eq!(item.to_device_id, "b");
-    let mut ack = frame(&a, LinkAction::LinkSent);
-    ack.delivery_id = "not-sent".into();
-    assert!(a.exchange(&mut left, &ack).is_err());
-    let mut row = json!({"user_id":"u","id":1,"from_device_id":"a","to_device_id":"b",
-        "envelope_id":item.delivery_id,"payload_b64":B64.encode(&item.sealed),
-        "created_at":now(),"expires_at":now()+60,"kind":item.kind});
-    let mut recv = frame(&b, LinkAction::LinkReceive);
-    let mut wrong = row.clone();
-    wrong["user_id"] = json!("other");
-    recv.block = serde_json::to_vec(&wrong).unwrap();
-    assert!(b.exchange(&mut right, &recv).is_err());
-    assert_eq!(right.link_cursor("u", "b").unwrap(), 0);
-    let mut wrong = row.clone();
-    wrong["envelope_id"] = json!("wrong");
-    recv.block = serde_json::to_vec(&wrong).unwrap();
-    b.exchange(&mut right, &recv).unwrap();
+    assert_eq!(a.opening().live_topic, b.opening().live_topic);
+    assert!(view.device_only);
+    let mut recv = frame(&b, LinkAction::LinkLive);
+    let mut send = frame(&a, LinkAction::LinkLive);
+    recv.block = state.outgoing[0].sealed.clone();
+    assert!(state.outgoing[0].delivery_id.is_empty());
+    let mut legacy = frame(&a, LinkAction::LinkSent);
+    legacy.delivery_id = "fake".into();
+    assert!(a.exchange(&mut left, &legacy).is_err());
+    assert!(a
+        .exchange(&mut left, &frame(&a, LinkAction::LinkTick))
+        .is_err());
+    let response = b.exchange(&mut right, &recv).unwrap();
     assert!(right.claim_incoming("u").unwrap().is_none());
-    row["id"] = json!(2);
-    recv.block = serde_json::to_vec(&row).unwrap();
-    b.exchange(&mut right, &recv).unwrap();
-    b.exchange(&mut right, &recv).unwrap();
+    send.block = response.outgoing[0].sealed.clone();
+    a.exchange(&mut left, &send).unwrap();
+    let message = a
+        .exchange(&mut left, &frame(&a, LinkAction::LinkPollLive))
+        .unwrap();
+    recv.block = message.outgoing[0].sealed.clone();
+    recv.block[55] ^= 1;
+    assert!(b.exchange(&mut right, &recv).unwrap().outgoing.is_empty());
+    assert!(right.claim_incoming("u").unwrap().is_none());
+    recv.block[55] ^= 1;
+    let dropped = b.exchange(&mut right, &recv).unwrap();
+    assert_eq!(dropped.outgoing.len(), 1);
+    let pending = left.deliveries("u", now() + 10).unwrap();
+    assert_eq!(pending.len(), 1);
+    legacy.delivery_id = pending[0].id.clone();
+    assert!(a.exchange(&mut left, &legacy).is_err());
+    let again = b.exchange(&mut right, &recv).unwrap();
     let job = right.claim_incoming("u").unwrap().unwrap();
     assert_eq!(job.text, "你好");
     assert!(right.claim_incoming("u").unwrap().is_none());
-    assert_eq!(right.link_cursor("u", "b").unwrap(), 2);
-    assert_eq!(right.link_cursor("u", "c").unwrap(), 0);
-    assert_eq!(right.link_cursor("v", "b").unwrap(), 0);
-    ack.delivery_id = item.delivery_id.clone();
-    a.exchange(&mut left, &ack).unwrap();
-    assert!(a.exchange(&mut left, &ack).is_err());
-    assert!(left.deliveries("u", now() + 10).unwrap().is_empty());
+    send.block = again.outgoing[0].sealed.clone();
+    a.exchange(&mut left, &send).unwrap();
+    a.exchange(&mut left, &send).unwrap();
+    assert!(left.deliveries("u", now() + 20).unwrap().is_empty());
     assert!(left
         .view("u", "remote/abc", 0)
         .unwrap()

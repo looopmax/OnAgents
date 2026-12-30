@@ -4,6 +4,7 @@
 pub mod directory;
 pub mod envelope;
 mod keys;
+pub mod live;
 mod proof;
 pub use proof::{Identity, Route};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ pub struct DeviceRow {
     pub user_id: String,
     #[serde(default)]
     pub cert_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_pubkey: Option<String>,
     #[serde(default)]
     pub name: String,
     #[serde(default)]

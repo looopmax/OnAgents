@@ -1,7 +1,6 @@
 //! Linux and macOS process boundary. Only authenticated local peers can send frames.
 mod activity;
 mod bridge_sync;
-mod coordinator;
 mod engine;
 mod generation;
 mod model;

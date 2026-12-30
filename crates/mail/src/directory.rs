@@ -134,6 +134,9 @@ pub struct Roster {
     peers: Vec<(AccountDevice, i64)>,
     // Cloud row id -> opaque local profile key, never exposed in the UI.
     local_keys: BTreeMap<String, String>,
+    // Encryption keys are selected together with each signing fingerprint.
+    // Keep this out of the account directory passed to the UI.
+    live_keys: BTreeMap<String, String>,
     observed: Option<Instant>,
     unavailable: bool,
 }
@@ -142,12 +145,20 @@ impl Roster {
     /// Keep names and routes for reading existing conversations only.
     /// No cached membership is sufficient to authorize new work.
     pub fn pause(&mut self) {
+        self.live_keys.clear();
         self.unavailable = true;
         self.observed = None;
     }
 
     fn fresh(&self) -> bool {
         self.observed.is_some_and(|t| t.elapsed() < DIRECTORY_TTL)
+    }
+
+    pub fn live_keys(&self) -> BTreeMap<String, String> {
+        if !self.fresh() {
+            return BTreeMap::new();
+        }
+        self.live_keys.clone()
     }
 
     pub fn local_id(&self, agent_key: &str) -> Option<&str> {
@@ -174,6 +185,13 @@ impl Roster {
         devices: &[DeviceRow],
         agents: Option<&[AgentRow]>,
     ) {
+        // The backing table guarantees unique IDs. A malformed directory
+        // must never combine one row's certificate with another row's key.
+        let mut ids = BTreeSet::new();
+        if devices.iter().any(|row| !ids.insert(&row.id)) {
+            self.pause();
+            return;
+        }
         let Some(local) = devices
             .iter()
             .find(|d| active_device(d, owner) && d.cert_sha256 == cert)
@@ -187,6 +205,13 @@ impl Roster {
                 ..Self::default()
             };
         }
+        let mut keys = BTreeMap::new();
+        let mut add_key = |row: &DeviceRow| {
+            if let Some(key) = row.relay_pubkey.as_ref().filter(|key| key.len() == 44) {
+                keys.insert(row.id.clone(), key.clone());
+            }
+        };
+        add_key(local);
         let mut seen = BTreeSet::new();
         let mut next = Vec::new();
         for row in devices {
@@ -198,6 +223,7 @@ impl Roster {
             {
                 continue;
             }
+            add_key(row);
             let mut list = if let Some(rows) = agents {
                 let mut ids = BTreeSet::new();
                 rows.iter()
@@ -244,6 +270,7 @@ impl Roster {
         }
         next.sort_by(|a, b| (&a.0.name, &a.0.id).cmp(&(&b.0.name, &b.0.id)));
         if let Some(rows) = agents {
+            self.live_keys = keys;
             self.observed = Some(Instant::now());
             self.unavailable = false;
             self.local_keys = rows
@@ -313,6 +340,37 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn encryption_keys_require_unique_active_rows_in_the_same_directory() {
+        let mut roster = Roster::default();
+        let mut rows = [
+            device("a", "one"),
+            device("b", "one"),
+            device("c", "two"),
+            device("d", "one"),
+        ];
+        for row in &mut rows {
+            row.relay_pubkey = Some(row.id.repeat(44));
+        }
+        rows[3].revoked_at = Some(20);
+        let cert = rows[0].cert_sha256.clone();
+        roster.observe("one", &cert, &rows, Some(&[]));
+        assert_eq!(
+            roster.live_keys(),
+            BTreeMap::from([("a".into(), "a".repeat(44)), ("b".into(), "b".repeat(44))])
+        );
+        roster.observe("one", &cert, &rows, None);
+        assert!(roster.live_keys().is_empty());
+        rows[2].id = "b".into();
+        roster.observe("one", &cert, &rows, Some(&[]));
+        assert!(!roster.view(113).ready);
+        assert!(roster.live_keys().is_empty());
+        rows[2].id = "c".into();
+        roster.observe("one", &cert, &rows, Some(&[]));
+        roster.observed = Some(Instant::now() - DIRECTORY_TTL);
+        assert!(roster.live_keys().is_empty());
+    }
+
     #[test]
     fn activity_expires_and_is_never_inferred_from_an_offline_device() {
         use DeviceActivity::*;

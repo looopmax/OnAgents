@@ -1,6 +1,6 @@
 """Opt-in integration stack with the production coordinator, PostgREST and RLS.
 
-Only the Auth issuer is local. This module never consumes a project URL, API
+The Auth issuer and transient WebSocket are local. This module never consumes a project URL, API
 credential or existing user's session. All services bind to loopback.
 """
 from contextlib import ExitStack
@@ -9,7 +9,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import subprocess
 import sys
@@ -91,6 +90,9 @@ class PostgrestFixture(AccountFixture):
             """)
             for migration in MIGRATIONS:
                 self.pg.psql(Path(migration).read_text())
+            # This is a fresh disposable database, never a deployed project.
+            if os.environ.get("ONAGENTS_TEST_SCHEMA", "0010") == "0010":
+                self.pg.psql((ROOT / "supabase/pending/20261231001000_device_only_tasks.sql").read_text())
             self._secret = secrets.token_hex(32)
             self._sessions = {}
             self._renewed = set()
@@ -174,6 +176,8 @@ class PostgrestFixture(AccountFixture):
 
             def route(self):
                 target = urlsplit(self.path)
+                if target.path == "/realtime/v1/websocket":
+                    return fx.live.serve(self, fx, ANON_KEY)
                 raw = self.rfile.read(int(self.headers.get("Content-Length", "0"))) or None
                 body = json.loads(raw) if raw else {}
                 key = self.headers.get("apikey")
@@ -205,14 +209,6 @@ class PostgrestFixture(AccountFixture):
                         fx.revocation_observed.set()
                 elif target.path == "/functions/v1/coordinator":
                     code, result = fx.request(fx._edge, self.command, self.path, headers, raw)
-                    if body.get("action") == "relay.push" and code in (200, 201):
-                        with fx._lock:
-                            if result.get("deduplicated") and body["envelope_id"] == fx._interrupted:
-                                fx._duplicates += 1
-                            if body["from_device_id"] == fx._interrupt_from and body["kind"] == "agent-chat-v1":
-                                fx._interrupted, fx._interrupt_from = body["envelope_id"], None
-                                self.close_connection = True
-                                return
                 else:
                     return self.reply(404, {})
                 return self.reply(code, result)
@@ -226,21 +222,23 @@ class PostgrestFixture(AccountFixture):
         return bool(self.pg.psql(f"""update public.devices set revoked_at = extract(epoch from now())::bigint
             where user_id = '{uid}' and id = '{did}' returning id;""").stdout.strip())
 
-    @staticmethod
-    def _filter(owner, kind):
-        if not re.fullmatch("[a-z0-9_.-]{1,32}", kind):
-            raise ValueError("Invalid relay kind")
-        return f"user_id = '{uuid.uuid5(_NAMESPACE, owner)}' and kind = '{kind}'"
+    def task_rows(self):
+        tables = ("groups", "group_members", "group_events", "tasks", "task_steps",
+                  "artifacts", "agent_sessions", "agent_session_events", "relay_envelopes")
+        counts = " + ".join(f"(select count(*) from public.{table})" for table in tables)
+        return int(self.pg.psql(f"select {counts};").stdout)
 
-    def relay_count(self, owner, kind):
-        query = f"select count(*) from public.relay_envelopes where {self._filter(owner, kind)}"
-        return int(self.pg.psql(query).stdout)
-
-    def replay_last(self, owner, kind):
-        # Re-present the same opaque envelope beyond the read cursor without
-        # violating the real unique constraint or modifying any payload.
-        return bool(self.pg.psql(f"""
-            update public.relay_envelopes set id = default where id =
-              (select max(id) from public.relay_envelopes where {self._filter(owner, kind)})
-              returning id;
-        """).stdout.strip())
+    def seed_legacy(self, device):
+        # Simulate old records with the local fixture owner, outside the app
+        # roles and only after proving all nine tables were empty.
+        if self.task_rows():
+            raise RuntimeError("unexpected stored task data")
+        uid, did = uuid.uuid5(_NAMESPACE, "shared"), uuid.UUID(device)
+        self.pg.psql(f"""
+            insert into public.agent_sessions(user_id,session_uid,origin_device_id,updated_at)
+              values('{uid}', 'legacy-demo', '{did}', 123);
+            insert into public.agent_session_events(user_id,origin_device_id,session_uid,seq,
+                task_id,revision,kind,step,created,attempt,draft,task_data)
+              values('{uid}','{did}','legacy-demo',1,1,1,1,0,123,1,0,'{{}}');
+        """)
+        return self.task_rows() == 2

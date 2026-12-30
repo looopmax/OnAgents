@@ -382,6 +382,15 @@ void main() {
         await ui.capture('task-sync-consent');
         await ui.tap(t, find.text('保持关闭'));
         if (ui.env['ONAGENTS_TEST_POSTGREST'] == '1') {
+          final device = (await b.read('')).accountDirectory.localDeviceId;
+          process.stdin.writeln(
+            jsonEncode({'action': 'seed_legacy', 'device': device}),
+          );
+          expect(
+            await output.moveNext().timeout(const Duration(seconds: 10)),
+            isTrue,
+          );
+          expect(jsonDecode(output.current), isTrue);
           await checkTaskCopies(t, info['sockets']['B'] as String, b);
         }
         expect(t.takeException(), isNull);
@@ -433,13 +442,13 @@ Future<void> checkTaskCopies(
       smoke.command(Operation.START, text: '请为清晨的声音采集写一句标题。'),
     ),
   );
-  await until<bool>('draft completed and first copy online', () async {
+  await until<bool>('draft completed locally without cloud write', () async {
     final reply = await smoke.send(
       socket,
       smoke.command(Operation.SYNC, task: task.row.id),
     );
     return reply.snapshot.selected.row.stage == Stage.REVIEW &&
-            (await status.status())['session_pushes'] > 0
+            (await status.status())['session_pushes'] == 0
         ? true
         : null;
   }, seconds: 116);

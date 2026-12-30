@@ -8,6 +8,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/status.dart' show timeLabel;
 import 'controller.dart';
+import 'devices.dart';
 import 'goal_panel.dart';
 import 'goal_result.dart';
 import 'group_activity.dart';
@@ -121,10 +122,10 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
 
   bool get _canSend {
     if (!state.ready || state.generating || state.goalActive) return false;
-    if (state.isRemote) return state.remoteOnline;
+    if (state.isRemote) return state.remoteQueueable;
     if (state.group != null &&
         (!state.canPostGroup ||
-            (target.isNotEmpty && !state.memberOnline(target)))) {
+            (target.isNotEmpty && !state.canAddressMember(target)))) {
       return false;
     }
     return !_inference ||
@@ -527,7 +528,13 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      remotePending ? '远端设备正在处理' : '等待调度设备确认',
+                      publishing
+                          ? '等待调度设备确认'
+                          : state.book.queuedMessages.contains(m.sequence)
+                          ? '本机待发 · 等待对方确认接收'
+                          : state.isRemote && state.book.deviceOnly
+                          ? '已送达 · 等待回复'
+                          : '等待成员回复',
                       style: type(12, color: subtle),
                     ),
                   ),
@@ -603,6 +610,11 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
         !state.generating &&
         (state.book.pending != 0 || state.session.working);
     final groupUnavailable = group != null && !state.canPostGroup;
+    final homeWaiting =
+        group != null &&
+        state.isGroupGuest &&
+        state.canPostGroup &&
+        state.groupHome?.reachable() != true;
     final memberUnavailable =
         group != null && target.isNotEmpty && !state.memberOnline(target);
     return Column(
@@ -612,6 +624,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
             (state.isRemote
                 ? !state.remoteOnline || state.generating
                 : groupUnavailable ||
+                      homeWaiting ||
                       memberUnavailable ||
                       modelMissing ||
                       !state.online ||
@@ -641,6 +654,18 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                       ? '设备目录重连中，草稿会保留，恢复后请手动发送'
                       : state.remoteUnavailable
                       ? '智能体已不在同账号目录中，历史消息和草稿会保留'
+                      : state.isRemote &&
+                            state.generating &&
+                            state.book.deviceOnly
+                      ? state.book.queuedMessages.contains(state.book.pending)
+                            ? '仅在本机排队，等待对方确认接收，5 分钟后超时'
+                            : '对方已收到消息，正在等待回复'
+                      : state.isRemote &&
+                            !state.remoteOnline &&
+                            state.remoteQueueable
+                      ? state.remoteSuspending
+                            ? '设备休眠，发送后仅在本机排队，5 分钟后超时'
+                            : '设备离线，发送后仅在本机排队，5 分钟后超时'
                       : state.remoteSuspending
                       ? '远端设备已报告休眠，草稿会保留'
                       : state.isRemote
@@ -649,6 +674,10 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                             : '远端设备正在处理消息…'
                       : groupUnavailable
                       ? state.groupPauseReason
+                      : homeWaiting
+                      ? '调度设备离线，发送后仅在本机排队，5 分钟后超时'
+                      : memberUnavailable && state.canAddressMember(target)
+                      ? '成员离线，发送后由调度设备在本机排队，5 分钟后超时'
                       : memberUnavailable
                       ? state.findAgent(target)?.hiddenFromAccount == true
                             ? '该智能体未向同账号设备开放'

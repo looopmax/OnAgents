@@ -534,7 +534,7 @@ fn submit_at_home(
             .iter()
             .find(|p| p.id == profile.id)
             .ok_or(INVALID)?;
-        if pin.device_id != profile.device_id || !ctx.online.contains(&profile.device_id) {
+        if pin.device_id != profile.device_id {
             return Err(OFFLINE.into());
         }
         remote::send_turn(conn, cmd, id, profile)?;

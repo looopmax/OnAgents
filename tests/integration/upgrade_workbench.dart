@@ -152,6 +152,7 @@ Future<void> main(List<String> args) async {
     'agents': view.agents.map((a) => bytes(a.writeToBuffer())).toList(),
     'consent': view.hasTaskSync() ? bytes(view.taskSync.writeToBuffer()) : null,
     'enabled': view.taskSync.enabled,
+    'device_only': view.taskSync.deviceOnly && snapshot.capabilities.deviceOnly,
   };
   stdout.writeln('SNAPSHOT ${jsonEncode(record)}');
 }

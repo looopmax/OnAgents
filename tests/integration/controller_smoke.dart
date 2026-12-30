@@ -65,10 +65,12 @@ class _Port extends AccountTransport {
             'controller rejected ${Command.fromBuffer(body).accountLink.action.name}: ${res.error}',
           );
         } else if (Command.fromBuffer(body).accountLink.action ==
-            LinkAction.LINK_RECEIVE) {
+            LinkAction.LINK_LIVE) {
           received++;
         } else if (Command.fromBuffer(body).accountLink.action ==
-            LinkAction.LINK_DIRECTORY_PAUSED) {
+                LinkAction.LINK_DIRECTORY_PAUSED ||
+            Command.fromBuffer(body).accountLink.action ==
+                LinkAction.LINK_RESET_LIVE) {
           interruptions++;
         }
       }
@@ -799,13 +801,8 @@ Future<void> main(List<String> args) async {
     final audit = await response({'action': 'account_audit'}) as Map;
     final observed = (audit['observed'] as List).cast<String>().toSet();
     check(
-      observed.containsAll({
-            'device',
-            'agent-chat-v1',
-            'agent-group-v1',
-            'agent-settings-v1',
-            'host-status-v1',
-          }) &&
+      observed.containsAll({'device', 'sealed live frame'}) &&
+          audit['rows'] == 0 &&
           (audit['violations'] as List).isEmpty,
       'unexpected foreground account data: $audit',
     );

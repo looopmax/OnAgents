@@ -77,11 +77,13 @@ def snapshot(binary: Path, home: Path, user: str, seed=False) -> dict:
         return json.loads(client.stdout.split("SNAPSHOT ")[-1])
 
 
-def compare(reference: dict, actual: dict) -> None:
-    # Prior to v6 the switch did not exist. Older data must remain opted out.
-    if reference["consent"] is None:
-        require(not actual["enabled"], "upgrade inferred consent")
-        actual = {**actual, "consent": None}
+def compare(reference: dict, actual: dict, *, upgraded=False) -> None:
+    if upgraded:
+        require(actual["device_only"] and not actual["enabled"], "legacy consent survived")
+        require(actual["consent"] and actual["consent"] != reference["consent"],
+                "new consent was not bound to this installation")
+        # Only these three values are expected to change across v8.
+        reference = {**reference, "consent": actual["consent"], "enabled": False, "device_only": True}
     different = [name for name in reference if reference[name] != actual.get(name)]
     require(not different, "changed fields: " + ", ".join(different))
 
@@ -133,18 +135,19 @@ def run(previous: Path, current: Path):
         shutil.copytree(original, current_home)
         db = directory(current_home) / "workspace.sqlite3"
         version = db_version(db)
-        require(version in (5, 6), "pass the +20 or +21 pre-upgrade Host")
-        require((version == 6) == baseline["enabled"], "missing source consent")
+        require(version in (5, 6, 7), "pass the +20, +21 or +25 pre-upgrade Host")
+        require((version >= 6) == baseline["enabled"] and not baseline["device_only"], "missing source consent")
         print(f"PASS  v{version} workspace after SIGKILL, agent visibility, task, draft and two editions", flush=True)
         backup = interrupt(current, current_home, version)
         print("PASS  interrupted after consistent backup, source schema untouched", flush=True)
-        compare(baseline, snapshot(current, current_home, user))
-        require(db_version(db) == 7, "new schema missing")
+        upgraded = snapshot(current, current_home, user)
+        compare(baseline, upgraded, upgraded=True)
+        require(db_version(db) == 8, "new schema missing")
         require(len(list(db.parent.glob(f"workspace.v{version}-*.sqlite3"))) == 2,
                 "retry replaced a backup")
         with launch(previous, current_home) as older:
             require(older.wait(timeout=20) != 0, "incompatible Host opened upgraded data")
-        compare(baseline, snapshot(current, current_home, user))
+        compare(upgraded, snapshot(current, current_home, user))
         print("PASS  migration, refusal of incompatible rollback, and second crash recovery", flush=True)
 
         restored = root / "restore"
@@ -154,9 +157,9 @@ def run(previous: Path, current: Path):
             Path(str(restored_db) + suffix).unlink(missing_ok=True)
         shutil.copy2(backup, restored_db)
         compare(baseline, snapshot(previous, restored, user))
-        compare(baseline, snapshot(current, restored, user))
+        compare(baseline, snapshot(current, restored, user), upgraded=True)
         require(model.count("device") == count, "restart replayed a model call")
-        print(f"PASS  cold restore on v{version}, re-upgrade, no duplicate inference or changes to device identity, consent or content", flush=True)
+        print(f"PASS  cold restore on v{version}, re-upgrade, legacy sharing cleared, device and content retained, no duplicate inference", flush=True)
 
 
 if __name__ == "__main__":

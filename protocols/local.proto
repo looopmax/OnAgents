@@ -407,6 +407,7 @@ message HostCapabilities {
   bool account_link = 5; // Platform owns authenticated HTTP for this adapter.
   bool host_inspection = 6; // Ask another Host. Only executing Hosts can grant access.
   bool task_tools = 7; // Bounded calculation and lookup on approved documents.
+  bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
 }
 message TaskRecipient {
   string binding = 1; // Opaque local revision, never a provider key.
@@ -643,6 +644,7 @@ message TaskSyncPolicy {
   string binding = 1; // Opaque local reference. Changes with the project, user or installation.
   uint32 revision = 2;
   bool enabled = 3;
+  bool device_only = 4; // Required to opt into local-queue, peer-only transfer.
 }
 enum ChatState {
   POSTED = 0;
@@ -764,6 +766,8 @@ message ConversationView {
   ChatSearchResults search_results = 29;
   bool supports_search = 30;
   ChatModelOptions model_options = 31; // Only when local per-agent inference is available.
+  bool device_only = 32; // No server-side tasks, mailbox or coordinator jobs.
+  repeated uint32 queued_messages = 33; // Sender-local pending reply sequences without a receipt.
 }
 message GroupTransfer {
   string device_id = 1;
@@ -924,24 +928,28 @@ enum LinkAction {
   LINK_SENT = 5;
   LINK_CLOSE = 6;
   LINK_DIRECTORY_PAUSED = 7; // Refresh failed, keep only the last display snapshot.
+  LINK_LIVE = 8; // Raw sealed WebSocket packet. RECEIVE/SENT/TICK are rejected.
+  LINK_POLL_LIVE = 9; // Do not let an old adapter forward frames to its REST mailbox.
+  LINK_RESET_LIVE = 10; // Disconnect. Reset probes without losing the local outbox.
 }
 message LinkFrame {
   LinkAction action = 1;
   string owner = 2;
   string lease = 3; // Returned by OPEN. Replaced on account/foreground change.
-  bytes block = 4; // DIRECTORY or RECEIVE only. UTF-8 JSON from authenticated REST.
+  bytes block = 4; // DIRECTORY (UTF-8 JSON) or LIVE (ciphertext) only.
   uint32 offset = 5;
   bool more = 6;
-  string delivery_id = 7; // SENT only, after coordinator acknowledgement.
+  string delivery_id = 7; // Legacy. Must be empty.
 }
 message LinkState {
   string lease = 1;
   string fingerprint = 2;
   string public_key = 3;
   string local_device_id = 4;
-  string cursor = 5; // Database bigint serialized as decimal.
+  string cursor = 5; // Legacy. Always empty.
   repeated LinkDelivery outgoing = 6;
   bool refresh_directory = 7;
+  string live_topic = 8; // Required on OPEN, opaque channel name. No replay.
 }
 message LinkDelivery {
   string delivery_id = 1;

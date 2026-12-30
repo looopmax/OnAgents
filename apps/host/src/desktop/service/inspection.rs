@@ -50,9 +50,7 @@ pub(super) fn report(
         }
         Some(Worker::Incoming { job, .. }) if job.group.is_some() => HostWork::WorkGroup,
         Some(Worker::Conversation { .. } | Worker::Incoming { .. }) => HostWork::WorkChat,
-        Some(Worker::Design { .. } | Worker::Coordinator { .. } | Worker::Isolated { .. }) => {
-            HostWork::WorkCollaboration
-        }
+        Some(Worker::Design { .. } | Worker::Isolated { .. }) => HostWork::WorkCollaboration,
         None if installing => HostWork::WorkInstalling,
         None => HostWork::WorkIdle,
     };

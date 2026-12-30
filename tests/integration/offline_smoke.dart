@@ -9,7 +9,6 @@ Future<void> exerciseOfflineDelivery(
   AccountAgent atB,
   Future<dynamic> Function(Map<String, dynamic>) control,
 ) async {
-  const kind = 'agent-chat-v1';
   final thread = 'remote/${atB.id}';
   Future<void> power(String name, String action) async {
     check(
@@ -18,18 +17,12 @@ Future<void> exerciseOfflineDelivery(
     );
   }
 
-  Future<int> envelopes() async =>
-      await control({'action': 'count', 'kind': kind}) as int;
+  Future<int> queued() async =>
+      await control({'action': 'chat_queue', 'host': 'A'}) as int;
+  Future<int> serverRows() async =>
+      await control({'action': 'task_rows'}) as int;
   Future<int> inferences() async =>
       await control({'action': 'inferences'}) as int;
-
-  Future<void> accepted(int count) async {
-    await until<bool>('mailbox receipt $count', () async {
-      final actual = await envelopes();
-      check(actual <= count, 'unexpected extra mailbox delivery');
-      return actual == count ? true : null;
-    });
-  }
 
   Future<void> presence(
     ConversationClient client,
@@ -70,49 +63,56 @@ Future<void> exerciseOfflineDelivery(
     } on ChatFailure {
       return;
     }
-    throw StateError('posted to an offline or revoked device');
+    throw StateError('posted to a revoked device');
   }
 
-  // Power loss just before the sender notices the missing heartbeat.
+  // Wait for the heartbeat to age out. A may still explicitly queue for
+  // a previously verified agent in a fresh directory. The server gets no task.
   await power('B', 'offline');
+  await presence(a, atB, false);
   const first = '断网时已提交的松果。';
   await a.send(thread, first, id: a.newId());
-  await accepted(1);
+  check(
+    await queued() == 1 && await serverRows() == 0 && await inferences() == 0,
+    'offline task was not local',
+  );
+  await power('A', 'restart');
   await presence(a, atB, false);
-  check(await inferences() == 0, 'receiver ran while powered off');
+  check(
+    await queued() == 1 && (await a.read(thread)).pending != 0,
+    'local queue missing after restart',
+  );
   log(
-    'PASS  request stayed in the mailbox after the receiver heartbeat expired',
+    'PASS  known offline agent, one sender-only entry survives SIGKILL, no server rows',
   );
 
-  // A disappears before B reconnects. B must execute the request exactly once,
-  // and the response must remain available through a second heartbeat expiry.
   await power('A', 'offline');
   await power('B', 'online');
-  await accepted(2);
   await presence(b, atA, false);
   check(
-    await inferences() == 1,
-    'expected one invocation while sender offline',
+    await inferences() == 0 && await queued() == 1 && await serverRows() == 0,
+    'receiver ran a task without overlapping online time',
   );
   await power('A', 'online');
   await presence(a, atB, true);
   final received = await settled(2, ChatState.POSTED);
   check(
     received.messages.first.text == first &&
-        received.messages.last.text == 'B · 第 1 次回复',
-    'acknowledged content lost',
+        received.messages.last.text == 'B · 第 1 次回复' &&
+        await queued() == 0 &&
+        await serverRows() == 0 &&
+        await inferences() == 1,
+    'missing peer receipt, unexpected persistence or execution',
   );
-  log(
-    'PASS  sender and receiver resumed in opposite order with the original transcript',
-  );
+  log('PASS  both devices had to reconnect, one execution, no server mailbox');
 
-  // A published an allowed request, but B stays off past the actual five
+  // A queues an allowed request, but B stays off past the actual five
   // minute deadline. Neither a restart nor a later valid turn may revive it.
   await power('B', 'offline');
   const expired = '超过等待时间后不要执行的松果。';
   final elapsed = Stopwatch()..start();
   await a.send(thread, expired, id: a.newId());
-  await accepted(3);
+  check(await queued() == 1, 'missing second local request');
   await presence(a, atB, false);
   final timeout = await until<ConversationView>(
     'actual five minute deadline',
@@ -131,13 +131,12 @@ Future<void> exerciseOfflineDelivery(
         timeout.messages[1].text == received.messages.last.text,
     'incorrect offline deadline or history',
   );
-  await blocked();
   check(
-    await envelopes() == 3 && await inferences() == 1,
+    await queued() == 0 && await serverRows() == 0 && await inferences() == 1,
     'expired request ran or was sent again',
   );
   log(
-    'PASS  original deadline elapsed after ${elapsed.elapsed.inSeconds}s, no resend and no new post to an offline Agent',
+    'PASS  original deadline elapsed after ${elapsed.elapsed.inSeconds}s, expired request removed from local queue',
   );
 
   await power('B', 'online');
@@ -149,7 +148,8 @@ Future<void> exerciseOfflineDelivery(
     resumed.messages.last.text == 'B · 第 2 次回复' &&
         resumed.messages[3].state == ChatState.REPLY_FAILED &&
         await inferences() == 2 &&
-        await envelopes() == 5 &&
+        await serverRows() == 0 &&
+        await queued() == 0 &&
         !texts.contains(expired) &&
         texts.contains(first),
     'expired prompt restored, valid history omitted or duplicate inference',
@@ -160,7 +160,7 @@ Future<void> exerciseOfflineDelivery(
 
   await power('B', 'offline');
   await a.send(thread, '撤销前排队的松果。', id: a.newId());
-  await accepted(6);
+  check(await queued() == 1, 'missing queued request before revocation');
   check(
     await control({'action': 'revoke', 'device': atB.deviceId}) == true,
     'missing member',
@@ -177,7 +177,7 @@ Future<void> exerciseOfflineDelivery(
   );
   await blocked();
   check(
-    await envelopes() == 6 &&
+    await serverRows() == 0 &&
         await inferences() == 2 &&
         (await a.read(thread)).messages[1].text == received.messages.last.text,
     'revoked device ran a queued request or lost delivered history',

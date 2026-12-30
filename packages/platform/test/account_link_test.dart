@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,8 @@ class _Harness extends AccountTransport {
   final frames = <LinkFrame>[];
   final wire = <Uint8List>[];
   final sent = Completer<void>();
+  bool legacy = false;
+  String endpoint = 'http://127.0.0.1:9';
   final directory = Completer<void>();
   final paused = Completer<void>();
   bool post = true;
@@ -41,6 +44,7 @@ class _Harness extends AccountTransport {
       cursor: '32',
     );
     if (frame.action == LinkAction.LINK_OPEN) {
+      if (!legacy) view.liveTopic = 'realtime:oa-${'a' * 64}';
       view.fingerprint = 'ab' * 32;
       view.publicKey = base64.encode(List.filled(32, 1));
     }
@@ -53,7 +57,7 @@ class _Harness extends AccountTransport {
         !paused.isCompleted) {
       paused.complete();
     }
-    if (frame.action == LinkAction.LINK_TICK && post) {
+    if (frame.action == LinkAction.LINK_POLL_LIVE && post) {
       view.outgoing.add(
         LinkDelivery(
           deliveryId: 'd1',
@@ -63,7 +67,7 @@ class _Harness extends AccountTransport {
           ttl: 60,
         ),
       );
-      post = false;
+      // Simulate an unacknowledged, still pending native delivery.
     }
     if (frame.action == LinkAction.LINK_SENT && !sent.isCompleted) {
       sent.complete();
@@ -74,7 +78,7 @@ class _Harness extends AccountTransport {
   void attach(http.Client client, {String owner = 'user'}) {
     bindAccount(
       owner: owner,
-      url: 'https://unit.supabase.co',
+      url: endpoint,
       publishable: 'sb_publishable_unit',
       access: () => 'credential-$owner',
       client: () => client,
@@ -121,62 +125,136 @@ void main() {
   }
 
   test(
-    'lost relay receipt drops the route before retrying a pending delivery',
+    'socket sends only ciphertext, server replies cannot acknowledge a delivery',
     () async {
-      final port = _Harness();
+      final service = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => service.close(force: true));
+      final port = _Harness()..endpoint = 'http://127.0.0.1:${service.port}';
       addTearDown(port.unbindAccount);
-      final sequence = <String>[];
-      var number = 0;
-      port.bindAccount(
-        owner: 'user',
-        url: 'https://unit.supabase.co',
-        publishable: 'sb_publishable_unit',
-        access: () => 'credential-user',
-        client: () {
-          final channel = ++number;
-          return MockClient((request) async {
-            if (request.url.path == '/functions/v1/coordinator') {
-              final envelope = jsonDecode(request.body) as Map;
-              sequence.add('send $channel ${envelope['envelope_id']}');
-              if (channel == 1) {
-                // The native outbox still owns the unconfirmed message.
-                port.post = true;
-                throw http.ClientException('lost connection');
+      final outgoing = Completer<void>();
+      final incoming = Completer<void>();
+      final paths = <String>[];
+      service.listen((request) async {
+        expect(request.uri.path, '/realtime/v1/websocket');
+        expect(request.uri.queryParameters, {
+          'apikey': 'sb_publishable_unit',
+          'vsn': '1.0.0',
+        });
+        expect(request.uri.toString(), isNot(contains('credential')));
+        final ws = await WebSocketTransformer.upgrade(request);
+        ws.listen((input) {
+          final row = jsonDecode(input as String) as Map;
+          final topic = row['topic'];
+          if (row['event'] == 'phx_join') {
+            expect(row['payload']['access_token'], 'credential-user');
+            expect(row['payload']['config']['broadcast'], {
+              'self': false,
+              'ack': false,
+            });
+            expect(row['payload']['config']['private'], false);
+          } else {
+            expect(row['event'], 'broadcast');
+            expect(row['payload'], {
+              'type': 'broadcast',
+              'event': 'oa',
+              'payload': {'sealed': 'AQID'},
+            });
+            if (!outgoing.isCompleted) {
+              outgoing.complete();
+              for (final field in [
+                {
+                  'meta': {'replayed': true},
+                },
+                {'persist': true},
+                {
+                  'payload': {'sealed': 'AQID', 'extra': 'unexpected'},
+                },
+              ]) {
+                ws.add(
+                  jsonEncode({
+                    ...row,
+                    'payload': {...row['payload'] as Map, ...field},
+                  }),
+                );
               }
-              return http.Response(
-                '{"ok":true,"id":7,"deduplicated":true}',
-                200,
+              ws.add(
+                jsonEncode({
+                  'topic': topic,
+                  'event': 'broadcast',
+                  'payload': {
+                    'type': 'broadcast',
+                    'event': 'oa',
+                    'meta': {'id': 'frame-id', 'replayed': false},
+                    'payload': {'sealed': base64Encode(List.filled(99000, 2))},
+                  },
+                }),
               );
             }
-            if (request.url.path == '/rest/v1/devices') {
-              sequence.add('${request.method} $channel');
-            }
-            return http.Response('[]', 200);
-          });
-        },
+          }
+          ws.add(
+            jsonEncode({
+              'topic': topic,
+              'event': 'phx_reply',
+              'ref': row['ref'],
+              'payload': {'status': 'ok'},
+            }),
+          );
+        }, onError: (_) {});
+      });
+      port.attach(
+        MockClient((r) async {
+          paths.add(r.url.path);
+          return http.Response('[]', 200);
+        }),
       );
       await port.request(Command(version: 3));
-      await port.paused.future.timeout(wait);
-      expect(port.sent.isCompleted, isFalse);
-      await port.sent.future.timeout(wait);
-      expect(sequence, [
-        'POST 1',
-        'GET 1',
-        'send 1 d1',
-        'POST 2',
-        'GET 2',
-        'send 2 d1',
-      ]);
-      final actions = port.frames.map((f) => f.action);
-      expect(actions.where((a) => a == LinkAction.LINK_OPEN), hasLength(1));
+      await outgoing.future.timeout(wait);
+      for (var i = 0; i < 50; i++) {
+        if (port.frames.any(
+          (f) => f.action == LinkAction.LINK_LIVE && !f.more,
+        )) {
+          incoming.complete();
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(incoming.isCompleted, isTrue);
       expect(
-        actions.where((a) => a == LinkAction.LINK_DIRECTORY_PAUSED),
-        hasLength(1),
+        port.frames
+            .where((f) => f.action == LinkAction.LINK_LIVE)
+            .map((f) => f.offset),
+        [0, 49152, 98304],
       );
-      expect(actions.where((a) => a == LinkAction.LINK_SENT), hasLength(1));
-      expect(port.frames.last.deliveryId, 'd1');
+      expect(port.sent.isCompleted, isFalse);
+      expect(paths.toSet(), {'/rest/v1/devices', '/rest/v1/agents'});
+      port.pauseSync();
     },
   );
+
+  test('old handshake cannot trigger REST or legacy sends', () async {
+    final port = _Harness()..legacy = true;
+    addTearDown(port.unbindAccount);
+    final paths = <String>[];
+    port.attach(
+      MockClient((r) async {
+        paths.add(r.url.path);
+        return http.Response('[]', 200);
+      }),
+    );
+    await port.request(Command(version: 3));
+    await expectLater(
+      port.request(
+        Command(
+          version: 3,
+          operation: Operation.CONVERSATION,
+          conversation: ConversationCommand(owner: 'user'),
+        ),
+      ),
+      throwsFormatException,
+    );
+    expect(paths, isEmpty);
+    expect(port.sent.isCompleted, isFalse);
+  });
 
   test('directory outage pauses this lease until a complete refresh', () async {
     final port = _Harness()..post = false;
@@ -251,7 +329,7 @@ void main() {
       await port.directory.future.timeout(wait);
       port.bindAccount(
         owner: 'user',
-        url: 'https://unit.supabase.co',
+        url: port.endpoint,
         publishable: 'sb_publishable_unit',
         access: () => 'second',
         client: () => client,
@@ -265,7 +343,7 @@ void main() {
   );
 
   test(
-    'fixed endpoint, bounded chunks, ciphertext only and positive receipts',
+    'fixed directory endpoints, bounded chunks and no server mailbox',
     () async {
       final port = _Harness();
       addTearDown(port.unbindAccount);
@@ -273,9 +351,6 @@ void main() {
       port.attach(
         MockClient((r) async {
           httpRequests.add(r);
-          if (r.url.path == '/functions/v1/coordinator') {
-            return http.Response('{"ok":true,"id":44}', 201);
-          }
           if (r.url.path == '/rest/v1/agents') {
             return http.Response(
               jsonEncode([
@@ -288,12 +363,12 @@ void main() {
         }),
       );
       await port.request(Command(version: 3));
-      await port.sent.future.timeout(wait);
+      await port.directory.future.timeout(wait);
       expect(
         httpRequests,
         everyElement(
           isA<http.Request>()
-              .having((r) => r.url.origin, 'origin', 'https://unit.supabase.co')
+              .having((r) => r.url.origin, 'origin', port.endpoint)
               .having((r) => r.followRedirects, 'redirect', false)
               .having(
                 (r) => r.headers['Authorization'],
@@ -307,11 +382,11 @@ void main() {
         jsonDecode(utf8.decode(httpRequests.first.bodyBytes)),
         containsPair('name', '平板'),
       );
-      final post = jsonDecode(httpRequests.last.body) as Map;
-      expect(post['action'], 'relay.push');
-      expect(post['payload_b64'], 'AQID');
-      expect(post['to_device_id'], 'office');
-      expect(port.frames.last.deliveryId, 'd1');
+      expect(httpRequests.map((r) => r.url.path).toSet(), {
+        '/rest/v1/devices',
+        '/rest/v1/agents',
+      });
+      expect(port.sent.isCompleted, isFalse);
       final parts = port.frames
           .where((f) => f.action == LinkAction.LINK_DIRECTORY)
           .toList();
@@ -374,30 +449,34 @@ void main() {
   );
 
   test(
-    'redirects and negative or unconfirmed sends never acknowledge a delivery',
+    'upgrade denial or redirects never leak the token or permit REST fallback',
     () async {
-      for (final code in [302, 401, 503, 200]) {
-        final port = _Harness();
+      for (final status in [302, 401, 503, 200]) {
+        final service = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => service.close(force: true));
+        final port = _Harness()..endpoint = 'http://127.0.0.1:${service.port}';
+        final attempts = <String>[];
         final attempted = Completer<void>();
-        final targets = <String>[];
+        service.listen((request) async {
+          attempts.add(request.uri.path);
+          expect(request.headers.value('Authorization'), isNull);
+          request.response.statusCode = status;
+          request.response.headers.set('location', '${port.endpoint}/wrong');
+          await request.response.close();
+          if (!attempted.isCompleted) attempted.complete();
+        });
+        final paths = <String>[];
         port.attach(
           MockClient((r) async {
-            targets.add(r.url.host);
-            if (r.url.path != '/functions/v1/coordinator') {
-              return http.Response('[]', 200);
-            }
-            attempted.complete();
-            return http.Response(
-              '{"ok":false}',
-              code,
-              headers: {'location': 'https://other.invalid/'},
-            );
+            paths.add(r.url.path);
+            return http.Response('[]', 200);
           }),
         );
         await port.request(Command(version: 3));
         await attempted.future.timeout(wait);
-        await Future<void>.delayed(Duration.zero);
-        expect(targets.toSet(), {'unit.supabase.co'});
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(attempts, ['/realtime/v1/websocket']);
+        expect(paths.toSet(), {'/rest/v1/devices', '/rest/v1/agents'});
         expect(port.sent.isCompleted, isFalse);
         await port.unbindAccount();
       }

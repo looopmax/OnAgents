@@ -1,7 +1,6 @@
 //! End-to-end encryption for relay envelopes between devices of one account.
 //! Per-message ephemeral X25519 ECDH + SHA-256 KDF + AES-256-GCM, authenticated
-//! with domain AAD. The coordinator Edge Function and Postgres only see base64
-//! ciphertext in `payload_b64`.
+//! with domain AAD. Realtime gets only opaque ciphertext over a WebSocket.
 
 use aes_gcm::{aead::AeadInPlace, Aes256Gcm, KeyInit};
 use base64::Engine;

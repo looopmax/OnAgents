@@ -71,6 +71,9 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   bool get remoteOnline => directoryReady && remoteDevice?.reachable() == true;
+  bool get remoteQueueable =>
+      remoteOnline ||
+      (book.deviceOnly && directoryReady && remoteDevice != null);
   bool get remoteSuspending =>
       directoryReady && remoteDevice?.sleeping() == true;
   bool get remoteUnavailable =>
@@ -149,6 +152,15 @@ class WorkspaceController extends ChangeNotifier {
     return group?.homeDeviceId.isNotEmpty != true ||
         findAgent(id)?.hiddenFromAccount == false;
   }
+
+  // Only a known member of a fresh directory can receive queued work.
+  // Editing settings and delegating access still require a live device.
+  bool canAddressMember(String id) =>
+      memberOnline(id) ||
+      (book.deviceOnly &&
+          directoryReady &&
+          id.startsWith('remote/') &&
+          _source(id) != null);
 
   String memberStatus(String id, {bool showHostBusy = true}) {
     if (id.startsWith('remote/') && online) {
@@ -271,6 +283,9 @@ class WorkspaceController extends ChangeNotifier {
     final host = groupHome;
     if (host == null) return '暂时找不到调度设备，发言与新目标已暂停';
     final reason = host.sleeping() ? '已报告休眠' : '离线';
+    if (isGroupGuest && book.deviceOnly && !host.reachable()) {
+      return '调度设备「${accountDeviceLabel(host)}」$reason，发送后仅在本机排队，5 分钟后超时';
+    }
     return '调度设备「${accountDeviceLabel(host)}」$reason，发言与新目标已暂停，草稿会保留';
   }
 
@@ -280,7 +295,9 @@ class WorkspaceController extends ChangeNotifier {
       !group!.archived &&
       online &&
       (group!.homeDeviceId.isEmpty || directoryReady) &&
-      (!isGroupGuest || groupHome?.reachable() == true);
+      (!isGroupGuest ||
+          groupHome?.reachable() == true ||
+          (book.deviceOnly && groupHome != null));
   bool get canCreateGroup =>
       book.agents.isNotEmpty ||
       (directoryReady && accountDevices.any((d) => d.agents.isNotEmpty));
@@ -393,7 +410,7 @@ class WorkspaceController extends ChangeNotifier {
           (group!.homeDeviceId.isNotEmpty &&
               group!.agentIds.every((id) => id.startsWith('remote/')))) &&
       group!.agentIds.length >= 2 &&
-      group!.agentIds.every(memberOnline) &&
+      group!.agentIds.every(canAddressMember) &&
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   bool get canStopGoal => ready && goalActive && !isGroupGuest;
 
@@ -983,6 +1000,7 @@ class WorkspaceController extends ChangeNotifier {
   Future<bool> setTaskSync(TaskSyncPolicy shown, bool enabled) async {
     if (!ready ||
         !book.hasTaskSync() ||
+        !shown.deviceOnly ||
         book.taskSync != shown ||
         shown.enabled == enabled) {
       return false;
@@ -1165,9 +1183,9 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   Future<bool> send(String text, {String target = ''}) async {
-    if (goalActive || (isRemote && !remoteOnline)) return false;
+    if (goalActive || (isRemote && !remoteQueueable)) return false;
     if (group != null &&
-        (!canPostGroup || (target.isNotEmpty && !memberOnline(target)))) {
+        (!canPostGroup || (target.isNotEmpty && !canAddressMember(target)))) {
       return false;
     }
     final thread = selected;

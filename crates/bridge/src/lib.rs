@@ -536,6 +536,7 @@ mod tests {
             action: ConversationAction::SetTaskSync.into(),
             task_sync: Some(onagents_core::wire::TaskSyncPolicy {
                 binding: "a".repeat(32),
+                device_only: true,
                 revision: 1,
                 enabled: true,
             }),

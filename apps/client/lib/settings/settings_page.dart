@@ -759,8 +759,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SettingsRow(
               '远端私聊',
-              '将发出的消息交给智能体所在设备。执行端保留最近八轮已完成的问答。',
-              value: '加密中继',
+              '在线时实时转发，离线只在发送设备排队，5 分钟后超时。执行端保留最近八轮已完成的问答。',
+              value: '端到端加密',
             ),
             SettingsRow(
               '设备运行状态',
@@ -774,8 +774,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SettingsRow(
               '跨设备群组',
-              '成员设备接收加入后的群消息和已确认共享的资料。私聊记录不会放进群聊上下文。',
-              value: '加密中继',
+              '群消息和已确认共享的资料只发给群成员设备。私聊记录不会放进群聊上下文，服务器不保存离线消息。',
+              value: '端到端加密',
             ),
             SettingsRow('已配对设备', '开放成员后可向对方提交任务，由对方确认执行和回传。', value: '设备直连'),
           ]),

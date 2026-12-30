@@ -37,7 +37,7 @@ pub(super) fn forward(
     {
         return Err(INVALID.into());
     }
-    if !ctx.online.contains(&group.home_device_id) {
+    if !ctx.devices.contains(&group.home_device_id) {
         return Err(OFFLINE.into());
     }
     let post = Post {
@@ -57,7 +57,7 @@ pub(super) fn forward(
             .iter()
             .find(|p| p.id == post.target)
             .ok_or(INVALID)?;
-        if p.device_id != ctx.local && !ctx.online.contains(&p.device_id) {
+        if p.device_id != ctx.local && !ctx.devices.contains(&p.device_id) {
             return Err(OFFLINE.into());
         }
     }

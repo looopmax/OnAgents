@@ -61,7 +61,8 @@ fn assert_uid_shape(uid: &str) {
 // A pre-v4 fixture must not carry current sync tables or pending uploads.
 pub(super) fn restore_v3_schema(conn: &Connection) {
     conn.execute_batch(
-        "DROP VIEW sync_allowed;
+        "DROP TABLE peer_progress; DROP TABLE peer_followups;
+         DROP VIEW sync_allowed;
          DROP TABLE sync_policy_receipts;
          DROP TABLE sync_policy;
          DROP TABLE sync_session_owners;
@@ -209,7 +210,7 @@ fn upgrading_v4_never_attributes_unknown_rows_to_the_first_login() {
 }
 
 #[test]
-fn v3_database_migrates_to_v7_and_backfills_session_uids() {
+fn v3_database_migrates_to_v8_and_backfills_session_uids() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     {
@@ -227,7 +228,7 @@ fn v3_database_migrates_to_v7_and_backfills_session_uids() {
         .conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
     let backfilled: i64 = db
         .conn
         .query_row("SELECT COUNT(*) FROM sync_session_uids", [], |r| r.get(0))
@@ -600,7 +601,8 @@ fn v5_pending_data_is_kept_local_even_if_account_later_enables_uploads() {
         append_turn(&db, 1, 1, "升级前未上传的任务");
         db.conn
             .execute_batch(
-                "DROP VIEW sync_allowed;
+                "DROP TABLE peer_progress; DROP TABLE peer_followups;
+         DROP VIEW sync_allowed;
              DROP TABLE sync_policy_receipts;
              DROP TABLE sync_policy;
              ALTER TABLE sync_session_owners DROP COLUMN consent_revision;
@@ -739,7 +741,7 @@ fn erasure_waits_for_a_verified_generation_across_login_and_crash() {
 }
 
 #[test]
-fn v6_upgrade_preserves_consent_existing_ids_and_queued_work() {
+fn v6_upgrade_keeps_id_but_never_moves_server_consent_or_queued_work_to_peers() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.sqlite3");
     let db = Sqlite::open(&path).unwrap();
@@ -748,7 +750,8 @@ fn v6_upgrade_preserves_consent_existing_ids_and_queued_work() {
     let uid = db.session_uid(1).unwrap();
     db.conn
         .execute_batch(
-            "ALTER TABLE sync_policy DROP COLUMN copy_unconfirmed;
+            "DROP TABLE peer_progress; DROP TABLE peer_followups;
+         ALTER TABLE sync_policy DROP COLUMN copy_unconfirmed;
          ALTER TABLE sync_policy DROP COLUMN copy_generation;
          PRAGMA user_version=6;",
         )
@@ -757,14 +760,119 @@ fn v6_upgrade_preserves_consent_existing_ids_and_queued_work() {
     let db = Sqlite::open(&path).unwrap();
     db.set_sync_scope("account").unwrap();
     assert!(!db.task_copy_unconfirmed().unwrap());
-    assert_eq!(db.task_sync_policy().unwrap(), Some(enabled));
-    assert_eq!(
-        db.pending_session_push("A", 10).unwrap().sessions[0].session_uid,
-        uid
-    );
+    let current = db.task_sync_policy().unwrap().unwrap();
+    assert_ne!(current.binding, enabled.binding);
+    assert!(!current.enabled);
+    assert!(db.set_task_sync(&enabled, "old", &[5; 32]).is_err());
+    assert_eq!(db.session_uid(1).unwrap(), uid);
+    opt_in(&db, "account");
+    assert!(db
+        .pending_session_push("A", 10)
+        .unwrap()
+        .sessions
+        .is_empty());
     assert!(std::fs::read_dir(dir.path()).unwrap().any(|item| item
         .unwrap()
         .file_name()
         .to_string_lossy()
         .starts_with("workspace.v6-")));
+}
+
+#[test]
+fn peer_event_outbox_retries_until_matching_receipt_and_never_rewinds() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let mut db = Sqlite::open(&path).unwrap();
+    let remote = Sqlite::open(Path::new(":memory:")).unwrap();
+    let grant = opt_in(&db, "account");
+    opt_in(&remote, "account");
+    append_turn(&db, 1, 1, "第一条记录");
+    append_turn(&db, 2, 1, "第二条记录");
+    // Seal both synthetic running records before restart. Only one task per
+    // session may be running during crash recovery.
+    db.transaction(|writer| {
+        for task in [1, 2] {
+            let mut record = writer.record(task)?;
+            record.task.row.as_mut().unwrap().stage = Stage::Cancelled as i32;
+            writer.save(&record)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let peers = ["B".to_owned()];
+    let at = now();
+    let first = db.task_deliveries(&peers, at).unwrap().pop().unwrap();
+    assert!(db.task_deliveries(&peers, at).unwrap().is_empty());
+    drop(db);
+    db = Sqlite::open(&path).unwrap();
+    db.set_sync_scope("account").unwrap();
+    let retry = db.task_deliveries(&peers, at + 4).unwrap().pop().unwrap();
+    assert_eq!(first.id, retry.id);
+    assert_eq!(first.body, retry.body);
+    assert!(remote.receive_task_event("A", &first.body).unwrap());
+    assert!(!remote.receive_task_event("A", &retry.body).unwrap());
+    assert!(remote.receive_task_event("C", &first.body).is_err());
+    for (peer, kind) in [("B", TASK_FOLLOWUP), ("C", TASK_EVENT)] {
+        assert!(!db.acknowledge_task(peer, &first.id, kind).unwrap());
+    }
+    db.set_sync_scope("other").unwrap();
+    assert!(db.acknowledge_task("B", &first.id, TASK_EVENT).is_err());
+    db.set_sync_scope("account").unwrap();
+    assert!(db.acknowledge_task("B", &first.id, TASK_EVENT).unwrap());
+    assert!(!db.acknowledge_task("B", &first.id, TASK_EVENT).unwrap());
+    let second = db.task_deliveries(&peers, at + 4).unwrap().pop().unwrap();
+    assert_ne!(first.id, second.id);
+    assert!(remote.receive_task_event("A", &second.body).unwrap());
+    assert!(!remote.receive_task_event("A", &retry.body).unwrap());
+    let sessions = remote.list_remote_sessions(20).unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].sequence, 2);
+    assert!(sessions[0].memory.is_none());
+    let rows = remote
+        .list_remote_session_events(&sessions[0].session_uid, 10)
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows
+        .iter()
+        .all(|e| e.task_data["task"]["drafts"] == serde_json::json!([])));
+    let mut cancel = grant;
+    cancel.enabled = false;
+    let mut old = cancel.clone();
+    old.device_only = false;
+    assert!(db.set_task_sync(&old, "old", &[3; 32]).is_err());
+    let mut off = db.set_task_sync(&cancel, "cancel", &[4; 32]).unwrap();
+    assert!(db.task_deliveries(&peers, at + 10).is_err());
+    off.enabled = true;
+    db.set_task_sync(&off, "reopen", &[5; 32]).unwrap();
+    assert!(db.task_deliveries(&peers, at + 10).unwrap().is_empty());
+}
+
+#[test]
+fn v7_upgrade_preserves_local_history_and_drops_cloud_permissions_and_unsent_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.sqlite3");
+    let db = Sqlite::open(&path).unwrap();
+    let old = opt_in(&db, "owner");
+    append_turn(&db, 1, 1, "不能用旧有上传授权");
+    let uid = db.session_uid(1).unwrap();
+    db.conn
+        .execute_batch(
+            "DROP TABLE peer_progress; DROP TABLE peer_followups; PRAGMA user_version=7;",
+        )
+        .unwrap();
+    drop(db);
+    let db = Sqlite::open(&path).unwrap();
+    db.set_sync_scope("owner").unwrap();
+    let disabled = db.task_sync_policy().unwrap().unwrap();
+    assert!(disabled.device_only && !disabled.enabled && old.binding != disabled.binding);
+    assert_eq!(db.session_uid(1).unwrap(), uid);
+    assert!(db.set_task_sync(&old, "old", &[3; 32]).is_err());
+    opt_in(&db, "owner");
+    append_turn(&db, 2, 1, "续写仍不传递");
+    assert!(db.task_deliveries(&["B".into()], now()).unwrap().is_empty());
+    assert!(std::fs::read_dir(dir.path()).unwrap().any(|p| p
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with("workspace.v7-")));
 }

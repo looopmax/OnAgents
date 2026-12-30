@@ -539,6 +539,9 @@ const LinkAction$json = {
     {'1': 'LINK_SENT', '2': 5},
     {'1': 'LINK_CLOSE', '2': 6},
     {'1': 'LINK_DIRECTORY_PAUSED', '2': 7},
+    {'1': 'LINK_LIVE', '2': 8},
+    {'1': 'LINK_POLL_LIVE', '2': 9},
+    {'1': 'LINK_RESET_LIVE', '2': 10},
   ],
 };
 
@@ -546,7 +549,8 @@ const LinkAction$json = {
 final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
     'CgpMaW5rQWN0aW9uEhQKEExJTktfVU5TUEVDSUZJRUQQABINCglMSU5LX09QRU4QARISCg5MSU'
     '5LX0RJUkVDVE9SWRACEhAKDExJTktfUkVDRUlWRRADEg0KCUxJTktfVElDSxAEEg0KCUxJTktf'
-    'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBw==');
+    'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBxINCglMSU'
+    '5LX0xJVkUQCBISCg5MSU5LX1BPTExfTElWRRAJEhMKD0xJTktfUkVTRVRfTElWRRAK');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -1523,6 +1527,7 @@ const HostCapabilities$json = {
     {'1': 'account_link', '3': 5, '4': 1, '5': 8, '10': 'accountLink'},
     {'1': 'host_inspection', '3': 6, '4': 1, '5': 8, '10': 'hostInspection'},
     {'1': 'task_tools', '3': 7, '4': 1, '5': 8, '10': 'taskTools'},
+    {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
   ],
 };
 
@@ -1533,7 +1538,7 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
     'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
     'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
-    'xz');
+    'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -2275,13 +2280,15 @@ const TaskSyncPolicy$json = {
     {'1': 'binding', '3': 1, '4': 1, '5': 9, '10': 'binding'},
     {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
     {'1': 'enabled', '3': 3, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'device_only', '3': 4, '4': 1, '5': 8, '10': 'deviceOnly'},
   ],
 };
 
 /// Descriptor for `TaskSyncPolicy`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List taskSyncPolicyDescriptor = $convert.base64Decode(
     'Cg5UYXNrU3luY1BvbGljeRIYCgdiaW5kaW5nGAEgASgJUgdiaW5kaW5nEhoKCHJldmlzaW9uGA'
-    'IgASgNUghyZXZpc2lvbhIYCgdlbmFibGVkGAMgASgIUgdlbmFibGVk');
+    'IgASgNUghyZXZpc2lvbhIYCgdlbmFibGVkGAMgASgIUgdlbmFibGVkEh8KC2RldmljZV9vbmx5'
+    'GAQgASgIUgpkZXZpY2VPbmx5');
 
 @$core.Deprecated('Use factEditDescriptor instead')
 const FactEdit$json = {
@@ -2703,6 +2710,8 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.ChatModelOptions',
       '10': 'modelOptions'
     },
+    {'1': 'device_only', '3': 32, '4': 1, '5': 8, '10': 'deviceOnly'},
+    {'1': 'queued_messages', '3': 33, '4': 3, '5': 13, '10': 'queuedMessages'},
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2763,9 +2772,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'MiQub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFJlc3VsdHNSDXNlYXJjaFJlc3VsdHMSJw'
     'oPc3VwcG9ydHNfc2VhcmNoGB4gASgIUg5zdXBwb3J0c1NlYXJjaBJICg1tb2RlbF9vcHRpb25z'
     'GB8gASgLMiMub25hZ2VudHMubG9jYWwudjMuQ2hhdE1vZGVsT3B0aW9uc1IMbW9kZWxPcHRpb2'
-    '5zGjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1'
-    'ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgAS'
-    'gNUgV2YWx1ZToCOAE=');
+    '5zEh8KC2RldmljZV9vbmx5GCAgASgIUgpkZXZpY2VPbmx5EicKD3F1ZXVlZF9tZXNzYWdlcxgh'
+    'IAMoDVIOcXVldWVkTWVzc2FnZXMaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFA'
+    'oFdmFsdWUYAiABKA1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgASgJ'
+    'UgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {
@@ -3167,6 +3177,7 @@ const LinkState$json = {
       '5': 8,
       '10': 'refreshDirectory'
     },
+    {'1': 'live_topic', '3': 8, '4': 1, '5': 9, '10': 'liveTopic'},
   ],
 };
 
@@ -3176,7 +3187,8 @@ final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
     'tmaW5nZXJwcmludBIdCgpwdWJsaWNfa2V5GAMgASgJUglwdWJsaWNLZXkSJgoPbG9jYWxfZGV2'
     'aWNlX2lkGAQgASgJUg1sb2NhbERldmljZUlkEhYKBmN1cnNvchgFIAEoCVIGY3Vyc29yEjsKCG'
     '91dGdvaW5nGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuTGlua0RlbGl2ZXJ5UghvdXRnb2lu'
-    'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeQ==');
+    'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeRIdCgpsaXZlX3'
+    'RvcGljGAggASgJUglsaXZlVG9waWM=');
 
 @$core.Deprecated('Use linkDeliveryDescriptor instead')
 const LinkDelivery$json = {

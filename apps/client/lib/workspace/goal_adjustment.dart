@@ -112,7 +112,7 @@ class _AdjustState extends State<_Adjust> {
                   (slot == 0 ||
                       (instruction.text.trim().isNotEmpty &&
                           instruction.text.trim().runes.length <= 160 &&
-                          state.memberOnline(target)))));
+                          state.canAddressMember(target)))));
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -169,7 +169,7 @@ class _AdjustState extends State<_Adjust> {
                   for (final id in state.group!.agentIds)
                     DropdownMenuItem(
                       value: id,
-                      enabled: state.memberOnline(id),
+                      enabled: state.canAddressMember(id),
                       child: Text(
                         '${state.findAgent(id)?.member.name ?? "成员已不可用"} · ${state.memberDeviceLabel(id)}${state.memberOnline(id) ? "" : " · 离线"}',
                         overflow: TextOverflow.ellipsis,

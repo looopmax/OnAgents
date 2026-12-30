@@ -42,7 +42,10 @@ class LoginPage extends StatelessWidget {
               padding: EdgeInsets.all(wide ? 36 : 26),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 348),
-                child: _content(),
+                child: StreamBuilder<void>(
+                  stream: session.changes,
+                  builder: (context, _) => _content(context),
+                ),
               ),
             ),
           ),
@@ -70,10 +73,23 @@ class LoginPage extends StatelessWidget {
     ),
   );
 
-  Widget _content() {
+  Widget _content(BuildContext context) {
     final waiting = phase == LoginPhase.authorizing;
     final ready = phase == LoginPhase.ready;
     final retryLogout = phase == LoginPhase.signOutFailed;
+    final upgrade = ready && session.legacy;
+    Future<void> update() async {
+      final agreed = await confirm(
+        context,
+        '升级本机服务？',
+        '旧版可能上传任务。升级会停止空闲的旧服务并备份本机数据库，已有任务会保留。完成后旧版将无法打开新版数据库。',
+        '确认升级',
+      );
+      if (!context.mounted || !agreed) return;
+      await session.connect(upgrade: true);
+      if (context.mounted && session.online) onRetry();
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,7 +127,7 @@ class LoginPage extends StatelessWidget {
           LoginPhase.signOutFailed => '本机仍可能保留登录状态。请检查存储权限后重试。',
           LoginPhase.signingOut => '正在清除这台设备的登录状态。',
           LoginPhase.authorizing => '在浏览器中完成授权后，应用将自动登录。',
-          _ => '连接你的设备，与智能体一起工作。',
+          _ => upgrade ? '旧版 Harness 可能上传任务，请先升级再登录。' : '连接你的设备，与智能体一起工作。',
         }, style: type(15, color: subtle, height: 1.6)),
         const SizedBox(height: 26),
         SizedBox(
@@ -127,13 +143,22 @@ class LoginPage extends StatelessWidget {
               ),
             ),
             onPressed: switch (phase) {
-              LoginPhase.ready => onLogin,
+              LoginPhase.ready =>
+                upgrade
+                    ? update
+                    : session.online || session.embedded
+                    ? onLogin
+                    : null,
               LoginPhase.signOutFailed => onRetry,
               _ => null,
             },
             icon: ready || retryLogout
                 ? Icon(
-                    retryLogout ? LucideIcons.logOut : LucideIcons.github,
+                    retryLogout
+                        ? LucideIcons.logOut
+                        : upgrade
+                        ? LucideIcons.arrowUpCircle
+                        : LucideIcons.github,
                     size: 21,
                   )
                 : const SizedBox.square(
@@ -142,7 +167,7 @@ class LoginPage extends StatelessWidget {
                   ),
             label: Text(
               switch (phase) {
-                LoginPhase.ready => '使用 GitHub 登录',
+                LoginPhase.ready => upgrade ? '升级本机服务' : '使用 GitHub 登录',
                 LoginPhase.authorizing => '正在等待 GitHub 授权',
                 LoginPhase.signingOut => '正在退出登录',
                 LoginPhase.signOutFailed => '重试退出登录',
@@ -153,6 +178,8 @@ class LoginPage extends StatelessWidget {
             ),
           ),
         ),
+        if (upgrade && session.error.contains('仍在工作'))
+          Text(session.error, style: type(13, color: subtle)),
         if (waiting)
           Center(
             child: TextButton(onPressed: onCancel, child: const Text('取消登录')),
@@ -169,13 +196,14 @@ class LoginPage extends StatelessWidget {
         const SizedBox(height: 35),
         const Divider(),
         const SizedBox(height: 18),
-        StreamBuilder<void>(
-          stream: session.changes,
-          builder: (context, _) {
+        Builder(
+          builder: (context) {
             final label = session.online
                 ? '已就绪'
                 : session.connecting
                 ? '正在启动'
+                : session.legacy
+                ? '需要升级'
                 : session.stopped
                 ? '已停止'
                 : '未连接';
@@ -203,7 +231,10 @@ class LoginPage extends StatelessWidget {
                       !session.legacy &&
                       session.error.isNotEmpty)
                     TextButton(
-                      onPressed: () => session.connect(),
+                      onPressed: () async {
+                        await session.connect();
+                        if (context.mounted && session.online) onRetry();
+                      },
                       child: const Text('重试连接'),
                     ),
                 ],

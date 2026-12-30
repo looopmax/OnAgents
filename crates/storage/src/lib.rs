@@ -35,9 +35,8 @@ use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
-pub use sync::{
-    PulledSession, PulledSessionEvent, SessionEventForPush, SessionPushBatch, SessionSummaryForPush,
-};
+pub use sync::peer::{Continuation, TASK_EVENT, TASK_FOLLOWUP};
+pub use sync::{PulledSession, PulledSessionEvent};
 pub use workspaces::{AgentWorkspaceInfo, AgentWorkspaces, DEFAULT_AGENT};
 const HISTORY: u32 = 40;
 const DB: &str = "无法读取或保存本机数据，请检查磁盘和文件权限。";
@@ -135,7 +134,7 @@ impl Sqlite {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(db)?;
-        if !(0..=7).contains(&version) {
+        if !(0..=8).contains(&version) {
             return Err("数据来自更高版本，请更新 OnAgents。".into());
         }
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
@@ -148,7 +147,7 @@ impl Sqlite {
                 PRAGMA user_version=1;
                 COMMIT;").map_err(db)?;
         }
-        if (1..=6).contains(&version) {
+        if (1..=7).contains(&version) {
             backup_before_upgrade(&conn, path, version)?;
         }
         if version < 2 {
@@ -168,6 +167,9 @@ impl Sqlite {
         }
         if version < 7 {
             sync::consent::migrate_copy_control(&conn)?;
+        }
+        if version < 8 {
+            sync::peer::migrate(&conn)?;
         }
         // A process restart must never silently select the previous account.
         conn.execute_batch(

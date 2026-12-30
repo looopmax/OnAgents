@@ -58,19 +58,30 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     auth = widget.auth ?? GitHubAuth(widget.transport);
-    session = LocalSession(widget.transport);
+    session = LocalSession(widget.transport, requireDeviceOnly: true);
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
+    Future<void>? probe;
     if (session.embedded &&
         (lifecycle == AppLifecycleState.paused ||
             lifecycle == AppLifecycleState.hidden)) {
       session.pause();
     } else {
       // connect() probes first and launches the adjacent Host only if absent.
-      unawaited(session.connect());
+      probe = session.connect();
     }
     invalidations = auth.invalidations.listen(_failed);
-    unawaited(_login(restore: true));
+    // A pre-upgrade desktop process can still publish tasks. Probe before
+    // making a new credential available to that process.
+    if (probe != null && !session.embedded) {
+      unawaited(
+        probe.then((_) async {
+          if (mounted) await _login(restore: true);
+        }),
+      );
+    } else {
+      unawaited(_login(restore: true));
+    }
   }
 
   @override
@@ -98,6 +109,13 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   }
 
   Future<void> _login({bool restore = false}) async {
+    if (!session.embedded && !session.online) {
+      setState(() {
+        phase = LoginPhase.ready;
+        problem = null;
+      });
+      return;
+    }
     setState(() {
       problem = null;
       phase = restore ? LoginPhase.restoring : LoginPhase.authorizing;

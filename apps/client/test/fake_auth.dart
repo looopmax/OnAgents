@@ -7,6 +7,7 @@ class FakeAuth implements GitHubAuth {
   bool signedIn;
   final events = StreamController<AuthProblem>.broadcast();
   Completer<void>? login;
+  int restores = 0;
   int attempts = 0;
   int logouts = 0;
 
@@ -16,7 +17,11 @@ class FakeAuth implements GitHubAuth {
   @override
   Stream<AuthProblem> get invalidations => events.stream;
   @override
-  Future<bool> restore() async => signedIn;
+  Future<bool> restore() async {
+    restores++;
+    return signedIn;
+  }
+
   @override
   Future<void> signIn() async {
     attempts++;

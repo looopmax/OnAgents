@@ -13,7 +13,8 @@ const _workingStages = {
 };
 
 class LocalSession {
-  LocalSession(this.transport);
+  LocalSession(this.transport, {this.requireDeviceOnly = false});
+  final bool requireDeviceOnly;
   final LocalTransport transport;
   final _changes = StreamController<void>.broadcast();
 
@@ -116,6 +117,8 @@ class LocalSession {
       throw const FormatException();
     }
     final view = old.snapshot;
+    // The listener may already have been replaced while the prompt was visible.
+    if (version == protocolVersion && view.capabilities.deviceOnly) return true;
     if (view.activityId.isNotEmpty ||
         view.busyTask != 0 ||
         _workingStages.contains(view.model.stage)) {
@@ -171,6 +174,15 @@ class LocalSession {
     if (reply.error.isNotEmpty) {
       error = reply.error;
     } else if (reply.hasSnapshot()) {
+      if (requireDeviceOnly &&
+          !embedded &&
+          !reply.snapshot.capabilities.deviceOnly) {
+        online = false;
+        _legacyVersion = reply.version;
+        error = '旧版本机服务可能上传任务。请先升级 Harness。';
+        return;
+      }
+      _legacyVersion = null;
       view = reply.snapshot;
       _selected = task?.row.id ?? 0;
       online = true;
@@ -213,6 +225,12 @@ class LocalSession {
         try {
           final result = await transport.request(_sync(_selected, offset));
           if (!_current(generation)) return;
+          if (requireDeviceOnly &&
+              !embedded &&
+              result.hasSnapshot() &&
+              !result.snapshot.capabilities.deviceOnly) {
+            throw LegacyHarness(result.version);
+          }
           _update(result);
           break;
         } on TimeoutException {

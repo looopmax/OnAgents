@@ -117,6 +117,7 @@ pub struct SyncConfig {
     pub stun_budget: Duration,
     pub punch_budget: Duration,
     pub heartbeat_interval: Duration,
+    pub relay_pubkey: Option<String>,
     pub signal_poll_interval: Duration,
     pub pair_interval: Duration,
     pub punch_cooldown: Duration,
@@ -135,6 +136,7 @@ impl Default for SyncConfig {
             stun_budget: Duration::from_secs(2),
             punch_budget: Duration::from_secs(8),
             heartbeat_interval: Duration::from_secs(15),
+            relay_pubkey: None,
             signal_poll_interval: Duration::from_secs(2),
             pair_interval: Duration::from_millis(500),
             punch_cooldown: Duration::from_secs(20),
@@ -321,6 +323,11 @@ impl AccountSync {
 
     pub fn directory(&self) -> onagents_core::wire::AccountDirectory {
         self.roster.view(now_unix())
+    }
+
+    /// Use keys and signing pins from the same authenticated directory snapshot.
+    pub fn live_keys(&self) -> BTreeMap<String, String> {
+        self.roster.live_keys()
     }
 
     pub fn local_profile_id(&self, agent_key: &str) -> Option<&str> {
@@ -1164,6 +1171,7 @@ async fn periodic(
         }
         let mut row = DeviceRow {
             cert_sha256: st.local_cert.clone(),
+            relay_pubkey: st.config.relay_pubkey.clone(),
             name: st.name.clone(),
             platform: st.platform.clone(),
             endpoints,
@@ -1267,12 +1275,8 @@ async fn run_bg(
                 let Some(cmd) = cmd else { break; };
                 match cmd {
                     MainCmd::Bridge { method, path, body, reply } => {
-                        // Dropping a queued task request on opt-out or logout
-                        // must not send a stale payload from the worker queue.
-                        if reply.is_closed() && (path.starts_with("/rest/v1/agent_session")
-                            || path == "/rest/v1/rpc/onagents_task_copies"
-                            || body.as_ref().and_then(|b| b["action"].as_str()) == Some("session.push"))
-                        {
+                        // Logout cancels a queued legacy-copy review.
+                        if reply.is_closed() {
                             continue;
                         }
                         let res = st.client.bridge_request(&method, &path, body, &mut st.session, &st.path).await;

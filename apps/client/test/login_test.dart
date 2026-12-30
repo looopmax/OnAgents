@@ -106,6 +106,43 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a pre-upgrade listener must not receive a restored account or be stopped while busy',
+    (tester) async {
+      final auth = FakeAuth();
+      final link = MemoryLink(
+        fixture(Stage.RUNNING)..capabilities.deviceOnly = false,
+      );
+      await tester.pumpWidget(OnAgents(transport: link, auth: auth));
+      await tester.pumpAndSettle();
+      expect(auth.restores, 0);
+      expect(find.byType(WorkspacePage), findsNothing);
+      expect(find.text('本机 Harness · 需要升级'), findsOneWidget);
+      expect(find.text('使用 GitHub 登录'), findsNothing);
+      await tester.tap(find.text('升级本机服务'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('旧版可能上传任务'), findsOneWidget);
+      await tester.tap(find.text('确认升级'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('仍在工作'), findsOneWidget);
+      expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
+      expect(auth.restores, 0);
+      // A separately upgraded replacement must not be stopped on confirmation.
+      await tester.tap(find.text('升级本机服务'));
+      await tester.pumpAndSettle();
+      link.snapshot = fixture(null);
+      await tester.tap(find.text('确认升级'));
+      await tester.pumpAndSettle();
+      expect(
+        link.requests.where((c) => c.operation == Operation.STOP_HOST),
+        isEmpty,
+      );
+      expect(auth.restores, 1);
+      expect(find.byType(WorkspacePage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('a failed probe can reconnect without starting GitHub login', (
     tester,
   ) async {

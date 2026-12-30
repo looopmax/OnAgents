@@ -633,6 +633,26 @@ impl ConversationStore {
                 .map_err(db)?
                 .ok_or(INVALID)?;
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
+            // Only the originating device knows whether the peer has
+            // acknowledged delivery. Never put queue state in a group post.
+            if view
+                .messages
+                .iter()
+                .any(|m| m.state() == ChatState::RemotePending)
+            {
+                view.queued_messages = self
+                    .conn
+                    .prepare(
+                        "SELECT w.seq FROM chat_waiting w WHERE w.owner=?1 AND w.thread=?2
+                     AND EXISTS(SELECT 1 FROM chat_outbox o WHERE o.owner=w.owner
+                     AND o.peer=w.peer AND o.request=w.request AND o.kind=?3) ORDER BY w.seq",
+                    )
+                    .map_err(db)?
+                    .query_map(params![owner, thread, remote::CHAT_KIND], |row| row.get(0))
+                    .map_err(db)?
+                    .collect::<rusqlite::Result<_>>()
+                    .map_err(db)?;
+            }
             if thread.starts_with("agent/") && before == 0 {
                 view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
             }

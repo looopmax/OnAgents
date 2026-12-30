@@ -205,7 +205,7 @@ class UnixSyncRpcClient implements RemoteSyncClient {
     String sessionUid,
     String text,
   ) async {
-    final r = await call('send_continuation', {
+    final r = await call('send_peer_continuation', {
       'session_uid': sessionUid,
       'text': text,
     });

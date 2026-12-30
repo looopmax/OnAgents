@@ -48,7 +48,8 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
     _refreshing = true;
     try {
       final status = await _client.status();
-      if (status['task_sync_enabled'] == false) {
+      if (status['device_only'] != true ||
+          status['task_sync_enabled'] != true) {
         if (!mounted) return;
         setState(() {
           _status = status;
@@ -128,9 +129,11 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
       final routed = r['routed'];
       _input.clear();
       setState(() {
-        _notice = routed == 'relay'
-            ? '已通过端到端加密信封发送接续请求。原设备确认执行并验收后，答复将同步到这里。'
-            : '已在本机开始接续执行。';
+        _notice = switch (routed) {
+          'device' => '接续请求已在本机排队。双方在线后加密发送，5 分钟内未送达会过期。',
+          'local' => '已在本机开始接续执行。',
+          _ => '暂时无法确认接续状态，请稍后刷新。',
+        };
       });
       await _refresh();
     } catch (e) {
@@ -153,7 +156,7 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final online = _status['online'] == true;
+    final online = _status['live_connected'] == true;
     final notice =
         _notice ?? (_status['last_continuation_notice']?.toString() ?? '');
     final lastError = _status['last_error']?.toString() ?? '';
@@ -174,7 +177,9 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
-            : _status['task_sync_enabled'] == false
+            : _status['device_only'] != true
+            ? Center(child: Text(_error ?? '请升级本机 Harness 后再使用跨设备会话。'))
+            : _status['task_sync_enabled'] != true
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(28),
@@ -226,21 +231,19 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    online
-                                        ? '已连接线上账号（本机设备 ${_short(_status['device_uuid']?.toString() ?? '', 8)}）'
-                                        : '未登录线上账号或本机 Host 未上线',
+                                    online ? '实时转发已连接' : '实时转发未连接',
                                     style: type(13, weight: FontWeight.w600),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '已上传批次 ${_status['session_pushes'] ?? 0} · 已拉取事件 ${_status['session_events_pulled'] ?? 0} · 加密信封 发 ${_status['relay_sent'] ?? 0} / 收 ${_status['relay_received'] ?? 0}',
+                                '对方已确认 ${_status['session_pushes'] ?? 0} · 本机已接收 ${_status['session_events_pulled'] ?? 0} · 待处理接续 ${_status['pending_continuations'] ?? 0}',
                                 style: type(12, color: subtle),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                '列表来自本机 Host 镜像库（本地刷新不消耗线上额度）。打不通 P2P 的设备会通过端到端加密信封把接续请求送给主写设备执行。',
+                                '这里显示本机已收到的会话。双方都开启同步并在线时，接续请求会加密送至原设备执行。未送达的请求只在本机排队。',
                                 style: type(12, color: subtle, height: 1.4),
                               ),
                               if (lastError.isNotEmpty) ...[
@@ -300,7 +303,7 @@ class _RemoteSessionsPageState extends State<RemoteSessionsPage> {
                                           child: Padding(
                                             padding: const EdgeInsets.all(20),
                                             child: Text(
-                                              '暂无其他设备同步来的会话。\n另一台桌面设备开启任务同步并创建新任务后，记录会显示在这里。',
+                                              '暂无其他设备同步来的会话。\n另一台桌面设备开启同步并创建新任务后，请保持两台设备同时在线。',
                                               textAlign: TextAlign.center,
                                               style: type(
                                                 12,

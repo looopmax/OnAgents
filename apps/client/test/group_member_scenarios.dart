@@ -223,13 +223,17 @@ void _groupMemberTests() {
       final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
       void check(String expected, {bool reachable = false}) {
         expect(_phase('remote/studio1a', expected), findsOneWidget);
-        expect(state.canPostGroup, reachable);
+        expect(state.canPostGroup, isTrue);
+        expect(state.canAddressMember("remote/studio1a"), isTrue);
         expect(state.memberOnline('remote/studio1a'), reachable);
         expect(
           state.devices.firstWhere((d) => d.id == 'studio1').status,
           reachable ? '忙碌' : expected,
         );
-        if (!reachable) expect(state.groupPauseReason, contains(expected));
+        if (!reachable) {
+          expect(state.groupPauseReason, contains(expected));
+          expect(state.groupPauseReason, contains('仅在本机排队'));
+        }
       }
 
       check('离线');
@@ -409,7 +413,7 @@ void _groupMemberTests() {
         await t.enterText(_input, '我的草稿');
         await _tap(t, find.byTooltip('群成员'));
         expect(_phase('remote/studio1b', '休眠'), findsOneWidget);
-        expect(find.textContaining('发言与新目标已暂停'), findsWidgets);
+        expect(find.textContaining('仅在本机排队'), findsWidgets);
         expect(find.byTooltip('群组设置'), findsNothing);
         final scroll = find.descendant(
           of: find.byType(GroupMembers),

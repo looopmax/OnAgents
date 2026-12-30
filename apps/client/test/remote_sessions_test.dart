@@ -5,6 +5,7 @@ import 'package:onagents_platform/onagents_platform.dart';
 
 class FakeRemoteSyncClient implements RemoteSyncClient {
   bool enabled = true;
+  bool deviceOnly = true;
   int reads = 0;
   final List<String> sent = [];
   final List<RemoteSession> sessions = [
@@ -21,6 +22,8 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
   @override
   Future<Map<String, dynamic>> status() async => {
     'online': true,
+    'device_only': deviceOnly,
+    'live_connected': true,
     'task_sync_enabled': enabled,
     'device_uuid': 'aaaaaaaa-1111',
     'session_pushes': 2,
@@ -61,7 +64,7 @@ class FakeRemoteSyncClient implements RemoteSyncClient {
     String text,
   ) async {
     sent.add('$sessionUid::$text');
-    return {'routed': 'relay', 'envelope_id': 'e-test'};
+    return {'routed': 'device', 'envelope_id': 'e-test'};
   }
 }
 
@@ -69,10 +72,16 @@ void main() {
   testWidgets('disabled task sync never queries or displays the old mirror', (
     tester,
   ) async {
-    final fake = FakeRemoteSyncClient()..enabled = false;
+    final fake = FakeRemoteSyncClient()..deviceOnly = false;
     await tester.pumpWidget(
       MaterialApp(home: RemoteSessionsPage(client: fake)),
     );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请升级本机 Harness'), findsOneWidget);
+    expect(fake.reads, 0);
+    fake.deviceOnly = true;
+    fake.enabled = false;
+    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('本机未开启任务同步'), findsOneWidget);
     expect(fake.reads, 0);
@@ -120,7 +129,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fake.sent, ['s_aaaabbbbcccc::补充移动端离线场景']);
-      expect(find.textContaining('已通过端到端加密信封'), findsOneWidget);
+      expect(find.textContaining('接续请求已在本机排队'), findsOneWidget);
     },
   );
 }

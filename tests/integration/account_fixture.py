@@ -9,17 +9,17 @@ service is used.
 from __future__ import annotations
 
 import json
-import math
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import re
 import secrets
 import threading
 import time
 import uuid
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
+
+from realtime_fixture import LiveHub
 
 if TYPE_CHECKING:
     from account_audit import AccountAudit
@@ -43,9 +43,7 @@ class AccountFixture:
     def __init__(self, audit: AccountAudit | None = None) -> None:
         self._audit = audit
         self._lock = threading.RLock()
-        self._interrupt_from: str | None = None
-        self._interrupted: str | None = None
-        self._duplicates = 0
+        self.live = LiveHub()
         self._users: dict[str, dict[str, object]] = {}
         self._tokens: dict[str, str] = {}  # access token -> owner key
         self._refresh_tokens: dict[str, tuple[str, str]] = {}  # refresh token -> (owner, access token)
@@ -53,8 +51,6 @@ class AccountFixture:
         self._agents: list[dict[str, object]] = []
         self.directory_offline = False
         self.revocation_observed = threading.Event()
-        self._relays: list[dict[str, object]] = []
-        self._next_relay_id = 1
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -163,9 +159,7 @@ class AccountFixture:
                     fixture._audit.observe(method, self.path, body)
                 if method == "GET" and table == "agents" and fixture.directory_offline:
                     return self._reply({"message": "directory unavailable"}, 503)
-                if table == "relay_envelopes":
-                    rows = fixture._relays
-                elif table in ("devices", "agents"):
+                if table in ("devices", "agents"):
                     rows = fixture._devices if table == "devices" else fixture._agents
                 else:
                     if method == "GET":
@@ -190,8 +184,6 @@ class AccountFixture:
                         return self._reply([self._selected(row, query) for row in result])
 
                     if method == "POST":
-                        if table == "relay_envelopes":
-                            return self._reply({"message": "relay mailbox is write-only through coordinator"}, 405)
                         payloads = body if isinstance(body, list) else [body]
                         if any(not isinstance(row, dict) for row in payloads):
                             return self._reply({"message": "object body required"}, 400)
@@ -249,8 +241,6 @@ class AccountFixture:
                         return self._reply([], 201)
 
                     matches = [row for row in visible if self._matches(row, query)]
-                    if table == "relay_envelopes":
-                        return self._reply({"message": "relay mailbox is immutable"}, 405)
                     if method == "PATCH":
                         if not isinstance(body, dict):
                             return self._reply({"message": "object body required"}, 400)
@@ -277,6 +267,8 @@ class AccountFixture:
 
             def do_GET(self) -> None:
                 uri = urlsplit(self.path)
+                if uri.path == "/realtime/v1/websocket":
+                    return fixture.live.serve(self, fixture, ANON_KEY)
                 if self.headers.get("apikey") != ANON_KEY:
                     return self._reply({}, 403)
                 if uri.path == "/auth/v1/user":
@@ -305,78 +297,13 @@ class AccountFixture:
                                             "refresh_token": refresh,
                                             "expires_in": 3600, "user": fixture._users[owner]})
                 if uri.path == "/functions/v1/coordinator":
-                    return self._relay_push()
+                    body = self._body()
+                    if fixture._audit:
+                        fixture._audit.observe("POST", self.path, body)
+                    return self._reply({}, 404)
                 if uri.path.startswith("/rest/v1/"):
                     return self._rest("POST")
                 return self._reply({}, 404)
-
-            def _relay_push(self) -> None:
-                owner = self._owner()
-                if owner is None:
-                    return self._reply({"ok": False, "code": "UNAUTHORIZED"}, 401)
-                body = self._body()
-                if fixture._audit:
-                    fixture._audit.observe("POST", self.path, body)
-                if not isinstance(body, dict) or body.get("action") != "relay.push":
-                    return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                from_id, to_id = body.get("from_device_id"), body.get("to_device_id")
-                try:
-                    from_id = str(uuid.UUID(from_id)) if isinstance(from_id, str) else ""
-                    to_id = str(uuid.UUID(to_id)) if isinstance(to_id, str) else ""
-                except ValueError:
-                    return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                user_id = str(fixture._users[owner]["id"])
-                now = int(time.time())
-                with fixture._lock:
-                    active = {str(row["id"]) for row in fixture._devices
-                              if row.get("user_id") == user_id and row.get("revoked_at") is None}
-                    if from_id not in active or to_id not in active:
-                        return self._reply({"ok": False, "code": "INVALID_DEVICE"}, 403)
-                    envelope_id, kind, payload = body.get("envelope_id"), body.get("kind"), body.get("payload_b64")
-                    if not isinstance(envelope_id, str) or not 1 <= len(envelope_id) <= 80:
-                        return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                    if not isinstance(kind, str) or not re.fullmatch(r"[a-z0-9_.-]{1,32}", kind):
-                        return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                    if (not isinstance(payload, str) or not 1 <= len(payload) <= 350000
-                            or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", payload)):
-                        return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                    duplicate = next((row for row in fixture._relays
-                                      if row.get("user_id") == user_id
-                                      and row.get("from_device_id") == from_id
-                                      and row.get("envelope_id") == envelope_id), None)
-                    if duplicate is not None:
-                        if envelope_id == fixture._interrupted:
-                            fixture._duplicates += 1
-                        return self._reply({"ok": True, "id": duplicate["id"], "deduplicated": True}, 200)
-                    ttl = body.get("ttl_secs", 60)
-                    if ttl is None:
-                        ttl = 60
-                    if isinstance(ttl, bool) or not isinstance(ttl, (int, float)):
-                        return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                    if not math.isfinite(ttl):
-                        return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
-                    ttl = min(300, max(5, int(ttl)))
-                    relay_id = fixture._next_relay_id
-                    fixture._next_relay_id += 1
-                    fixture._relays.append({
-                        "id": relay_id,
-                        "user_id": user_id,
-                        "from_device_id": from_id,
-                        "to_device_id": to_id,
-                        "envelope_id": envelope_id,
-                        "kind": kind,
-                        "payload_b64": payload,
-                        "created_at": now,
-                        "expires_at": now + ttl,
-                    })
-                    if from_id == fixture._interrupt_from and kind == "agent-chat-v1":
-                        # The relay accepted the message just as the route
-                        # disappeared. No receipt bytes reach the sender.
-                        fixture._interrupted = envelope_id
-                        fixture._interrupt_from = None
-                        self.close_connection = True
-                        return
-                    return self._reply({"ok": True, "id": relay_id, "deduplicated": False}, 201)
 
             def do_PATCH(self) -> None:
                 self._rest("PATCH")
@@ -447,42 +374,12 @@ class AccountFixture:
             row["revoked_at"] = int(time.time())
             return True
 
-    def interrupt_next_reply(self, sender: str) -> None:
-        with self._lock:
-            self._interrupt_from = sender
-            self._interrupted = None
-            self._duplicates = 0
-
-    def recovered_delivery(self) -> bool:
-        with self._lock:
-            return self._interrupted is not None and self._duplicates > 0
-
-    def relay_count(self, owner: str, kind: str) -> int:
-        """Return the number of stored relay rows for an owner and exact kind."""
-        user_id = str(uuid.uuid5(_NAMESPACE, str(owner)))
-        with self._lock:
-            return sum(1 for row in self._relays
-                       if row.get("user_id") == user_id and row.get("kind") == kind)
-
-    def replay_last(self, owner: str, kind: str) -> bool:
-        """Clone the latest matching envelope with a fresh mailbox id.
-
-        The stored envelope id and opaque payload stay the same, modelling a
-        repeated delivery while leaving all cryptographic contents untouched.
-        """
-        user_id = str(uuid.uuid5(_NAMESPACE, str(owner)))
-        with self._lock:
-            candidates = [row for row in self._relays
-                          if row.get("user_id") == user_id and row.get("kind") == kind]
-            if not candidates:
-                return False
-            replay = dict(max(candidates, key=lambda row: int(row["id"])))
-            replay["id"] = self._next_relay_id
-            self._next_relay_id += 1
-            self._relays.append(replay)
-            return True
+    def task_rows(self):
+        # The in-memory fixture has only the device and profile tables.
+        return 0
 
     def __exit__(self, *_exc: object) -> None:
+        self.live.close()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
