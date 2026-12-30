@@ -14,7 +14,6 @@ abstract class NativeAuth {
   Future<Json?> read();
   Future<void> save(Json? value);
   Future<Uri> authorize(Uri url);
-  bool Function(String)? get manualReturn => null;
   Future<void> cancel();
 
   // Only mobile needs to resume a browser round trip after process death.
@@ -112,9 +111,6 @@ class DesktopAuth extends NativeAuth {
   Future<Uri> authorize(Uri url) => _browser.authorize(url);
 
   @override
-  bool Function(String) get manualReturn => _browser.acceptReturn;
-
-  @override
   Future<void> cancel() => _browser.cancel();
 }
 
@@ -156,28 +152,6 @@ class _LoopbackBrowser {
     } finally {
       if (_callback == pending) await _close();
     }
-  }
-
-  // A user may hand back a browser result when local navigation is blocked.
-  // Only a bare PKCE code on our exact loopback URL is accepted. The URL is
-  // never fetched, persisted, logged or forwarded to the Harness.
-  bool acceptReturn(String input) {
-    final pending = _callback;
-    if (pending == null ||
-        pending.isCompleted ||
-        _server == null ||
-        input.length > 2048) {
-      return false;
-    }
-    final prefix = '$redirect?code=';
-    final value = input.trim();
-    if (!value.startsWith(prefix)) return false;
-    final code = RegExp(
-      r'^([a-zA-Z0-9_-]{8,1024})#?$',
-    ).firstMatch(value.substring(prefix.length))?.group(1);
-    if (code == null) return false;
-    pending.complete(redirect.replace(queryParameters: {'code': code}));
-    return true;
   }
 
   Future<void> _open(Uri url, Completer<Uri> pending) async {
@@ -311,9 +285,6 @@ class ChannelAuth extends NativeAuth {
 
   @override
   Uri get redirect => _browser?.redirect ?? _appUri;
-  @override
-  bool Function(String)? get manualReturn =>
-      _safari ? null : _browser?.acceptReturn;
   @override
   bool get hostRefreshes => false;
 

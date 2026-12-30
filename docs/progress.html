@@ -200,7 +200,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </defs>
 </svg>
 <header class="top"><div class="wrap">
-  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version">0.6.0+9　内测</span></div>
+  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version">0.6.0+10　内测</span></div>
   <div class="actions-bar">
     <button type="button" class="button print" aria-label="打印七个阶段"><svg class="icon" aria-hidden="true"><use href="#print"/></svg><span>打印</span></button>
     <a class="button cta" id="checklist" download="OnAgents-Todo.html" href="todo.html"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>离线待办</a>
@@ -208,9 +208,9 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </div></header>
 <main class="wrap">
   <div class="hero">
-    <div class="kicker">开发进展与验收手册 <time datetime="2026-12-29">2026 年 12 月 29 日</time></div>
+    <div class="kicker">开发进展与验收手册 <time datetime="2026-12-30">2026 年 12 月 30 日</time></div>
     <h1>从登录到跨设备协作</h1>
-    <p>已验证多台 Host 协作，下一步核对 GitHub 双端登录。</p>
+    <p>模拟器登录已通过，下一步核对两台设备的智能体目录。</p>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
     <linearGradient id="sky"><stop stop-color="#edf4e9"/><stop offset="1" stop-color="#fff0d5"/></linearGradient>
@@ -260,14 +260,14 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     </div>
     <div id="content">
 <article id="stage-1">
-  <header><span>阶段 01</span><em class="status s1">等待真实账号验证</em></header>
+  <header><span>阶段 01</span><em class="status s1">待双端实测</em></header>
   <h2 tabindex="-1">用同一 GitHub 账号登录两台设备</h2>
-  <p class="intro">两台设备应当自动发现对方的智能体。已在独立的 Linux 进程验证同名成员、改名、账号隔离和设备撤销，使用的是本机模拟身份服务。</p>
+  <p class="intro">账号持有人已在模拟器上验证 GitHub 登录。Linux 客户端另用模拟服务验证了自动回调和重启恢复。两台真机使用同一账号互相发现，仍待实测。</p>
   <div class="pair">
-    <div class="actions"><h3>验证登录</h3><ol><li>点「使用 GitHub 登录」，在浏览器授权。</li><li>若授权后看到 ERR_BLOCKED_BY_CLIENT，按 Ctrl+L、Ctrl+C 复制被拦截页面的完整地址。手机可从地址栏复制。</li><li>切回原窗口，点「浏览器无法返回？手动完成登录」。只粘贴到应用的遮盖输入框，点「继续登录」。</li><li>在「设置 → 账户」核对 GitHub 身份。重开后，再在另一台设备单独登录并核对目录。</li></ol></div>
-    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">等待授权</button><button type="button" data-photo="1" aria-pressed="false">手动返回</button><button type="button" data-photo="2" aria-pressed="false">设备目录</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="本机 Harness 已就绪，GitHub 登录请求正在等待返回。"></button><figcaption>本机 Harness 已就绪，GitHub 登录请求正在等待返回。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手动返回"><img src="screenshots/github-manual-return.png" alt="手动入口只在授权等待期间出现，输入内容默认遮盖。"></button><figcaption>手动入口只在授权等待期间出现，输入内容默认遮盖。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure></div></div>
+    <div class="actions"><h3>验证登录与设备目录</h3><ol><li>在第一台设备点「使用 GitHub 登录」，在本机浏览器授权。客户端会自动接收结果。</li><li>回到工作台，在「设置 → 账户」核对身份。重启应用检查登录是否保留。</li><li>在第二台设备独立授权同一账号。两端各建一个智能体，核对侧栏中的设备归属与名称。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">登录页</button><button type="button" data-photo="1" aria-pressed="false">等待授权</button><button type="button" data-photo="2" aria-pressed="false">设备目录</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看登录页"><img src="screenshots/github-login.png" alt="登录页提供 GitHub 登录并展示本机 Harness 状态。"></button><figcaption>登录页展示本机 Harness 状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="等待 GitHub 授权时只能取消登录。"></button><figcaption>等待期间可以取消。授权完成后客户端自动校验身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure></div></div>
   </div>
-  <aside><strong>保护授权信息</strong><span>请勿在聊天或截图中分享返回地址。若已超过 5 分钟，请重新发起授权。浏览器显示收到结果时，仍需回到应用确认是否已进入工作台。</span></aside>
+  <aside><strong>保护授权信息</strong><span>授权等待上限为 5 分钟。取消或超时后，可以重新登录。请勿分享验证码、令牌或授权链接。</span></aside>
 </article>
 <article id="stage-2">
   <header><span>阶段 02</span><em class="status s2">本地联测通过</em></header>
@@ -343,7 +343,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     </div>
   </div>
   <footer>
-    <span>OnAgents　·　main　·　内测构建 0.6.0+9</span>
+    <span>OnAgents　·　main　·　内测构建 0.6.0+10</span>
     <div class="footnav">
       <a href="https://github.com/looopmax/OnAgents/blob/636aa8f/docs/roadmap.md" target="_blank" rel="noreferrer noopener">复验步骤 ↗</a>
       <a href="https://github.com/looopmax/OnAgents/blob/636aa8f/docs/release.md" target="_blank" rel="noreferrer noopener">发布条件 ↗</a>

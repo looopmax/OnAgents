@@ -897,9 +897,9 @@ void main() {
   });
 
   test(
-    'manual GitHub return is bound to the outstanding PKCE attempt',
+    'desktop binds IPv4 loopback and ignores unrelated requests, saves privately',
     () async {
-      final tmp = await Directory.systemTemp.createTemp('manual-return-');
+      final tmp = await Directory.systemTemp.createTemp('onagents-login-');
       addTearDown(() => tmp.delete(recursive: true));
       final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final port = socket.port;
@@ -908,85 +908,23 @@ void main() {
       final desktop = DesktopAuth(
         directory: tmp,
         port: port,
-        launch: (address) async {
-          opened.complete(address);
-        },
-      );
-      final auth = login(native: desktop);
-      expect(auth.manualReturn, isNull);
-      final cancelled = expectLater(
-        auth.signIn(),
-        throwsA(AuthProblem.cancelled),
-      );
-      await opened.future;
-      final oldReturn = auth.manualReturn!;
-      await auth.cancel();
-      await cancelled;
-      opened = Completer<Uri>();
-      final signIn = auth.signIn();
-      final link = await opened.future;
-      final submit = auth.manualReturn!;
-      final base = desktop.redirect.toString();
-      final returnUrl = '$base?code=example-result-123';
-      expect(oldReturn(returnUrl), isFalse);
-      for (final bad in [
-        'example-result-123',
-        link.toString(),
-        '$base?access_token=token',
-        '$base?code=tiny',
-        '$base?code=example-result-123&code=two',
-        '$returnUrl#access_token=secret',
-        '$returnUrl&refresh_token=secret',
-        '$returnUrl&redirect_to=https://other.invalid',
-        '$base?code=${'x' * 1100}',
-        returnUrl.replaceFirst('127.0.0.1', 'localhost'),
-        returnUrl.replaceFirst('127.0.0.1', 'user@127.0.0.1'),
-        returnUrl.replaceFirst('/auth/', '/wrong/'),
-      ]) {
-        expect(submit(bad), isFalse);
-      }
-      expect(calls, isEmpty);
-      expect(submit(returnUrl), isTrue);
-      expect(submit(returnUrl), isFalse);
-      await signIn;
-      expect(auth.account?.login, 'oak');
-      expect(auth.manualReturn, isNull);
-      expect(submit(returnUrl), isFalse);
-      final exchange = calls.single;
-      expect(exchange.url.path, '/auth/v1/token');
-      final body = jsonDecode(exchange.body) as Json;
-      expect(body['auth_code'], 'example-result-123');
-      final verifier = body['code_verifier'] as String;
-      expect(
-        base64Url
-            .encode(sha256.convert(ascii.encode(verifier)).bytes)
-            .replaceAll('=', ''),
-        link.queryParameters['code_challenge'],
-      );
-      final stored = jsonEncode(await desktop.read());
-      expect(stored, isNot(contains('example-result-123')));
-      expect(stored, isNot(contains(verifier)));
-      await auth.signOut();
-    },
-  );
-
-  test(
-    'desktop binds IPv4 loopback and ignores unrelated requests, saves privately',
-    () async {
-      final tmp = await Directory.systemTemp.createTemp('onagents-login-');
-      addTearDown(() => tmp.delete(recursive: true));
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final port = socket.port;
-      await socket.close();
-      final opened = Completer<Uri>();
-      final desktop = DesktopAuth(
-        directory: tmp,
-        port: port,
         launch: (url) async => opened.complete(url),
       );
       final auth = login(native: desktop);
+      final first = expectLater(auth.signIn(), throwsA(AuthProblem.cancelled));
+      final previous = await opened.future;
+      await auth.cancel();
+      await first;
+      expect(calls, isEmpty);
+      expect(await desktop.read(), isNull);
+
+      opened = Completer<Uri>();
       final signIn = auth.signIn();
       final url = await opened.future;
+      expect(
+        url.queryParameters['code_challenge'],
+        isNot(previous.queryParameters['code_challenge']),
+      );
       expect(
         url.queryParameters['redirect_to'],
         'http://127.0.0.1:$port/auth/callback',
@@ -1013,9 +951,21 @@ void main() {
       expect(result.body, isNot(contains('登录成功')));
       expect(result.body, isNot(contains('secret-code')));
       await signIn;
+      final exchange = jsonDecode(calls.single.body) as Json;
+      expect(exchange['auth_code'], 'secret-code');
+      final verifier = exchange['code_verifier'] as String;
+      expect(
+        base64UrlEncode(
+          sha256.convert(ascii.encode(verifier)).bytes,
+        ).replaceAll('=', ''),
+        url.queryParameters['code_challenge'],
+      );
       final file = File('${tmp.path}/supabase-account.json');
       expect((await file.stat()).mode & 0x1ff, 0x180);
       expect((await desktop.read())!['user_id'], 'one');
+      final saved = await file.readAsString();
+      expect(saved, isNot(contains('secret-code')));
+      expect(saved, isNot(contains(verifier)));
       final reopened = await ServerSocket.bind(
         InternetAddress.loopbackIPv4,
         port,
