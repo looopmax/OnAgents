@@ -2,13 +2,15 @@
 
 [图文手册](progress.html)可在浏览器逐阶段查看截图，点「原图」可滚动核对细节。点各阶段「查看待办」可直接核对该阶段的未完成项。也可以直接使用[离线待办清单](todo.html)筛选阶段和优先级。
 
+手册右上角「更新记录」列出各版验收数和当版重点，点一行可跳到对应阶段。更新 `docs/todo.html` 的验收状态和 `docs/progress.html` 的最新进展链接、日期、证据后运行 `python3 tool/build_progress.py --sync`。同一构建只更新第一行，升版才追加一条记录。个人勾选保存在本机，不能改写各版本验收数。
+
 所有阶段在 `main` 上开发。每一阶段分别记录已运行的测试、仍需真实设备或服务验证的条件。试验中的身份与模型使用隔离环境，不能据此认定正式服务已经验收。
 
 | 阶段 | 核心目标 | 验收结果 | 进度 |
 | --- | --- | --- | --- |
 | 1 | 账号与设备统一 | 同一 GitHub 账号登录两台设备，自动看到彼此的 Agent | 模拟器登录和 Linux 三进程联测通过，待真实 GitHub 双端授权 |
 | 2 | 跨 Host 私聊 | 从 A 向 B 上的 Agent 发送消息，收到 B 执行的回复 | Linux 三进程、真实 Qwen3 推理、取消和崩溃恢复通过，待公网双端实测 |
-| 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除、乱序补收及跨端已读通过，待真机长时验收 |
+| 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除、乱序补收、跨端已读及成员工作状态通过，待真机长时验收 |
 | 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Linux 跨设备分工、执行、汇总和中止联测通过，待真机验收 |
 | 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | 已接入群目标的受限文件工具、同群记忆、单次授权和 AI 提问。待更多设备、工具与模型验收 |
 | 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | 六端已有原生入口。Linux、Android 模拟器与 Windows 兼容环境已实测。苹果两端待 Xcode 和真机验收，鸿蒙暂缓 |
@@ -43,7 +45,7 @@ dart run account_smoke.dart ../../target/debug/onagents-host
 
 本轮还在两端设备心跳正常时让成员目录返回 HTTP 503。两端保留会话、成员名称和草稿，拒绝新私聊和群邀请，恢复后原会话身份不变且没有额外推理。参见[重连前](screenshots/directory-paused.png)和[重连后](screenshots/directory-restored.png)的 Linux 客户端截图。
 
-联调同时检查测试账号服务实际收到的目录、私聊与群聊请求。公开成员名称和退出目录的更新必须可见。同版本测试还要求观察到加密的智能体设置和设备状态请求。工作台草稿、隐藏时修改的名称、行为指令、模型接口凭据和原始文件路径的标记不得出现在明文中。另用 `./tool/check_controller.sh` 验证移动端原生桥接和断网重连。使用 Linux `+15` 的三个执行进程通过 24 项联调，移动控制端通过 13 项。将 B 换为 `+14` 后通过 18 项混合版本检查，覆盖发现、私聊、群聊和目标协作。参见[数据清单与验证范围](data-boundaries.md)。
+联调同时检查测试账号服务实际收到的目录、私聊与群聊请求。公开成员名称和退出目录的更新必须可见。同版本测试还要求观察到加密的智能体设置和设备状态请求。工作台草稿、隐藏时修改的名称、行为指令、模型接口凭据和原始文件路径的标记不得出现在明文中。另用 `./tool/check_controller.sh` 验证移动端原生桥接和断网重连。使用 Linux `+16` 的三个执行进程通过 24 项联调，移动控制端通过 13 项。将 B 换为 `+15` 后通过 18 项混合版本检查，覆盖发现、私聊、群聊和目标协作。参见[数据清单与验证范围](data-boundaries.md)。
 
 ### 真机验收
 
@@ -59,7 +61,7 @@ dart run account_smoke.dart ../../target/debug/onagents-host
 
 移动控制端联调让中继接收一次私聊后丢弃回执。控制端将旧目录标为待同步，重新登记并恢复连接，沿用原编号获得确认。B 的测试模型仅执行了一次。这里验证的是已提交的消息，未提交的草稿仍要用户主动发送。
 
-要复验长时间断线，在 `tests/integration` 下运行 `dart run account_smoke.dart --offline ../../target/debug/onagents-host`，也可以传入解压后的 Linux 完整包中的 `onagents-host`。此项单独执行，通常需要 7 至 10 分钟。测试通过终止并重启隔离的 Host 进程让双方依次错过心跳，使用原始的 300 秒请求时限。检查接收方恢复后的补收、超时后的下一次对话和设备被撤销时的行为。账号和中继在本机模拟，不修改系统时间或工作区数据库。Linux `+15` 通过 7 项检查。双方分别离线超过心跳时限，先前消息仍成功补收。另一条未执行请求在 300 秒后超时，未进入后续推理。离线期间撤销设备后，排队请求与新请求均未执行。
+要复验长时间断线，在 `tests/integration` 下运行 `dart run account_smoke.dart --offline ../../target/debug/onagents-host`，也可以传入解压后的 Linux 完整包中的 `onagents-host`。此项单独执行，通常需要 7 至 10 分钟。测试通过终止并重启隔离的 Host 进程让双方依次错过心跳，使用原始的 300 秒请求时限。检查接收方恢复后的补收、超时后的下一次对话和设备被撤销时的行为。账号和中继在本机模拟，不修改系统时间或工作区数据库。Linux `+16` 通过 7 项检查。双方分别离线超过心跳时限，先前消息仍成功补收。另一条未执行请求在 300 秒后超时，未进入后续推理。离线期间撤销设备后，排队请求与新请求均未执行。
 
 另用 `./tool/check_linux_hosts.sh --reconnect target/debug/onagents-host` 在无公网的虚拟网络内变更管理机 IP，验证[原设备身份和路由恢复](hosts.md#换网后如何重连)。[离线直接任务](delivery.md#哪些协作可在断开外网后继续)在独立的配对通道中工作，不依赖账号中继。真实 Wi-Fi、蜂窝网络和跨公网直连仍要单独验证。
 
@@ -80,7 +82,9 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 两台 `+15` 及以上的设备可以同步阅读位置。用 `cargo test --locked -p onagents-storage conversations::groups::tests::reading` 检查旧页面、漏收、重启、成员变更和旧协议。桌面三进程联测还检查双向已读、跨设备草稿隔离。移动控制端联测包含 A、B 和移动端之间的已读转发。
 
-要验证实际界面，先运行本页第一阶段的联测，再从 `tests/integration` 运行 `OA_TEST_HOST="$(realpath ../../target/debug/onagents-host)" flutter test --no-pub --reporter expanded group_reads_ui_test.dart`。测试先在历史页收到两条新消息，确认两台设备都还有未读，点击「2 条新消息」后再核对双方已读。使用模拟账号与中继。可选的 `ONAGENTS_TEST_GGUF` 需要支持推理的 Host 以及本地模型文件，截图与字体环境变量见[测试辅助函数](../tests/integration/hosts_ui_test.dart)。
+要验证实际界面，先运行本页第一阶段的联测，再从 `tests/integration` 运行 `OA_TEST_HOST="$(realpath ../../target/debug/onagents-host)" flutter test --no-pub --reporter expanded group_reads_ui_test.dart`。测试先在历史页收到两条新消息，确认两台设备都还有未读，点击「2 条新消息」后再核对双方已读。再打开[群成员栏](workspace.md#查看群成员和分工)，提交目标，核对执行步骤、等待的负责人以及结束后的空闲状态。默认使用模拟账号、中继和模型，暂缓首次模型响应以保证能观察分工。
+
+将 `ONAGENTS_TEST_GGUF` 设为本地模型文件的绝对路径可切换为两台 Host 各自加载模型，需使用支持本地推理的版本。此次使用 Qwen3-1.7B。设置 `OA_TEST_PICTURES` 为输出目录，另设 `OA_TEST_FONT`、`OA_TEST_MONO`、`OA_TEST_ICONS`、`OA_TEST_MATERIAL_ICONS` 为对应字体文件路径，见[截图辅助函数](../tests/integration/hosts_ui_test.dart)。窄屏截图来自 390 像素宽的 Flutter 测试窗口。另在 `apps/client` 运行 `flutter test --no-pub test/workspace_test.dart --plain-name "group members"`，验证回看时缩放、侧栏遮挡、重名、同设备多成员及心跳过期。
 
 当前群组依赖建群设备排序。它离线时，其他参与设备无法发言。本阶段没有自动选举新的建群设备。更换建群设备、长期离线后恢复、大群负载以及正式服务下的多网络接续需要另行验收。
 

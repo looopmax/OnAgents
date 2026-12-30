@@ -76,7 +76,7 @@ class _GroupEditorState extends State<_GroupEditor> {
   String _label(String id) {
     final agent = widget.state.findAgent(id);
     if (agent == null) return '成员已不可用';
-    final status = widget.state.memberStatus(id);
+    final status = widget.state.memberStatus(id, showHostBusy: false);
     return '${agent.member.name} · ${widget.state.memberDeviceLabel(id)} · $status';
   }
 

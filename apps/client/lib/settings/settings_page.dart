@@ -702,7 +702,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       agent.name,
                       '请在所属设备上修改智能体和模型设置。',
                       icon: Avatar(agent.avatar, size: 34),
-                      value: state.online && device.online ? '在线' : '离线',
+                      value: state.memberStatus(
+                        'remote/${agent.id}',
+                        showHostBusy: false,
+                      ),
                     ),
                 ],
               ),

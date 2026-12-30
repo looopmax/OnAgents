@@ -31,6 +31,7 @@ Future<ChatAgent> save(
   ConversationClient client,
   String name, {
   int revision = 0,
+  int avatar = 2,
   bool? hidden,
 }) async {
   // Identical local IDs on different devices must never shadow one another.
@@ -44,7 +45,7 @@ Future<ChatAgent> save(
         hiddenFromAccount: hidden,
         role: '编辑',
         style: 'auto',
-        member: Member(name: name, avatar: 2, instructions: '仅供本机使用的指令'),
+        member: Member(name: name, avatar: avatar, instructions: '仅供本机使用的指令'),
       ),
     ),
   );

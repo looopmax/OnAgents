@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart' show OnAgents;
+import 'package:onagents/workspace/group_members.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
@@ -48,11 +49,15 @@ void main() {
   testWidgets(
     'an actual group stays unread while looking back and clears on both Hosts at the end',
     (t) async {
-      final process = await Process.start('python3', [
-        '-B',
-        'account_cluster.py',
-        File(ui.env['OA_TEST_HOST']!).absolute.path,
-      ]);
+      final process = await Process.start(
+        'python3',
+        [
+          '-B',
+          'account_cluster.py',
+          File(ui.env['OA_TEST_HOST']!).absolute.path,
+        ],
+        environment: const {'ONAGENTS_TEST_GROUP_MEMBERS': '1'},
+      );
       final errors = process.stderr.listen(stderr.add);
       final output = StreamIterator(
         process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
@@ -76,9 +81,9 @@ void main() {
         await rename(a, '书房电脑');
         await rename(b, '客厅工作站');
         await save(a, '林间');
-        await save(b, '听雨');
+        final homeAgent = await findAgent(b, '林间');
+        await save(b, '听雨', avatar: homeAgent.avatar == 2 ? 3 : 2);
         final guest = await findAgent(a, '听雨');
-        await findAgent(b, '林间');
         final target = 'remote/${guest.id}';
         await a.request(
           ConversationCommand(
@@ -194,6 +199,78 @@ void main() {
           findsWidgets,
         );
         await ui.capture('group-read-latest');
+
+        Future<void> control(String action) async {
+          process.stdin.writeln(jsonEncode({'action': action}));
+          await process.stdin.flush();
+          expect(
+            await output.moveNext().timeout(const Duration(seconds: 8)),
+            isTrue,
+          );
+          expect(jsonDecode(output.current), isTrue);
+        }
+
+        // Freeze the first mock stream so CI never depends on the speed
+        // of inference. An optional GGUF instead runs all three model calls.
+        final simulate = !ui.env.containsKey('ONAGENTS_TEST_GGUF');
+        if (simulate) await control('hold');
+        await binding.setSurfaceSize(const Size(1400, 830));
+        await t.pumpAndSettle();
+        await ui.tap(t, find.byTooltip('群成员'));
+        final panel = find.byType(GroupMembers);
+        Finder within(Finder child) =>
+            find.descendant(of: panel, matching: child);
+        expect(within(find.text('空闲')), findsNWidgets(2));
+        final started = await a.request(
+          ConversationCommand(
+            action: ConversationAction.START_GOAL,
+            thread: thread,
+            text: '把老街到江边的声音采集路线整理成一份简短的录音清单。',
+          ),
+        );
+        final observed = <int>{};
+        await until<bool>('member states follow the actual goal', () async {
+          await t.pump(const Duration(milliseconds: 150));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          final goal = state.goal;
+          if (goal == null || goal.id != started.goal.id) return null;
+          expect(goal.state, isNot(GoalState.GOAL_FAILED), reason: goal.error);
+          if (goal.state == GoalState.GOAL_SUCCEEDED) return true;
+          if (goal.current >= goal.steps.length) return null;
+          final step = goal.steps[goal.current];
+          final working = find.descendant(
+            of: find.byKey(ValueKey('group-member-${step.memberId}')),
+            matching: find.text('忙碌'),
+          );
+          if (working.evaluate().isEmpty) return null;
+          expect(within(find.text('忙碌')), findsOneWidget);
+          if (observed.add(goal.current)) {
+            if (goal.current == 1) {
+              expect(within(find.text('等待协助')), findsOneWidget);
+            }
+            await t.pumpAndSettle();
+            expect(controller.position.extentAfter, lessThanOrEqualTo(2));
+            await ui.capture('group-members-${goal.current}');
+            if (goal.current == 1 && ui.env.containsKey('OA_TEST_PICTURES')) {
+              await binding.setSurfaceSize(const Size(390, 780));
+              await t.pumpAndSettle();
+              await ui.capture('group-members-phone');
+              await binding.setSurfaceSize(const Size(1400, 830));
+              await t.pumpAndSettle();
+            }
+            if (simulate && goal.current == 0) await control('release');
+          }
+          return null;
+        }, seconds: 240);
+        expect(observed, isNotEmpty);
+        if (simulate) expect(observed, contains(0));
+        await t.pumpAndSettle();
+        expect(within(find.text('空闲')), findsNWidgets(2));
+        expect(within(find.text('忙碌')), findsNothing);
+        final finished = await a.read(thread, visibleThrough: 0);
+        expect(finished.goal.state, GoalState.GOAL_SUCCEEDED);
+        expect(finished.goal.current, 3);
+        await ui.capture('group-members-done');
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());
@@ -209,6 +286,6 @@ void main() {
       }
     },
     skip: !ui.env.containsKey('OA_TEST_HOST'),
-    timeout: const Timeout(Duration(minutes: 5)),
+    timeout: const Timeout(Duration(minutes: 8)),
   );
 }

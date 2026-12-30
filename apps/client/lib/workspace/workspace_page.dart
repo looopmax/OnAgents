@@ -17,6 +17,7 @@ import '../settings/settings_page.dart';
 import 'agent_editor.dart';
 import 'controller.dart';
 import 'group_editor.dart';
+import 'group_members.dart';
 import 'remote_agent_editor.dart';
 import 'sidebar.dart';
 import 'thread.dart';
@@ -47,6 +48,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   ChatAgent? editing;
   AgentCard? remote;
   bool showEditor = false;
+  bool showMembers = false;
   bool drawerOpen = false;
 
   @override
@@ -77,6 +79,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   }
 
   Future<bool> closeEditor() async {
+    if (showMembers) setState(() => showMembers = false);
     if (!showEditor) return true;
     final confirmation = editingRemote
         ? remoteEditor.currentState?.mayClose()
@@ -111,6 +114,7 @@ class _WorkspacePageState extends State<WorkspacePage>
       if (!mounted) return;
     }
     setState(() {
+      showMembers = false;
       editingRemote = false;
       editing = value?.deepCopy();
       showEditor = true;
@@ -271,7 +275,12 @@ class _WorkspacePageState extends State<WorkspacePage>
               ? Drawer(width: 295, child: sidebarPane())
               : null;
           final panelWidth = limits.maxWidth < 570 ? limits.maxWidth : 354.0;
-          final panel = showEditor
+          final panel = showMembers && state.group != null
+              ? SizedBox(
+                  width: panelWidth,
+                  child: GroupMembers(state: state, close: closeEditor),
+                )
+              : showEditor
               ? SizedBox(
                   width: panelWidth,
                   child: editingRemote
@@ -294,9 +303,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                 )
               : null;
           return PopScope(
-            canPop: !showEditor,
+            canPop: panel == null,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && showEditor) closeEditor();
+              if (!didPop && panel != null) closeEditor();
             },
             child: Scaffold(
               key: scaffold,
@@ -308,7 +317,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!phone) SizedBox(width: side, child: sidebarPane()),
+                      // Keep the live thread and its scroll position when
+                      // navigation moves between the rail and the drawer.
                       Expanded(
+                        key: const ValueKey('workspace-content'),
                         child: SafeArea(
                           child: Column(
                             children: [
@@ -500,13 +512,28 @@ class _WorkspacePageState extends State<WorkspacePage>
                     color: showEditor ? accent : subtle,
                   ),
                 ),
-              ] else if (g != null && state.canEditGroup)
+              ] else if (g != null) ...[
                 IconButton(
-                  tooltip: '群组设置',
-                  onPressed: () => groupPanel(group: g),
-                  icon: const Icon(LucideIcons.users),
-                )
-              else
+                  tooltip: '群成员',
+                  onPressed: () async {
+                    if (showEditor && !await closeEditor()) return;
+                    if (mounted) setState(() => showMembers = !showMembers);
+                  },
+                  style: IconButton.styleFrom(
+                    backgroundColor: showMembers ? tint : null,
+                  ),
+                  icon: Icon(
+                    LucideIcons.users,
+                    color: showMembers ? accent : subtle,
+                  ),
+                ),
+                if (state.canEditGroup)
+                  IconButton(
+                    tooltip: '群组设置',
+                    onPressed: () => groupPanel(group: g),
+                    icon: const Icon(LucideIcons.settings),
+                  ),
+              ] else
                 IconButton(
                   tooltip: '设置',
                   onPressed: settings,

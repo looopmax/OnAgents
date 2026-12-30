@@ -6,6 +6,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
 import 'goal_review.dart';
+import 'group_activity.dart';
 
 Future<bool> editGoal(BuildContext context, WorkspaceController state) async =>
     await panel<bool>(context, '提交协作目标', _GoalEditor(state), width: 520) ??
@@ -305,7 +306,7 @@ class _GoalEditorState extends State<_GoalEditor> {
   String _memberLabel(String id) {
     final member = widget.state.findAgent(id);
     if (member == null) return '成员 · ${widget.state.memberDeviceLabel(id)}';
-    final status = widget.state.memberStatus(id);
+    final status = widget.state.memberStatus(id, showHostBusy: false);
     return '${member.member.name} · ${widget.state.memberDeviceLabel(id)} · $status';
   }
 }
@@ -394,7 +395,9 @@ class GoalProgress extends StatelessWidget {
     final status = step.resultSeq != 0
         ? '已完成'
         : goal.state == GoalState.GOAL_ACTIVE && index == current
-        ? '进行中'
+        ? GroupActivity(state).goalNeedsSync
+              ? '待同步'
+              : '进行中'
         : goal.state == GoalState.GOAL_FAILED && index == current
         ? '失败'
         : goal.state == GoalState.GOAL_STOPPED && index == current
@@ -480,7 +483,9 @@ class GoalProgress extends StatelessWidget {
     final currentStep = active && completed < total
         ? goal.steps[completed]
         : null;
-    final summary = currentStep == null
+    final summary = active && GroupActivity(state).goalNeedsSync
+        ? '协作进度待同步 · $completed/$total'
+        : currentStep == null
         ? switch (goal.state) {
             GoalState.GOAL_SUCCEEDED => '协作完成 · $completed/$total',
             GoalState.GOAL_FAILED => '协作失败 · $completed/$total',

@@ -3,6 +3,7 @@
 import argparse
 from base64 import b64encode
 from collections import Counter
+from datetime import date
 import json
 from pathlib import Path
 import re
@@ -66,6 +67,41 @@ def with_checklist_counts(checklist: str) -> str:
     return re.sub(r'共 [0-9]+ 项，[0-9]+ 项未完成', f'共 {total} 项，{pending} 项未完成', updated)
 
 
+def with_build_log(document: str, version: str, done: int, total: int) -> str:
+    """Freeze previous builds. Rebuilding one version replaces only its own entry."""
+    index = re.search(r'<script id="build-log" type="application/json">([^<]*)</script>', document)
+    latest = re.search(r'<a href="#stage-([1-7])" id="latest">([^<>]+)</a>', document)
+    stamp = re.search(r'<time datetime="([0-9-]+)">', document)
+    if not index or not latest or not stamp:
+        raise ValueError("A dated build log and a link to the latest stage are required.")
+    records = json.loads(index[1])
+    if not isinstance(records, list):
+        raise ValueError("Invalid build log.")
+    current = [version, stamp[1], int(latest[1]), latest[2], done, total]
+    if records and isinstance(records[0], list) and records[0][:1] == [version]:
+        records[0] = current
+    else:
+        records.insert(0, current)
+    previous = None
+    for row in records:
+        if not isinstance(row, list) or len(row) != 6:
+            raise ValueError("Invalid release entry.")
+        name, day, stage, title, count, size = row
+        if (not isinstance(name, str) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+[+][0-9]+", name)
+                or not isinstance(day, str) or not isinstance(title, str)
+                or not 0 < len(title.strip()) <= 100 or any(char in title for char in "<>")
+                or not all(type(n) is int for n in (stage, count, size))
+                or not 1 <= stage <= 7 or not 0 <= count <= size or size == 0):
+            raise ValueError("Invalid release metadata.")
+        number = tuple(map(int, re.split(r"[.+]", name)))
+        recorded = date.fromisoformat(day)
+        if previous and (number >= previous[0] or recorded > previous[1]):
+            raise ValueError("Build history must descend by version and date.")
+        previous = (number, recorded)
+    encoded = json.dumps(records, ensure_ascii=False, separators=(',', ':'))
+    return document[:index.start(1)] + encoded + document[index.end(1):]
+
+
 def with_stage_counts(document: str, checklist: str) -> str:
     # Publish only the checked-in baseline. A user's exported checklist has
     # its own data-view values and must never change the release snapshot.
@@ -118,7 +154,7 @@ def with_stage_counts(document: str, checklist: str) -> str:
     )
     if count != 1:
         raise ValueError("Missing checklist index in guide.")
-    return document
+    return with_build_log(document, f"{version}+{build}", counts["done"], len(rows))
 
 
 def render(*, sync: bool = False) -> str:

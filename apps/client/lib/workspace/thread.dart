@@ -9,6 +9,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../collaboration/status.dart' show timeLabel;
 import 'controller.dart';
 import 'goal_panel.dart';
+import 'group_activity.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({
@@ -36,6 +37,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
   bool _checkScheduled = false;
   bool _routeVisible = false;
   int _followRequest = 0;
+  Size? _viewport;
 
   @override
   void initState() {
@@ -163,6 +165,24 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  Widget _followResize(Widget child) => LayoutBuilder(
+    builder: (_, limits) {
+      final previous = _viewport;
+      _viewport = limits.biggest;
+      // Inspect the *old* scroll position before the list reflows for a
+      // sidebar, a keyboard, or a goal banner. Leave history readers alone.
+      if (previous != null &&
+          previous != _viewport &&
+          state.group != null &&
+          !state.loadingMore &&
+          scroll.hasClients &&
+          scroll.position.hasContentDimensions) {
+        _bottom();
+      }
+      return child;
+    },
+  );
+
   Future<void> _earlier() async {
     _followRequest++;
     final previous = scroll.position.maxScrollExtent;
@@ -206,77 +226,80 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                   : Stack(
                       fit: StackFit.expand,
                       children: [
-                        NotificationListener<ScrollMetricsNotification>(
-                          onNotification: (notification) {
-                            if (notification.depth == 0) _checkReadPosition();
-                            return false;
-                          },
-                          child: ListView.builder(
-                            controller: scroll,
-                            padding: EdgeInsets.fromLTRB(
-                              padding,
-                              16,
-                              padding,
-                              20,
-                            ),
-                            itemCount: rows.length + 1,
-                            itemBuilder: (context, i) {
-                              if (i == 0) {
-                                return state.hasMore
-                                    ? Center(
-                                        child: TextButton(
-                                          onPressed: state.loadingMore
-                                              ? null
-                                              : _earlier,
-                                          child: Text(
-                                            state.loadingMore
-                                                ? '正在读取'
-                                                : '查看更早的消息',
-                                          ),
-                                        ),
-                                      )
-                                    : const SizedBox.shrink();
-                              }
-                              final message = rows[i - 1];
-                              final time = DateTime.fromMillisecondsSinceEpoch(
-                                message.created * 1000,
-                              );
-                              final showDate =
-                                  i == 1 ||
-                                  !DateUtils.isSameDay(
-                                    time,
-                                    DateTime.fromMillisecondsSinceEpoch(
-                                      rows[i - 2].created * 1000,
-                                    ),
-                                  );
-                              return Center(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 856,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      if (showDate)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 18,
-                                          ),
-                                          child: Text(
-                                            DateUtils.isSameDay(
-                                                  time,
-                                                  DateTime.now(),
-                                                )
-                                                ? '今天'
-                                                : '${time.year} 年 ${time.month} 月 ${time.day} 日',
-                                            style: type(12, color: muted),
-                                          ),
-                                        ),
-                                      _message(message, compact),
-                                    ],
-                                  ),
-                                ),
-                              );
+                        _followResize(
+                          NotificationListener<ScrollMetricsNotification>(
+                            onNotification: (notification) {
+                              if (notification.depth == 0) _checkReadPosition();
+                              return false;
                             },
+                            child: ListView.builder(
+                              controller: scroll,
+                              padding: EdgeInsets.fromLTRB(
+                                padding,
+                                16,
+                                padding,
+                                20,
+                              ),
+                              itemCount: rows.length + 1,
+                              itemBuilder: (context, i) {
+                                if (i == 0) {
+                                  return state.hasMore
+                                      ? Center(
+                                          child: TextButton(
+                                            onPressed: state.loadingMore
+                                                ? null
+                                                : _earlier,
+                                            child: Text(
+                                              state.loadingMore
+                                                  ? '正在读取'
+                                                  : '查看更早的消息',
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox.shrink();
+                                }
+                                final message = rows[i - 1];
+                                final time =
+                                    DateTime.fromMillisecondsSinceEpoch(
+                                      message.created * 1000,
+                                    );
+                                final showDate =
+                                    i == 1 ||
+                                    !DateUtils.isSameDay(
+                                      time,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                        rows[i - 2].created * 1000,
+                                      ),
+                                    );
+                                return Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 856,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        if (showDate)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 18,
+                                            ),
+                                            child: Text(
+                                              DateUtils.isSameDay(
+                                                    time,
+                                                    DateTime.now(),
+                                                  )
+                                                  ? '今天'
+                                                  : '${time.year} 年 ${time.month} 月 ${time.day} 日',
+                                              style: type(12, color: muted),
+                                            ),
+                                          ),
+                                        _message(message, compact),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ),
                         ),
                         if (state.group != null &&
@@ -387,12 +410,12 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     final content = working ? (partial.isEmpty ? '正在思考…' : partial) : m.text;
     final group = state.group;
     final to = group == null ? null : state.findAgent(m.target);
-    // A remote Host uses the public avatar derived from the account ID.
-    // For an Agent that belongs to this device, match the sidebar instead.
+    // A relayed row can carry the sender's local avatar. Keep the group
+    // consistent with the member panel, falling back for removed authors.
     final author = me ? null : state.findAgent(m.author);
-    final portrait = group != null && !m.author.startsWith('remote/')
-        ? author?.member.avatar ?? m.avatar
-        : m.avatar;
+    final portrait = group == null
+        ? m.avatar
+        : author?.member.avatar ?? m.avatar;
     return Padding(
       padding: EdgeInsets.only(bottom: state.prefs.compact ? 12 : 23),
       child: Row(
@@ -595,9 +618,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                             ? '远端设备离线，草稿会保留'
                             : '远端设备正在处理消息…'
                       : groupUnavailable
-                      ? group.archived
-                            ? '此群已归档，不能继续发送'
-                            : '建群设备离线，暂时不能发送'
+                      ? state.groupPauseReason
                       : memberUnavailable
                       ? state.findAgent(target)?.hiddenFromAccount == true
                             ? '该智能体未向同账号设备开放'
@@ -687,7 +708,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                     PopupMenuItem(
                                       value: id,
                                       child: Text(
-                                        '@${state.findAgent(id)?.member.name} · ${state.memberDeviceLabel(id)} · ${state.memberStatus(id)}${id == group.lead ? ' · 负责人' : ''}',
+                                        '@${state.findAgent(id)?.member.name} · ${state.memberDeviceLabel(id)} · ${GroupActivity(state).member(id).phase.label}${id == group.lead ? ' · 负责人' : ''}',
                                       ),
                                     ),
                                 ],

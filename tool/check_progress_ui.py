@@ -40,9 +40,51 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         mine = f"{done + 1} / {len(tasks)}"
         expect(amount).to_have_text(official)
         expect(page.locator('#record')).to_be_hidden()
+        builds = json.loads(page.locator('#build-log').text_content())
+        log = page.locator('#versions')
+        page.locator('.updates').click()
+        expect(log).to_be_visible()
+        expect(log.locator('li')).to_have_count(len(builds))
+        assert log.evaluate('el => el.scrollWidth <= el.clientWidth')
+        for i, (version, day, stage_id, title, count, total) in enumerate(builds):
+            entry = log.locator('li a').nth(i)
+            expect(entry).to_have_attribute('href', f'#stage-{stage_id}')
+            expect(entry).to_contain_text(version)
+            expect(entry).to_contain_text(title)
+            expect(entry).to_contain_text(f'{count} / {total}')
+            expect(entry.locator('time')).to_have_attribute('datetime', day)
+        log.locator('li a').last.click()
+        expect(log).to_be_hidden()
+        expect(page.locator(f'#stage-{builds[-1][2]}')).to_be_visible()
+        page.locator('.updates').click()
+        page.keyboard.press('Escape')
+        expect(log).to_be_hidden()
         latest = page.locator('#latest')
         latest.click()
-        expect(page.locator(latest.get_attribute('href'))).to_be_visible()
+        section = page.locator(latest.get_attribute('href'))
+        expect(section).to_be_visible()
+        # All photos, including narrow phone captures, must remain accessible
+        # after opening another dialog. Check the gallery and the full image.
+        tabs = section.locator('[data-photo]')
+        expect(section.locator('figure')).to_have_count(tabs.count())
+        for i in range(tabs.count()):
+            tab = tabs.nth(i)
+            tab.click()
+            expect(tab).to_have_attribute('aria-pressed', 'true')
+            photo = section.locator('figure').nth(i)
+            expect(photo).to_be_visible()
+            assert photo.locator('img').evaluate('''async img => {
+                await img.decode();
+                return img.naturalWidth > 0 &&
+                  (img.naturalHeight <= img.naturalWidth || img.offsetHeight > img.offsetWidth);
+            }''')
+        if tabs.count():
+            section.locator('figure:visible .zoom').click()
+            expect(page.locator('#caption')).to_have_text(photo.locator('img').get_attribute('alt'))
+            page.locator('#actual').click()
+            expect(page.locator('#actual')).to_have_attribute('aria-pressed', 'true')
+            page.locator('#close').click()
+            expect(page.locator('dialog[open]')).to_have_count(0)
         page.locator('#home').click()
         expect(page.locator('#stage-1')).to_be_visible()
 
@@ -69,12 +111,25 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         sheet.locator(row + ' input').check()
         expect(amount).to_have_text(mine)
         expect(link.locator('span')).to_have_text(f"已勾选 {complete + 1} / {len(stage)} 项")
+        if offline:
+            page.emulate_media(media='print')
+            expect(page.locator('article:visible')).to_have_count(7)
+            expect(page.locator('article figure:visible')).to_have_count(6)
+            expect(page.locator('#stage-1 header')).to_have_attribute(
+                'data-baseline', f"已完成 {complete} / {len(stage)} 项",
+            )
+            assert official in page.locator('footer').get_attribute('data-baseline')
+            page.emulate_media(media='screen')
+            expect(page.locator('article:visible')).to_have_count(1)
         with page.expect_download() if offline else sheet.expect_download() as export:
             sheet.locator('#save').click()
         copy = Path(export.value.path()).read_text(encoding="utf-8")
         assert re.search(r'data-id="' + key + r'"[^>]+data-view="done"', copy)
         assert data["edition"] != re.search(r'data-edition="([^"]+)"', copy)[1]
         close(sheet)
+        page.locator('.updates').click()
+        expect(log.locator('li a').first).to_contain_text(official)
+        log.locator('button').click()
         toggle = page.locator('#record button')
         toggle.click()
         expect(amount).to_have_text(official)
@@ -104,7 +159,7 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         expect(page.locator('#record')).to_be_hidden()
         assert not errors, errors
         print("PASS", width, "in-page" if offline else "cross-tab",
-              "stage, live counts, export, baseline, reopen and undo")
+              "build history, gallery, print totals, live counts, export, baseline, reopen and undo")
     finally:
         context.close()
 

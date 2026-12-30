@@ -52,15 +52,19 @@ def main():
             audit.protect("provider credential", json.loads(config.read_text())["api_key"])
 
         model = os.environ.get("ONAGENTS_TEST_GGUF")
-        if model:
-            destination = homes["B"] / ".local/share/onagents"
-            destination.mkdir(parents=True, mode=0o700)
-            shutil.copyfile(model, destination / "Qwen3-1.7B-Q4_K_M.gguf")
-            provider = destination / "model-provider.json"
-            provider.write_text(json.dumps({"mode": "local_gguf"}))
-            provider.chmod(0o600)
-        else:
-            configure("B")
+        # Only the group UI scenario executes a full goal on both Hosts.
+        # Keep ordinary DM tests honest: sender A starts without any model.
+        members = ("A", "B") if os.environ.get("ONAGENTS_TEST_GROUP_MEMBERS") == "1" else ("B",)
+        for name in members:
+            if model:
+                destination = homes[name] / ".local/share/onagents"
+                destination.mkdir(parents=True, mode=0o700)
+                shutil.copyfile(model, destination / "Qwen3-1.7B-Q4_K_M.gguf")
+                provider = destination / "model-provider.json"
+                provider.write_text(json.dumps({"mode": "local_gguf"}))
+                provider.chmod(0o600)
+            else:
+                configure(name)
 
         def start(name):
             home = homes[name]

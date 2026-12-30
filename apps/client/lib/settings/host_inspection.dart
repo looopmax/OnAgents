@@ -6,6 +6,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
+import '../workspace/devices.dart';
 
 /// An account route is independent of direct pairing. Opening the sheet only
 /// checks the local Harness. Asking the peer is always a separate action.
@@ -40,7 +41,8 @@ class _HostInspectionState extends State<_HostInspection> {
   AccountDevice? get current => widget.state.accountDevices
       .where((d) => d.id == peer.id && d.hostId == peer.hostId)
       .firstOrNull;
-  bool get connected => widget.state.directoryReady && current?.online == true;
+  bool get connected =>
+      widget.state.directoryReady && current?.reachable() == true;
   bool get canShare => widget.state.session.supportsInference;
   String get label => current?.name ?? peer.name;
   String get identity =>

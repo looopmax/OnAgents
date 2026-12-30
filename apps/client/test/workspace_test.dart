@@ -7,6 +7,8 @@ import 'package:onagents/main.dart';
 import 'package:onagents/settings/model_settings_page.dart';
 import 'package:onagents/settings/settings_page.dart';
 import 'package:onagents/workspace/agent_editor.dart';
+import 'package:onagents/workspace/group_activity.dart';
+import 'package:onagents/workspace/group_members.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -14,6 +16,8 @@ import 'package:onagents_ui/onagents_ui.dart' show Avatar;
 
 import 'fake_auth.dart';
 import 'local_test.dart' show MemoryLink, fixture;
+
+part 'group_member_scenarios.dart';
 
 // Never load the developer's model provider or credentials in widget tests.
 class _EmptyConfig extends Fake implements File {
@@ -60,6 +64,9 @@ class _ChatLink extends MemoryLink {
   final confirmed = <int>[];
   String last = '';
   String busyThread = '';
+  ChatGoal? goal;
+  GoalReview? review;
+  int activeReply = 0;
   bool failSend = false;
   bool supportsVisibility = true;
   bool supportsSettings = true;
@@ -203,6 +210,9 @@ class _ChatLink extends MemoryLink {
       draft: drafts[thread],
       preferences: prefs,
       busyThread: busyThread,
+      goal: thread == _shared ? goal : null,
+      review: thread == _shared ? review : null,
+      pending: thread == _shared ? activeReply : 0,
       lastThread: last,
       accountDirectory: directory,
       supportsAccountVisibility: supportsVisibility,
@@ -282,6 +292,7 @@ ChatMessage _groupRow(int i) =>
     ChatMessage(sequence: i, text: '群内第 $i 条消息', name: '阿墨', author: 'one');
 
 void main() {
+  _groupMemberTests();
   testWidgets('a relayed group reply uses the local Agent portrait', (t) async {
     final link = _withSharedGroup(count: 2);
     link.agents.first.member.avatar = 2;
@@ -1273,7 +1284,7 @@ void main() {
         platform: 'Linux',
         online: true,
         activity: DeviceActivity.ACTIVITY_BUSY,
-        lastSeenAt: 1700000000,
+        lastSeenAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         agents: [AccountAgent(id: 'helper', name: '远程助手', deviceId: 'home')],
       );
       link.directory.devices.add(computer);
@@ -1517,6 +1528,7 @@ void main() {
     link.directory.devices.first.activity = DeviceActivity.ACTIVITY_SUSPENDING;
     link.directory.devices.last
       ..online = true
+      ..lastSeenAt = DateTime.now().millisecondsSinceEpoch ~/ 1000
       ..activity = DeviceActivity.ACTIVITY_BUSY;
     await t.pump(const Duration(seconds: 4));
     await t.pumpAndSettle();

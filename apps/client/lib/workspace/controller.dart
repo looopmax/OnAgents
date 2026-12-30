@@ -70,10 +70,9 @@ class WorkspaceController extends ChangeNotifier {
             : null);
   }
 
-  bool get remoteOnline => directoryReady && (remoteDevice?.online ?? false);
+  bool get remoteOnline => directoryReady && remoteDevice?.reachable() == true;
   bool get remoteSuspending =>
-      directoryReady &&
-      remoteDevice?.activity == DeviceActivity.ACTIVITY_SUSPENDING;
+      directoryReady && remoteDevice?.sleeping() == true;
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
@@ -117,31 +116,42 @@ class WorkspaceController extends ChangeNotifier {
 
   String memberDeviceLabel(String id) {
     if (!id.startsWith('remote/')) return '本机';
-    final source = _source(id);
+    return accountDeviceLabel(_source(id));
+  }
+
+  String accountDeviceLabel(AccountDevice? source) {
     if (source == null) return directoryReady ? '已移除的设备' : '远端设备';
-    final duplicate =
-        source.name == '本机' ||
-        accountDevices.any((d) => d.id != source.id && d.name == source.name);
-    if (!duplicate) return source.name;
-    final suffix = source.id.length > 6 ? source.id.substring(0, 6) : source.id;
+    final others = accountDevices.where(
+      (d) => d.id != source.id && d.name == source.name,
+    );
+    if (source.name != '本机' && source.name != device && others.isEmpty) {
+      return source.name;
+    }
+    var length = source.id.length.clamp(0, 6);
+    while (length < source.id.length &&
+        others.any((d) => d.id.startsWith(source.id.substring(0, length)))) {
+      length++;
+    }
+    final suffix = source.id.substring(0, length);
     return '${source.name} · $suffix';
   }
 
   bool memberOnline(String id) {
     if (!online) return false;
     if (id.startsWith('remote/')) {
-      return directoryReady && _source(id)?.online == true;
+      return directoryReady && _source(id)?.reachable() == true;
     }
     return group?.homeDeviceId.isNotEmpty != true ||
         findAgent(id)?.hiddenFromAccount == false;
   }
 
-  String memberStatus(String id) {
+  String memberStatus(String id, {bool showHostBusy = true}) {
     if (id.startsWith('remote/') && online) {
       if (!directoryReady) return '待同步';
       final device = _source(id);
-      if (device?.activity == DeviceActivity.ACTIVITY_SUSPENDING) return '休眠';
-      if (device?.online == true &&
+      if (device?.sleeping() == true) return '休眠';
+      if (showHostBusy &&
+          device?.reachable() == true &&
           device?.activity == DeviceActivity.ACTIVITY_BUSY) {
         return '忙碌';
       }
@@ -174,13 +184,25 @@ class WorkspaceController extends ChangeNotifier {
     return '$count 台设备';
   }
 
+  AccountDevice? get groupHome =>
+      accountDevices.where((d) => d.id == group?.homeDeviceId).firstOrNull;
+
+  String get groupPauseReason {
+    if (group?.archived == true) return '此群已归档，不能继续发送';
+    if (!online) return '本机 Harness 未连接，草稿会暂存在窗口中';
+    if (!directoryReady) return '设备目录重连中，草稿会保留，恢复后请手动发送';
+    final host = groupHome;
+    if (host == null) return '暂时找不到建群设备，发言与新目标已暂停';
+    final reason = host.sleeping() ? '已报告休眠' : '离线';
+    return '建群设备「${accountDeviceLabel(host)}」$reason，发言与新目标已暂停，草稿会保留';
+  }
+
   bool get canPostGroup =>
       group != null &&
       !group!.archived &&
       online &&
       (group!.homeDeviceId.isEmpty || directoryReady) &&
-      (!isGroupGuest ||
-          accountDevices.any((d) => d.id == group!.homeDeviceId && d.online));
+      (!isGroupGuest || groupHome?.reachable() == true);
   bool get canCreateGroup =>
       book.agents.isNotEmpty ||
       (directoryReady && accountDevices.any((d) => d.agents.isNotEmpty));

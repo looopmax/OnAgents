@@ -5,7 +5,7 @@ import json
 import re
 import unittest
 
-from build_progress import DOCS, SLOT, render, with_checklist_counts, with_stage_counts
+from build_progress import DOCS, SLOT, render, with_build_log, with_checklist_counts, with_stage_counts
 from client_config import client_version
 
 
@@ -33,13 +33,37 @@ class ProgressTests(unittest.TestCase):
         version, build = client_version()
         changed = self.tasks.replace('data-base="done"', 'data-base="open"', 1)
         adjusted = with_checklist_counts(changed)
-        guide = with_stage_counts(self.guide.replace(f"{version}+{build}", "0.0.0+0"), adjusted)
+        # Change only header/footer labels, never the archived build IDs.
+        old_labels = self.guide.replace(f"data-build>{version}+{build}", "data-build>0.0.0+0")
+        guide = with_stage_counts(old_labels, adjusted)
         self.assertEqual(guide.count(f"<span data-build>{version}+{build}</span>"), 2)
         self.assertIn(f"已完成 <b>{finished-1} / {total}</b>", guide)
         self.assertIn(f"共 {total} 项，{total-finished+1} 项未完成", adjusted)
         self.assertTrue(adjusted == with_checklist_counts(adjusted))
         with self.assertRaises(ValueError):
             with_stage_counts(self.guide.replace("#state-verify", "#state-open"), self.tasks)
+
+    def test_build_log_freezes_prior_releases_and_coalesces_current_edits(self):
+        def history(html):
+            return json.loads(re.search(
+                r'<script id="build-log" type="application/json">([^<]+)</script>', html
+            )[1])
+        version, build = client_version()
+        before = history(self.guide)
+        self.assertEqual(before[0][0], f"{version}+{build}")
+        self.assertEqual(before[0][4], self.tasks.count('data-base="done"'))
+        self.assertEqual(before[0][5], self.tasks.count('<article class="task"'))
+        self.assertEqual(len({r[0] for r in before}), len(before))
+        next_build = f"{version}+{int(build) + 1}"
+        added = with_build_log(self.guide, next_build, 7, 10)
+        self.assertEqual(history(added)[1:], before)
+        updated = with_build_log(added, next_build, 8, 10)
+        self.assertEqual(history(updated)[1:], before)
+        self.assertEqual(history(updated)[0][-2:], [8, 10])
+        self.assertTrue(updated == with_build_log(updated, next_build, 8, 10))
+        for name, count in [('0.0.0+0', 8), (next_build, 11), ('#', 1)]:
+            with self.assertRaises(ValueError):
+                with_build_log(self.guide, name, count, 10)
 
     def test_bundle_includes_current_checklist_and_images(self):
         bundle = render()

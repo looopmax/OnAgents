@@ -62,6 +62,7 @@ Future<void> fonts() async {
     ('Roboto', env['OA_TEST_FONT']),
     ('Noto Sans CJK SC', env['OA_TEST_FONT']),
     ('monospace', env['OA_TEST_MONO']),
+    ('MaterialIcons', env['OA_TEST_MATERIAL_ICONS']),
     ('packages/lucide_icons/Lucide', env['OA_TEST_ICONS']),
   ]) {
     if (path != null) {

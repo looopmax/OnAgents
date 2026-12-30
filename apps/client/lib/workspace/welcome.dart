@@ -148,7 +148,7 @@ class WorkspaceWelcome extends StatelessWidget {
           Dot(online ? teal : muted, size: 7),
           const SizedBox(width: 5),
           Text(
-            state.memberStatus(id),
+            state.memberStatus(id, showHostBusy: false),
             style: type(12, color: online ? teal : muted),
           ),
           const SizedBox(width: 5),

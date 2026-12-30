@@ -1,5 +1,27 @@
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+/// The Harness decides whether a route is online. A cached observation can
+/// expire before the next snapshot, e.g. while the client is suspended.
+/// Match Roster::view in crates/mail, never make a disconnected peer online.
+extension AccountPresence on AccountDevice {
+  bool get _suspending => activity == DeviceActivity.ACTIVITY_SUSPENDING;
+
+  int? get presenceExpiresAt => lastSeenAt == 0 || (!online && !_suspending)
+      ? null
+      : lastSeenAt + (_suspending ? 900 : 50) + 1;
+
+  bool _current(int? at) {
+    // Legacy snapshots do not carry timestamps. Keep the Host's decision.
+    if (lastSeenAt == 0) return true;
+    final now = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final until = presenceExpiresAt;
+    return until != null && now >= lastSeenAt - 10 && now < until;
+  }
+
+  bool reachable([int? at]) => online && !_suspending && _current(at);
+  bool sleeping([int? at]) => _suspending && _current(at);
+}
+
 /// A paired route and an account route can point to the same Host. Keep
 /// their permissions and reachability separate even when sharing a row.
 class WorkspaceDevice {
@@ -79,6 +101,7 @@ class WorkspaceDevice {
         if (agent.id.isNotEmpty) agents.putIfAbsent(agent.id, () => agent);
       }
     }
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return [
       for (final id in {...paired.keys, ...devices.keys})
         WorkspaceDevice._(
@@ -87,12 +110,12 @@ class WorkspaceDevice {
           agents: profiles[id]?.values.toList() ?? const [],
           directOnline: connected && paired[id]?.online == true,
           accountOnline:
-              connected && directoryReady && devices[id]?.online == true,
-          syncPending: connected && devices.containsKey(id) && !directoryReady,
-          sleepReported:
               connected &&
               directoryReady &&
-              devices[id]?.activity == DeviceActivity.ACTIVITY_SUSPENDING,
+              devices[id]?.reachable(now) == true,
+          syncPending: connected && devices.containsKey(id) && !directoryReady,
+          sleepReported:
+              connected && directoryReady && devices[id]?.sleeping(now) == true,
         ),
     ];
   }
