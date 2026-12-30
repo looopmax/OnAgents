@@ -848,7 +848,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本机 0009 和 0010 两套隔离数据库均已验证，九张旧表未新增任务或信封。断线、丢回执、重启、301 秒过期及撤销检查通过。客户端可区分本机排队与对端已接收。还需线上真机确认。</p><p><b>验收</b>断线、重启、丢失回执和更换账号后，账号库不写入任务或信封，原设备保留队列，接收端不重复执行。</p>
+      <p><b>现状</b>官方 Realtime v2.190.20 与 PostgreSQL 17 隔离实测。两台 Linux Harness 完成共享和接续，九张历史表无新增，Realtime 消息表零插入。移动控制端通过发现、私聊和建群。还需真人账号与公网验收。</p><p><b>验收</b>断线、重启、丢失回执和更换账号后，账号库不写入任务或信封，原设备保留队列，接收端不重复执行。</p>
       <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/supabase/pending/README.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1674,7 +1674,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-PLAT-01">验证 Linux 长时间运行与窗口恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux x64 +20 在有无 D-Bus 两种环境下通过启动竞争、窗口恢复、客户端冻结、进程退出和 Harness 重连验证。长期运行仍需观察。</p><p><b>验收</b>用完整包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
+      <p><b>现状</b>Linux +26 已通过 X11 下有无 D-Bus 的单例启动、最小化恢复、冻结及终止客户端、独立 Harness 重连和恢复。Wayland 与真机睡眠尚待验收。</p><p><b>验收</b>用完整包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
       <div class="sources"><span class="id">PLAT-01</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
