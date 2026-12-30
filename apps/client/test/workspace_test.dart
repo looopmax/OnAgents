@@ -987,6 +987,30 @@ void main() {
     },
   );
 
+  testWidgets(
+    'sync settings explain local drafts, relay, direct transport and task sync',
+    (t) async {
+      final link = _ChatLink();
+      await _start(t, link, size: const Size(390, 780));
+      await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('会话与同步').first);
+      expect(find.textContaining('未发送的草稿不会自动投递'), findsOneWidget);
+      expect(find.text('加密中继'), findsNWidgets(2));
+      expect(find.text('设备直连'), findsOneWidget);
+      await t.ensureVisible(find.text('模型调用'));
+      await t.pumpAndSettle();
+      expect(find.text('同账号可见'), findsOneWidget);
+      expect(find.text('云端同步'), findsOneWidget);
+      expect(find.textContaining('内容可能包含正文'), findsOneWidget);
+      expect(find.textContaining('获准的资料摘录'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
   testWidgets('account device rows fit the narrow navigation drawer', (
     t,
   ) async {

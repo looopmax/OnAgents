@@ -56,7 +56,13 @@ enum SettingsSection {
     '了解智能体可以使用哪些资料',
     '文件 权限 访问范围 开放',
   ),
-  sync('数据与隐私', '会话与同步', LucideIcons.refreshCw, '了解消息的保存和传输范围', '聊天记录 私聊 直连'),
+  sync(
+    '数据与隐私',
+    '会话与同步',
+    LucideIcons.refreshCw,
+    '查看哪些内容保存在设备上，哪些会发送到其他地方',
+    '聊天记录 草稿 私聊 直连 账号目录 中继 任务同步 云端',
+  ),
   storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
 
   const SettingsSection(
@@ -729,11 +735,40 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
-          const SettingsBlock('资料去向', [
-            SettingsRow('草稿和本机对话', '按账户和会话分别保存在当前设备。', value: '仅本机'),
-            SettingsRow('远端私聊', '消息发送给所选智能体的设备，执行端保留最近八轮问答。', value: '加密中继'),
-            SettingsRow('跨设备群组', '参与设备接收加入后的群消息。私聊记录不进入群聊上下文。', value: '加密中继'),
-            SettingsRow('手工配对', '向已关联的设备提交请求。由对方确认执行和回传。', value: '设备直连'),
+          const SettingsBlock('工作台', [
+            SettingsRow(
+              '草稿和聊天记录',
+              '按账户和会话保存在本机。退出登录后仍保留，未发送的草稿不会自动投递。',
+              value: '本机保存',
+            ),
+            SettingsRow(
+              '远端私聊',
+              '将发出的消息交给智能体所在设备。执行端保留最近八轮已完成的问答。',
+              value: '加密中继',
+            ),
+            SettingsRow(
+              '跨设备群组',
+              '成员设备接收加入后的群消息和已确认共享的资料。私聊记录不会放进群聊上下文。',
+              value: '加密中继',
+            ),
+            SettingsRow('已配对设备', '开放成员后可向对方提交任务，由对方确认执行和回传。', value: '设备直连'),
+          ]),
+          const SettingsBlock('账号与服务', [
+            SettingsRow(
+              '同账号目录',
+              '同步设备名称、系统、连接信息和开放的智能体名称。关闭成员可见性会将其从目录移除，保留既有记录。',
+              value: '同账号可见',
+            ),
+            SettingsRow(
+              '任务与记录',
+              '桌面设备会把任务会话、事件和记忆同步到账号服务，内容可能包含正文。',
+              value: '云端同步',
+            ),
+            SettingsRow(
+              '模型调用',
+              '本地模型在执行设备上处理。使用模型接口时，指令、上下文和获准的资料摘录可能发送给所选服务。',
+              value: '按模型设置',
+            ),
           ]),
         ];
       case SettingsSection.storage:

@@ -18,7 +18,11 @@ import secrets
 import threading
 import time
 import uuid
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
+
+if TYPE_CHECKING:
+    from account_audit import AccountAudit
 
 
 ANON_KEY = "sb_publishable_local_fixture"
@@ -36,7 +40,8 @@ class AccountFixture:
     The server binds only to 127.0.0.1 and chooses an ephemeral port.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, audit: AccountAudit | None = None) -> None:
+        self._audit = audit
         self._lock = threading.RLock()
         self._users: dict[str, dict[str, object]] = {}
         self._tokens: dict[str, str] = {}  # access token -> owner key
@@ -149,6 +154,9 @@ class AccountFixture:
                 if len(parts) != 3 or parts[:2] != ["rest", "v1"]:
                     return self._reply({"message": "not found"}, 404)
                 table = parts[2]
+                body = self._body() if method in ("POST", "PATCH") else None
+                if fixture._audit:
+                    fixture._audit.observe(method, self.path, body)
                 if method == "GET" and table == "agents" and fixture.directory_offline:
                     return self._reply({"message": "directory unavailable"}, 503)
                 if table == "relay_envelopes":
@@ -180,7 +188,6 @@ class AccountFixture:
                     if method == "POST":
                         if table == "relay_envelopes":
                             return self._reply({"message": "relay mailbox is write-only through coordinator"}, 405)
-                        body = self._body()
                         payloads = body if isinstance(body, list) else [body]
                         if any(not isinstance(row, dict) for row in payloads):
                             return self._reply({"message": "object body required"}, 400)
@@ -237,7 +244,6 @@ class AccountFixture:
                     if table == "relay_envelopes":
                         return self._reply({"message": "relay mailbox is immutable"}, 405)
                     if method == "PATCH":
-                        body = self._body()
                         if not isinstance(body, dict):
                             return self._reply({"message": "object body required"}, 400)
                         if body.get("user_id") not in (None, user_id):
@@ -301,6 +307,8 @@ class AccountFixture:
                 if owner is None:
                     return self._reply({"ok": False, "code": "UNAUTHORIZED"}, 401)
                 body = self._body()
+                if fixture._audit:
+                    fixture._audit.observe("POST", self.path, body)
                 if not isinstance(body, dict) or body.get("action") != "relay.push":
                     return self._reply({"ok": False, "code": "INVALID_INPUT"}, 400)
                 from_id, to_id = body.get("from_device_id"), body.get("to_device_id")

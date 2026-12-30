@@ -384,6 +384,25 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  removing a device hides its profiles and blocks new sends while preserving history',
     );
+    final audit = await control({'action': 'account_audit'}) as Map;
+    final observed = (audit['observed'] as List).cast<String>().toSet();
+    check(
+      observed.containsAll({
+        'device',
+        'published name',
+        'withdrawal',
+        'agent-chat-v1',
+        'agent-group-v1',
+      }),
+      'missing account request coverage: $observed',
+    );
+    check(
+      (audit['violations'] as List).isEmpty,
+      'unexpected plaintext at account service: ${audit["violations"]}',
+    );
+    log(
+      'PASS  account requests contain public profile updates and sealed chat envelopes without local-only markers',
+    );
   } finally {
     await process.stdin.close();
     await input.cancel();
@@ -654,6 +673,14 @@ Future<void> sharedGroup(
     'PASS  A and B see the same group, B responded with group-only history, C sees no group',
   );
   await control({'action': 'configure', 'host': 'A'});
+  // Writing the test provider file and the Host's periodic reload are
+  // separate events. Do not ask A to infer until it advertises readiness.
+  await until<bool>('Host A provider loaded', () async {
+    final status = await a.transport.request(
+      Command(version: protocolVersion, operation: Operation.SYNC),
+    );
+    return status.snapshot.apiDefault && status.snapshot.apiReady ? true : null;
+  });
   await a.draft(thread, '本机草稿');
   await control({'action': 'replay', 'kind': 'agent-group-v1'});
   final guestPost = b.newId();
@@ -669,14 +696,20 @@ Future<void> sharedGroup(
   );
   await b.send(thread, 'B 也可以提问', target: atARoute, id: guestPost);
   final guests = await Future.wait([rows(a, 5), rows(b, 5)]);
+  check(guests.first.draft == '本机草稿', 'guest post overwrote the home draft');
+  final homeReply = guests.first.messages.last;
+  final guestReply = guests.last.messages.last;
   check(
-    guests.first.draft == '本机草稿' &&
-        guests.first.messages.last.author == 'writer' &&
-        guests.last.messages.last.author == atARoute &&
-        guests.last.messages.last.text == 'A · 第 1 次回复' &&
-        await control({'action': 'inferences', 'host': 'A'}) == 1,
-    'guest post did not reach A exactly once',
+    homeReply.author == 'writer' && guestReply.author == atARoute,
+    'guest post replied from the wrong member',
   );
+  check(
+    homeReply.state == ChatState.POSTED && guestReply.state == ChatState.POSTED,
+    'guest reply states: ${homeReply.state} / ${guestReply.state}',
+  );
+  final calls = await control({'action': 'inferences', 'host': 'A'});
+  check(calls == 1, 'expected exactly one inference on A, got $calls');
+  check(guestReply.text == 'A · 第 1 次回复', 'unexpected response on B');
   check(
     guests.first.messages.map((m) => m.text).join('|') ==
         guests.last.messages.map((m) => m.text).join('|'),

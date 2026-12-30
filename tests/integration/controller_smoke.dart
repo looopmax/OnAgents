@@ -190,6 +190,46 @@ Future<void> main(List<String> args) async {
     }, seconds: 80);
     log('PASS  encrypted turn from the mobile ABI executed on Host B');
     await client.draft(editor, '未发送的草稿');
+    await response({'action': 'directory_offline', 'offline': true});
+    try {
+      await until<bool>('foreground directory paused', () async {
+        final view = await client.read(editor);
+        final dir = view.accountDirectory;
+        if (!dir.syncPaused) return null;
+        check(
+          !dir.ready &&
+              dir.devices.length == 2 &&
+              dir.devices.every(
+                (d) => !d.online && d.agents.length == 1 && d.lastSeenAt > 0,
+              ),
+          'stale peers still online or hidden',
+        );
+        check(
+          view.draft == '未发送的草稿' && view.messages.length == 2,
+          'local data lost',
+        );
+        return true;
+      });
+      var blocked = false;
+      try {
+        await client.send(editor, '未发送的草稿', id: client.newId());
+      } on ChatFailure {
+        blocked = true;
+      }
+      check(blocked, 'offline controller accepted a send');
+    } finally {
+      await response({'action': 'directory_offline', 'offline': false});
+    }
+    final online = await directory(client, 2);
+    check(
+      online.localDeviceId == roster.localDeviceId &&
+          (await client.read(editor)).draft == '未发送的草稿' &&
+          await response({'action': 'inferences', 'host': 'B'}) == 1,
+      'account directory reconnected as a new device or auto-sent draft',
+    );
+    log(
+      'PASS  native controller pauses stale routes, keeps history and draft, recovers without auto-send',
+    );
     await port.suspend();
     var refused = false;
     try {
@@ -307,6 +347,16 @@ Future<void> main(List<String> args) async {
     );
     log(
       'PASS  switching accounts rejects old conversations and restores the correct workspace',
+    );
+    final audit = await response({'action': 'account_audit'}) as Map;
+    final observed = (audit['observed'] as List).cast<String>().toSet();
+    check(
+      observed.containsAll({'device', 'agent-chat-v1', 'agent-group-v1'}) &&
+          (audit['violations'] as List).isEmpty,
+      'unexpected foreground account data: $audit',
+    );
+    log(
+      'PASS  foreground account requests exclude draft, credential, prompt and message markers',
     );
   } finally {
     await port.dispose();

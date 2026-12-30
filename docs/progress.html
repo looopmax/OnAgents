@@ -264,7 +264,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     </div>
     <div id="content">
 <article id="stage-1">
-  <header><span>阶段 01</span><em class="status s1">待双端实测</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 15 / 25 项</span>查看待办 ↗</a></header>
+  <header><span>阶段 01</span><em class="status s1">待双端实测</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 16 / 25 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">用同一 GitHub 账号登录两台设备</h2>
   <p class="intro">模拟器上的 GitHub 登录已通过。三个独立 Linux Host 接入本机模拟服务，验证了同名成员、账号隔离、可见性和断网恢复。两台真机使用同一 GitHub 账号的验证仍待完成。</p>
   <div class="pair">
@@ -278,7 +278,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <h2 tabindex="-1">从设备 A 问，设备 B 回答</h2>
   <p class="intro">A 直接选中 B 的智能体。请求限定账号、来源和目标，运行模型的是 B。A 无需模型，也不能读出 B 的密钥或私有指令。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>让 B 使用本地 Qwen3-1.7B 生成并向 A 返回回答。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>使用 +10 交付包，B 用本地 Qwen3-1.7B 回答 A。外部模型调用为零，账号与中继由本机模拟。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li></ol></div>
     <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">桌面私聊</button><button type="button" data-photo="1" aria-pressed="false">手机私聊</button><button type="button" data-photo="2" aria-pressed="false">目录中断</button><button type="button" data-photo="3" aria-pressed="false">恢复连接</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看桌面私聊"><img src="screenshots/workspace-account-private.png" alt="桌面端选中远端智能体并收到它的回复。"></button><figcaption>桌面端选中远端智能体并收到它的回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机私聊"><img src="screenshots/workspace-android-private.png" alt="Android 控制端向电脑上的成员提问。"></button><figcaption>Android 控制端向电脑上的成员提问。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看目录中断"><img src="screenshots/directory-paused.png" alt="设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。"></button><figcaption>设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看恢复连接"><img src="screenshots/directory-restored.png" alt="目录恢复后仍是原来的私聊，草稿等待用户发送。"></button><figcaption>目录恢复后仍是原来的私聊，草稿等待用户发送。</figcaption></figure></div></div>
   </div>
   <aside><strong>验收边界</strong><span>还需在不同公网的两台真实设备上核对身份、消息顺序、断线补收和取消。当前账号私聊依赖加密信封中继。</span></aside>
@@ -308,10 +308,10 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <h2 tabindex="-1">让智能体提出问题，由用户决定授权</h2>
   <p class="intro">模型可以生成受限问题和选项。用户确认后，本机 Harness 校验一次性文件授权。下一目标可以引用当前群版本最近三次成功目标的摘要。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>验证必填、选项范围、跳过提问与过期表单。</li><li>检查文件、账号与群版本。替换文件、取消或重放请求时不得再次读取。</li><li>两台 Linux Host 使用本地模型，根据确认的内容完成目标。执行材料清理后可预览新摘要。</li></ol></div>
-    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">AI 提问</button><button type="button" data-photo="1" aria-pressed="false">一次授权</button><button type="button" data-photo="2" aria-pressed="false">群内记忆</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看AI 提问"><img src="screenshots/workspace-account-questions.png" alt="本机模型生成面向受众和文案风格的确认表单。"></button><figcaption>本机模型生成面向受众和文案风格的确认表单。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看一次授权"><img src="screenshots/workspace-account-approval.png" alt="读取前核对文件、参与成员和设备。"></button><figcaption>读取前核对文件、参与成员和设备。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内记忆"><img src="screenshots/workspace-account-recall.png" alt="下一目标可选用同一群的历史成果摘要。"></button><figcaption>下一目标可选用同一群的历史成果摘要。</figcaption></figure></div></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>验证必填、选项范围、跳过提问与过期表单。</li><li>检查文件、账号与群版本。替换文件、取消或重放请求时不得再次读取。</li><li>检查模拟账号服务收到的请求，未发现预设的草稿、私有指令、路径或接口密钥标记。</li><li>两台 Linux Host 使用本地模型，根据确认的内容完成目标。执行材料清理后可预览新摘要。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">AI 提问</button><button type="button" data-photo="1" aria-pressed="false">一次授权</button><button type="button" data-photo="2" aria-pressed="false">群内记忆</button><button type="button" data-photo="3" aria-pressed="false">会话与同步</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看AI 提问"><img src="screenshots/workspace-account-questions.png" alt="本机模型生成面向受众和文案风格的确认表单。"></button><figcaption>本机模型生成面向受众和文案风格的确认表单。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看一次授权"><img src="screenshots/workspace-account-approval.png" alt="读取前核对文件、参与成员和设备。"></button><figcaption>读取前核对文件、参与成员和设备。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内记忆"><img src="screenshots/workspace-account-recall.png" alt="下一目标可选用同一群的历史成果摘要。"></button><figcaption>下一目标可选用同一群的历史成果摘要。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看数据去向"><img src="screenshots/data-boundaries.png" alt="设置中的会话与同步页面说明了各类资料的使用范围。"></button><figcaption>在「设置 → 会话与同步」查看本机保存、设备直连、账号同步和模型调用的范围。</figcaption></figure></div></div>
   </div>
-  <aside><strong>验收边界</strong><span>现有资料工具限建群设备上的文本读取。摘录可发送给参与成员和它们配置的模型。写入、命令、浏览器工具及通用审批仍未开放。</span></aside>
+  <aside><strong>数据去向</strong><span>用户确认的摘录可发送给参与成员和它们配置的模型。工作台私聊与群聊使用加密中继。桌面「任务与记录」的云端同步可能包含正文。通用写入、命令和浏览器工具仍未开放。</span></aside>
 </article>
 <article id="stage-6">
   <header><span>阶段 06</span><em class="status s6">部分平台已运行</em><a class="stage-tasks" href="todo.html#stage-6" target="_blank" rel="noopener"><span>已完成 3 / 13 项</span>查看待办 ↗</a></header>
@@ -326,22 +326,24 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 <article id="stage-7">
   <header><span>阶段 07</span><em class="status s7">尚未发布</em><a class="stage-tasks" href="todo.html#stage-7" target="_blank" rel="noopener"><span>已完成 3 / 17 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
-  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 使用临时测试密钥验证升级，不具备生产签名。</p>
+  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +10 与 +9 签名不同，请使用新模拟器，保留原有登录环境。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0007，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在临时工作区完成 +8 → +9 → +8，回滚后重复安装 +9 被拒绝。</li><li>Android 三种架构通过签名检查，模拟器验证同签升级、异签拒绝与降级拦截。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0007，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在隔离工作区完成 +9 → +10 → +9，回滚后重复安装 +10 被拒绝。</li><li>Android +10 三种架构通过签名检查。此前的 +8、+9 在模拟器上验证了同签升级、异签拒绝和降级拦截。</li></ol></div>
     <div class="results">
   <h3>各项最近一次验证</h3>
   <dl>
     <div><dt>Rust 工作区</dt><dd>248 项通过</dd></div>
-    <div><dt>Dart 与 Flutter</dt><dd>222 项通过</dd></div>
+    <div><dt>Dart 与 Flutter</dt><dd>223 项通过</dd></div>
+    <div><dt>三个 Host 联调</dt><dd>18 项通过</dd></div>
+    <div><dt>移动端桥接联调</dt><dd>8 项通过</dd></div>
     <div><dt>数据库权限</dt><dd>115 项通过</dd></div>
     <div><dt>Linux 更新工具</dt><dd>12 项通过</dd></div>
     <div><dt>Android 签名检查</dt><dd>3 个架构</dd></div>
   </dl>
-  <p>另有 3 项 Rust 测试跳过。三个独立 Linux Host 通过 17 个联调场景。数据库和签名数据按各自最近一次验证记录列出。</p>
+  <p>另有 3 项 Rust 测试跳过。已用独立工作区和模拟账号服务验证目录异常、自动重连、草稿保留与账号隔离。</p>
 </div>
   </div>
-  <aside><strong>验收边界</strong><span>线上仍启用邮箱登录。0006、0007 与配套函数待部署。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
+  <aside><strong>验收边界</strong><span>上次核对时线上仍启用邮箱登录。0006、0007 与配套函数的线上部署待核验。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
 </article>
       <div class="pager"><button id="before" type="button">上一阶段</button><button id="after" type="button">下一阶段</button></div>
     </div>
@@ -350,6 +352,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     <span>OnAgents　·　main　·　内测构建 0.6.0+10</span>
     <div class="footnav">
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md" target="_blank" rel="noreferrer noopener">复验步骤 ↗</a>
+      <a href="https://github.com/looopmax/OnAgents/blob/main/docs/data-boundaries.md" target="_blank" rel="noreferrer noopener">数据去向 ↗</a>
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md" target="_blank" rel="noreferrer noopener">发布条件 ↗</a>
       <a href="#stage-1" id="home">回到登录</a>
     </div>

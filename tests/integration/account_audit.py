@@ -1,0 +1,62 @@
+"""Observe only the local fixture's directory and coordinator requests.
+
+Keep synthetic markers in memory, report only flags and category labels.
+Do not log request bodies or inspect authorization headers.
+The inference server is a separate destination with different allowed data.
+"""
+
+from base64 import b64decode
+import binascii
+import json
+import threading
+from urllib.parse import unquote_plus, urlsplit
+
+
+class AccountAudit:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._private: dict[bytes, str] = {}
+        self._violations: set[str] = set()
+        self._observed: set[str] = set()
+
+    def protect(self, label: str, marker: str) -> None:
+        if not marker:
+            raise ValueError("An audit marker cannot be empty")
+        with self._lock:
+            self._private[marker.encode()] = label
+
+    def observe(self, method: str, target: str, body: object) -> None:
+        path = urlsplit(target).path
+        request = unquote_plus(target) + '\n' + json.dumps(body, ensure_ascii=False)
+        samples = [request.encode()]
+        with self._lock:
+            if method == "POST" and path == "/rest/v1/devices":
+                self._observed.add("device")
+            if method == "POST" and path == "/rest/v1/agents":
+                for row in body if isinstance(body, list) else [body]:
+                    if not isinstance(row, dict):
+                        continue
+                    if set(row) - {"id", "user_id", "device_id", "agent_key", "name", "workspace_id", "created_at"}:
+                        self._violations.add("unexpected agent field")
+                    if row.get("name") == "远端编辑":
+                        self._observed.add("published name")
+                    if row.get("workspace_id") == "retired":
+                        self._observed.add("withdrawal")
+            if isinstance(body, dict) and body.get("action") == "relay.push":
+                # Encoding alone must not hide cleartext from the check.
+                try:
+                    payload = b64decode(body.get("payload_b64", ""), validate=True)
+                except (binascii.Error, TypeError, ValueError):
+                    payload = b""
+                if not payload:
+                    self._violations.add("invalid envelope")
+                elif body.get("kind") in ("agent-chat-v1", "agent-group-v1"):
+                    self._observed.add(body["kind"])
+                samples.append(payload)
+            for marker, label in self._private.items():
+                if any(marker in sample for sample in samples):
+                    self._violations.add(label)
+
+    def report(self) -> dict[str, list[str]]:
+        with self._lock:
+            return {"observed": sorted(self._observed), "violations": sorted(self._violations)}

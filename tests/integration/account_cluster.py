@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 
+from account_audit import AccountAudit
 from account_fixture import AccountFixture
 from inference_fixture import InferenceFixture
 
@@ -25,10 +26,29 @@ def stop(child):
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    audit = AccountAudit()
+    for category, marker in (
+        ("agent instructions", "仅供本机使用的指令"),
+        ("hidden name", "未公开的名称"),
+        ("private message", "松果"),
+        ("group message", "蓝鹭"),
+        ("group draft", "本机草稿"),
+        ("mobile draft", "未发送的草稿"),
+        ("mobile message", "检查这个测试句子"),
+        ("offline draft", "暂时断网，等我确认后再发"),
+    ):
+        audit.protect(category, marker)
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \
-            AccountFixture() as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
+            AccountFixture(audit) as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
         homes = {name: Path(tmp) / name for name in ("A", "B", "C")}
         sessions, sockets, processes = {}, {}, {}
+        audit.protect("local path", tmp)
+        audit.protect("provider endpoint", ai.url)
+
+        def configure(name):
+            config = ai.configure(homes[name], name)
+            audit.protect("provider credential", json.loads(config.read_text())["api_key"])
+
         model = os.environ.get("ONAGENTS_TEST_GGUF")
         if model:
             destination = homes["B"] / ".local/share/onagents"
@@ -38,7 +58,7 @@ def main():
             provider.write_text(json.dumps({"mode": "local_gguf"}))
             provider.chmod(0o600)
         else:
-            ai.configure(homes["B"], "B")
+            configure("B")
 
         def start(name):
             home = homes[name]
@@ -79,7 +99,7 @@ def main():
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
             elif action == "configure":
-                ai.configure(homes[request["host"]], request["host"])
+                configure(request["host"])
                 result = True
             elif action == "hold":
                 ai.release.clear()
@@ -95,6 +115,8 @@ def main():
                 Path(sockets[name]).unlink(missing_ok=True)
                 start(name)
                 result = True
+            elif action == "account_audit":
+                result = audit.report()
             elif action == "directory_offline":
                 fx.directory_offline = request["offline"]
                 result = True
@@ -104,12 +126,9 @@ def main():
                 result = ai.last_texts(request.get("host", "B"))
             elif action == "inference-at":
                 result = ai.texts_at(request.get("host", "B"), request["request"])
-            elif action == "create-review-file":
+            elif action in ("create-review-file", "replace-review-file"):
                 path = homes["A"] / "review-evidence.txt"
-                path.write_text(request["contents"], encoding="utf-8")
-                result = str(path)
-            elif action == "replace-review-file":
-                path = homes["A"] / "review-evidence.txt"
+                audit.protect("file content", request["contents"].splitlines()[0])
                 path.write_text(request["contents"], encoding="utf-8")
                 result = str(path)
             elif action == "revoke":
