@@ -334,7 +334,7 @@ Future<void> main(List<String> args) async {
       if (!(await c.read('')).groups.any((g) => g.id == 'foreground')) {
         return null;
       }
-      final v = await c.read(thread);
+      final v = await c.read(thread, visibleThrough: 0);
       if (v.pending != 0 ||
           v.messages.length < rows ||
           (goal && v.goal.state != GoalState.GOAL_SUCCEEDED)) {
@@ -349,10 +349,28 @@ Future<void> main(List<String> args) async {
     }, seconds: 115);
     final posted = await complete(client, 2);
     check(posted.messages.last.text == 'B · 第 2 次回复', 'incorrect mention');
-    await complete(a, 2);
-    await complete(b, 2);
+    final onA = await complete(a, 2);
+    final onB = await complete(b, 2);
+    check(
+      posted.unread[thread] == 1 &&
+          onA.unread[thread] == 2 &&
+          onB.unread[thread] == 2,
+      'expected independent unread counts before reading',
+    );
     log(
       'PASS  controller created an all-remote group and mentioned B, both Hosts saw the transcript',
+    );
+    await a.read(thread, visibleThrough: onA.messages.last.sequence);
+    await until<bool>('A read to controller and B', () async {
+      final home = await client.read('');
+      final other = await b.read('');
+      return !home.unread.containsKey(thread) &&
+              !other.unread.containsKey(thread)
+          ? true
+          : null;
+    }, seconds: 100);
+    log(
+      'PASS  group read on A reached the mobile home and B without triggering inference',
     );
     await client.request(
       ConversationCommand(

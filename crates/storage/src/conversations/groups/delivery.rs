@@ -9,8 +9,10 @@ pub(super) struct Frame {
     pub group: String,
     #[prost(uint64, tag = "2")]
     pub position: u64,
-    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9")]
+    #[prost(oneof = "Event", tags = "3,4,5,6,7,8,9,10")]
     pub event: Option<Event>,
+    #[prost(bool, tag = "11")]
+    pub supports_reads: bool,
 }
 
 #[derive(Clone, prost::Oneof)]
@@ -29,6 +31,9 @@ pub(super) enum Event {
     Rejected(String),
     #[prost(message, tag = "9")]
     Progress(ChatGoal),
+    // Control frames never occupy slots in a v1 transcript.
+    #[prost(message, tag = "10")]
+    Read(reading::Receipt),
 }
 
 #[derive(Clone, Message)]
@@ -53,11 +58,21 @@ pub(super) struct Post {
     pub goal: bool,
 }
 
-fn encode(thread: &str, position: u64, event: Event) -> Result<Vec<u8>, String> {
+pub(super) fn encode(thread: &str, position: u64, event: Event) -> Result<Vec<u8>, String> {
+    encode_stream(thread, position, event, true)
+}
+
+fn encode_stream(
+    thread: &str,
+    position: u64,
+    event: Event,
+    supports_reads: bool,
+) -> Result<Vec<u8>, String> {
     Ok(Frame {
         group: thread.strip_prefix("group/").ok_or(INVALID)?.into(),
         position,
         event: Some(event),
+        supports_reads,
     }
     .encode_to_vec())
 }
@@ -80,7 +95,7 @@ pub(super) fn announce(
     thread: &str,
     peer: &str,
     event: Event,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let position: u64 = conn
         .query_row(
             "INSERT INTO group_stream VALUES(?,?,?,1)
@@ -95,7 +110,7 @@ pub(super) fn announce(
         params![owner, thread, peer, position, payload],
     )
     .map_err(db)?;
-    Ok(())
+    Ok(position)
 }
 
 pub(super) fn retry(conn: &Connection, owner: &str, ctx: &GroupDirectory) -> Result<(), String> {
@@ -140,13 +155,22 @@ pub(super) fn confirm(
     thread: &str,
     peer: &str,
     position: u64,
+    supports_reads: bool,
 ) -> Result<(), String> {
-    conn.execute(
-        "DELETE FROM group_delivery WHERE owner=?1 AND thread=?2 AND peer=?3 AND position<=?4
+    let removed = conn
+        .execute(
+            "DELETE FROM group_delivery WHERE owner=?1 AND thread=?2 AND peer=?3 AND position<=?4
         AND ?4<=(SELECT sent FROM group_stream WHERE owner=?1 AND thread=?2 AND peer=?3)",
-        params![owner, thread, peer, position],
-    )
-    .map_err(db)?;
+            params![owner, thread, peer, position],
+        )
+        .map_err(db)?;
+    if removed > 0 {
+        if supports_reads {
+            reading::eligible(conn, owner, thread, peer, position)?;
+        } else {
+            reading::unsupported(conn, owner, thread, peer, position)?;
+        }
+    }
     Ok(())
 }
 
@@ -199,7 +223,7 @@ pub(super) fn publish(conn: &Connection, owner: &str, thread: &str) -> Result<()
                 .filter(|(p, _)| p == peer)
                 .map(|(_, v)| v.clone())
                 .unwrap_or_default();
-            announce(
+            let position = announce(
                 conn,
                 owner,
                 thread,
@@ -209,6 +233,9 @@ pub(super) fn publish(conn: &Connection, owner: &str, thread: &str) -> Result<()
                     request,
                 }),
             )?;
+            let badged = origin.is_some()
+                || (!item.author.is_empty() && item.state() != ChatState::ReplyStopped);
+            reading::track(conn, owner, thread, peer, position, item.sequence, badged)?;
         }
     }
     if latest > last {
@@ -304,6 +331,8 @@ fn append(
     thread: &str,
     peer: &str,
     row: Row,
+    position: u64,
+    supports_reads: bool,
 ) -> Result<(), String> {
     let group = record::<ChatGroup>(conn, owner, thread)?;
     let mut item = row.item.ok_or(INVALID)?;
@@ -338,6 +367,11 @@ fn append(
     }
     conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,body,state,target) VALUES(?,?,?,?,?,?,?,?,?)",
         params![owner,thread,item.created,item.author,item.name,item.avatar,item.text,item.state,item.target]).map_err(db)?;
+    let seq = u32::try_from(conn.last_insert_rowid()).map_err(|_| DB)?;
+    if supports_reads {
+        reading::track(conn, owner, thread, peer, position, seq, true)?;
+        reading::eligible(conn, owner, thread, peer, position)?;
+    }
     conn.execute(
         "UPDATE chat_threads SET unread=unread+1 WHERE owner=? AND thread=?",
         params![owner, thread],
@@ -351,6 +385,7 @@ fn remove(conn: &Connection, owner: &str, thread: &str, peer: &str) -> Result<()
     if group.home_device_id != peer {
         return Err(INVALID.into());
     }
+    reading::forget(conn, owner, thread, peer)?;
     group.archived = true;
     conn.execute(
         "UPDATE chat_threads SET profile=? WHERE owner=? AND thread=?",
@@ -423,7 +458,17 @@ pub(super) fn receive(
             }
             Event::Message(_) | Event::Progress(_) | Event::Removed(true) if declined.is_some() => {
             }
-            Event::Message(row) => append(conn, owner, thread, peer, row)?,
+            Event::Message(row) => {
+                append(
+                    conn,
+                    owner,
+                    thread,
+                    peer,
+                    row,
+                    seen + 1,
+                    next.supports_reads,
+                )?;
+            }
             Event::Removed(true) => remove(conn, owner, thread, peer)?,
             Event::Progress(mut goal) => {
                 let group = record::<ChatGroup>(conn, owner, thread)?;
@@ -462,7 +507,10 @@ pub(super) fn receive(
     if seen > 0 {
         conn.execute("INSERT INTO group_received VALUES(?,?,?,?) ON CONFLICT(owner,thread) DO UPDATE SET seen=excluded.seen",
             params![owner,thread,peer,seen]).map_err(db)?;
-        send(conn, owner, thread, peer, seen, Event::Ack(true))?;
+        // Declined memberships acknowledge ordered delivery only. They must
+        // not receive read receipts or turn on retries for a hidden group.
+        let body = encode_stream(thread, seen, Event::Ack(true), declined.is_none())?;
+        remote::enqueue(conn, owner, peer, thread, GROUP_KIND, &body)?;
     }
     Ok(())
 }

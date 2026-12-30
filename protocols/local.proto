@@ -535,6 +535,10 @@ message ConversationCommand {
   bool allow_files = 14; // One read of exactly the reviewed versions.
   bool skip_questions = 15; // Explicitly ignore the entire proposed surface.
   AgentSettings settings = 16; // UPDATE_AGENT_SETTINGS only.
+  // READ_CHAT on a group. Absent preserves legacy local-only read behavior.
+  // Zero previews without clearing badges. A positive value must match the
+  // last committed row displayed at the bottom of the foreground thread.
+  optional uint32 visible_through = 17;
 }
 enum ChatState {
   POSTED = 0;
@@ -575,6 +579,9 @@ message ConversationView {
   bool supports_account_visibility = 18; // This Host publishes and enforces per-agent account visibility.
   bool supports_remote_settings = 19; // Supports the typed, opt-in editing protocol.
   AgentSettingsResult remote_settings = 20; // For this remote thread only.
+  // Local sequence of the newest row in each group, including zero on empty.
+  // The UI can detect new data even if another device already read it.
+  map<string,uint32> group_tails = 21;
 }
 
 // Review is local to the ordering device. No paths, opaque file bindings,

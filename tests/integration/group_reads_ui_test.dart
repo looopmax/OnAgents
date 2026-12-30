@@ -1,0 +1,214 @@
+// Two isolated Linux Hosts, real group delivery and Flutter client, fixture
+// GitHub identity and HTTP coordinator. The screenshot uses test messages.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents/main.dart' show OnAgents;
+import 'package:onagents/workspace/thread.dart';
+import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/native.dart';
+import 'package:onagents_platform/onagents_platform.dart';
+
+import 'account_smoke.dart' show findAgent, save, until;
+import 'hosts_ui_test.dart' as ui;
+
+class _SignedIn extends ui.SignedInFixture {
+  _SignedIn(this.id);
+  final String id;
+  @override
+  GitHubAccount get account => GitHubAccount(id, '林彦', 'local-test');
+}
+
+Future<void> rename(ConversationClient client, String name) async {
+  final reply = await client.transport.request(
+    Command(version: protocolVersion, operation: Operation.SYNC),
+  );
+  final profile = reply.snapshot.device;
+  final renamed = await client.transport.request(
+    Command(
+      version: protocolVersion,
+      operation: Operation.RENAME_DEVICE,
+      deviceId: profile.id,
+      revision: profile.revision,
+      text: name,
+      commandId: client.newId(),
+    ),
+  );
+  expect(renamed.error, isEmpty);
+}
+
+void main() {
+  final binding = LiveTestWidgetsFlutterBinding();
+  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
+  testWidgets(
+    'an actual group stays unread while looking back and clears on both Hosts at the end',
+    (t) async {
+      final process = await Process.start('python3', [
+        '-B',
+        'account_cluster.py',
+        File(ui.env['OA_TEST_HOST']!).absolute.path,
+      ]);
+      final errors = process.stderr.listen(stderr.add);
+      final output = StreamIterator(
+        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+      );
+      const thread = 'group/studio';
+      const title = '城市声音采集';
+      try {
+        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        await ui.fonts();
+        await binding.setSurfaceSize(const Size(1220, 740));
+        expect(
+          await output.moveNext().timeout(const Duration(seconds: 30)),
+          isTrue,
+        );
+        final info = jsonDecode(output.current) as Map;
+        ConversationClient client(String name) => ConversationClient(
+          NativeTransport('', info['sockets'][name] as String),
+          info['owners'][name] as String,
+        );
+        final a = client('A'), b = client('B');
+        await rename(a, '书房电脑');
+        await rename(b, '客厅工作站');
+        await save(a, '林间');
+        await save(b, '听雨');
+        final guest = await findAgent(a, '听雨');
+        await findAgent(b, '林间');
+        final target = 'remote/${guest.id}';
+        await a.request(
+          ConversationCommand(
+            action: ConversationAction.SAVE_GROUP,
+            thread: thread,
+            group: ChatGroup(
+              id: 'studio',
+              name: title,
+              agentIds: ['writer', target],
+              lead: target,
+            ),
+          ),
+        );
+        await a.send(
+          thread,
+          '周末想录一段城市清晨的声音。从老街走到江边，能听到哪些声音？列三种，每种不超过十个字。',
+          target: target,
+          id: a.newId(),
+        );
+        await until<bool>(
+          'first turn finished',
+          () async => (await a.read(thread, visibleThrough: 0)).pending == 0
+              ? true
+              : null,
+          seconds: 120,
+        );
+        for (final text in [
+          '先留一段没有人声的环境音。',
+          '第一段想录拉开卷帘门的声音。',
+          '再去巷子口，等第一辆自行车经过。',
+          '如果有风，给麦克风装上防风罩。',
+          '到渡口后留意船靠岸时的水声。',
+          '录完每一段都记下时间和地点。',
+          '最后在桥下录两分钟的回声。',
+          '素材先留在本机，晚上再整理。',
+        ]) {
+          await a.send(thread, text, id: a.newId());
+        }
+        Future<ConversationView> replica(int count) =>
+            until<ConversationView>('replica $count', () async {
+              if (!(await b.read('')).groups.any((g) => g.id == 'studio')) {
+                return null;
+              }
+              final v = await b.read(thread, visibleThrough: 0);
+              return v.messages.length == count && v.pending == 0 ? v : null;
+            }, seconds: 100);
+        final initial = await replica(10);
+        expect(initial.unread[thread], 10);
+        await t.pumpWidget(
+          RepaintBoundary(
+            key: ui.frame,
+            child: OnAgents(auth: _SignedIn(b.owner), transport: b.transport),
+          ),
+        );
+        await ui.visible(t, find.byType(ThreadPane));
+        await ui.visible(t, find.text(title));
+        await until<bool>(
+          'first actual UI read',
+          () async =>
+              (await b.read('')).unread.containsKey(thread) ? null : true,
+        );
+        await until<bool>(
+          'first read reaches the other host',
+          () async =>
+              (await a.read('')).unread.containsKey(thread) ? null : true,
+          seconds: 65,
+        );
+        final list = find
+            .descendant(
+              of: find.byType(ThreadPane),
+              matching: find.byType(ListView),
+            )
+            .first;
+        await t.drag(list, const Offset(0, 1450));
+        await t.pumpAndSettle();
+        await a.send(
+          thread,
+          '请用一句简短的中文给这段声音日记起个标题。只写标题。',
+          target: target,
+          id: a.newId(),
+        );
+        final later = await replica(12);
+        expect(later.messages.last.state, ChatState.POSTED);
+        expect(later.unread[thread], 2);
+        final button = find.text('2 条新消息');
+        await ui.visible(t, button);
+        expect((await a.read('')).unread[thread], 1);
+        await ui.capture('group-read-history');
+        await ui.tap(t, button);
+        final controller = t.widget<ListView>(list).controller!;
+        expect(
+          controller.position.extentAfter,
+          lessThanOrEqualTo(2),
+          reason: 'A lazy list must converge on the real end',
+        );
+        await until<bool>('B committed its displayed page', () async {
+          await t.pump(const Duration(milliseconds: 100));
+          return (await b.read('')).unread.containsKey(thread) ? null : true;
+        }, seconds: 15);
+        await until<bool>(
+          'read from the foreground through B reaches A',
+          () async {
+            await t.pump(const Duration(milliseconds: 100));
+            return (await a.read('')).unread.containsKey(thread) ? null : true;
+          },
+          seconds: 65,
+        );
+        await t.pumpAndSettle();
+        expect((await b.read('')).unread.containsKey(thread), isFalse);
+        expect(button, findsNothing);
+        expect(
+          find.textContaining(later.messages.last.text, findRichText: true),
+          findsWidgets,
+        );
+        await ui.capture('group-read-latest');
+        expect(t.takeException(), isNull);
+      } finally {
+        await t.pumpWidget(const SizedBox.shrink());
+        await t.pumpAndSettle();
+        await process.stdin.close();
+        await output.cancel();
+        final code = await process.exitCode.timeout(
+          const Duration(seconds: 20),
+        );
+        await errors.cancel();
+        debugDefaultTargetPlatformOverride = null;
+        expect(code, 0);
+      }
+    },
+    skip: !ui.env.containsKey('OA_TEST_HOST'),
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+}

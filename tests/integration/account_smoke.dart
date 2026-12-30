@@ -290,7 +290,7 @@ Future<void> main(List<String> args) async {
     if (sameBuild) {
       await exerciseSettings(a, b, remote);
     }
-    await sharedGroup(a, b, c, atA, atB, control);
+    await sharedGroup(a, b, c, atA, atB, control, sameBuild: sameBuild);
     try {
       await exerciseGoalReview(a, b, atB, control);
     } on ChatFailure catch (error) {
@@ -635,8 +635,9 @@ Future<void> sharedGroup(
   ConversationClient c,
   AccountAgent atA,
   AccountAgent atB,
-  Future<dynamic> Function(Map<String, dynamic>) control,
-) async {
+  Future<dynamic> Function(Map<String, dynamic>) control, {
+  required bool sameBuild,
+}) async {
   const thread = 'group/workshop';
   final atBRoute = 'remote/${atB.id}';
   final atARoute = 'remote/${atA.id}';
@@ -662,7 +663,10 @@ Future<void> sharedGroup(
         if (!(await client.read('')).groups.any((g) => g.id == 'workshop')) {
           return null;
         }
-        final v = await client.read(thread);
+        final v = await client.read(
+          thread,
+          visibleThrough: sameBuild ? 0 : null,
+        );
         if (v.messages.length != n ||
             v.pending != 0 ||
             v.messages.any((e) => e.state == ChatState.PUBLISHING)) {
@@ -714,6 +718,18 @@ Future<void> sharedGroup(
   log(
     'PASS  A and B see the same group, B responded with group-only history, C sees no group',
   );
+  if (sameBuild) {
+    check(
+      home.unread[thread] == 1 && copy.unread[thread] == 3,
+      'background polling accidentally read a group',
+    );
+    await a.read(thread, visibleThrough: home.messages.last.sequence);
+    await until<bool>(
+      'home read reaches B',
+      () async => !(await b.read('')).unread.containsKey(thread) ? true : null,
+    );
+    log('PASS  explicit read on A cleared the corresponding group badge on B');
+  }
   await control({'action': 'configure', 'host': 'A'});
   // Writing the test provider file and the Host's periodic reload are
   // separate events. Do not ask A to infer until it advertises readiness.
@@ -760,6 +776,33 @@ Future<void> sharedGroup(
   log(
     'PASS  guest post and @A executed once, identical transcript on both devices, untouched home draft',
   );
+  if (sameBuild) {
+    check(
+      guests.first.unread[thread] == 2 && guests.last.unread[thread] == 2,
+      'new group posts not accounted for',
+    );
+    final earlier = await b.read(
+      thread,
+      visibleThrough: copy.messages.last.sequence,
+    );
+    check(
+      earlier.unread[thread] == 2,
+      'stale group cursor consumed later posts',
+    );
+    await b.read(thread, visibleThrough: guestReply.sequence);
+    await until<bool>(
+      'guest read reaches the group home',
+      () async => !(await a.read('')).unread.containsKey(thread) ? true : null,
+    );
+    final after = await a.read(thread, visibleThrough: 0);
+    check(
+      after.draft == '本机草稿' && after.messages.length == 5,
+      'read cursor moved or overwrote content',
+    );
+    log(
+      'PASS  stale view kept two new posts unread, B read them and A retained its private draft',
+    );
+  }
   final peerCount = await control({'action': 'inferences'});
   const objective = '协作编写科普资料';
   final start = ConversationCommand(

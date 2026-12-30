@@ -32,6 +32,13 @@
 
 `AccountDevice.activity` 是同账号设备的状态提示。`ACTIVITY_UNKNOWN` 兼容旧 Host，不能当成休眠。只有 `online` 且目录可用时，才能经账号通路主动发消息。`ACTIVITY_BUSY` 表示执行端有工作，`ACTIVITY_SUSPENDING` 来自系统休眠通知。不能从超时推断休眠。显示规则和兼容性见[我的设备](../docs/devices.md#如何判断远端状态)。
 
+### 群聊已读位置
+
+- `ConversationView.group_tails`（字段 21）按群返回本机最新消息序号，空群为 0。它同时标识本机 Harness 支持按可见范围确认。其他设备先读完时，客户端也能据此更新已经没有未读角标的消息页。
+- `ConversationCommand.visible_through`（可选字段 17）只接受 `READ_CHAT`、`group/<id>` 且 `before=0`。0 表示预览，非零表示客户端实际已显示的最后一条本机消息。必须与事务内最新序号一致且状态已定稿。字段缺省时沿用旧客户端的本机清零行为，不发跨端已读。旧 Harness 未提供 `group_tails` 时沿用原读取方式。
+- `agent-group-v1` 的 `Frame.supports_reads`（字段 11）声明读取能力。`Read`（字段 10）走独立控制帧，`position=0`，含 `revision`、`through`、`confirm`。`through` 是对端已按序落库的那条群消息在该链路中的位置。`Ack` 只确认送达，已读不能推进投递确认，也不能填补消息缺口。旧端、拒收的邀请和已退出的设备不启用已读重试。
+- 建群端把位置转为本机消息序号，再映射到每条已授权的参与链路。按账号、群和设备保存单调递增的位置。新进度覆盖旧进度，未收到确认时在线重试间隔为 45 秒。收到重复的已读可再次确认，收到确认无需回复。旧群版本、当前成员之外的来源和超出已提交范围的位置会被拒绝。同步不回填升级前缺乏对应关系的历史。
+
 ## M0 模拟协议
 
 [demo.proto](demo.proto) 定义合成演练用的独立命名空间。线协议版本为 1。每个 WSS 二进制消息封装一个 ClientCommand 或 ServerFrame。当前服务只保留单个内存空间，限可信测试网络。关闭服务会丢弃数据。生产身份、持久化和跨 Host 权限仍以[协议设计](../docs/protocol.md)为准。

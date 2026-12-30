@@ -47,6 +47,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   ChatAgent? editing;
   AgentCard? remote;
   bool showEditor = false;
+  bool drawerOpen = false;
 
   @override
   void initState() {
@@ -300,6 +301,7 @@ class _WorkspacePageState extends State<WorkspacePage>
             child: Scaffold(
               key: scaffold,
               drawer: drawer,
+              onDrawerChanged: (open) => setState(() => drawerOpen = open),
               body: Stack(
                 children: [
                   Row(
@@ -336,7 +338,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                                     ),
                                   ),
                                 ),
-                              Expanded(child: _body()),
+                              Expanded(
+                                child: TickerMode(
+                                  enabled:
+                                      !(phone && drawerOpen) &&
+                                      !(overlay && panel != null),
+                                  child: _body(),
+                                ),
+                              ),
                             ],
                           ),
                         ),

@@ -10,6 +10,7 @@ import 'package:onagents/workspace/agent_editor.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_ui/onagents_ui.dart' show Avatar;
 
 import 'fake_auth.dart';
 import 'local_test.dart' show MemoryLink, fixture;
@@ -54,6 +55,9 @@ class _ChatLink extends MemoryLink {
   ChatPreferences prefs = ChatPreferences();
   AccountDirectory directory = AccountDirectory(ready: true);
   final sent = <Command>[];
+  final unread = <String, int>{};
+  final reads = <ConversationCommand>[];
+  final confirmed = <int>[];
   String last = '';
   String busyThread = '';
   bool failSend = false;
@@ -121,7 +125,15 @@ class _ChatLink extends MemoryLink {
           nextRead = null;
           return delayed.future;
         }
-        if (thread.isNotEmpty) last = thread;
+        if (thread.startsWith('group/')) {
+          reads.add(cmd.deepCopy());
+          if (cmd.visibleThrough > 0 &&
+              cmd.visibleThrough == messages[thread]?.lastOrNull?.sequence) {
+            confirmed.add(cmd.visibleThrough);
+            unread.remove(thread);
+          }
+        }
+        if (thread.isNotEmpty && cmd.visibleThrough == 0) last = thread;
       case ConversationAction.FETCH_AGENT_SETTINGS:
       case ConversationAction.UPDATE_AGENT_SETTINGS:
         expect(cmd.hasAgent(), isFalse);
@@ -184,6 +196,10 @@ class _ChatLink extends MemoryLink {
       agents: agents,
       groups: groups,
       messages: messages[thread],
+      unread: unread.entries,
+      groupTails: messages.entries
+          .where((e) => e.key.startsWith('group/'))
+          .map((e) => MapEntry(e.key, e.value.lastOrNull?.sequence ?? 0)),
       draft: drafts[thread],
       preferences: prefs,
       busyThread: busyThread,
@@ -243,7 +259,144 @@ _ChatLink _withRemoteEditor({bool online = true}) => _ChatLink()
     ],
   );
 
+const _shared = 'group/book';
+_ChatLink _withSharedGroup({int count = 1}) {
+  final link = _ChatLink()..last = _shared;
+  link.directory.localDeviceId = 'home';
+  link.groups.add(
+    ChatGroup(
+      id: 'book',
+      name: '阅读小组',
+      agentIds: ['one', 'two'],
+      lead: 'one',
+      homeDeviceId: 'home',
+      revision: 1,
+    ),
+  );
+  link.messages[_shared] = [for (int i = 1; i <= count; i++) _groupRow(i)];
+  link.unread[_shared] = 1;
+  return link;
+}
+
+ChatMessage _groupRow(int i) =>
+    ChatMessage(sequence: i, text: '群内第 $i 条消息', name: '阿墨', author: 'one');
+
 void main() {
+  testWidgets('a relayed group reply uses the local Agent portrait', (t) async {
+    final link = _withSharedGroup(count: 2);
+    link.agents.first.member.avatar = 2;
+    link.messages[_shared]!.first.avatar = 4;
+    link.messages[_shared]!.last
+      ..avatar = 3
+      ..author = 'removed'
+      ..name = '已移除的成员';
+    await _start(t, link);
+    final portraits = find.descendant(
+      of: find.byType(ThreadPane),
+      matching: find.byType(Avatar),
+    );
+    expect(t.widgetList<Avatar>(portraits).map((a) => a.style), [2, 3]);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets(
+    'group receipts wait for a visible foreground page and do not repeat on refresh',
+    (t) async {
+      final link = _withSharedGroup();
+      await _start(t, link);
+      expect(link.reads.first.hasVisibleThrough(), isTrue);
+      expect(link.reads.first.visibleThrough, 0);
+      expect(link.confirmed, [1]);
+      await _tap(t, _settings);
+      link.messages[_shared]!.add(_groupRow(2));
+      link.unread[_shared] = 1;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(link.confirmed, [1], reason: 'settings obscures the conversation');
+      await _tap(t, find.text('返回应用'));
+      expect(link.confirmed, [1, 2]);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      link.messages[_shared]!.add(_groupRow(3));
+      link.unread[_shared] = 1;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(link.confirmed, [1, 2]);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 4));
+      expect(link.confirmed, [1, 2, 3]);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets('remote read without a badge still refreshes a selected group', (
+    t,
+  ) async {
+    final link = _withSharedGroup();
+    await _start(t, link);
+    link.messages[_shared]!.add(_groupRow(2));
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('群内第 2 条消息', findRichText: true),
+      findsOneWidget,
+    );
+    expect(link.confirmed, [1, 2]);
+    expect(link.unread, isEmpty);
+    await _close(t);
+  });
+
+  testWidgets('mobile navigation covers the group until the drawer closes', (
+    t,
+  ) async {
+    final link = _withSharedGroup();
+    await _start(t, link, size: const Size(390, 740));
+    expect(link.confirmed, [1]);
+    await _tap(t, find.byTooltip('打开导航'));
+    link.messages[_shared]!.add(_groupRow(2));
+    link.unread[_shared] = 1;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(link.confirmed, [1]);
+    await t.tapAt(const Offset(354, 218));
+    await t.pumpAndSettle();
+    expect(link.confirmed, [1, 2]);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  for (final width in [390.0, 1280.0]) {
+    testWidgets(
+      'group history at width $width keeps newer posts unread until the user returns to the end',
+      (t) async {
+        final link = _withSharedGroup(count: 14);
+        await _start(t, link, size: Size(width, 640));
+        expect(link.confirmed, [14]);
+        final scroll = find
+            .descendant(
+              of: find.byType(ThreadPane),
+              matching: find.byType(ListView),
+            )
+            .first;
+        await t.drag(scroll, const Offset(0, 360));
+        await t.pumpAndSettle();
+        link.messages[_shared]!.add(_groupRow(15));
+        link.unread[_shared] = 1;
+        await t.pump(const Duration(seconds: 4));
+        await t.pumpAndSettle();
+        expect(link.confirmed, [14]);
+        expect(link.unread[_shared], 1);
+        await _tap(t, find.text('1 条新消息'));
+        expect(link.confirmed, [14, 15]);
+        expect(find.text('1 条新消息'), findsNothing);
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+  }
+
   final remoteName = find.byKey(const ValueKey('remote-agent-name'));
   final permission = find.byKey(const ValueKey('allow-remote-settings'));
   final settings = find.byTooltip('智能体设置');

@@ -28,6 +28,8 @@ class WorkspaceController extends ChangeNotifier {
   int _generation = 0;
   Timer? _poll, _draftTimer, _directoryTimer;
   bool _readingDirectory = false;
+  final _acknowledging = <(String, int)>{};
+  (String, int)? _lastVisible;
   AccountDirectory? _directory;
   List<AccountDevice> get accountDevices => _directory?.devices ?? const [];
   String get localDeviceId => _directory?.localDeviceId ?? '';
@@ -417,6 +419,9 @@ class WorkspaceController extends ChangeNotifier {
         book.groups
           ..clear()
           ..addAll(next.groups);
+        book.groupTails
+          ..clear()
+          ..addAll(next.groupTails);
       }
       final unreadChanged = !mapEquals(book.unread, next.unread);
       if (unreadChanged) {
@@ -434,6 +439,7 @@ class WorkspaceController extends ChangeNotifier {
       if (selected.startsWith('group/') &&
           (groupsChanged ||
               review != null ||
+              next.groupTails[selected] != book.groupTails[selected] ||
               (next.unread[selected] ?? 0) > 0 ||
               book.messages.any((m) => m.state == ChatState.PUBLISHING))) {
         await _updateReply();
@@ -450,6 +456,51 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<ConversationView> _preview(
+    String thread, {
+    ConversationView? catalog,
+  }) => client.read(
+    thread,
+    visibleThrough: (catalog ?? book).groupTails.containsKey(thread) ? 0 : null,
+  );
+
+  /// Called after layout, only when the foreground pane shows the newest row.
+  /// Never acknowledge a later arrival, or replace another selection's draft.
+  Future<void> confirmVisible(String thread, int tail) async {
+    final mark = (thread, tail);
+    if (_disposed ||
+        !ready ||
+        selected != thread ||
+        book.thread != thread ||
+        tail == 0 ||
+        book.groupTails[thread] != tail ||
+        book.messages.lastOrNull?.sequence != tail ||
+        (_lastVisible == mark && (book.unread[thread] ?? 0) == 0) ||
+        !_acknowledging.add(mark)) {
+      return;
+    }
+    final generation = _generation;
+    try {
+      final next = await client.read(thread, visibleThrough: tail);
+      if (_disposed ||
+          _generation != generation ||
+          selected != thread ||
+          book.groupTails[thread] != tail) {
+        return;
+      }
+      // A racing post causes the Host to leave the newer page unread.
+      // Only the regular refresh path may replace a transcript.
+      if (next.groupTails[thread] == tail && !next.unread.containsKey(thread)) {
+        _lastVisible = mark;
+        if (book.unread.remove(thread) != null) _notify();
+      }
+    } on Object {
+      // Failed reads stay unread. A later foreground refresh retries.
+    } finally {
+      _acknowledging.remove(mark);
+    }
+  }
+
   Future<void> _updateReply() async {
     if (_disposed || !online || !loaded) return;
     if (saving || reading) {
@@ -458,7 +509,7 @@ class WorkspaceController extends ChangeNotifier {
     }
     final generation = _generation;
     try {
-      final next = await client.read(selected);
+      final next = await _preview(selected);
       if (_generation != generation || saving || _disposed) return;
       _accept(next);
     } catch (e) {
@@ -510,7 +561,7 @@ class WorkspaceController extends ChangeNotifier {
     try {
       await previous;
       if (generation != _generation || _disposed) return;
-      var next = await client.read(thread);
+      var next = await _preview(thread);
       if (generation != _generation || _disposed) return;
       if (thread.isEmpty &&
           (next.agents.isNotEmpty ||
@@ -525,7 +576,7 @@ class WorkspaceController extends ChangeNotifier {
             : next.agents.isNotEmpty
             ? 'agent/${next.agents.first.id}'
             : 'group/${next.groups.first.id}';
-        next = await client.read(selected);
+        next = await _preview(selected, catalog: next);
       }
       if (generation != _generation || _disposed) return;
       _accept(next);

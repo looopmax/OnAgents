@@ -38,8 +38,20 @@ class ConversationClient {
     return reply.conversation;
   }
 
-  Future<ConversationView> read(String thread, {int before = 0}) =>
-      request(ConversationCommand(thread: thread, before: before));
+  /// For groups, zero previews without marking messages. A positive value
+  /// confirms the newest local row actually shown in the foreground. Omit
+  /// it to keep legacy, local-only behavior.
+  Future<ConversationView> read(
+    String thread, {
+    int before = 0,
+    int? visibleThrough,
+  }) => request(
+    ConversationCommand(
+      thread: thread,
+      before: before,
+      visibleThrough: visibleThrough,
+    ),
+  );
 
   Future<ConversationView> draft(String thread, String text) => request(
     ConversationCommand(

@@ -1860,6 +1860,18 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.AgentSettings',
       '10': 'settings'
     },
+    {
+      '1': 'visible_through',
+      '3': 17,
+      '4': 1,
+      '5': 13,
+      '9': 0,
+      '10': 'visibleThrough',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_visible_through'},
   ],
 };
 
@@ -1877,7 +1889,8 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'IYDSABKAsyFy5vbmFnZW50cy51aS52MS5VaUV2ZW50UgZhbnN3ZXISHwoLYWxsb3dfZmlsZXMY'
     'DiABKAhSCmFsbG93RmlsZXMSJQoOc2tpcF9xdWVzdGlvbnMYDyABKAhSDXNraXBRdWVzdGlvbn'
     'MSPAoIc2V0dGluZ3MYECABKAsyIC5vbmFnZW50cy5sb2NhbC52My5BZ2VudFNldHRpbmdzUghz'
-    'ZXR0aW5ncw==');
+    'ZXR0aW5ncxIsCg92aXNpYmxlX3Rocm91Z2gYESABKA1IAFIOdmlzaWJsZVRocm91Z2iIAQFCEg'
+    'oQX3Zpc2libGVfdGhyb3VnaA==');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -2021,13 +2034,34 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.AgentSettingsResult',
       '10': 'remoteSettings'
     },
+    {
+      '1': 'group_tails',
+      '3': 21,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ConversationView.GroupTailsEntry',
+      '10': 'groupTails'
+    },
   ],
-  '3': [ConversationView_UnreadEntry$json],
+  '3': [
+    ConversationView_UnreadEntry$json,
+    ConversationView_GroupTailsEntry$json
+  ],
 };
 
 @$core.Deprecated('Use conversationViewDescriptor instead')
 const ConversationView_UnreadEntry$json = {
   '1': 'UnreadEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'value', '3': 2, '4': 1, '5': 13, '10': 'value'},
+  ],
+  '7': {'7': true},
+};
+
+@$core.Deprecated('Use conversationViewDescriptor instead')
+const ConversationView_GroupTailsEntry$json = {
+  '1': 'GroupTailsEntry',
   '2': [
     {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
     {'1': 'value', '3': 2, '4': 1, '5': 13, '10': 'value'},
@@ -2055,8 +2089,11 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     '9ydHNfYWNjb3VudF92aXNpYmlsaXR5GBIgASgIUhlzdXBwb3J0c0FjY291bnRWaXNpYmlsaXR5'
     'EjgKGHN1cHBvcnRzX3JlbW90ZV9zZXR0aW5ncxgTIAEoCFIWc3VwcG9ydHNSZW1vdGVTZXR0aW'
     '5ncxJPCg9yZW1vdGVfc2V0dGluZ3MYFCABKAsyJi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFNl'
-    'dHRpbmdzUmVzdWx0Ug5yZW1vdGVTZXR0aW5ncxo5CgtVbnJlYWRFbnRyeRIQCgNrZXkYASABKA'
-    'lSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'dHRpbmdzUmVzdWx0Ug5yZW1vdGVTZXR0aW5ncxJUCgtncm91cF90YWlscxgVIAMoCzIzLm9uYW'
+    'dlbnRzLmxvY2FsLnYzLkNvbnZlcnNhdGlvblZpZXcuR3JvdXBUYWlsc0VudHJ5Ugpncm91cFRh'
+    'aWxzGjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YW'
+    'x1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIg'
+    'ASgNUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use goalOptionsDescriptor instead')
 const GoalOptions$json = {

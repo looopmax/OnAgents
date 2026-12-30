@@ -4572,6 +4572,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.bool? allowFiles,
     $core.bool? skipQuestions,
     AgentSettings? settings,
+    $core.int? visibleThrough,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4590,6 +4591,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (allowFiles != null) result.allowFiles = allowFiles;
     if (skipQuestions != null) result.skipQuestions = skipQuestions;
     if (settings != null) result.settings = settings;
+    if (visibleThrough != null) result.visibleThrough = visibleThrough;
     return result;
   }
 
@@ -4630,6 +4632,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOB(15, _omitFieldNames ? '' : 'skipQuestions')
     ..aOM<AgentSettings>(16, _omitFieldNames ? '' : 'settings',
         subBuilder: AgentSettings.create)
+    ..aI(17, _omitFieldNames ? '' : 'visibleThrough',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4806,6 +4810,18 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearSettings() => $_clearField(16);
   @$pb.TagNumber(16)
   AgentSettings ensureSettings() => $_ensure(15);
+
+  /// READ_CHAT on a group. Absent preserves legacy local-only read behavior.
+  /// Zero previews without clearing badges. A positive value must match the
+  /// last committed row displayed at the bottom of the foreground thread.
+  @$pb.TagNumber(17)
+  $core.int get visibleThrough => $_getIZ(16);
+  @$pb.TagNumber(17)
+  set visibleThrough($core.int value) => $_setUnsignedInt32(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasVisibleThrough() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearVisibleThrough() => $_clearField(17);
 }
 
 class ChatMessage extends $pb.GeneratedMessage {
@@ -4970,6 +4986,7 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.bool? supportsAccountVisibility,
     $core.bool? supportsRemoteSettings,
     AgentSettingsResult? remoteSettings,
+    $core.Iterable<$core.MapEntry<$core.String, $core.int>>? groupTails,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -4995,6 +5012,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (supportsRemoteSettings != null)
       result.supportsRemoteSettings = supportsRemoteSettings;
     if (remoteSettings != null) result.remoteSettings = remoteSettings;
+    if (groupTails != null) result.groupTails.addEntries(groupTails);
     return result;
   }
 
@@ -5045,6 +5063,11 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOB(19, _omitFieldNames ? '' : 'supportsRemoteSettings')
     ..aOM<AgentSettingsResult>(20, _omitFieldNames ? '' : 'remoteSettings',
         subBuilder: AgentSettingsResult.create)
+    ..m<$core.String, $core.int>(21, _omitFieldNames ? '' : 'groupTails',
+        entryClassName: 'ConversationView.GroupTailsEntry',
+        keyFieldType: $pb.PbFieldType.OS,
+        valueFieldType: $pb.PbFieldType.OU3,
+        packageName: const $pb.PackageName('onagents.local.v3'))
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5233,6 +5256,11 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearRemoteSettings() => $_clearField(20);
   @$pb.TagNumber(20)
   AgentSettingsResult ensureRemoteSettings() => $_ensure(19);
+
+  /// Local sequence of the newest row in each group, including zero on empty.
+  /// The UI can detect new data even if another device already read it.
+  @$pb.TagNumber(21)
+  $pb.PbMap<$core.String, $core.int> get groupTails => $_getMap(20);
 }
 
 /// Review is local to the ordering device. No paths, opaque file bindings,

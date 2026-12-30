@@ -346,7 +346,7 @@ impl ConversationStore {
         }
         match action {
             ConversationAction::ReadChat => {
-                if cmd.before == 0 && !cmd.thread.is_empty() {
+                if cmd.before == 0 && !cmd.thread.is_empty() && groups::reading::mark(&tx, cmd)? {
                     tx.execute(
                         "UPDATE chat_threads SET unread=0 WHERE owner=? AND thread=? AND unread>0",
                         params![cmd.owner, cmd.thread],
@@ -400,6 +400,8 @@ impl ConversationStore {
         }
         if !cmd.thread.is_empty()
             && cmd.before == 0
+            // A display acknowledgement can arrive after switching threads.
+            && cmd.visible_through.unwrap_or_default() == 0
             && matches!(
                 action,
                 ConversationAction::ReadChat
@@ -477,7 +479,12 @@ impl ConversationStore {
         };
         let mut stmt = self
             .conn
-            .prepare("SELECT thread,profile,unread FROM chat_threads WHERE owner=? ORDER BY rowid")
+            .prepare(
+                "SELECT thread,profile,unread,
+              CASE WHEN t.thread LIKE 'group/%' THEN coalesce((SELECT max(m.seq)
+                FROM chat_messages m WHERE m.owner=t.owner AND m.thread=t.thread),0) END
+              FROM chat_threads t WHERE owner=? ORDER BY rowid",
+            )
             .map_err(db)?;
         let mut rows = stmt.query([owner]).map_err(db)?;
         while let Some(r) = rows.next().map_err(db)? {
@@ -494,6 +501,7 @@ impl ConversationStore {
             } else {
                 view.groups
                     .push(ChatGroup::decode(&profile[..]).map_err(|_| DB)?);
+                view.group_tails.insert(id.clone(), r.get(3).map_err(db)?);
             }
             let unread: u32 = r.get(2).map_err(db)?;
             if unread > 0 {

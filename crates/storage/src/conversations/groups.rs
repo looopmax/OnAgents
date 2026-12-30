@@ -5,6 +5,7 @@ use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 mod delivery;
 mod posts;
+pub(super) mod reading;
 use delivery::{announce, publish, Event, Frame, Post};
 
 pub const GROUP_KIND: &str = "agent-group-v1";
@@ -95,6 +96,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
             expires INTEGER NOT NULL,accepted INTEGER,PRIMARY KEY(owner,peer,request));
         CREATE INDEX IF NOT EXISTS group_request ON group_command(owner,accepted);"
     ).map_err(db)?;
+    reading::initialize(conn)?;
     // A prior process may have exited between reserving a local reply and
     // completing it. The local recovery code has now made it terminal.
     let pending = conn
@@ -253,6 +255,7 @@ pub(super) fn save(
         .map_err(db)?;
         let recipients = peers(&group);
         for peer in peers(&previous).difference(&recipients) {
+            reading::forget(conn, owner, thread, peer)?;
             announce(conn, owner, thread, peer, Event::Removed(true))?;
         }
         let mut public = group.clone();
@@ -467,9 +470,17 @@ impl ConversationStore {
             Some(Event::Rejected(request)) if frame.position == 0 => {
                 posts::reject(&tx, owner, &thread, peer, &request)
             }
-            Some(Event::Ack(true)) if frame.position > 0 => {
-                delivery::confirm(&tx, owner, &thread, peer, frame.position)
+            Some(Event::Read(receipt)) if frame.position == 0 && frame.supports_reads => {
+                reading::receive(&tx, owner, &thread, peer, &ctx.local, receipt)
             }
+            Some(Event::Ack(true)) if frame.position > 0 => delivery::confirm(
+                &tx,
+                owner,
+                &thread,
+                peer,
+                frame.position,
+                frame.supports_reads,
+            ),
             Some(
                 Event::Welcome(_) | Event::Message(_) | Event::Removed(true) | Event::Progress(_),
             ) if frame.position > 0 => {
@@ -495,6 +506,7 @@ impl ConversationStore {
     ) -> Result<Option<ChatJob>, String> {
         let tx = self.conn.transaction().map_err(db)?;
         delivery::retry(&tx, owner, ctx)?;
+        reading::retry(&tx, owner, ctx)?;
         let job = posts::poll(&tx, owner, ctx, can_infer)?;
         tx.commit().map_err(db)?;
         Ok(job)

@@ -100,7 +100,12 @@ impl Request {
             ..Default::default()
         };
         match ConversationAction::try_from(op.action).map_err(|_| "未知的会话操作。")? {
-            ConversationAction::ReadChat => expected.before = op.before,
+            ConversationAction::ReadChat => {
+                expected.before = op.before;
+                if op.thread.starts_with("group/") && op.before == 0 {
+                    expected.visible_through = op.visible_through;
+                }
+            }
             ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
             ConversationAction::FetchAgentSettings => {}
             ConversationAction::UpdateAgentSettings => {
@@ -294,6 +299,37 @@ mod tests {
         assert!(allowed(&command));
         command.operation = Operation::Sync as i32;
         assert!(!allowed(&command));
+    }
+
+    #[test]
+    fn only_the_latest_local_group_page_accepts_a_visible_cursor() {
+        let valid = |thread: &str, before: u32, through: u32, action: ConversationAction| {
+            let request = Command {
+                command_id: "read".into(),
+                version: PROTOCOL_VERSION,
+                operation: Operation::Conversation as i32,
+                conversation: Some(ConversationCommand {
+                    owner: "account".into(),
+                    thread: thread.into(),
+                    before,
+                    visible_through: Some(through),
+                    action: action as i32,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            Request::decode(&request.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok_and(|op| op.is_some())
+        };
+        use ConversationAction::*;
+        assert!(valid("group/team", 0, 0, ReadChat));
+        assert!(valid("group/team", 0, 42, ReadChat));
+        assert!(!valid("group/team", 1, 42, ReadChat));
+        assert!(!valid("agent/team", 0, 42, ReadChat));
+        assert!(!valid("remote/team", 0, 0, ReadChat));
+        assert!(!valid("group/team", 0, 42, SaveDraft));
     }
 
     #[test]
