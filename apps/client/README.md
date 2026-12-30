@@ -4,32 +4,39 @@
 
 ## 验证 GitHub 登录
 
-打开客户端，确认「本机 Harness · 已就绪」。点击「使用 GitHub 登录」，在同一设备的浏览器里完成授权。浏览器显示「已收到授权结果」后切回应用。在「设置 → 账户」核对 GitHub 用户名。关闭并重开客户端应保持登录，显式退出后应回到登录页。
+打开客户端，确认「本机 Harness · 已就绪」。点击「使用 GitHub 登录」，在同一设备上完成浏览器授权。Mac 在校验身份并保存会话后自动唤回原窗口。iOS 授权页接收到回调后自动关闭，校验成功后进入工作台。在「设置 → 账户」核对 GitHub 用户名。关闭并重开客户端应保持登录，显式退出后应回到登录页。
 
 客户端自动接收本次授权结果，并使用 PKCE 校验。等待期间可点击「取消登录」。若授权超时，请重新发起登录。
 
 ## 完整桌面体验
 
-在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。省略参数时优先读取本机配置，文件不存在时使用内置的 OnAgents 公开配置。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，可以私聊、创建群组或打开任务记录。关闭工作台后服务继续处理已授权的任务。
+在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。省略参数时优先读取本机配置，文件不存在时使用内置的 OnAgents 公开配置。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，同账号设备和日常会话直接显示。关闭工作台后服务继续处理已授权的任务。
 
-从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。在[跨设备协作](lib/collaboration)里选定开放的智能体，收发留言、查看请求、允许本机处理和确认回传。普通目录不会授予执行或文件权限。详见[直连投递](../../docs/delivery.md)。[设备界面](../../docs/devices.md)和[智能体提问](../../docs/agent-loop.md)分别由 [设备面板](lib/devices)与 [chat 渲染器](../../packages/chat/lib/src/surface.dart)呈现。资料授权仍须另行确认。
+从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。同账号设备目录和日常会话在工作台直接可用；目录可见不会自动授予文件读取或任务执行权限。手工配对的开放权限仍需在「设置 → 数据与隐私 → 资料与授权」单独管理。详见[设备界面](../../docs/devices.md)、[数据边界](../../docs/data-boundaries.md)和[直连投递](../../docs/delivery.md)。
 
 ## macOS 桌面体验
 
-启动时自动连接或拉起独立的 `onagents-host`。macOS 和 iOS 共用 GitHub 授权链接校验，Mac 使用系统默认浏览器。准备 Flutter 3.41、Xcode、Rust 和 protoc，在仓库根目录构建。默认使用本机架构调试。Release 按应用实际包含的架构构建子进程，通用包需要两套 Rust 目标。
+启动时自动连接或拉起独立的 `onagents-host`。macOS 和 iOS 共用 GitHub 授权链接校验，Mac 使用系统默认浏览器。使用 Flutter 3.41.0、Xcode、Rust 1.88 或更高版本及 protoc，在仓库根目录构建。默认调试包使用本机架构，Release 按应用实际包含的架构构建子进程，通用包需要两套 Rust 目标。
 
 ```bash
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-# 本地调试可省略此行，Developer ID 分发签名仍需显式配置
-# export ONAGENTS_AUTH_CONFIG="$HOME/.config/onagents/supabase.json"
+# 本机调试或临时签名可以沿用内置公开配置
+./tool/build_macos.sh
+# 分发签名时在运行下一条命令前同时导出 ONAGENTS_AUTH_CONFIG 和 ONAGENTS_MACOS_SIGN_IDENTITY
 ./tool/build_macos.sh --release
 ```
 
-脚本将各架构的 Rust 程序合并为 `OnAgents.app/Contents/MacOS/onagents-host`，先签名继承父应用沙箱的子进程，再签名应用并逐个核验。默认临时签名供本机测试。若需分发，单独设置 `ONAGENTS_MACOS_SIGN_IDENTITY` 选择钥匙串中的 Developer ID Application 身份，使用 `--release`。此步骤不会上传或公证应用。需要本机推理时设置 `HOST_FEATURES=inference`。当前验证边界见[七阶段记录](../../docs/roadmap.md#macos)。
+脚本将各架构的 Rust 程序合并为 `OnAgents.app/Contents/MacOS/onagents-host`，先签名继承父应用沙箱的子进程，再签名应用并逐个核验。默认临时签名只供本机测试。分发时需使用 `--release`，设置 `ONAGENTS_MACOS_SIGN_IDENTITY` 选择钥匙串内的 Developer ID Application 身份，同时让 `ONAGENTS_AUTH_CONFIG` 指向公开配置文件。脚本不上传或公证应用。使用本机推理时安装 CMake 并设置 `HOST_FEATURES=inference`。当前验证边界见[七阶段记录](../../docs/roadmap.md#macos)。
+
+在仓库根目录运行 `python3 tool/check_macos_launch.py` 验证独立沙箱中的调试包。脚本保留原签名权限，在临时应用标识下检查系统共享名、单窗口、界面暂停和重开、一次性文件批准、接收方变化与未授权路径拒绝。运行 `python3 tool/check_macos_launch.py --release` 复测临时签名的 Release 包。运行 `python3 tool/check_macos_launch.py --auth` 用 Debug 构建验证登录探针让原窗口回到前台。探针使用模拟身份，不会登录真实账号。系统文件选择器授权与分发签名另行验证。
 
 - 桌面客户端通过 Unix socket 连接本地 Harness（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
 - 在「设置 → 模型与推理」添加兼容接口或选择本地模型。配置保存到数据目录 `model-provider.json`，权限为 0600，本机 Host 每秒检查更新。
-- [GitHub 登录](../../docs/supabase-account.md)成功后，客户端在本机 Host 数据目录写入权限为 0600 的会话文件。macOS 沙盒路径为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`。Host 每秒检查并重载 `AccountSync`，负责在线配对、打洞和认领协调器下发的任务。在左栏查看设备状态，点击设备名进入「我的设备」。
+- [GitHub 登录](../../docs/supabase-account.md)成功后，客户端在本机 Host 数据目录写入权限为 0600 的会话文件。macOS 沙盒路径为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`。Host 每秒检查并重载 `AccountSync`，负责在线配对、打洞和认领协调器下发的任务。在左栏查看设备状态，点击设备名进入「我的设备」。macOS 默认名称取系统共享名；设备页里的改名只更新 OnAgents 显示名。其他系统的默认名称和改名限制见[设备说明](../../docs/devices.md#默认名称与远端改名)。
+
+## iOS 与 iPadOS 控制端
+
+使用 Xcode 和 Flutter 3.41.0，从 [iOS 构建和验收](../../docs/mobile.md#ios-构建和验收) 进入。最低部署版本为 iOS 15。应用前台通过 Swift 队列连接 Rust Harness，退到后台后释放工作区写锁。需要持续执行的任务由 Mac 上的 Host 承担。
 
 ## Android 内测
 
@@ -49,7 +56,7 @@ Android 默认通过 `dev.looopmax.onagents://auth/callback` 返回单例 Activi
 
 ## 生产入口和依赖
 
-[main.dart](lib/main.dart) 负责装配 GitHub 登录、服务连接和正式工作台。桌面包缺少相邻的 `onagents-host` 时会提示本机服务不可用。旧的任务界面从「任务与记录」进入。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
+[main.dart](lib/main.dart) 负责装配 GitHub 登录、服务连接和正式工作台。桌面包缺少相邻的 `onagents-host` 时会提示本机服务不可用。任务同步授权位于数据与隐私设置中，不通过独立任务记录入口进入。需要试用合成群聊、浏览器预览、双端模拟服务或渲染压测时，单独构建[演示应用](../../examples/demo/README.md)。
 
 - [client_sdk](../../packages/client_sdk/lib) 是纯 Dart 包，负责协议、连接策略、命令与会话状态。测试可注入传输。
 - [platform](../../packages/platform/lib) 负责系统选择器、导出、定位相邻服务、Unix 套接字和移动原生通道。

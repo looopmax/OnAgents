@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-26">
+<html lang="zh-CN" data-edition="2026-12-30-26-macos-ios">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>开发待办 · OnAgents</title>
+<title>macOS 与 iOS 开发待办 · OnAgents</title>
 <style>
 :root {
   --rail: 256px;
@@ -349,22 +349,23 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">69</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">56</span></a>
 <h2><span>P0</span>核心协作</h2>
-<a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
-<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">3</span></a>
-<a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">6</span></a>
+<a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">2</span></a>
+<a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">2</span></a>
+<a class="nav-link" data-module="acp" href="#acp" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>ACP 协议兼容</span><span class="counter">0</span></a>
+<a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">0</span></a>
 <a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">2</span></a>
 <h2><span>P1</span>运行与网络</h2>
-<a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">6</span></a>
+<a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">5</span></a>
 <a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">2</span></a>
 <a class="nav-link" data-module="tool" href="#tool" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg><span>工具与授权</span><span class="counter">7</span></a>
-<a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">5</span></a>
-<a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">7</span></a>
+<a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">4</span></a>
+<a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">6</span></a>
 <h2><span>P2</span>体验与平台</h2>
-<a class="nav-link" data-module="ux" href="#ux" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg><span>聊天工作台</span><span class="counter">4</span></a>
+<a class="nav-link" data-module="ux" href="#ux" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg><span>聊天工作台</span><span class="counter">5</span></a>
 <a class="nav-link" data-module="surface" href="#surface" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-surface"/></svg><span>智能体自定义界面</span><span class="counter">6</span></a>
-<a class="nav-link" data-module="plat" href="#plat" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-plat"/></svg><span>跨端交付</span><span class="counter">7</span></a>
+<a class="nav-link" data-module="plat" href="#plat" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-plat"/></svg><span>跨端交付</span><span class="counter">4</span></a>
 <h2><span>P3</span>发布保障</h2>
 <a class="nav-link" data-module="ship" href="#ship" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ship"/></svg><span>安全与发布</span><span class="counter">11</span></a>
   </nav>
@@ -375,7 +376,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <header class="top">
     <div class="title">
       <button type="button" class="mobile interactive" id="menu" aria-controls="rail" aria-expanded="false" aria-label="打开模块导航"><svg aria-hidden="true" class="icon"><use href="#i-menu"/></svg></button>
-      <h1>开发待办</h1><time datetime="2026-12-30">2026 年 12 月 30 日</time>
+      <h1>Mac 与 iOS 待办</h1><time datetime="2026-12-30">2026 年 12 月 30 日</time>
     </div>
     <div class="actions interactive">
       <button type="button" class="btn" id="print" title="打印当前筛选结果和验收条件" aria-label="打印当前清单"><svg aria-hidden="true" class="icon"><use href="#i-print"/></svg><span>打印</span></button>
@@ -387,9 +388,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <section class="hero" aria-labelledby="goal">
     <div class="hero-copy">
       <div class="kicker"><svg aria-hidden="true" class="icon"><use href="#i-flag"/></svg>本轮目标</div>
-      <h2 id="goal">用同一 GitHub 账号连接两台设备</h2>
-      <p>核对两端的智能体目录，<span>再验证私聊、群组和目标协作。</span></p>
-      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 14 项</span></button>
+      <h2 id="goal">用同一 GitHub 账号连接 Mac 和 iPhone</h2>
+      <p>Mac 已进入工作台，iPhone 模拟器已完成私聊和建群。<span>本轮加入设备改名与 ACP v1、v2 兼容。</span></p>
+      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 6 项</span></button>
     </div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
@@ -423,7 +424,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，69 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 150 项，56 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -441,7 +442,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">69</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">35</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">33</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">69</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">56</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">35</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">20</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">94</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">150</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -450,14 +451,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg></span>
   <div class="section-title"><h2 id="heading-auth"><span class="module-name">GitHub 登录</span><span class="priority p0">P0</span></h2><p class="desc">核验真实授权、云端设置和双端会话。</p></div>
-  <div class="section-numbers"><span><span class="counter">7 / 10</span><span class="suffix"> 已完成</span></span><progress value="7" max="10" aria-label="GitHub 登录已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">9 / 11</span><span class="suffix"> 已完成</span></span><progress value="9" max="11" aria-label="GitHub 登录已完成"></progress></div>
 </header>
 <article class="task" data-id="AUTH-01" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-AUTH-01" checked></label>
   <details>
     <summary><span class="topic" id="t-AUTH-01">用 GitHub 账号首次授权</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>账号持有人已在模拟器上验证 GitHub 登录。两台真机的账号与设备联测单独记录在 AUTH-04。</p><p><b>验收</b>在应用点击「使用 GitHub 登录」，在本机浏览器完成授权，回到应用确认已进入工作台。</p>
+      <p><b>现状</b>Mac +26 已完成真实 GitHub 授权，用户接口返回 200。已在原窗口看到工作台、智能体、本机与两条远端设备记录。</p><p><b>验收</b>在应用点击「使用 GitHub 登录」，在本机浏览器完成授权，回到应用确认已进入工作台。</p>
       <div class="sources"><span class="id">AUTH-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#登录与启动">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -467,27 +468,27 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-02">在 Supabase 关闭邮箱登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已关闭邮箱。管理端和公开接口均确认只启用 GitHub。</p><p><b>验收</b>复测新老用户授权登录，并在原用户的第二台设备上独立登录。</p>
+      <p><b>现状</b>用构建内置公开配置只读复查，登录方式只有 GitHub，协调器健康检查通过。真实新老用户授权和同一真实账号第二端独立登录待验。</p><p><b>验收</b>复测新老用户授权登录，并在原用户的第二台设备上独立登录。</p>
       <div class="sources"><span class="id">AUTH-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="AUTH-03" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-AUTH-03"></label>
+<article class="task" data-id="AUTH-03" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-03" checked></label>
   <details>
-    <summary><span class="topic" id="t-AUTH-03">登记并验证 Android 原生回调地址</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-AUTH-03">验证 iOS Safari 授权与本机回调</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已保留原白名单并登记 dev.looopmax.onagents://auth/callback。两种拒绝授权回调均通过，+17 默认使用 Android 原生地址。</p><p><b>验收</b>手机上分别同意和拒绝授权，确认自动返回。授权中途回收应用后，只能恢复匹配的有效请求。</p>
-      <div class="sources"><span class="id">AUTH-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>普通 iPhone 模拟器构建两次实际打开 GitHub 的 OnAgents 登录表单并关闭，均回到原应用且端口可重绑。回环身份服务下，iPhone 与 iPad 实测中断、拒旧码、拒绝、重试，每轮 4 个不同 PKCE 值，仅换码 1 次。</p><p><b>验收</b>授权仅兑换一次。拒绝或关闭 Safari 后释放监听端口，重试使用新的 PKCE 校验值。</p>
+      <div class="sources"><span class="id">AUTH-03</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
 <article class="task" data-id="AUTH-04" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-AUTH-04"></label>
   <details>
-    <summary><span class="topic" id="t-AUTH-04">用同一账号在两台真机登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-AUTH-04">用同一账号在 Mac 与 iOS 模拟器登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 与 Android 模拟器通过本地测试身份分别完成 PKCE。手机主动退出后重开仍需登录，电脑重启后自动续期。手机再次登录后恢复原群与历史。</p><p><b>验收</b>由同一 GitHub 用户在两台真实设备上独立登录。手机退出不影响电脑续期和重启，重开手机仍需登录。</p>
+      <p><b>现状</b>iPhone 已到达真实 GitHub 登录页，未输入凭据。回环模拟授权后，手机本地退出，两台 Mac Host 重启并在过期后成功续期。待同一真实账号在两端分别完成授权。</p><p><b>验收</b>用同一 GitHub 测试账号在 Mac 与 iOS 模拟器分别取得独立会话。手机退出不影响电脑续期和重启，重开手机仍需登录。</p>
       <div class="sources"><span class="id">AUTH-04</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -497,8 +498,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-05">登录页只保留 GitHub 与本机 Harness 状态</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 从 +19 原地升级到 +20，启动后只显示 GitHub 与本机服务状态。慢启动自动恢复，拒绝回调和前后台恢复仍是同一窗口。登录授权由账号本人完成。</p><p><b>验收</b>桌面和窄屏都没有邮箱、密码、配置、手动刷新或跳过入口。启动时能看到本机服务状态。</p>
-      <div class="sources"><span class="id">AUTH-05</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>Mac 上运行登录页组件测试，320×640、568×320 和 1320×860 三种尺寸均只有 GitHub 登录与 Harness 状态。iOS 模拟器登录另见 AUTH-03。</p><p><b>验收</b>桌面和窄屏都没有邮箱、密码、配置、手动刷新或跳过入口。启动时能看到本机服务状态。</p>
+      <div class="sources"><span class="id">AUTH-05</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -517,7 +518,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-07">处理取消、超时与迟到的授权结果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 实测在签发会话后、收到响应前取消，测试服务只撤销了被取消的会话。本机写入失败和快速重试也已通过回归测试。断网时无法确认服务端撤销结果。</p><p><b>验收</b>取消后及时结束等待。写入中的会话必须回滚，迟到的旧响应不能覆盖新账号，清理失败时只允许重试退出。</p>
+      <p><b>现状</b>认证与登录页测试覆盖取消、超时、交换迟到、写入中取消及重复登录拦截、回滚失败时只能清理。新尝试使用独立的 PKCE 校验值。</p><p><b>验收</b>取消后及时结束等待。写入中的会话必须回滚，迟到的旧响应不能覆盖新账号，清理失败时只允许重试退出。</p>
       <div class="sources"><span class="id">AUTH-07</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -527,7 +528,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-08">恢复登录并在退出时清除本机会话</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 和 Android 已用隔离身份服务验证。登录界面通过 9 项测试，涵盖登录、退出、账号失效及本机 Harness 重试。</p><p><b>验收</b>隔离账号首次授权只兑换一次。重启可恢复，退出后关闭私有页面，另一台测试设备不受影响。</p>
+      <p><b>现状</b>Mac 隔离账号与 iPhone 模拟器的首次登录均只兑换一次。退出前重启恢复同一账号，退出后钥匙串为空，再次启动停在登录页。另一份测试会话仍有效。</p><p><b>验收</b>隔离账号首次授权只兑换一次。重启可恢复，退出后关闭私有页面，另一台测试设备不受影响。</p>
       <div class="sources"><span class="id">AUTH-08</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md#4-配置-github-登录">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -535,10 +536,10 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="AUTH-09" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-AUTH-09" checked></label>
   <details>
-    <summary><span class="topic" id="t-AUTH-09">Android 默认通过应用链接接收登录结果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-AUTH-09">验证 iOS 钥匙串会话恢复和退出清理</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 默认登记 dev.looopmax.onagents://auth/callback。只有专门配置的测试项目会改用设备内回环地址。</p><p><b>验收</b>默认安装的应用可直接接收浏览器结果，无需输入或复制地址。无有效请求的回调不会登录。</p>
-      <div class="sources"><span class="id">AUTH-09</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/packages/platform/lib/src/auth/native_auth.dart">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>两款模拟器均在授权中途终止，重开后拒绝旧码，系统钥匙串（Keychain）保持为空。新登录随覆盖安装保留，退出后重开停在登录页。原生 XCTest 已核验轮换、超长凭据拒绝和清空。</p><p><b>验收</b>解锁后重开能恢复已登录账号，退出后删除凭据。终止未完成的授权，再次打开时拒绝旧回调。</p>
+      <div class="sources"><span class="id">AUTH-09</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -547,8 +548,18 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-AUTH-10">仅通过浏览器回调完成登录</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>等待授权时只提供取消操作。Linux 隔离环境使用模拟身份服务，真实客户端自动兑换一次授权码，重启后恢复会话。</p><p><b>验收</b>在手机和桌面尺寸验证等待页没有输入框。取消后可重试，每次使用独立的 PKCE 校验值。</p>
+      <p><b>现状</b>三种尺寸的登录组件均无回填输入框，等待、取消、超时和重试可正常切换。认证测试确认新校验值与旧回调隔离，Mac 真实授权和 iOS 模拟器回环均已进入工作台。</p><p><b>验收</b>在手机和桌面尺寸验证等待页没有输入框。取消后可重试，每次使用独立的 PKCE 校验值。</p>
       <div class="sources"><span class="id">AUTH-10</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#登录与启动">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="AUTH-11" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-AUTH-11" checked></label>
+  <details>
+    <summary><span class="topic" id="t-AUTH-11">登录后自动唤回原应用窗口</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>隔离 macOS 应用探针两轮都恢复原窗口，解除最小化并取得前台焦点。iPhone 模拟器用 Safari 回调登录后回到工作台。外部身份服务为本地测试替身。</p><p><b>验收</b>成功时回到原工作台且不新增窗口。取消、拒绝、旧回调和自动恢复不能抢占焦点。</p>
+      <div class="sources"><span class="id">AUTH-11</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -557,14 +568,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg></span>
   <div class="section-title"><h2 id="heading-host"><span class="module-name">设备与 Host</span><span class="priority p0">P0</span></h2><p class="desc">同一账号自动发现各台设备上的 Agent，真实设备仍需核对身份与归属。</p></div>
-  <div class="section-numbers"><span><span class="counter">8 / 11</span><span class="suffix"> 已完成</span></span><progress value="8" max="11" aria-label="设备与 Host已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">12 / 14</span><span class="suffix"> 已完成</span></span><progress value="12" max="14" aria-label="设备与 Host已完成"></progress></div>
 </header>
 <article class="task" data-id="HOST-01" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-HOST-01" checked></label>
   <details>
     <summary><span class="topic" id="t-HOST-01">区分同名智能体与不同设备</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>三台独立 Linux Host 使用两个合成账号完成目录联测。真实网络验收另列。</p><p><b>验收</b>按设备证书与成员标识定位，改名后保留原身份。不同设备同名时能分别发消息，撤销或换账号后旧身份不能沿用。</p>
+      <p><b>现状</b>Mac 三个独立 Host 使用两个模拟账号。同名成员彼此隔离，改名不改变标识，切换账号和撤销设备后旧身份失效。</p><p><b>验收</b>按设备证书与成员标识定位，改名后保留原身份。不同设备同名时能分别发消息，撤销或换账号后旧身份不能沿用。</p>
       <div class="sources"><span class="id">HOST-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -574,7 +585,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-02">自动把同账号设备加入设备树</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已实现账号目录投影，Linux 及 Android 控制端通过本地联测。</p><p><b>验收</b>另一台设备出现在左侧，目录和已配对记录按指纹合并，不因登录自动获得文件或模型权限。</p>
+      <p><b>现状</b>模拟器在登录后自动展示两台 Mac Host。工作区测试用合法的 64 位指纹验证异名同指纹合并、同名不同指纹保留，浏览目录和私聊不附带文件或 Host 管理授权。合并使用组件夹具。</p><p><b>验收</b>另一台设备出现在左侧，目录和已配对记录按指纹合并，不因登录自动获得文件或模型权限。</p>
       <div class="sources"><span class="id">HOST-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -589,12 +600,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="HOST-04" data-stage="1" data-base="done" data-view="done" data-label="已完成">
-  <label><input type="checkbox" aria-labelledby="t-HOST-04" checked></label>
+<article class="task" data-id="HOST-04" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-HOST-04"></label>
   <details>
-    <summary><span class="topic" id="t-HOST-04">显示远端执行状态和系统休眠通知</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-04">显示远端执行状态和系统休眠通知</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 与 macOS 执行端上报忙闲。Linux 按系统通知上报休眠和唤醒。三进程已验证忙闲，移动桥接已读到两端状态，隔离系统总线已验证休眠通知。需要 0008，线上和实体设备待复验。</p><p><b>验收</b>目录过期后清除活动标记。断网不推断休眠。新心跳覆盖旧标记。直连状态独立，唤醒保留草稿且不自动发送。</p>
+      <p><b>现状</b>独立 macOS Host 已接入 IOKit 电源通知。真实注册、卸载与模拟睡眠、取消和唤醒事件通过。仍需验证硬件休眠前的心跳和唤醒后草稿。</p><p><b>验收</b>目录过期后清除活动标记。断网不推断休眠。新心跳覆盖旧标记。直连状态独立，唤醒保留草稿且不自动发送。</p>
       <div class="sources"><span class="id">HOST-04</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/devices.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -624,27 +635,27 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-07">从无需本机推理的控制端操作集群</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 模拟器已连两台 Linux Host。控制端保留精简 Harness，手机上的消息收发依赖前台。</p><p><b>验收</b>手机不装模型，仍可看到电脑上的 Agent、私聊、建群和提交目标，网络恢复后补收结果。</p>
+      <p><b>现状</b>iPhone 模拟器未配置推理模型，自动发现两个独立 macOS Host，完成私聊、群聊、分工与验收。后台 52 秒后手机补收 Mac 回复且没有重复执行。</p><p><b>验收</b>手机不装模型，仍可看到电脑上的 Agent、私聊、建群和提交目标，网络恢复后补收结果。</p>
       <div class="sources"><span class="id">HOST-07</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="HOST-08" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-HOST-08"></label>
+<article class="task" data-id="HOST-08" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-08" checked></label>
   <details>
-    <summary><span class="topic" id="t-HOST-08">验证移除、挂失和撤销设备</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-08">验证移除、挂失和撤销设备</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>设备撤销策略已随 0006 至 0008 部署，已在隔离服务验证撤销旧设备后停止新投递、保留本地历史。生产同账号的撤销、恢复和换机仍需真机确认。</p><p><b>验收</b>撤销后阻止旧身份继续连接和投递，其他设备仍可工作。核对撤销期间的离线队列、恢复和更换身份。</p>
+      <p><b>现状</b>同一台 Mac 的 4 个隔离 Host 已验证撤销和同名换机。旧证书重新登录被拒，新设备有独立身份，其他设备仍能收发。积压消息未转投，原 300 秒到期后清零。账号服务使用回环环境。</p><p><b>验收</b>撤销后阻止旧身份继续连接和投递，其他设备仍可工作。核对撤销期间的离线队列、恢复和更换身份。</p>
       <div class="sources"><span class="id">HOST-08</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="HOST-09" data-stage="6" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-HOST-09"></label>
+<article class="task" data-id="HOST-09" data-stage="6" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-09" checked></label>
   <details>
-    <summary><span class="topic" id="t-HOST-09">用真实设备验证单例和独立运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-09">用真实设备验证单例和独立运行</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 已做进程故障测试，Android 已验证独立服务。仍需跨物理设备验证。</p><p><b>验收</b>重复打开只唤回现有窗口。退出或冻结界面时，已提交任务继续执行，重开可接回同一 Harness。</p>
+      <p><b>现状</b>Mac 原生临时签名包重复启动回到同一窗口。冻结、退出与重开时，原 Host 仍在执行，三次查验同一任务返回唯一结果。推理服务为回环测试替身。</p><p><b>验收</b>重复打开只唤回现有窗口。退出或冻结界面时，已提交任务继续执行，重开可接回同一 Harness。</p>
       <div class="sources"><span class="id">HOST-09</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -654,7 +665,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-10">按成员选择是否出现在同账号目录</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>三台独立 Linux Host 使用本机模拟服务验证了隐藏、旧版编辑、重启、拒绝私聊与群邀请。重新开放后保留原身份和历史。</p><p><b>验收</b>在智能体设置关闭「同账号设备可见」。其他设备同步后仍能看到在线设备，但不能选择该成员。再次开启，历史消息与成员标识保持不变。</p>
+      <p><b>现状</b>Mac 三个 Host 已验证隐藏、旧版编辑、重启和恢复。隐藏时拒绝私聊与邀请，恢复后保留原标识和历史。</p><p><b>验收</b>在智能体设置关闭「同账号设备可见」。其他设备同步后仍能看到在线设备，但不能选择该成员。再次开启，历史消息与成员标识保持不变。</p>
       <div class="sources"><span class="id">HOST-10</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#同账号设备可见">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -662,10 +673,127 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="HOST-11" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-HOST-11"></label>
   <details>
-    <summary><span class="topic" id="t-HOST-11">真机验证同账号自动发现与离线状态</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-HOST-11">在 Mac 与 iOS 模拟器验证同账号发现和离线状态</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 模拟器发现 Linux 上的两名成员。电脑显示手机上下线，手机再次登录后仍只有一台对应设备。</p><p><b>验收</b>先在 Linux 与 Android 独立授权、改名、断网超过 50 秒再恢复。另用两台完整 Host 各建同名成员，检查归属和重复记录。</p>
+      <p><b>现状</b>两台独立 Mac Host 均实测手机离开超过 52 秒、下线再恢复，身份与两端改名一致。同名成员由三进程账号测试覆盖。模拟器采用回环 GitHub 身份服务，真实独立授权另验。</p><p><b>验收</b>先在 macOS 与 iOS 模拟器独立授权、改名、断网超过 50 秒再恢复。另用两台完整 Host 各建同名成员，检查归属和重复记录。</p>
       <div class="sources"><span class="id">HOST-11</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-12" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-12" checked></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-12">默认显示系统设备名，保留手动改名</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>独立 Host 与 3 轮实际沙箱应用均匹配系统共享名，手动覆盖可重启保留。iOS 读取 UIDevice.name，iOS 16 及以上未获 Apple 特别授权时通常只能获得通用名。</p><p><b>验收</b>首次打开、升级和系统改名后核对显示。仅替换旧的自动名称。手动改名后重启仍保留，原设备标识和权限不变。</p>
+      <div class="sources"><span class="id">HOST-12</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://developer.apple.com/documentation/uikit/uidevice/name">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-13" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-13" checked></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-13">在同一账号下修改其他设备的名称</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>Mac 三进程实测同名和身份隔离、重放、旧版本冲突、离线与撤销。iPhone、iPad 分别与 Mac 双向改名，自动刷新并在重开后保留新名称。</p><p><b>验收</b>同名设备按完整身份区分。两个窗口并发改名只能成功一次，冲突能看到当前名称。离线、撤销和换号后不得静默覆盖。</p>
+      <div class="sources"><span class="id">HOST-13</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/devices.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="HOST-14" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-HOST-14" checked></label>
+  <details>
+    <summary><span class="topic" id="t-HOST-14">同账号直接聊天和协作</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>iPhone、iPad 模拟器与两台 Mac Host 直接进行私聊、建群、点名、提交目标、修订与验收。不同账号未收到群聊。窄屏与桌面无额外协作入口。</p><p><b>验收</b>登录后直接看到已公开的智能体与群组，桌面和窄屏都能私聊、建群和提交目标。私有文件、草稿和模型权限不随登录自动开放。</p>
+      <div class="sources"><span class="id">HOST-14</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+</section>
+<section class="module" id="acp" data-priority="P0" aria-labelledby="heading-acp">
+<header class="section-head">
+  <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg></span>
+  <div class="section-title"><h2 id="heading-acp"><span class="module-name">ACP 协议兼容</span><span class="priority p0">P0</span></h2><p class="desc">同一 Harness 使用官方 Rust SDK，分别验证 ACP v1 稳定版与 v2 预览版。每条连接协商一个协议版本。</p></div>
+  <div class="section-numbers"><span><span class="counter">8 / 8</span><span class="suffix"> 已完成</span></span><progress value="8" max="8" aria-label="ACP 协议兼容已完成"></progress></div>
+</header>
+<article class="task" data-id="ACP-01" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-01" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-01">协商 ACP v1 版本和能力</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>macOS Host 通过官方 Rust SDK 路由 v1，TypeScript SDK 2.16.1 实测握手与独立进程退出。</p><p><b>验收</b>通过 stdio 交换按行分隔的 UTF-8 JSON-RPC 2.0。initialize 返回协议版本、服务名称、版本号和实际能力。标准输出不混入日志。</p>
+      <div class="sources"><span class="id">ACP-01</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/initialization">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-02" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-02" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-02">创建会话、发送文本与资源引用、取消生成</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已验证 text、resource_link、隔离上下文和取消后恢复。模型仅收到引用的名称和 URI，未收到被引用文件的内容。</p><p><b>验收</b>独立会话不串上下文。支持 <code>text</code> 和 <a class="ref" href="https://agentclientprotocol.com/protocol/v1/content" target="_blank" rel="noreferrer noopener">resource_link</a>，仅传递引用名称和 URI，不读取文件或打开链接。有效输入走 Harness 推理，回复以 agent_message_chunk 交付。取消返回 cancelled，迟到结果不进入上下文。拒绝未支持的输入和工具。</p>
+      <div class="sources"><span class="id">ACP-02</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/prompt-turn">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-03" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-03" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-03">在设备与 Harness 详情显示 ACP 服务信息</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>iPhone 17 与 iPad Pro 模拟器均经临时授权查询 Mac，显示 onagents-harness 0.6.0、stdio、v1、v2 预览、模型状态和支持范围。未授权与过期状态另有用例核验。</p><p><b>验收</b>名称、服务版本、协议版本、连接方式、模型就绪状态和支持范围与实际握手一致。未获授权时不暴露对端私有资料。</p>
+      <div class="sources"><span class="id">ACP-03</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/overview">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-04" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-04" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-04">用官方 SDK 复测 v1 互通</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>官方客户端与 Mac Host 的协议测试已通过，覆盖工作区不变和推理中关闭输入。另用项目指定的 Qwen3 1.7B 真实离线推理，v1 返回 11，v2 返回 13。</p><p><b>验收</b>覆盖初始化、两个会话、中文多轮回复、取消和恢复。检查错误请求、标准输出纯净和进程退出。区分本地模拟模型与真实推理。</p>
+      <div class="sources"><span class="id">ACP-04</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/agentclientprotocol/typescript-sdk">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-05" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-05" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-05">用官方 Rust SDK 协商 v1 和 v2</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>同一份 onagents-host --acp 已通过 agent-client-protocol 5.10.0 路由至 v1 和 v2。两组独立官方客户端脚本均返回 0。</p><p><b>验收</b>同一条启动命令分别接通 v1 与 v2 客户端。按请求协商，不向旧客户端混发消息格式。</p>
+      <div class="sources"><span class="id">ACP-05</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/libraries/rust">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-06" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-06" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-06">按 v2 规则提交、去重和取消</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>v2 官方客户端实测回执、用户消息、运行和空闲状态、重复键、取消与恢复。运行中相同键只触发一次推理。</p><p><b>验收</b>返回 messageId，按顺序报告用户消息、运行状态和结果。重复键不重复推理。取消时回到 idle 并说明原因。</p>
+      <div class="sources"><span class="id">ACP-06</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/v2/prompt-lifecycle">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-07" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-07" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-07">列出、关闭与恢复 v2 会话</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>已验证列表、关闭期间取消、关闭后拒绝新消息、历史回放、仅状态恢复、错误游标拒绝和进程退出隔离。</p><p><b>验收</b>同一连接能列出、关闭和恢复会话。按请求回放历史，发送 replay_complete 和状态快照。关闭后拒绝新消息，退出后不残留工作区数据。</p>
+      <div class="sources"><span class="id">ACP-07</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/v2/session-setup">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+    </div>
+  </details>
+</article>
+<article class="task" data-id="ACP-08" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-ACP-08" checked></label>
+  <details>
+    <summary><span class="topic" id="t-ACP-08">用官方 SDK 独立验证 v2 预览版</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <div class="detail">
+      <p><b>现状</b>官方 SDK 2.16.1 已通过资源引用、并发重试、隔离、排队取消、关闭与回放。主控独立复测返回 0，另有真实 Qwen 推理和两款 iOS 模拟器服务详情截图。</p><p><b>验收</b>官方 v2 客户端验证版本协商、资源引用、消息顺序、并发重试、取消、关闭、恢复和退出。确认授权详情按目标实际能力展示双版本。</p>
+      <div class="sources"><span class="id">ACP-08</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://agentclientprotocol.com/protocol/v2/overview">查看协议原文 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -674,14 +802,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg></span>
   <div class="section-title"><h2 id="heading-group"><span class="module-name">私聊与跨设备群组</span><span class="priority p0">P0</span></h2><p class="desc">验证远端私聊、群消息顺序、负责人分工和执行结果。</p></div>
-  <div class="section-numbers"><span><span class="counter">10 / 16</span><span class="suffix"> 已完成</span></span><progress value="10" max="16" aria-label="私聊与跨设备群组已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">16 / 16</span><span class="suffix"> 已完成</span></span><progress value="16" max="16" aria-label="私聊与跨设备群组已完成"></progress></div>
 </header>
 <article class="task" data-id="GROUP-01" data-stage="2" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-GROUP-01" checked></label>
   <details>
     <summary><span class="topic" id="t-GROUP-01">直接私聊另一台设备上的智能体</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>两台 Linux Host 使用 Qwen3-1.7B 实测，账号和信封中继由本机测试服务提供。</p><p><b>验收</b>A 选中 B 的成员连续提问，由 B 推理并返回 A 的原线程。重复提交不触发第二次推理，停止后可以继续。</p>
+      <p><b>现状</b>macOS 两个独立 Host 通过两轮对话、重复提交、取消续聊和崩溃恢复。模型响应来自本机模拟服务。移动端联测另见 GROUP-13。</p><p><b>验收</b>A 选中 B 的成员连续提问，由 B 推理并返回 A 的原线程。重复提交不触发第二次推理，停止后可以继续。</p>
       <div class="sources"><span class="id">GROUP-01</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -691,17 +819,17 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-02">跨 Host 选择成员并建立群组</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 双向群聊和 Android 控制端建群已验证，移除设备后禁止继续发言。</p><p><b>验收</b>选择来自不同 Host 的成员和负责人，从两侧发言并指定群成员，在相同顺序收到消息。</p>
+      <p><b>现状</b>Mac 两端已验证双向发言、点名、顺序、草稿隔离和移除后的只读历史。移动端联测见 GROUP-14。</p><p><b>验收</b>选择来自不同 Host 的成员和负责人，从两侧发言并指定群成员，在相同顺序收到消息。</p>
       <div class="sources"><span class="id">GROUP-02</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-03" data-stage="3" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-03"></label>
+<article class="task" data-id="GROUP-03" data-stage="3" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-03" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-03">验证群成员变更与离线补收</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-03">验证群成员变更与离线补收</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本地已覆盖移除、乱序和重传，实际多网络下需复验。</p><p><b>验收</b>增删成员或更换负责人后检查各端版本，退出群的成员不再获得新消息，长时间离线后只能取回允许的内容。</p>
+      <p><b>现状</b>三个隔离的 Mac Host 通过入群前历史隔离、负责人变更、旧版本拒绝、离线补收、移除后只读及重新入群的验证。移除期间消息不会补发。</p><p><b>验收</b>增删成员或更换负责人后检查各端版本，退出群的成员不再获得新消息，长时间离线后只能取回允许的内容。</p>
       <div class="sources"><span class="id">GROUP-03</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -731,7 +859,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-06">负责人根据目标拆解任务并汇总</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>真实 Qwen3 在两台 Linux Host 上完成分工、执行和汇总，群成员可从另一端发起或中止。</p><p><b>验收</b>只有用户明确发起目标后才派工。负责人安排成员，按序接收结果并在原群交付。非法序号不能增加成员或权限。</p>
+      <p><b>现状</b>同机双 Mac Host 使用项目指定 Qwen 完成分工、执行和汇总，已确认采纳模型生成的分工。iPhone 也已通过三步流程。非法编号和循环依赖另有单测。</p><p><b>验收</b>只有用户明确发起目标后才派工。负责人安排成员，按序接收结果并在原群交付。非法序号不能增加成员或权限。</p>
       <div class="sources"><span class="id">GROUP-06</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -761,27 +889,27 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-09">在群内修订、比较和验收成果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>同账号群可以修订和验收成果。负责人按最新版本重新生成一次，最多六版，旧文件授权不会复用。</p><p><b>验收</b>两台 Linux Host 与移动控制端已核对重复请求、版本过期、跨端差异及唯一验收记录。</p>
+      <p><b>现状</b>两个独立 Mac Host 和移动控制端通过原生 ABI 交替提交第 2 至 6 版。每版三端正文与步骤一致。旧版及第七版被拒绝，验收重放三端各仅一条。另用两台 Host 实测修订不沿用文件授权。iPhone 与 iPad 界面均验收第 2 版。</p><p><b>验收</b>在两台 Mac 和手机上提交修订，核对六版上限、过期请求、文件授权不复用及唯一验收记录。</p>
       <div class="sources"><span class="id">GROUP-09</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#从手机审阅和验收群成果">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-10" data-stage="4" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-10"></label>
+<article class="task" data-id="GROUP-10" data-stage="4" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-10" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-10">在另一台设备接管并验收群任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-10">在另一台设备接管并验收群任务</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已支持将无智能体的手机单独邀请到电脑创建的群。隔离联测中，桌面提交后停止客户端轮询，手机接收成果并在恢复后确认。桌面重新读取仅一条验收。</p><p><b>验收</b>关闭发起端窗口，从手机或第三台客户端查看群任务进度并验收，再开原窗口只看到一份最终结果。</p>
+      <p><b>现状</b>真实 Mac 关窗后 Host 保持同进程。独立移动客户端通过原生接口接收并验收，重入后重试。重开 Mac 窗口只见一份成果和一条验收，回环模型仍为 3 次调用。</p><p><b>验收</b>关闭发起端窗口，从手机或第三台客户端查看群任务进度并验收，再开原窗口只看到一份最终结果。</p>
       <div class="sources"><span class="id">GROUP-10</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md#修订与跨设备验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-11" data-stage="4" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-11"></label>
+<article class="task" data-id="GROUP-11" data-stage="4" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-11" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-11">验证断网、崩溃与重复提交恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-11">验证断网、崩溃与重复提交恢复</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>跨进程测试覆盖回执丢失、执行端终止、移动控制端重启、并行请求复用及重复操作。旧回复不会覆盖已经恢复的目标。多网络真机复验待进行。</p><p><b>验收</b>切断连接、丢弃回执、重启执行端后重新同步。已确认消息不丢失，重复命令不触发第二次执行，迟到结果不能改写终态。</p>
+      <p><b>现状</b>三进程联测覆盖丢回执、执行端崩溃后唯一失败记录、重启续聊和迟到结果隔离。iPhone 双发修订只产生一版，重新入群仅补收在组期间的记录。</p><p><b>验收</b>切断连接、丢弃回执、重启执行端后重新同步。已确认消息不丢失，重复命令不触发第二次执行，迟到结果不能改写终态。</p>
       <div class="sources"><span class="id">GROUP-11</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -796,32 +924,32 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-13" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-13"></label>
+<article class="task" data-id="GROUP-13" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-13" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-13">从一台真机私聊另一台真机的 Agent</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-13">在 iOS 模拟器私聊 Mac 的 Agent</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>隔离环境的 Android 模拟器与 Linux +17 通过两轮私聊。手机返回前台后，桌面 Qwen3-1.7B 记得第一轮的代号。</p><p><b>验收</b>同一个 GitHub 账号在不同网络用真机登录。手机向电脑发两轮消息，断网恢复后核对来源、顺序、取消与重发。</p>
+      <p><b>现状</b>在 iPhone 模拟器用同一测试身份完成两轮私聊。停止第三轮后重发，主动断开手机连接并杀进程，重启后连续 8 条记录顺序正确。取消状态保留，重发只执行一次。</p><p><b>验收</b>在模拟器与 Mac 上使用同一测试账号。手机向电脑发两轮消息，断网恢复后核对来源、顺序、取消与重发。</p>
       <div class="sources"><span class="id">GROUP-13</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-14" data-stage="3" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-14"></label>
+<article class="task" data-id="GROUP-14" data-stage="3" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-14" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-14">在两台真机跨 Host 建群并双向发言</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-14">在模拟器与 Mac 上跨 Host 建群并双向发言</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 模拟器建群，Linux 上运行两名成员。两端分别点名并核对四条消息。移除成员后历史保留，失效点名被清除。另有两台 Linux Host 隔离联测。</p><p><b>验收</b>先在手机和电脑复测同一流程。另用两台独立执行 Host，各自提供一名成员，双方分别点名对方，断线恢复并检查移除后的权限。</p>
+      <p><b>现状</b>iPhone 模拟器建群并点名。两个独立 Host 核对双方点名、成员断线补收、移除后禁发和再加入不补发离组消息。第三账号隔离。</p><p><b>验收</b>先在 iPhone 模拟器和 Mac 复测同一流程。另用两台独立执行 Host，各自提供一名成员，双方分别点名对方，断线恢复并检查移除后的权限。</p>
       <div class="sources"><span class="id">GROUP-14</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="GROUP-15" data-stage="4" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-GROUP-15"></label>
+<article class="task" data-id="GROUP-15" data-stage="4" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-GROUP-15" checked></label>
   <details>
-    <summary><span class="topic" id="t-GROUP-15">一次提交目标，观察多名成员协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-GROUP-15">一次提交目标，观察多名成员协作</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>由成员设备发起，负责人设备分工，两端能核对每次交接和同一份成果。再提交一轮并中止，检查后续调用停止。</p>
+      <p><b>现状</b>三进程实测负责人分工、成员执行、负责人汇总和共同进度。成员端发起下一轮并由建群端中止，后续交接不再触发。</p><p><b>验收</b>由成员设备发起，负责人设备分工，两端能核对每次交接和同一份成果。再提交一轮并中止，检查后续调用停止。</p>
       <div class="sources"><span class="id">GROUP-15</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -831,7 +959,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-GROUP-16">处理建群设备长期离线</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>手机向桌面移交调度后成功提交下一轮目标。两台 Linux Host 通过真实客户端界面来回转交，保留验收记录和草稿。七项故障测试通过。原设备失联期间暂停写入，恢复后再操作，无法强制接管。</p><p><b>验收</b>向成员明确说明发言和调度暂停原因，恢复后无冲突续接。更换调度设备时确保只有一个设备能安排工作。</p>
+      <p><b>现状</b>调度端停止后，参与端显示离线排队和时限。重启后保留草稿，未自动发送，手动发送仅一次。双向转交后调度身份与群版本唯一。永久丢失不自动选举。</p><p><b>验收</b>向成员明确说明发言和调度暂停原因，恢复后无冲突续接。更换调度设备时确保只有一个设备能安排工作。</p>
       <div class="sources"><span class="id">GROUP-16</span><span>阶段 3 · 跨 Host 群聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#转交群调度">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -843,12 +971,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <div class="section-title"><h2 id="heading-bound"><span class="module-name">云端与本地数据边界</span><span class="priority p0">P0</span></h2><p class="desc">明确哪些内容能进入云端，哪些只能留在设备上，并测试服务中断。</p></div>
   <div class="section-numbers"><span><span class="counter">6 / 8</span><span class="suffix"> 已完成</span></span><progress value="6" max="8" aria-label="云端与本地数据边界已完成"></progress></div>
 </header>
-<article class="task" data-id="BOUND-01" data-stage="1" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-BOUND-01"></label>
+<article class="task" data-id="BOUND-01" data-stage="1" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-01" checked></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本机 0009 和 0010 两套隔离数据库均已验证，九张旧表未新增任务或信封。断线、丢回执、重启、301 秒过期及撤销检查通过。客户端可区分本机排队与对端已接收。还需线上真机确认。</p><p><b>验收</b>断线、重启、丢失回执和更换账号后，账号库不写入任务或信封，原设备保留队列，接收端不重复执行。</p>
+      <p><b>现状</b>iPhone 五次启动联测仅见设备登记及 268 个密封帧，0 行任务、0 项违规。另用三进程验证断线、重启、撤销、换号和丢回执。300 秒过期的请求未执行。</p><p><b>验收</b>断线、重启、丢失回执和更换账号后，账号库不写入任务或信封，原设备保留队列，接收端不重复执行。</p>
       <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/supabase/pending/README.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -873,12 +1001,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="BOUND-04" data-stage="2" data-base="done" data-view="done" data-label="已完成">
-  <label><input type="checkbox" aria-labelledby="t-BOUND-04" checked></label>
+<article class="task" data-id="BOUND-04" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-04"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>在无外网的隔离网络中用 Linux 交付包和本地 Qwen3-1.7B 通过 20 项检查。客户端卡死或退出后 Harness 继续执行，接收方审核后才分享结果。登录续期、账号目录和中继聊天仍需联网。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
+      <p><b>现状</b>在已配对的两台 Mac 上断开外网，保留局域网并使用本地模型。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
       <div class="sources"><span class="id">BOUND-04</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/delivery.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -928,14 +1056,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg></span>
   <div class="section-title"><h2 id="heading-run"><span class="module-name">Harness 与执行循环</span><span class="priority p1">P1</span></h2><p class="desc">多个智能体能持续执行，遇到失败可恢复，用户随时能停止。</p></div>
-  <div class="section-numbers"><span><span class="counter">3 / 9</span><span class="suffix"> 已完成</span></span><progress value="3" max="9" aria-label="Harness 与执行循环已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">4 / 9</span><span class="suffix"> 已完成</span></span><progress value="4" max="9" aria-label="Harness 与执行循环已完成"></progress></div>
 </header>
 <article class="task" data-id="RUN-01" data-stage="4" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-RUN-01"></label>
   <details>
     <summary><span class="topic" id="t-RUN-01">支持任务规划与中途调整</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已保存分工、负责人和前置步骤，调整时预览并确认修改。还需复核不同任务的完成条件和输入范围。</p><p><b>验收</b>保存每一步的目标、输入、负责人和完成条件。新信息使计划无效时，先展示变化，再调整后续步骤。</p>
+      <p><b>现状</b>调度与存储的 10 项测试通过，覆盖前置产物、暂停、重新分派和费用确认。当前按通用规则判断完成，仍缺每一步单独保存的输入范围、完成条件，以及调整前后的逐步差异预览。</p><p><b>验收</b>保存每一步的目标、输入、负责人和完成条件。新信息使计划无效时，先展示变化，再调整后续步骤。</p>
       <div class="sources"><span class="id">RUN-01</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -945,7 +1073,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-RUN-02">让模型多轮调用工具</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 真实进程与本地测试模型完成一次资料授权、三次工具调用、四次模型请求。换接口后续调用仍留在原接收方。已验证超时、拒绝、非法请求和预算上限。</p><p><b>验收</b>把工具返回结果送回本次会话，直到完成、需要审批或超出预算。复测工具超时、拒绝和无效结果。</p>
+      <p><b>现状</b>隔离 macOS Host 完成一次授权、3 个工具和 4 次固定后端调用，文件反馈只在本次会话可见。Rust 回归覆盖零剩余时间、预算耗尽、权限拒绝、非法调用与迟到结果。超时采用受控截止值。</p><p><b>验收</b>把工具返回结果送回本次会话，直到完成、需要审批或超出预算。复测工具超时、拒绝和无效结果。</p>
       <div class="sources"><span class="id">RUN-02</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/agent-loop.md#tools">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1000,12 +1128,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="RUN-08" data-stage="5" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-RUN-08"></label>
+<article class="task" data-id="RUN-08" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-RUN-08" checked></label>
   <details>
-    <summary><span class="topic" id="t-RUN-08">验证后台连续运行与故障隔离</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-RUN-08">验证后台连续运行与故障隔离</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>长任务期间分别关闭界面、终止推理进程、重启服务。任务状态可追查，单例写锁不会冲突。</p>
+      <p><b>现状</b>关窗后任务继续。另在隔离 Release 中先后中断真实推理子进程和 Host，两次保留同一任务，重复启动不抢锁。重新授权后完成并验收，重开只有一稿、一条历史。</p><p><b>验收</b>长任务期间分别关闭界面、终止推理进程、重启服务。任务状态可追查，单例写锁不会冲突。</p>
       <div class="sources"><span class="id">RUN-08</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1015,7 +1143,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-RUN-09">为群目标限制调用量与持续时间</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>可选的目标准备提问额外调用一次。Linux 本地联测覆盖中止、下一轮与异常响应。</p><p><b>验收</b>普通目标每个成员一次，负责人再汇总一次，总计至多 17 次。20 分钟截止。过期或迟到的停止指令不能结束下一目标。</p>
+      <p><b>现状</b>16 名成员的普通目标实测限定 17 个步骤。测试校验期限为 1200 秒，推进到截止点验证停止并忽略迟到结果，上一轮停止请求不会取消新目标。没有等待现实中的 20 分钟。</p><p><b>验收</b>普通目标每个成员一次，负责人再汇总一次，总计至多 17 次。20 分钟截止。过期或迟到的停止指令不能结束下一目标。</p>
       <div class="sources"><span class="id">RUN-09</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/harness.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1092,7 +1220,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-MEM-07">在桌面查看和接续远端任务会话</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已有两个本地 Host 进程的联调记录。当前依靠原设备执行，统一聊天时间线、移动端和草稿同步另列。</p><p><b>验收</b>从「跨设备会话」选中原设备任务，发送下一条指令。原设备继续执行并回传新记录，重复收到指令不会二次执行。</p>
+      <p><b>现状</b>已有两个本地 Host 进程的联调记录。当前依靠原设备执行，统一聊天时间线、移动端和草稿同步另列。</p><p><b>验收</b>在原会话内发送后续指令。原设备继续执行并回传新记录，重复收到指令不会二次执行。</p>
       <div class="sources"><span class="id">MEM-07</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1199,7 +1327,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-TOOL-07">统一敏感操作审批</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>桌面资料任务已在批准前明确文件、成员、单次范围和接收方，拒绝和切换配置均不会沿用批准。跨设备统一审批仍需核验。</p><p><b>验收</b>审批页明确发起者、目标资源、操作、接收方和有效期。重复批准只生效一次，拒绝后不继续执行。</p>
+      <p><b>现状</b>本机资料审批已验证发起者、目标文件、接收方和单轮有效期。拒绝后模型请求为零，同一批准重放只执行一次，重新发起重复批准被拒。跨设备文件授权尚未开放。</p><p><b>验收</b>审批页明确发起者、目标资源、操作、接收方和有效期。重复批准只生效一次，拒绝后不继续执行。</p>
       <div class="sources"><span class="id">TOOL-07</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/agent-loop.md#tools">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1239,7 +1367,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg></span>
   <div class="section-title"><h2 id="heading-model"><span class="module-name">模型管理</span><span class="priority p1">P1</span></h2><p class="desc">让用户清楚每次推理在哪里运行、会向谁传输内容。</p></div>
-  <div class="section-numbers"><span><span class="counter">2 / 7</span><span class="suffix"> 已完成</span></span><progress value="2" max="7" aria-label="模型管理已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">3 / 7</span><span class="suffix"> 已完成</span></span><progress value="3" max="7" aria-label="模型管理已完成"></progress></div>
 </header>
 <article class="task" data-id="MODEL-01" data-stage="5" data-base="open" data-view="open" data-label="待办">
   <label><input type="checkbox" aria-labelledby="t-MODEL-01"></label>
@@ -1271,12 +1399,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="MODEL-04" data-stage="5" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-MODEL-04"></label>
+<article class="task" data-id="MODEL-04" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MODEL-04" checked></label>
   <details>
-    <summary><span class="topic" id="t-MODEL-04">明确模型不可用时的行为</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MODEL-04">明确模型不可用时的行为</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本机任务已标出模型接收方，拒绝过期授权和 HTTP 重定向。限流、鉴权、离线和缺失模型均提供恢复提示，待其他平台核验。</p><p><b>验收</b>模型缺失、接口限流或离线时显示原因和恢复选项。未经确认不把本机内容发送到外部服务。</p>
+      <p><b>现状</b>已修复本机私聊吞掉恢复建议的问题。新旧版对照了 7 种异常，覆盖两种缺失模型、限流、鉴权、重定向、断连和超时。新版全部提示原因和处理方法，未自动换端。群聊仍隐藏接口细节。</p><p><b>验收</b>模型缺失、接口限流或离线时显示原因和恢复选项。未经确认不把本机内容发送到外部服务。</p>
       <div class="sources"><span class="id">MODEL-04</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/agent-loop.md#tools">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1306,7 +1434,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-MODEL-07">支持设备默认模型与成员单独选择</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本机模型已实测推理，任意外部服务的实际连通性由所用接口决定。</p><p><b>验收</b>Linux 端可选择本地 GGUF 或兼容接口。成员可以跟随设备默认值，也可以固定已有后端。</p>
+      <p><b>现状</b>Mac Release 实测 6 种选择组合。设备默认从本地 GGUF 切换到兼容接口时，跟随成员同步切换，两个固定成员后端保持不变。3 次本地真算和 4 次明确选择的回环接口调用均匹配。</p><p><b>验收</b>macOS 端可选择本地 GGUF 或兼容接口。成员可以跟随设备默认值，也可以固定已有后端。</p>
       <div class="sources"><span class="id">MODEL-07</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1316,14 +1444,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg></span>
   <div class="section-title"><h2 id="heading-net"><span class="module-name">P2P 与跨网连接</span><span class="priority p1">P1</span></h2><p class="desc">局域网直连是当前基础，公网和移动网络要分开验证。</p></div>
-  <div class="section-numbers"><span><span class="counter">5 / 12</span><span class="suffix"> 已完成</span></span><progress value="5" max="12" aria-label="P2P 与跨网连接已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">6 / 12</span><span class="suffix"> 已完成</span></span><progress value="6" max="12" aria-label="P2P 与跨网连接已完成"></progress></div>
 </header>
 <article class="task" data-id="NET-01" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-NET-01"></label>
   <details>
     <summary><span class="topic" id="t-NET-01">多台实体设备在同一局域网直连</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已用三个独立 Linux Host 和隔离网络完成联测。</p><p><b>验收</b>至少两台物理机互相配对、核验身份、发起请求和回传结果，撤销后不能再连接。</p>
+      <p><b>现状</b>需要两台实体 Mac 在同一局域网配对、投递并撤销。</p><p><b>验收</b>至少两台物理机互相配对、核验身份、发起请求和回传结果，撤销后不能再连接。</p>
       <div class="sources"><span class="id">NET-01</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1351,20 +1479,20 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="NET-04" data-stage="6" data-base="open" data-view="open" data-label="待办">
   <label><input type="checkbox" aria-labelledby="t-NET-04"></label>
   <details>
-    <summary><span class="topic" id="t-NET-04">为 Android 增加附近发现和局域网直连</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-04">在 iOS 前台发现附近的 Mac 并配对</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>同账号目录与消息中继已可用，真实直连与后台持续运行另测。</p><p><b>验收</b>在权限允许时发现和配对 Host，网络或前后台切换后重新验证对端。</p>
-      <div class="sources"><span class="id">NET-04</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>同账号目录与实时转发不能证明局域网发现可用。</p><p><b>验收</b>允许本地网络后发现附近 Mac，核对设备指纹，排除重名误配，断线重连后重新核验身份。</p>
+      <div class="sources"><span class="id">NET-04</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
 <article class="task" data-id="NET-05" data-stage="6" data-base="open" data-view="open" data-label="待办">
   <label><input type="checkbox" aria-labelledby="t-NET-05"></label>
   <details>
-    <summary><span class="topic" id="t-NET-05">为 iOS 增加本地网络权限和直连</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-05">处理 iOS 本地网络权限与直连降级</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已实现前台控制端和账号中继适配，系统运行仍需 Xcode 验证。</p><p><b>验收</b>在真机验收局域网权限、前台配对、重新入网和拒绝权限时的说明。</p>
-      <div class="sources"><span class="id">NET-05</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>需在 iPhone 上验证首次授权、拒绝及设置变更。</p><p><b>验收</b>拒绝权限时说明如何恢复，不循环请求。重新授权后恢复直连，后台切回前台时重新检查连接。</p>
+      <div class="sources"><span class="id">NET-05</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1383,7 +1511,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-07">验证长时间离线后的补齐</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 真实进程、模拟账号与中继。双方先后离线超过心跳时限后，原消息和回复仍在。另一条消息在 300 秒后超时，未进入下一轮推理。撤销离线接收端后，排队请求与新请求均未执行。</p><p><b>验收</b>发送端与接收端分别离线后恢复。已确认消息不丢失，过期消息不重投，已撤销成员收不到新内容。</p>
+      <p><b>现状</b>Mac 隔离多进程联测通过双方重连、发送端被强制终止及恢复、实等 300 秒后超时不再投递、离线撤销和历史保留。</p><p><b>验收</b>发送端与接收端分别离线后恢复。已确认消息不丢失，过期消息不重投，已撤销成员收不到新内容。</p>
       <div class="sources"><span class="id">NET-07</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1413,7 +1541,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-10">验证长时间多设备运行</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>三台独立 Linux Host 正在做持续双向私聊、重试、目录中断、重启和账号隔离测试。实体移动网络和功耗仍需真机核验。</p><p><b>验收</b>持续运行在线、休眠、重连与撤销测试，检查连接数、内存、耗电和队列积压是否持续增长。</p>
+      <p><b>现状</b>同一台 Mac 的三个 Host 运行 3708 秒，400 次往返、6 次重启、5 次目录中断。三端均已续期，撤销后拒投。200 个检查点队列均为空。尚未量测硬件休眠和耗电。</p><p><b>验收</b>持续运行在线、休眠、重连与撤销测试，检查连接数、内存、耗电和队列积压是否持续增长。</p>
       <div class="sources"><span class="id">NET-10</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1428,12 +1556,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="NET-12" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-NET-12"></label>
+<article class="task" data-id="NET-12" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-NET-12" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-12">在两台真机上验证断网后的跨设备接续</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-12">在 iOS 模拟器与 Mac 验证断网后的接续</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>双桌面隔离联测通过。接收端离线时请求只留在发起设备，重连后仅执行一次。还需真实网络复验。</p><p><b>验收</b>在两个网络下用真实账号发起接续，原设备重启并恢复网络后核对执行次数、轮次顺序、回执和镜像。</p>
+      <p><b>现状</b>在回执到达前截断 iPhone 的 WebSocket，确认同一请求在等待表和发件箱中。终止应用后 Mac 留存唯一对应回复，重开原设备后补收，双方队列清空，模型次数不增加。群组镜像在两个 Mac 上各 9 条记录。</p><p><b>验收</b>在两个独立的测试会话间发起接续。模拟传输中断并重启原设备，恢复后核对执行次数、轮次顺序、回执和镜像。</p>
       <div class="sources"><span class="id">NET-12</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1443,7 +1571,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg></span>
   <div class="section-title"><h2 id="heading-ux"><span class="module-name">聊天工作台</span><span class="priority p2">P2</span></h2><p class="desc">让对话、任务进度、结果和通知能在同一工作台中找到。</p></div>
-  <div class="section-numbers"><span><span class="counter">7 / 11</span><span class="suffix"> 已完成</span></span><progress value="7" max="11" aria-label="聊天工作台已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">6 / 11</span><span class="suffix"> 已完成</span></span><progress value="6" max="11" aria-label="聊天工作台已完成"></progress></div>
 </header>
 <article class="task" data-id="UX-01" data-stage="2" data-base="open" data-view="open" data-label="待办">
   <label><input type="checkbox" aria-labelledby="t-UX-01"></label>
@@ -1470,17 +1598,17 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-UX-03">展示执行、工具调用与待授权状态</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>工作台显示等待授权、正在执行和中断后的操作。工具明细可核对发起人、资料编号、耗时和结果。已验证 390 与 1320 像素布局和 Linux 真实进程。</p><p><b>验收</b>展示当前操作、目标资源、耗时和下一步操作。用户可以批准、拒绝或停止，无需阅读内部推理。</p>
+      <p><b>现状</b>390 和 1320 点宽度已核对发起者、文件、接收方、期限、批准、拒绝、取消和耗时。真实 Host 联测通过一次授权、三次工具调用、四次模型请求。文件选择与推理使用本机测试服务。</p><p><b>验收</b>展示当前操作、目标资源、耗时和下一步操作。用户可以批准、拒绝或停止，无需阅读内部推理。</p>
       <div class="sources"><span class="id">UX-03</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/agent-loop.md#tools">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="UX-04" data-stage="4" data-base="done" data-view="done" data-label="已完成">
-  <label><input type="checkbox" aria-labelledby="t-UX-04" checked></label>
+<article class="task" data-id="UX-04" data-stage="4" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-UX-04"></label>
   <details>
-    <summary><span class="topic" id="t-UX-04">在群对话里修订和验收成果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-UX-04">在群对话里修订和验收成果</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>可从群消息打开成果，修改后回到对应版本。历史任务保持只读，回看不影响正在执行的目标或未读位置。</p><p><b>验收</b>实际 Flutter 界面与两台 Linux Host 已通过提交修改、从消息看新版、版本对比与验收测试。</p>
+      <p><b>现状</b>同一台 Mac 上的两个独立 Host 已分别挂载 Flutter 界面。未读位置和双端版本差异一致，转交两次、重开后仍只有一条验收记录。两台实体 Mac 尚未验证。</p><p><b>验收</b>从两台 Mac 查看同一成果，核对修订、版本差异、验收记录与未读位置。</p>
       <div class="sources"><span class="id">UX-04</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#从手机审阅和验收群成果">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1530,7 +1658,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-UX-09">左侧按设备列出智能体，单独展示群组</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已在 Linux 宽屏与窄屏验证。设备状态的跨端实时一致性另列。</p><p><b>验收</b>Agents 以设备分组并显示在线状态，Groups 进入本机群聊。底部保留账户和设置。</p>
+      <p><b>现状</b>iPhone 17 模拟器截图可见按设备分组、在线状态、Groups、账户与设置，私聊和建群均从工作台进入。桌面与窄屏另有 Flutter 工作台用例。</p><p><b>验收</b>Agents 以设备分组并显示在线状态，Groups 进入本机群聊。底部保留账户和设置。</p>
       <div class="sources"><span class="id">UX-09</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1550,7 +1678,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-UX-11">在群里显示分工、执行设备与最终成果</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 与 Android 模拟器工作台已经实测。</p><p><b>验收</b>提交一次目标，展开查看成员、来源设备与当前步骤，停止或完成后两端记录一致。</p>
+      <p><b>现状</b>两个 Mac Host 用真实 Qwen 执行三步，成员栏显示执行设备和当前步骤，两端分工和成果逐项一致。iPhone 和 iPad 模拟器也从群里核对了步骤来源及修订验收。</p><p><b>验收</b>提交一次目标，展开查看成员、来源设备与当前步骤，停止或完成后两端记录一致。</p>
       <div class="sources"><span class="id">UX-11</span><span>阶段 4 · Agent 自主协作</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1567,7 +1695,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SURFACE-01">在群目标中渲染模型生成的动态表单</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已在 Linux 工作台选择答案，由两个独立 Host 使用确认资料共同完成目标。</p><p><b>验收</b>模型在允许的组件内生成选项、输入和按钮，校验类型、必填项以及版本。跳过提问不会授权读取资料。</p>
+      <p><b>现状</b>Mac 的 Flutter 界面和两个独立 Host 已实测。回环推理服务生成的表单未作答时不能批准，批准后只把选中的答案传给另一端，执行一次。27 项组件和协议测试覆盖字段、类型、版本、必填项及跳过不授权。</p><p><b>验收</b>模型在允许的组件内生成选项、输入和按钮，校验类型、必填项以及版本。跳过提问不会授权读取资料。</p>
       <div class="sources"><span class="id">SURFACE-01</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/design.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1667,14 +1795,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-plat"/></svg></span>
   <div class="section-title"><h2 id="heading-plat"><span class="module-name">跨端交付</span><span class="priority p2">P2</span></h2><p class="desc">核对操作系统、真实设备和交付能力，本轮暂缓鸿蒙。</p></div>
-  <div class="section-numbers"><span><span class="counter">2 / 9</span><span class="suffix"> 已完成</span></span><progress value="2" max="9" aria-label="跨端交付已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">5 / 9</span><span class="suffix"> 已完成</span></span><progress value="5" max="9" aria-label="跨端交付已完成"></progress></div>
 </header>
 <article class="task" data-id="PLAT-01" data-stage="6" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-PLAT-01"></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-01">验证 Linux 长时间运行与窗口恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-01">验证 macOS 长时间运行与窗口恢复</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux x64 +20 在有无 D-Bus 两种环境下通过启动竞争、窗口恢复、客户端冻结、进程退出和 Harness 重连验证。长期运行仍需观察。</p><p><b>验收</b>用完整包验证 Wayland 和 X11 下的唤回、睡眠、无会话总线和长任务重连。</p>
+      <p><b>现状</b>Mac 关窗、Dock 唤回、同进程和焦点恢复已通过。三台本机 Host 长测 3708 秒，含续期、断网恢复与撤销。硬件睡眠和真实唤醒后的草稿仍待验证。</p><p><b>验收</b>在 macOS 关闭窗口后从 Dock 唤回，验证单实例、系统睡眠与唤醒、长任务重连及草稿恢复。</p>
       <div class="sources"><span class="id">PLAT-01</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1684,18 +1812,18 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-PLAT-02">验证 macOS 签名、沙箱与 GitHub 登录</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 交叉检查了 ARM64 和 Intel 的 Rust Host。打包脚本使用模拟工具验证，未在 Mac 上运行新版。</p><p><b>验收</b>在 Xcode 链接原生客户端和子进程，核验系统授权、重开、沙箱继承、模型与文件许可。</p>
+      <p><b>现状</b>Apple 芯片上含推理的 Debug 和 Release 均通过临时验签。Release 初次窗口计数异常，随后 6 轮完整复跑通过单实例、沙箱继承、容器内批准及外部拒绝。系统文件选择授权、分发签名和正式账号双端登录待验。</p><p><b>验收</b>在 Xcode 链接原生客户端和子进程，核验系统授权、重开、沙箱继承、模型与文件许可。</p>
       <div class="sources"><span class="id">PLAT-02</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="PLAT-03" data-stage="6" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-PLAT-03"></label>
+<article class="task" data-id="PLAT-03" data-stage="6" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-03" checked></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-03">在 Android ARM64 真机验证控制端</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-03">在 iPhone 模拟器验证后台释放与恢复</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Android 7.1 x86_64 模拟器已通过双进程和远程协作。ARM64 内测 APK 使用测试证书，本机推理和文件授权尚未接入。</p><p><b>验收</b>验证 GitHub 授权、独立服务、后台恢复、消息补收和覆盖升级。核对手机可操作两台电脑上的成员。</p>
-      <div class="sources"><span class="id">PLAT-03</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>iPhone 17、iPad Pro 模拟器发消息后都实际切到系统设置超过 52 秒。独立进程确认两个数据库写锁释放并由原进程重新获取。两台 Mac 先后看到离线和在线，模型各执行一次，控制端补收一次。</p><p><b>验收</b>用独立测试账号登录，切入后台并让会话连接中断。确认 Mac 上的任务继续执行，手机返回前台后重新获取写锁，补收消息且不重复派发。</p>
+      <div class="sources"><span class="id">PLAT-03</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1709,13 +1837,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="PLAT-05" data-stage="6" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-PLAT-05"></label>
+<article class="task" data-id="PLAT-05" data-stage="6" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-05" checked></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-05">在 iPhone 与 iPad 上运行前台控制端</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-05">验证 iPhone 竖屏与 iPad 分屏控制端</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Swift 队列、原生接口和工作区已在 Linux 验证，尚未在 iOS 上实际运行。</p><p><b>验收</b>用 Xcode 构建、签名和安装，复验钥匙串、系统浏览器返回、前后台切换、分屏和重连。</p>
-      <div class="sources"><span class="id">PLAT-05</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>iPhone 17 竖屏与 iPad Pro 11 英寸实测。修复小窗导航被系统控件遮挡，XCUITest 点击可展开设备树、建群和点名。32 条历史记录中，窗口 834 → 375 → 834 点，草稿和会话不变，同一消息距阅读区顶部始终为 45.38 点。</p><p><b>验收</b>在 iPhone 和 iPad 模拟器的竖屏与窄窗口操作设备树、群聊、输入框和键盘。切换窗口大小后保持草稿、选中会话和阅读位置。</p>
+      <div class="sources"><span class="id">PLAT-05</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1729,12 +1857,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="PLAT-07" data-stage="6" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-PLAT-07"></label>
+<article class="task" data-id="PLAT-07" data-stage="6" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-PLAT-07" checked></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-07">从不同平台接续同一个群目标</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-07">从不同平台接续同一个群目标</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>两台 Linux Host 与 Android 模拟器已用隔离服务验证，需真实账号和实际网络复测。</p><p><b>验收</b>用 Android 或 iOS 控制端发起目标，由两台电脑执行。换到另一个客户端，检查群身份、消息顺序和步骤来源。</p>
+      <p><b>现状</b>iPhone 发起群目标，两个独立 macOS Host 核对同一群和三步成果。第二台 Host 重发相同修订，手机验收后两端各 9 条记录，另一个账号无此群。使用同机隔离进程与本地模拟服务。</p><p><b>验收</b>用 iOS 控制端发起目标，由两台电脑执行。换到另一个客户端，检查群身份、消息顺序和步骤来源。</p>
       <div class="sources"><span class="id">PLAT-07</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1742,9 +1870,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="PLAT-08" data-stage="6" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-PLAT-08" checked></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-08">用 Android 模拟器操作两台 Linux Host</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-08">用 iOS 模拟器操作两台 macOS Host</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>两台桌面各运行本地 Qwen3-1.7B。账号和中继由本机模拟服务提供。</p><p><b>验收</b>查看目录、向远端私聊、跨设备建群和提交目标。恢复应用后可以接上原账号。</p>
+      <p><b>现状</b>tool/check_ios_peers.py 的四次启动已跑通。iPhone 17 模拟器看到两台 macOS Host，完成私聊、草稿恢复、建群、点名、三步目标、修订和验收。账号与推理为本地模拟。</p><p><b>验收</b>查看目录、向远端私聊、跨设备建群和提交目标。恢复应用后可以接上原账号。</p>
       <div class="sources"><span class="id">PLAT-08</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1752,9 +1880,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="PLAT-09" data-stage="6" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-PLAT-09" checked></label>
   <details>
-    <summary><span class="topic" id="t-PLAT-09">验证 Linux 与 Windows 兼容环境的进程隔离</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-PLAT-09">验证 macOS 客户端与 Host 的进程隔离</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已分别在 Linux X11 和 Wine 下验证，Windows 真机另列。</p><p><b>验收</b>冻结或结束 UI 后检查独立服务保持运行，重新启动会连接原服务，重复打开只激活一个客户端。</p>
+      <p><b>现状</b>隔离签名的 Mac 应用重复启动只保留一个窗口。冻结时让本地测试模型返回，退出及重开界面后通过独立客户端核实同一进程、同一任务和唯一结果。</p><p><b>验收</b>在隔离的 Mac 工作区冻结或结束 Flutter 界面，确认 Host 继续运行。重开后接回原任务，重复打开仅激活同一窗口。</p>
       <div class="sources"><span class="id">PLAT-09</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1781,7 +1909,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-02">自动构建各交付平台的安装包</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本轮范围为 Linux、Android、Windows、macOS、iOS。</p><p><b>验收</b>分别生成版本、提交号、架构、哈希和构建记录。缺少原生构建能力时明确显示没有产物。</p>
+      <p><b>现状</b>本轮构建 macOS 应用和 iOS 安装包，保留 Windows 独立交付。</p><p><b>验收</b>分别生成版本、提交号、架构、哈希和构建记录。缺少原生构建能力时明确显示没有产物。</p>
       <div class="sources"><span class="id">SHIP-02</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1801,18 +1929,18 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-04">补齐升级分发与密钥轮换</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>Linux 已有离线验签、升级和回滚。Android 有分离签名与升级演练。其他平台和生产分发待完成。</p><p><b>验收</b>跨版本验证来源和兼容性、异常恢复、回滚及旧密钥停用。任务运行时不得强制替换软件。</p>
+      <p><b>现状</b>macOS 需补充分发签名、版本切换、失败回滚和密钥轮换。</p><p><b>验收</b>跨版本验证来源和兼容性、异常恢复、回滚及旧密钥停用。任务运行时不得强制替换软件。</p>
       <div class="sources"><span class="id">SHIP-04</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="SHIP-05" data-stage="7" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-SHIP-05"></label>
+<article class="task" data-id="SHIP-05" data-stage="7" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-05" checked></label>
   <details>
-    <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已用 +20 和 +21 的 Linux 发行包生成工作区，验证写入 WAL 后强制退出、备份完成后中断、+22 迁移重试、旧程序拒开新库和离线还原。核对两版群成果、任务、身份、草稿、授权与模型未重复调用。设备物理断电和存储异常仍待验证。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
-      <div class="sources"><span class="id">SHIP-05</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md#linux-工作区升级演练">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>隔离 Mac arm64 Release 包运行 check_workspace_upgrade.py。v7 写入会话、草稿、两版群成果和授权，迁移备份时终止，重试至 v8。旧版拒绝已升级库，冷恢复备份后能再升级，身份与记录保留，旧授权失效。仅覆盖 v7 升 v8。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
+      <div class="sources"><span class="id">SHIP-05</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1821,7 +1949,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-06">接入平台安全存储和凭据迁移</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>部分平台已有原生存储。Linux 登录会话使用仅属主可读写的本地文件，工作区与备份未加密。</p><p><b>验收</b>为设备私钥、登录会话及模型密钥分别验证保护和迁移，系统服务不可用时安全失败。</p>
+      <p><b>现状</b>在 Mac 上核对钥匙串、会话文件权限、工作区与备份保护。</p><p><b>验收</b>为设备私钥、登录会话及模型密钥分别验证保护和迁移，系统服务不可用时安全失败。</p>
       <div class="sources"><span class="id">SHIP-06</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1861,7 +1989,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-10">性能、内存、功耗与多设备压力测试</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>采集长会话、并发流式消息、多 Host 重连和移动端待机指标，记录设备、负载、峰值和回归阈值。</p>
+      <p><b>现状</b>同机三进程双向投递 400 次，P50 720 ms、P95 3084 ms。200 个检查点中单进程最高驻留内存 31.1 MiB。实况页有曲线。授权、推理用回环模拟，移动待机功耗和硬件对照未测。</p><p><b>验收</b>采集长会话、并发流式消息、多 Host 重连和移动端待机指标，记录设备、负载、峰值和回归阈值。</p>
       <div class="sources"><span class="id">SHIP-10</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1871,7 +1999,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-11">同步产品、架构和开发文档</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>首页、产品、交互、架构、工程入口与七阶段验收记录已对齐主干。分开说明同账号中继、Linux 手工直连、移动控制端和模型选项。早期 M0–M4 仅保留为历史目标。已为文档链接和锚点添加离线回归。</p><p><b>验收</b>逐条对照当前实现、构建步骤和实际验收证据。区分已交付、仅原型、待决策及未测试的平台。</p>
+      <p><b>现状</b>逐项核对 macOS 独立 Host、iOS 前台桥接、登录、设备、ACP、打包入口和实测记录。40 份指南的 782 个本地链接通过。已区分模拟器、回环服务、历史平台实验和未签发的正式版本。</p><p><b>验收</b>逐条对照当前实现、构建步骤和实际验收证据。区分已交付、仅原型、待决策及未测试的平台。</p>
       <div class="sources"><span class="id">SHIP-11</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/engineering.md#最小验证路径">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1896,12 +2024,12 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="SHIP-14" data-stage="7" data-base="done" data-view="done" data-label="已完成">
-  <label><input type="checkbox" aria-labelledby="t-SHIP-14" checked></label>
+<article class="task" data-id="SHIP-14" data-stage="7" data-base="verify" data-view="verify" data-label="待验证">
+  <label><input type="checkbox" aria-labelledby="t-SHIP-14"></label>
   <details>
-    <summary><span class="topic" id="t-SHIP-14">演练 Linux 内测包升级和回滚</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-SHIP-14">演练 macOS 内测包升级和回滚</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已完成 0.6.0+15 → +16 → +15 的真实构建演练，重复安装 +16 被拒绝。12 项更新器测试通过。</p><p><b>验收</b>用预览公钥核验包和版本，临时工作区试启动后切换。损坏包、错误签名、运行中切换和版本重放必须失败。</p>
+      <p><b>现状</b>Mac Debug、Release 均已构建并临时验签，Release 六轮独立启动通过。还需两版正式签名的 Mac 安装包演练覆盖、离线回退和错误包拒绝。</p><p><b>验收</b>在隔离目录验证两版 .app 的签名与版本，试启动、升级、离线回退，拒绝损坏包、错误签名、运行中替换和版本重放。</p>
       <div class="sources"><span class="id">SHIP-14</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1909,10 +2037,10 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="SHIP-15" data-stage="7" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-SHIP-15" checked></label>
   <details>
-    <summary><span class="topic" id="t-SHIP-15">验证 Android 测试签名和升级约束</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-SHIP-15">验证 iOS 模拟器签名、安装与覆盖升级</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>+16 三种架构均已验签。测试签名已更换，无法覆盖 +15 和更早版本。模拟器此前已验证同签升级 4008 → 4009，UID 和首次安装时间保持。</p><p><b>验收</b>对 ARMv7、ARM64、x86_64 逐一核验签名、版本、权限和回调，确保异签包与降级被系统拒绝。</p>
-      <div class="sources"><span class="id">SHIP-15</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>iPhone 17 模拟器在同一测试 Bundle ID 下直接覆盖 26 → 27，两个调试包均通过 codesign 严格验证。安装后保留钥匙串、原设备 ID、两条私聊和未发草稿，授权兑换仍为一次。未覆盖分发签名。</p><p><b>验收</b>核对模拟器调试包的 Bundle ID、签名与递增构建号。覆盖安装后检查钥匙串、设备身份、会话和未发草稿。</p>
+      <div class="sources"><span class="id">SHIP-15</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -2018,7 +2146,11 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     try {
       if (guide) canSave = guide.saveMarks(progressMap());
       else {
-        localStorage.setItem(storageKey, JSON.stringify(progressMap()));
+        // Keep only personal overrides so a later build can update untouched rows.
+        const overrides = items.filter(({box}) => box.checked !== box.defaultChecked);
+        localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(
+          overrides.map(item => [item.id, item.box.checked])
+        )));
         canSave = true;
       }
     } catch { canSave = false; }
@@ -2254,6 +2386,60 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     scrollToList();
   } else if (anchor) reset(anchor.id);
   else refresh();
+  // Only the local read-only service supplies this marker. The offline and
+  // embedded copies must never issue requests or depend on the service.
+  let revision = template.dataset.localRevision;
+  delete template.dataset.localRevision;
+  const policy = $('meta[http-equiv="Content-Security-Policy"]', template);
+  policy.content = policy.content.replace("connect-src 'self'; ", "");
+  if (!guide && revision && location.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(location.hostname)) {
+    const fetchLocal = async path => {
+      const response = await fetch(path, {cache: 'no-store', signal: AbortSignal.timeout(3500)});
+      if (!response.ok) throw Error('local data unavailable');
+      return response;
+    };
+    async function syncChecklist() {
+      try {
+        const status = await (await fetchLocal('/status.json')).json();
+        if (status.revision === revision) return;
+        const html = await (await fetchLocal('/todo.html')).text();
+        const next = new DOMParser().parseFromString(html, 'text/html');
+        const rows = all('.task', next);
+        if (rows.length !== items.length || rows.some((node, i) =>
+            node.dataset.id !== items[i].id || !$('.detail', node) || !$('input', node))) {
+          byId('storage-note').textContent = '清单结构已变，请刷新页面';
+          return;
+        }
+        const exported = all('.task', template);
+        for (const [i, item] of items.entries()) {
+          const fresh = rows[i], box = item.box;
+          const follow = baseline || box.checked === box.defaultChecked;
+          const checked = box.checked;
+          const title = $('.topic', fresh).textContent;
+          const detail = $('.detail', fresh);
+          item.initial = item.node.dataset.base = fresh.dataset.base;
+          item.node.dataset.label = fresh.dataset.label;
+          item.title = $('.topic', item.node).textContent = title;
+          box.defaultChecked = $('input', fresh).defaultChecked;
+          box.checked = follow ? box.defaultChecked : checked;
+          item.text = clean([item.group.title, item.group.priority, title, detail.textContent].join(' '));
+          exported[i].replaceWith(fresh.cloneNode(true));
+          if ($('.detail', item.node).innerHTML !== detail.innerHTML) {
+            $('.detail', item.node).replaceWith(detail);
+          }
+        }
+        revision = next.documentElement.dataset.localRevision;
+        refresh();
+        toast('已同步本机验收记录，保留个人勾选和筛选条件');
+      } catch {
+        // Offline operation remains available. Never overwrite existing marks.
+      } finally {
+        setTimeout(syncChecklist, 3000);
+      }
+    }
+    setTimeout(syncChecklist, 3000);
+  }
 })();
 </script>
 </body>

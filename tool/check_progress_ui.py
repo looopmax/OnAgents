@@ -104,6 +104,19 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
             else:
                 checklist.close()
 
+        # The protocol link lives inside the stage text. A downloaded guide
+        # must resolve it without a neighbouring todo.html file.
+        picker = page.locator('#phase')
+        if picker.is_visible():
+            picker.select_option("5")
+        else:
+            page.locator('a[data-id="5"]').click()
+        acp = show(page.locator('#stage-5 aside a[href$="#acp"]'))
+        expect(acp.locator('#acp .task:visible')).to_have_count(8)
+        expect(acp.locator('.module:visible')).to_have_count(1)
+        close(acp)
+        page.locator('#home').click()
+
         link = page.locator('#stage-1 .stage-tasks')
         sheet = show(link)
         expect(sheet.locator('select#stage')).to_have_value("1")
@@ -188,7 +201,11 @@ def main():
         worker.start()
         try:
             with sync_playwright() as driver:
-                browser = driver.chromium.launch(executable_path=shutil.which("chromium"))
+                executable = shutil.which("chromium") or shutil.which("google-chrome")
+                mac = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+                browser = driver.chromium.launch(
+                    executable_path=executable or (str(mac) if mac.exists() else None)
+                )
                 for width in (1380, 390):
                     for offline in (True, False):
                         check(browser, document, origin, width, offline)

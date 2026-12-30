@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OnAgents · 本地开发实况</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f3;
+      color: #172921;
+      font:
+        15px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+      --green: #0d7057;
+      --muted: #59716a;
+      --line: #dce4de;
+    }
+    header,
+    .wrap {
+      margin: auto;
+      max-width: 1140px;
+      padding: 0 32px;
+    }
+    nav {
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    header,
+    .split,
+    .links,
+    .tags,
+    .topline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    header {
+      height: 72px;
+    }
+    .brand {
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .mark {
+      background: #124c3f;
+      color: white;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+    }
+    .links {
+      font-size: 14px;
+      gap: 20px;
+    }
+    a {
+      color: var(--green);
+      text-decoration: none;
+      font-weight: 550;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    main {
+      padding: 42px 0;
+    }
+    .wrap {
+      margin-bottom: 28px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(26px, 3.3vw, 38px);
+      letter-spacing: -1px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 650;
+    }
+    .lede {
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .live,
+    .tag {
+      display: inline-flex;
+      white-space: nowrap;
+      align-items: center;
+      gap: 7px;
+      color: var(--green);
+      background: #e1f2e9;
+      border-radius: 7px;
+      font-size: 13px;
+      padding: 4px 10px;
+    }
+    .live::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .offline,
+    .wait {
+      background: #fff3de;
+      color: #8c510b;
+    }
+    .run {
+      background: #e9f0ff;
+      color: #315aad;
+    }
+    .hold {
+      background: #f8eae6;
+      color: #a44029;
+    }
+    .idle {
+      background: #f0f2f1;
+      color: #60716b;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+      margin: 24px 0;
+    }
+    .stack {
+      display: grid;
+      gap: 20px;
+    }
+    .card {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      min-width: 0;
+    }
+    .num {
+      font-size: 30px;
+      font-weight: 650;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .fine,
+    time,
+    .small {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    time {
+      font-variant-numeric: tabular-nums;
+    }
+    .bar {
+      height: 8px;
+      border-radius: 8px;
+      background: #eaf0ec;
+      overflow: hidden;
+      display: flex;
+      margin: 14px 0;
+    }
+    .bar b {
+      background: #168367;
+    }
+    .bar i {
+      background: #e4b260;
+    }
+    .tags {
+      justify-content: start;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+    .tags span:before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #168367;
+      border-radius: 2px;
+      margin-right: 6px;
+    }
+    .tags span:nth-child(2):before {
+      background: #e4b260;
+    }
+    .tags span:last-child:before {
+      background: #d9e4df;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      padding: 15px 0;
+      border-bottom: 1px solid #e9eeeb;
+      align-items: center;
+    }
+    .row:last-child {
+      border: 0;
+      padding-bottom: 0;
+    }
+    .row p {
+      grid-column: 1/-1;
+      color: #52665e;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+    .row strong {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .timeline {
+      padding-left: 6px;
+      margin-top: 16px;
+    }
+    .event {
+      position: relative;
+      border-left: 1px solid #ceded7;
+      padding: 0 0 16px 19px;
+    }
+    .event:last-child {
+      border-left-color: transparent;
+      padding-bottom: 0;
+    }
+    .event:before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 6px;
+      height: 9px;
+      width: 9px;
+      border-radius: 50%;
+      background: #8fb8a9;
+      box-shadow: 0 0 0 4px white;
+    }
+    .event:first-child:before {
+      background: #0c7a5e;
+    }
+    .event p {
+      margin-top: 3px;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 550;
+      background: #f3f6f4;
+      color: #556a60;
+      border-radius: 5px;
+      padding: 4px 7px;
+    }
+    .sub {
+      margin-bottom: 6px;
+    }
+    .evidence {
+      display: flex;
+      gap: 6px 16px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    .evidence a {
+      text-decoration: underline;
+      text-decoration-color: #abc7bf;
+      text-underline-offset: 4px;
+    }
+    .evidence a:hover { text-decoration-color: currentColor; }
+    .stamp {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .stamp div {
+      margin-top: 5px;
+    }
+    footer {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media (max-width: 780px) {
+      header,
+      .wrap {
+        padding: 0 17px;
+      }
+      header {
+        height: 62px;
+      }
+      .brand {
+        font-size: 18px;
+      }
+      .links {
+        gap: 12px;
+        font-size: 13px;
+      }
+      main {
+        padding: 24px 0;
+      }
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        margin: 17px 0;
+      }
+      .stack {
+        gap: 14px;
+      }
+      .topline {
+        display: block;
+      }
+      .stamp {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 15px;
+      }
+      .stamp div {
+        margin: 0;
+      }
+      .card {
+        padding: 18px;
+        border-radius: 14px;
+      }
+      .links a:last-child {
+        display: none;
+      }
+      .row strong {
+        font-size: 14px;
+      }
+      .split {
+        gap: 7px;
+      }
+    }
+    #chart {
+      display: block;
+      width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    .legend,
+    .run-summary {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 5px 14px;
+    }
+    .legend i {
+      font-style: normal;
+      font-weight: 600;
+      color: #11725a;
+    }
+    .legend i:nth-child(2) {
+      color: #4264c1;
+    }
+    .legend i:nth-child(3) {
+      color: #b36523;
+    }
+    .legend i:before {
+      content: "";
+      display: inline-block;
+      vertical-align: middle;
+      background: currentColor;
+      width: 14px;
+      height: 3px;
+      margin-right: 5px;
+      border-radius: 2px;
+    }
+    .run-summary {
+      margin: 14px 0 12px;
+    }
+    .run-summary strong {
+      font-size: 22px;
+      letter-spacing: -0.4px;
+    }
+    #soak summary {
+      font-size: 13px;
+      cursor: pointer;
+      font-weight: 550;
+      color: var(--green);
+      margin: 8px 0 3px;
+    }
+    #chart text {
+      font-family: inherit;
+    }
+    .tags span:last-child::before {
+      background: #b85a41;
+    }
+    #hold {
+      background: #b85a41;
+    }
+    .row .hold {
+      background: #fff0eb;
+    }
+    @media (max-width: 390px) {
+      .links {
+        gap: 9px;
+        font-size: 12px;
+      }
+      .links a:first-child {
+        display: none;
+      }
+      .tags {
+        gap: 6px 13px;
+      }
+      .brand {
+        font-size: 17px;
+      }
+    }
+  </style>
+  <nav>
+    <header>
+      <div class="brand">
+        <span class="mark"
+          ><svg
+            width="23"
+            height="23"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.1"
+          >
+            <circle cx="9" cy="12" r="6" />
+            <circle cx="15" cy="12" r="6" /></svg></span
+        >OnAgents
+      </div>
+      <div class="links">
+        <a href="/todo.html#acp">ACP 计划 ↗</a><a href="/todo.html">全部待办 ↗</a
+        ><a href="/progress.html">阶段记录 ↗</a>
+      </div>
+    </header>
+  </nav>
+  <main>
+    <div class="wrap">
+      <div class="topline">
+        <div>
+          <h1>macOS 与 iOS 开发实况</h1>
+          <p class="lede" id="focus">正在读取本机进度…</p>
+          <div class="evidence" role="group" aria-label="实测截图">
+            <a href="/progress.html#stage-6">iPhone 与 iPad 实测</a>
+            <a href="/progress.html#stage-4">Qwen 群任务与验收</a>
+            <a href="/progress.html#stage-3">离线与恢复</a>
+          </div>
+        </div>
+        <div class="stamp">
+          <span class="live" id="live" role="status">连接中</span>
+          <div class="fine" id="clock"></div>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="stack">
+          <section class="card">
+            <div class="split sub">
+              <h2>本轮验收</h2>
+              <span class="pill" id="wave">当前需求</span>
+            </div>
+            <div id="checks"></div>
+          </section>
+          <section class="card">
+            <div class="split">
+              <h2>工作分配</h2>
+              <span class="small">按实际回执更新</span>
+            </div>
+            <div id="teams"></div>
+          </section>
+        </div>
+        <div class="stack">
+          <section class="card">
+            <div class="split">
+              <h2>完整开发计划</h2>
+              <div class="num" id="percent">—</div>
+            </div>
+            <div class="bar" aria-label="开发计划完成度">
+              <b id="done"></b><i id="verify"></i><i id="hold"></i>
+            </div>
+            <div class="tags small" id="numbers"></div>
+            <p class="fine" style="margin-top: 12px">
+              按仓库验收状态统计，浏览器里的个人勾选单独保留。
+            </p>
+          </section>
+          <section class="card" id="soak" hidden>
+            <div class="split">
+              <h2>Mac 长时间运行</h2>
+              <span class="pill" id="time-run"></span>
+            </div>
+            <div class="run-summary">
+              <strong id="traffic"></strong><span class="fine" id="latency"></span>
+            </div>
+            <div class="split fine">
+              <span>驻留内存 · MiB</span><span class="legend"><i>A</i><i>B</i><i>C</i></span>
+            </div>
+            <svg id="chart" role="img" viewBox="0 0 394 175"></svg>
+            <p id="runs" class="fine"></p>
+            <details>
+              <summary>查看测试条件</summary>
+              <p id="environment" class="fine"></p>
+            </details>
+          </section>
+          <section class="card">
+            <div class="split">
+              <h2>最近进展</h2>
+              <span class="small" id="updated"></span>
+            </div>
+            <div class="timeline" id="notes"></div>
+          </section>
+        </div>
+      </div>
+      <footer>
+        仅本机可访问 · 每 3 秒检查进度文件 · 时间按浏览器所在时区显示 ·
+        <a href="/progress.html">阶段记录与截图</a>
+      </footer>
+    </div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id),
+      make = (tag, s, cls = "") => {
+        const n = document.createElement(tag);
+        n.textContent = s;
+        n.className = cls;
+        return n;
+      };
+    const clock = (s, seconds = false) =>
+      new Date(s).toLocaleTimeString("zh-CN", {
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        ...(seconds ? { second: "2-digit" } : {}),
+      });
+    const rows = (key, items) =>
+      el(key).replaceChildren(
+        ...items.map(([title, tag, note]) => {
+          const row = make("div", "", "row");
+          row.append(
+            make("strong", title),
+            make(
+              "span",
+              tag,
+              "tag " +
+                ({
+                  开发中: "run",
+                  验证中: "run",
+                  下载中: "run",
+                  修复中: "hold",
+                  待验证: "wait",
+                  待开发: "idle",
+                  待授权: "wait",
+                  待联测: "wait",
+                  待实机: "wait",
+                  受限: "hold",
+                  复核中: "run",
+                }[tag] || ""),
+            ),
+            make("p", note),
+          );
+          return row;
+        }),
+      );
+    function drawRun(report) {
+      const { seconds, turns, p50_ms, p95_ms, restarts, points } = report;
+      const chart = el("chart");
+      const colors = ["#11725a", "#4264c1", "#b36523"];
+      const end = points.at(-1)[0] || 1;
+      const values = points.flatMap((p) => p.slice(3)).map((v) => v / 1024);
+      const bottom = Math.floor(Math.min(...values) / 2) * 2 - 1;
+      const top = Math.ceil(Math.max(...values) / 2) * 2 + 1;
+      const x = (t) => 35 + (339 * t) / end;
+      const y = (kib) => 145 - (120 * (kib / 1024 - bottom)) / (top - bottom);
+      function add(tag, fields, content) {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [attr, value] of Object.entries(fields)) node.setAttribute(attr, value);
+        if (content !== undefined) node.textContent = content;
+        chart.append(node);
+      }
+      chart.replaceChildren();
+      const text = (x, y, value, align = "middle") =>
+        add("text", { x, y, fill: "#536962", "font-size": 12, "text-anchor": align }, value);
+      for (let n = 0; n <= 4; n++) {
+        const row = 25 + 30 * n;
+        add("line", { x1: 35, y1: row, x2: 374, y2: row, stroke: "#e6eee9" });
+        text(27, row + 4, String(top - (n * (top - bottom)) / 4), "end");
+      }
+      for (let n = 0; n <= 3; n++) {
+        const t = (end * n) / 3;
+        text(x(t), 164, Math.round(t / 60) + "′");
+      }
+      points.forEach((p, i) => {
+        if (i && p[2] > points[i - 1][2])
+          add("line", {
+            x1: x(p[0]),
+            x2: x(p[0]),
+            y1: 22,
+            y2: 145,
+            stroke: "#8e9e98",
+            "stroke-dasharray": "3 4",
+          });
+      });
+      colors.forEach((color, i) => {
+        const line = points.map((p) => x(p[0]).toFixed(1) + "," + y(p[i + 3]).toFixed(1)).join(" ");
+        add("polyline", {
+          points: line,
+          fill: "none",
+          stroke: color,
+          "stroke-width": 2,
+          "stroke-linejoin": "round",
+        });
+        add("circle", { cx: x(end), cy: y(points.at(-1)[i + 3]), r: 3.1, fill: color });
+      });
+      el("traffic").textContent = turns + " 次往返";
+      el("time-run").textContent = Math.floor(seconds / 60) + " 分 " + (seconds % 60) + " 秒";
+      el("latency").textContent = "中位 " + p50_ms + " ms · P95 " + p95_ms + " ms";
+      el("runs").textContent =
+        "同一台 Mac 上的三个 Host 进程。A 和 B 双向通信，C 为独立账号。虚线标出 B 重启后的首个采样点，共 " +
+        restarts +
+        " 次。";
+      el("environment").textContent =
+        "本机 PostgreSQL 与 PostgREST，模拟账号和模型。" +
+        points.length +
+        " 次采样均在回复完成后进行，三端待处理队列均为空。";
+      chart.setAttribute(
+        "aria-label",
+        "各进程驻留内存，单位 MiB。" +
+          colors
+            .map(
+              (_, i) =>
+                String.fromCharCode(65 + i) +
+                " 从 " +
+                (points[0][3 + i] / 1024).toFixed(1) +
+                " 到 " +
+                (points.at(-1)[3 + i] / 1024).toFixed(1),
+            )
+            .join("，"),
+      );
+      el("soak").hidden = false;
+    }
+    const timestamp = (text) =>
+      new Date(text).toLocaleString("zh-CN", {
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    let plotted = "";
+
+    let previous = "";
+    async function tick() {
+      try {
+        const res = await fetch("/status.json", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(2600),
+        });
+        if (!res.ok) throw Error();
+        const { now, ...s } = await res.json();
+        const age = Date.parse(now) - Date.parse(s.updated);
+        const live = s.live && age >= 0 && age < 30 * 60 * 1000;
+        el("live").className = live ? "live" : "live offline";
+        el("live").textContent = !s.live
+          ? "已保存的快照"
+          : live
+            ? "本地已连接"
+            : "已连接 · 记录待更新";
+        el("clock").textContent = "最近同步 " + clock(now, true);
+        const key = JSON.stringify(s);
+        if (previous !== key) {
+          el("focus").textContent = s.focus;
+          rows("checks", s.checks || []);
+          rows("teams", s.teams || []);
+          el("wave").textContent =
+            (s.checks || []).filter((x) => x[1] === "已通过").length +
+            " / " +
+            (s.checks || []).length +
+            " 已通过";
+          const { done, verify, hold = 0, total } = s.totals,
+            pc = (n) => (n * 100) / Math.max(total, 1) + "%";
+          el("percent").textContent = Math.round((done * 100) / Math.max(1, total)) + "%";
+          el("hold").style.width = pc(hold);
+          if (s.soak && JSON.stringify(s.soak) !== plotted) {
+            drawRun(s.soak);
+            plotted = JSON.stringify(s.soak);
+          }
+          el("done").style.width = pc(done);
+          el("verify").style.width = pc(verify);
+          el("numbers").replaceChildren(
+            ...[
+              "已完成 " + done,
+              "待验证 " + verify,
+              "待办 " + (total - done - verify - hold),
+              "受阻 " + hold,
+            ].map((x) => make("span", x)),
+          );
+          el("updated").textContent = "更新于 " + timestamp(s.updated);
+          el("notes").replaceChildren(
+            ...s.notes.slice(0, 12).map(([when, what]) => {
+              const item = make("div", "", "event");
+              item.append(make("time", timestamp(when)), make("p", what));
+              return item;
+            }),
+          );
+          previous = key;
+        }
+      } catch {
+        el("live").className = "live offline";
+        el("live").textContent = "已断开 · 正在重连";
+        if (!previous) el("focus").textContent = "暂时无法读取本机进度，恢复连接后将自动刷新。";
+      }
+      setTimeout(tick, 3000);
+    }
+    tick();
+  </script>
+</html>
