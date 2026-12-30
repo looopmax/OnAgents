@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +67,7 @@ void main() {
   test('platform errors never turn into a missing Linux listener', () async {
     final link = MobileTransport();
     for (final entry in {
+      'binding_timeout': isA<TimeoutException>(),
       'inactive': isA<HarnessInactive>(),
       'stopped': isA<HarnessStopped>(),
       'invalid': isA<FormatException>(),

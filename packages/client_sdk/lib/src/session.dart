@@ -215,6 +215,11 @@ class LocalSession {
           if (!_current(generation)) return;
           _update(result);
           break;
+        } on TimeoutException {
+          // Binding to a foreground service can span the first IPC timeout.
+          // Repeat only the read-only probe in this foreground generation.
+          if (!embedded || !_current(generation) || attempt >= 2) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 200));
         } on LegacyHarness {
           if (!upgrade || attempt >= 20 || launched) rethrow;
           await Future<void>.delayed(const Duration(milliseconds: 150));

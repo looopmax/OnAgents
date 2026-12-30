@@ -106,6 +106,29 @@ void main() {
     },
   );
 
+  testWidgets('a failed probe can reconnect without starting GitHub login', (
+    tester,
+  ) async {
+    final auth = FakeAuth(signedIn: false);
+    final link = MemoryLink(fixture(null))..dropNext = true;
+    await tester.pumpWidget(OnAgents(transport: link, auth: auth));
+    await tester.pumpAndSettle();
+    expect(find.text('本机 Harness · 未连接'), findsOneWidget);
+    final retry = find.text('重试连接');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('本机 Harness · 已就绪'), findsOneWidget);
+    expect(retry, findsNothing);
+    expect(link.starts, 0);
+    expect(auth.attempts, 0);
+    expect(link.requests.map((c) => c.operation), [
+      Operation.SYNC,
+      Operation.SYNC,
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('login errors never render an exception or private screen', (
     tester,
   ) async {

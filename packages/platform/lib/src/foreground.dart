@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -29,6 +31,9 @@ class MobileTransport extends AccountTransport {
           .invokeMethod<T>(method, body)
           .timeout(const Duration(seconds: 10));
     } on PlatformException catch (e) {
+      if (e.code == 'binding_timeout') {
+        throw TimeoutException('等待本机服务启动超时。');
+      }
       if (e.code == 'storage') throw const WorkspaceUnavailable();
       if (e.code == 'stopped') throw const HarnessStopped();
       if (e.code == 'inactive') throw const HarnessInactive();

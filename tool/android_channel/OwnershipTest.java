@@ -104,6 +104,15 @@ public final class OwnershipTest implements BinaryMessenger {
         first.broken = true;
         engine.expect(SYNC, "internal");
         assert first.calls == 2 : "A lost chunk replayed a command";
+        connection.future = new CompletableFuture<>() {
+            @Override public IHarness get(long timeout, java.util.concurrent.TimeUnit unit)
+                    throws java.util.concurrent.TimeoutException {
+                throw new java.util.concurrent.TimeoutException("Slow cold start");
+            }
+        };
+        engine.expect(SYNC, "binding_timeout");
+        engine.expect(STOP, "binding_timeout");
+        assert first.calls == 2 : "A timeout must not deliver to the previous service";
         var pending = new CompletableFuture<IHarness>();
         connection.future = pending;
         engine.submit(STOP);

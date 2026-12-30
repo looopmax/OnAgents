@@ -12,6 +12,7 @@ Uint8List snapshot(String name) => Reply(
 class _Host extends ForegroundTransport {
   final calls = <Command>[];
   int restarts = 0;
+  int timeouts = 0;
   bool stopped = false;
   bool locked = false;
   bool inactive = false;
@@ -32,6 +33,10 @@ class _Host extends ForegroundTransport {
     calls.add(command);
     final wait = pending;
     pending = null;
+    if (timeouts > 0) {
+      timeouts--;
+      throw TimeoutException('binding');
+    }
     if (inactive) throw const HarnessInactive();
     if (stopped) throw const HarnessStopped();
     if (locked) throw const WorkspaceUnavailable();
@@ -53,6 +58,38 @@ void main() {
     session = LocalSession(host);
   });
   tearDown(() => session.dispose());
+
+  test('cold bind timeout retries a read, never a write or a launch', () async {
+    host.timeouts = 1;
+    await session.connect();
+    expect(session.online, isTrue);
+    host.timeouts = 1;
+    expect(await session.submit(Operation.STOP_HOST), isFalse);
+    expect(host.calls.map((c) => c.operation), [
+      Operation.SYNC,
+      Operation.SYNC,
+      Operation.STOP_HOST,
+    ]);
+    expect(host.restarts, 0);
+    expect(host.stopped, isFalse);
+  });
+
+  test('foreground bind retries are bounded and retire on pause', () async {
+    host.timeouts = 9;
+    await session.connect();
+    expect(session.online || session.connecting, isFalse);
+    expect(host.calls, hasLength(3));
+    final retry = session.connect();
+    await Future<void>.delayed(Duration.zero);
+    session.pause();
+    await retry;
+    expect(host.calls, hasLength(4));
+    host.timeouts = 0;
+    await session.resume();
+    expect(host.calls, hasLength(5));
+    expect(host.restarts, 0);
+    expect(session.online, isTrue);
+  });
 
   test('only the visible generation can complete a connection', () async {
     final first = host.pending = Completer<Uint8List>();

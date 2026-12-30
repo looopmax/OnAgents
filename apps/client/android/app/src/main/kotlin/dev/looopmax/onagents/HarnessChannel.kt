@@ -22,11 +22,13 @@ internal const val INACTIVE = -2
 internal const val STOPPED = -3
 internal const val STORAGE = -4
 internal const val INTERNAL = -5
+private const val BIND_TIMEOUT = -6
 internal const val MAX_COMMAND = 64 * 1024
 internal const val MAX_REPLY = 1024 * 1024
 internal const val CHUNK = 48 * 1024
 
 private fun failure(code: Int) = when (code) {
+    BIND_TIMEOUT -> "binding_timeout"
     INVALID -> "invalid"
     INACTIVE -> "inactive"
     STOPPED -> "stopped"
@@ -136,6 +138,9 @@ internal class HarnessChannel(
         worker.execute {
             val (code, bytes) = try {
                 owner.call(service.get(7, TimeUnit.SECONDS), command)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                // Slow cold start. The caller may retry a read-only probe.
+                BIND_TIMEOUT to null
             } catch (_: Exception) {
                 INTERNAL to null
             }

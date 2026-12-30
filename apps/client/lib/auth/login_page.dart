@@ -196,6 +196,16 @@ class LoginPage extends StatelessWidget {
                       style: type(13, color: subtle),
                     ),
                   ),
+                  if (ready &&
+                      !session.online &&
+                      !session.connecting &&
+                      !session.stopped &&
+                      !session.legacy &&
+                      session.error.isNotEmpty)
+                    TextButton(
+                      onPressed: () => session.connect(),
+                      child: const Text('重试连接'),
+                    ),
                 ],
               ),
             );
