@@ -89,8 +89,8 @@ Future<void> main(List<String> args) async {
   check(
     args.length == 2 ||
         (args.length == 3 &&
-            const ['--team-only', '--harness'].contains(args.last)),
-    'usage: dart run local_smoke.dart /abs/host /abs/model.gguf --harness [--harness|--team-only]',
+            const ['--team-only', '--harness', '--tools'].contains(args.last)),
+    'usage: dart run local_smoke.dart /abs/host /abs/model.gguf [--harness|--team-only|--tools]',
   );
   final host = File(args[0]);
   final model = File(args[1]);
@@ -108,6 +108,14 @@ Future<void> main(List<String> args) async {
   final socketPath = '${root.path}/.local/share/onagents/host.sock';
   Process? process;
   try {
+    // A clean desktop now starts with an unconfigured API. This test covers
+    // local inference exclusively, even when the caller uses an API.
+    final local = Directory('${data.path}/onagents');
+    await local.create(recursive: true);
+    await Process.run('chmod', ['700', local.path]);
+    await File(
+      '${local.path}/model-provider.json',
+    ).writeAsString('{"mode":"local_gguf"}');
     Future<void> startHost() async {
       process = await Process.start(
         host.path,
@@ -200,7 +208,9 @@ Future<void> main(List<String> args) async {
     }
 
     if (args.length == 3) {
-      if (args.last == '--harness') {
+      if (args.last == '--tools') {
+        await exerciseTools(socketPath);
+      } else if (args.last == '--harness') {
         await exerciseHarness(socketPath, () async {
           await ok(socketPath, command(Operation.STOP_HOST));
           await stopProcess();

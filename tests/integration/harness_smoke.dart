@@ -160,3 +160,53 @@ Future<void> exerciseHarness(
     '${view.sequence} events, first turn preserved',
   );
 }
+
+/// A semantic test with the release GGUF. No mocked model or HTTP service.
+Future<void> exerciseTools(String socket) async {
+  final start = await ok(
+    socket,
+    command(
+      Operation.SAVE_MEMBER,
+      member: Member(name: '核算员', instructions: '需要计算时先用工具获取准确结果，再核对作答。'),
+    ),
+  );
+  final recipient = start.snapshot.taskRecipient;
+  check(
+    start.snapshot.capabilities.taskTools &&
+        !recipient.external &&
+        recipient.binding.isNotEmpty,
+    'expected local model with tools',
+  );
+  await ok(
+    socket,
+    command(
+      Operation.START,
+      text: '请使用 calculate 工具，把 1234 乘以 56。拿到工具结果后，只回复最终的十进制整数。',
+      tools: TaskTools(calculation: true),
+      expectedRecipient: recipient.binding,
+    ),
+  );
+  final ready = await waitFor(
+    socket,
+    (r) => r.snapshot.selected.row.stage == Stage.REVIEW,
+    'tool result received',
+  );
+  final task = selected(ready);
+  check(
+    task.toolEvents.isNotEmpty &&
+        task.toolEvents.every(
+          (e) =>
+              e.kind == ToolKind.CALCULATE &&
+              e.outcome == ToolOutcome.TOOL_SUCCEEDED,
+        ),
+    'model did not use the granted calculation tool',
+  );
+  check(
+    task.attempts == task.toolEvents.length + 1 &&
+        task.drafts.single.text.replaceAll(',', '').contains('69104'),
+    'local answer disagreed with the integer result',
+  );
+  log(
+    'local tool execution verified, ${task.toolEvents.length} calculation(s)',
+  );
+}

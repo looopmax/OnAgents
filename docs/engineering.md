@@ -14,6 +14,7 @@
 | 任务状态、调用预算、授权和成员交接 | [scheduler](../crates/scheduler/src) | 事务内做决定，提交后交出可执行动作 |
 | 已验收对话的投影、折叠与节选 | [memory](../crates/memory/src/lib.rs) | 按完整问答对处理，完整历史仍保存在仓库 |
 | 提示词、调用类型、分词预算和模型返回值 | [models](../crates/models/src/lib.rs) | 共享调用约定与上下文裁剪。宿主选择实际推理后端 |
+| 本机计算和资料查找 | [工具清单](../crates/tools/src/registry.rs) 与 [调度器](../crates/scheduler/src/tools.rs) | 工具接收有界的整数或本次批准的文本快照，调度器控制多轮回送，桌面宿主固定本轮的模型接收方。见[执行过程](agent-loop.md#tools) |
 | 资料身份与读取 | [tools](../crates/tools/src/lib.rs) | 统一限制与 `FileAccess` 接口。Linux 的固定文件描述符实现需要显式启用 `linux-files` |
 | 数据库、事务、备份与恢复 | [storage](../crates/storage/src) | 实现 `Repository` 和 `Journal`。SQLite 文件锁、迁移和 WAL 归适配器所有 |
 | 空间成员关系、身份、控制版本与撤销 | [cluster](../crates/cluster/src) | 独立可移植库，只依赖共享类型和通用编解码、摘要库。`HostStore` 实现独立的持久化接口 |
