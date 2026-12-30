@@ -138,6 +138,7 @@ void main() {
       final a = hosts.Node('A', one),
           b = hosts.Node('B', two),
           c = hosts.Node('C', three);
+      final other = hosts.Node('unrelated', one);
       final names = {a: '书房主机', b: '随身电脑', c: '客厅工作站'};
       String? copied;
       final messenger = t.binding.defaultBinaryMessenger;
@@ -226,6 +227,34 @@ void main() {
         expect(find.text('管理设备'), findsOneWidget);
         expect(find.byTooltip('移除设备'), findsNothing);
         await capture('hosts-member');
+
+        // Reuse the address and display name with an unrelated identity.
+        // Only the original manager can restore the authenticated roster.
+        final trusted = a.identity;
+        await a.stop();
+        await other.start();
+        expect(
+          await other.session.submit(
+            Operation.RENAME_DEVICE,
+            text: names[a],
+            device: other.session.view!.device,
+          ),
+          isTrue,
+        );
+        await other.manage(HostAction.CREATE_INVITE);
+        await visible(t, find.text('设备身份未通过验证'));
+        expect(find.text('重试连接'), findsOneWidget);
+        await c.refresh();
+        expect(c.directory.managerId, trusted);
+        expect(c.directory.peers.every((p) => !p.online), isTrue);
+        await capture('hosts-identity');
+        await other.stop();
+        await a.start();
+        expect(a.identity, trusted);
+        await tap(t, find.text('重试连接'));
+        await c.until(hosts.complete, 'reconnect to pinned manager');
+        await visible(t, find.text('3 / 3 台在线'));
+        expect(find.text('设备身份未通过验证'), findsNothing);
         await tap(t, find.text('暂停连接'));
         await visible(t, find.text('连接已暂停'));
         await tap(t, find.text('恢复连接'));
@@ -251,7 +280,7 @@ void main() {
       } finally {
         await t.pumpWidget(const SizedBox());
         messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-        for (final n in names.keys) {
+        for (final n in [other, ...names.keys]) {
           if (n.child != null) await n.stop();
         }
         await binding.setSurfaceSize(null);

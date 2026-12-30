@@ -23,6 +23,7 @@ class _Port extends AccountTransport {
   Future<void> tail = Future.value();
   Uint8List rest = Uint8List(0);
   int received = 0;
+  int interruptions = 0;
 
   Future<Uint8List> _read(int count) async {
     final result = Uint8List(count);
@@ -63,6 +64,9 @@ class _Port extends AccountTransport {
         } else if (Command.fromBuffer(body).accountLink.action ==
             LinkAction.LINK_RECEIVE) {
           received++;
+        } else if (Command.fromBuffer(body).accountLink.action ==
+            LinkAction.LINK_DIRECTORY_PAUSED) {
+          interruptions++;
         }
       }
       return data;
@@ -193,7 +197,37 @@ Future<void> main(List<String> args) async {
       'PASS  mobile controller receives fresh activity from both executing Hosts',
     );
     await client.read(editor);
-    await client.send(editor, '检查这个测试句子。', id: client.newId());
+    await response({
+      'action': 'interrupt_next_receipt',
+      'sender': roster.localDeviceId,
+    });
+    await response({'action': 'hold'});
+    final pauses = port.interruptions;
+    try {
+      await client.send(editor, '检查这个测试句子。', id: client.newId());
+      await until<bool>(
+        'retry the same envelope after a lost receipt',
+        () async {
+          if (await response({'action': 'delivery_recovered'}) != true) {
+            return null;
+          }
+          check(
+            port.interruptions > pauses,
+            'lost socket left the old account route active',
+          );
+          final state = await client.read(editor);
+          check(
+            state.accountDirectory.ready &&
+                state.accountDirectory.localDeviceId == roster.localDeviceId,
+            'retry before rechecking identity',
+          );
+          return true;
+        },
+        seconds: 35,
+      );
+    } finally {
+      await response({'action': 'release'});
+    }
     await until<bool>('remote reply', () async {
       final view = await client.read(editor);
       if (view.pending != 0) return null;
@@ -204,6 +238,13 @@ Future<void> main(List<String> args) async {
       return true;
     }, seconds: 80);
     log('PASS  encrypted turn from the mobile ABI executed on Host B');
+    check(
+      await response({'action': 'inferences'}) == 1,
+      'network recovery duplicated inference',
+    );
+    log(
+      'PASS  lost receipt recovered after directory refresh with original envelope, one model call',
+    );
     await exerciseSettings(client, b, editor, race: false);
     await exerciseInspection(client, b, running: false);
     await client.draft(editor, '未发送的草稿');

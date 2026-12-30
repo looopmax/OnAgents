@@ -2,6 +2,7 @@
 //! stream nor a slow peer ever holds the Harness's command lock.
 use super::tls::{self, TLS};
 use onagents_cluster::wire::{Request, Response};
+use onagents_core::wire::HostLinkIssue;
 use prost::Message;
 use quinn::{Connection, Endpoint, ServerConfig};
 use std::future::IntoFuture;
@@ -68,15 +69,20 @@ async fn serve(connection: Connection, send: mpsc::Sender<Query>) -> Result<(), 
 }
 
 pub struct Server {
-    endpoint: Endpoint,
+    pub(super) endpoint: Endpoint,
     listener: JoinHandle<()>,
     pub requests: mpsc::Receiver<Query>,
 }
 
 impl Server {
     pub fn bind(addr: SocketAddrV4, config: ServerConfig) -> Result<Self, String> {
-        let endpoint = Endpoint::server(config, addr.into())
-            .map_err(|_| "无法在当前局域网开启 Host 连接。")?;
+        let endpoint = Endpoint::server(config, addr.into()).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                UDP_DENIED
+            } else {
+                "无法在当前局域网开启 Host 连接。"
+            }
+        })?;
         Self::from_endpoint(endpoint, false)
     }
 
@@ -142,7 +148,48 @@ impl Drop for Server {
     }
 }
 
-type ResultFrame = Result<(Connection, Response), String>;
+type ResultFrame = Result<(Connection, Response), HostLinkIssue>;
+
+pub(super) const UDP_DENIED: &str = "本机系统拒绝了 UDP 连接。";
+
+fn socket_problem(e: std::io::Error) -> &'static str {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        UDP_DENIED
+    } else {
+        TLS
+    }
+}
+
+fn classify(error: quinn::ConnectionError) -> HostLinkIssue {
+    use quinn::{ConnectionError, TransportErrorCode};
+    let code = match error {
+        ConnectionError::TimedOut => return HostLinkIssue::LinkTimeout,
+        ConnectionError::TransportError(e) => e.code,
+        ConnectionError::ConnectionClosed(e) => e.error_code,
+        _ => return HostLinkIssue::NoLinkIssue,
+    };
+    // A different device using the same certificate subject may fail
+    // signature verification (DecryptError) before the leaf pin comparison.
+    // Do not infer an expired cert or forward a peer-supplied reason.
+    use rustls::AlertDescription::*;
+    if [
+        BadCertificate,
+        UnsupportedCertificate,
+        CertificateRevoked,
+        CertificateExpired,
+        CertificateUnknown,
+        UnknownCA,
+        DecryptError,
+        CertificateRequired,
+    ]
+    .into_iter()
+    .any(|alert| code == TransportErrorCode::crypto(alert.into()))
+    {
+        HostLinkIssue::LinkIdentity
+    } else {
+        HostLinkIssue::NoLinkIssue
+    }
+}
 
 /// Reuse the authenticated connection across heartbeats. Switching from
 /// unauthenticated claim to authenticated presence always creates a new one.
@@ -188,7 +235,8 @@ impl Client {
             return Err(TLS.into());
         }
         if self.endpoint.is_none() {
-            self.endpoint = Some(Endpoint::client(([0, 0, 0, 0], 0).into()).map_err(|_| TLS)?);
+            self.endpoint =
+                Some(Endpoint::client(([0, 0, 0, 0], 0).into()).map_err(socket_problem)?);
         }
         let endpoint = self.endpoint.as_ref().unwrap().clone();
         let pinned = cert.to_vec();
@@ -202,34 +250,46 @@ impl Client {
                     Some(c) => c,
                     None => endpoint
                         .connect_with(config, remote.into(), tls::NAME)
-                        .map_err(|_| TLS)?
+                        .map_err(|_| HostLinkIssue::NoLinkIssue)?
                         .await
-                        .map_err(|_| TLS)?,
+                        .map_err(classify)?,
                 };
-                if tls::identity(&connection)?.as_deref() != Some(pinned.as_slice()) {
-                    return Err(TLS.into());
+                if tls::identity(&connection)
+                    .map_err(|_| HostLinkIssue::LinkIdentity)?
+                    .as_deref()
+                    != Some(pinned.as_slice())
+                {
+                    return Err(HostLinkIssue::LinkIdentity);
                 }
-                let (mut writer, mut reader) = connection.open_bi().await.map_err(|_| TLS)?;
+                let (mut writer, mut reader) = connection.open_bi().await.map_err(classify)?;
                 writer
                     .write_all(&body.encode_to_vec())
                     .await
-                    .map_err(|_| TLS)?;
-                writer.finish().map_err(|_| TLS)?;
-                let data = reader.read_to_end(MAX_REPLY).await.map_err(|_| TLS)?;
-                let response = Response::decode(data.as_slice()).map_err(|_| TLS)?;
+                    .map_err(|_| HostLinkIssue::NoLinkIssue)?;
+                writer.finish().map_err(|_| HostLinkIssue::NoLinkIssue)?;
+                let data = reader
+                    .read_to_end(MAX_REPLY)
+                    .await
+                    .map_err(|_| HostLinkIssue::NoLinkIssue)?;
+                let response =
+                    Response::decode(data.as_slice()).map_err(|_| HostLinkIssue::NoLinkIssue)?;
                 Ok((connection, response))
             })
             .await
-            .map_err(|_| TLS)?
+            .map_err(|_| HostLinkIssue::LinkTimeout)?
         }));
         Ok(())
     }
 
-    pub async fn poll(&mut self) -> Option<Result<Response, String>> {
+    pub async fn poll(&mut self) -> Option<Result<Response, HostLinkIssue>> {
         if !self.task.as_ref()?.is_finished() {
             return None;
         }
-        let result = self.task.take()?.await.unwrap_or_else(|_| Err(TLS.into()));
+        let result = self
+            .task
+            .take()?
+            .await
+            .unwrap_or(Err(HostLinkIssue::NoLinkIssue));
         Some(result.map(|(conn, reply)| {
             self.connection = Some(conn);
             reply

@@ -1,5 +1,6 @@
 mod embedded;
 mod listener;
+mod recovery;
 mod retirement;
 
 use super::*;

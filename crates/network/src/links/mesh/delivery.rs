@@ -38,9 +38,9 @@ impl Links {
             self.accept_query(q);
         }
         let mut punched_queries = Vec::new();
-        for server in &mut self.punch_servers {
+        for lane in self.punch_endpoints.values_mut() {
             while punched_queries.len() < WAITING {
-                match server.requests.try_recv() {
+                match lane.server.requests.try_recv() {
                     Ok(q) => punched_queries.push(q),
                     Err(_) => break,
                 }
@@ -172,7 +172,20 @@ impl Links {
                     packet: f.packet,
                     response,
                 }),
-                Err(_) => self.backoff(&f.id),
+                Err(_) => {
+                    // Do not tear down a newer mapping if an older flight
+                    // failed after a change of network. Keep the exact packet
+                    // (and id) in the existing durable retry queue.
+                    if f.client.is_shared()
+                        && self
+                            .punch_endpoints
+                            .get(&peer)
+                            .is_some_and(|lane| f.client.uses_endpoint(&lane.server.endpoint))
+                    {
+                        self.punch_endpoints.remove(&peer);
+                    }
+                    self.backoff(&f.id);
+                }
             }
         }
     }
@@ -185,13 +198,13 @@ impl Links {
         } else {
             None
         };
-        let mut client = if let Some((_, endpoint)) = punched {
-            Client::with_endpoint(endpoint.clone())
+        let mut client = if let Some(lane) = punched {
+            Client::with_endpoint(lane.server.endpoint.clone())
         } else {
             Client::default()
         };
         let remote = match punched {
-            Some((remote, _)) => *remote,
+            Some(lane) => lane.remote,
             None => self.remote(&route.endpoint)?,
         };
         client.request(

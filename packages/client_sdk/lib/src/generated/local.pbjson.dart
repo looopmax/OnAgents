@@ -68,6 +68,7 @@ const HostAction$json = {
     {'1': 'LEAVE_SPACE', '2': 8},
     {'1': 'UPDATE_ROUTE', '2': 9},
     {'1': 'COLLABORATE', '2': 10},
+    {'1': 'RETRY_LINK', '2': 11},
   ],
 };
 
@@ -76,7 +77,8 @@ final $typed_data.Uint8List hostActionDescriptor = $convert.base64Decode(
     'CgpIb3N0QWN0aW9uEhQKEEhPU1RfVU5TUEVDSUZJRUQQABIRCg1DUkVBVEVfSU5WSVRFEAESDg'
     'oKSk9JTl9TUEFDRRACEhAKDENPTkZJUk1fSE9TVBADEhIKDkNBTkNFTF9QQUlSSU5HEAQSDwoL'
     'UkVWT0tFX0hPU1QQBRIPCgtQQVVTRV9MSU5LUxAGEhAKDFJFU1VNRV9MSU5LUxAHEg8KC0xFQV'
-    'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAkSDwoLQ09MTEFCT1JBVEUQCg==');
+    'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAkSDwoLQ09MTEFCT1JBVEUQChIOCgpSRVRSWV9M'
+    'SU5LEAs=');
 
 @$core.Deprecated('Use hostRoleDescriptor instead')
 const HostRole$json = {
@@ -93,6 +95,28 @@ const HostRole$json = {
 final $typed_data.Uint8List hostRoleDescriptor = $convert.base64Decode(
     'CghIb3N0Um9sZRIOCgpTVEFOREFMT05FEAASCwoHTUFOQUdFUhABEg8KC1BBUlRJQ0lQQU5UEA'
     'ISCwoHSk9JTklORxAD');
+
+@$core.Deprecated('Use hostLinkIssueDescriptor instead')
+const HostLinkIssue$json = {
+  '1': 'HostLinkIssue',
+  '2': [
+    {'1': 'NO_LINK_ISSUE', '2': 0},
+    {'1': 'LINK_OFFLINE', '2': 1},
+    {'1': 'LINK_SLEEPING', '2': 2},
+    {'1': 'LINK_UDP_DENIED', '2': 3},
+    {'1': 'LINK_PUNCH_TIMEOUT', '2': 4},
+    {'1': 'LINK_IDENTITY', '2': 5},
+    {'1': 'LINK_TIMEOUT', '2': 6},
+    {'1': 'LINK_NO_ROUTE', '2': 7},
+  ],
+};
+
+/// Descriptor for `HostLinkIssue`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List hostLinkIssueDescriptor = $convert.base64Decode(
+    'Cg1Ib3N0TGlua0lzc3VlEhEKDU5PX0xJTktfSVNTVUUQABIQCgxMSU5LX09GRkxJTkUQARIRCg'
+    '1MSU5LX1NMRUVQSU5HEAISEwoPTElOS19VRFBfREVOSUVEEAMSFgoSTElOS19QVU5DSF9USU1F'
+    'T1VUEAQSEQoNTElOS19JREVOVElUWRAFEhAKDExJTktfVElNRU9VVBAGEhEKDUxJTktfTk9fUk'
+    '9VVEUQBw==');
 
 @$core.Deprecated('Use collaborationActionDescriptor instead')
 const CollaborationAction$json = {
@@ -645,6 +669,21 @@ const HostDirectory$json = {
       '6': '.onagents.local.v3.Collaboration',
       '10': 'collaboration'
     },
+    {
+      '1': 'link_issue',
+      '3': 16,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HostLinkIssue',
+      '10': 'linkIssue'
+    },
+    {
+      '1': 'supports_link_retry',
+      '3': 17,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsLinkRetry'
+    },
   ],
 };
 
@@ -660,7 +699,9 @@ final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
     'MuTGlua2VkSG9zdFIHcGVuZGluZxIWCgZub3RpY2UYDCABKAlSBm5vdGljZRInCg9tYW5hZ2Vy'
     'X2FkZHJlc3MYDSABKAlSDm1hbmFnZXJBZGRyZXNzEikKEGNoZWNraW5nX2FkZHJlc3MYDiABKA'
     'lSD2NoZWNraW5nQWRkcmVzcxJGCg1jb2xsYWJvcmF0aW9uGA8gASgLMiAub25hZ2VudHMubG9j'
-    'YWwudjMuQ29sbGFib3JhdGlvblINY29sbGFib3JhdGlvbg==');
+    'YWwudjMuQ29sbGFib3JhdGlvblINY29sbGFib3JhdGlvbhI/CgpsaW5rX2lzc3VlGBAgASgOMi'
+    'Aub25hZ2VudHMubG9jYWwudjMuSG9zdExpbmtJc3N1ZVIJbGlua0lzc3VlEi4KE3N1cHBvcnRz'
+    'X2xpbmtfcmV0cnkYESABKAhSEXN1cHBvcnRzTGlua1JldHJ5');
 
 @$core.Deprecated('Use collaborationControlDescriptor instead')
 const CollaborationControl$json = {

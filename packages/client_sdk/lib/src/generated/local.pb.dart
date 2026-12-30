@@ -557,6 +557,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     $core.String? managerAddress,
     $core.String? checkingAddress,
     Collaboration? collaboration,
+    HostLinkIssue? linkIssue,
+    $core.bool? supportsLinkRetry,
   }) {
     final result = create();
     if (hostId != null) result.hostId = hostId;
@@ -574,6 +576,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     if (managerAddress != null) result.managerAddress = managerAddress;
     if (checkingAddress != null) result.checkingAddress = checkingAddress;
     if (collaboration != null) result.collaboration = collaboration;
+    if (linkIssue != null) result.linkIssue = linkIssue;
+    if (supportsLinkRetry != null) result.supportsLinkRetry = supportsLinkRetry;
     return result;
   }
 
@@ -612,6 +616,9 @@ class HostDirectory extends $pb.GeneratedMessage {
     ..aOS(14, _omitFieldNames ? '' : 'checkingAddress')
     ..aOM<Collaboration>(15, _omitFieldNames ? '' : 'collaboration',
         subBuilder: Collaboration.create)
+    ..aE<HostLinkIssue>(16, _omitFieldNames ? '' : 'linkIssue',
+        enumValues: HostLinkIssue.values)
+    ..aOB(17, _omitFieldNames ? '' : 'supportsLinkRetry')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -765,6 +772,24 @@ class HostDirectory extends $pb.GeneratedMessage {
   void clearCollaboration() => $_clearField(15);
   @$pb.TagNumber(15)
   Collaboration ensureCollaboration() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  HostLinkIssue get linkIssue => $_getN(15);
+  @$pb.TagNumber(16)
+  set linkIssue(HostLinkIssue value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasLinkIssue() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearLinkIssue() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.bool get supportsLinkRetry => $_getBF(16);
+  @$pb.TagNumber(17)
+  set supportsLinkRetry($core.bool value) => $_setBool(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasSupportsLinkRetry() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearSupportsLinkRetry() => $_clearField(17);
 }
 
 class CollaborationControl extends $pb.GeneratedMessage {

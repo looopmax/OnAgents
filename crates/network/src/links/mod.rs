@@ -5,6 +5,7 @@ pub mod mail;
 mod mesh;
 mod punch;
 mod reconcile;
+mod recovery;
 pub use onagents_cluster::mailbox::Reservation;
 mod tls;
 mod transport;
@@ -21,7 +22,7 @@ use onagents_cluster::{
     Binding, Book, Repository, INVALID, PROTOCOL,
 };
 use onagents_core::wire::{
-    DeviceProfile, HostAction, HostControl, HostDirectory, HostRole, LinkedHost,
+    DeviceProfile, HostAction, HostControl, HostDirectory, HostLinkIssue, HostRole, LinkedHost,
 };
 use prost::Message;
 use std::{
@@ -147,8 +148,7 @@ pub struct Links {
     offer: Option<Offer>,
     joining: Option<Joining>,
     server: Option<Server>,
-    punch_servers: Vec<Server>,
-    punch_endpoints: BTreeMap<String, (SocketAddrV4, quinn::Endpoint)>,
+    punch_endpoints: BTreeMap<String, punch::Lane>,
     #[cfg(test)]
     punched_received: usize,
     client: Client,
@@ -158,7 +158,9 @@ pub struct Links {
     next: Instant,
     next_route_check: Instant,
     route_probe: Option<RouteProbe>,
+    last_hint: Option<(Instant, usize)>,
     failures: u32,
+    issue: HostLinkIssue,
     notice: String,
     // Test networks may explicitly select a loopback interface. Production
     // never accepts loopback or a public address from an invitation.
@@ -206,7 +208,6 @@ impl Links {
             offer: None,
             joining: None,
             server: None,
-            punch_servers: Vec::new(),
             punch_endpoints: BTreeMap::new(),
             #[cfg(test)]
             punched_received: 0,
@@ -217,7 +218,9 @@ impl Links {
             next: Instant::now(),
             next_route_check: Instant::now(),
             route_probe: None,
+            last_hint: None,
             failures: 0,
+            issue: HostLinkIssue::NoLinkIssue,
             notice: String::new(),
             bind: None,
         })
@@ -316,15 +319,15 @@ impl Links {
         if !self.needs_listener() {
             self.server = None;
             if let Ok(config) = self.server_config() {
-                for server in &self.punch_servers {
-                    server.configure(config.clone());
+                for lane in self.punch_endpoints.values() {
+                    lane.server.configure(config.clone());
                 }
             }
             return Ok(());
         }
         let config = self.server_config()?;
-        for server in &self.punch_servers {
-            server.configure(config.clone());
+        for lane in self.punch_endpoints.values() {
+            lane.server.configure(config.clone());
         }
         if let Some(server) = &self.server {
             server.configure(config)
@@ -344,9 +347,18 @@ impl Links {
         Ok(())
     }
 
+    fn local_issue(reason: &str) -> HostLinkIssue {
+        match reason {
+            NO_ROUTE => HostLinkIssue::LinkNoRoute,
+            transport::UDP_DENIED => HostLinkIssue::LinkUdpDenied,
+            _ => HostLinkIssue::NoLinkIssue,
+        }
+    }
+
     fn reconfigure(&mut self) {
         if let Err(message) = self.configure() {
             self.server = None;
+            self.issue = Self::local_issue(&message);
             self.notice = message;
             self.next_route_check = Instant::now() + Duration::from_secs(3);
         }
@@ -386,6 +398,12 @@ impl Links {
             } else {
                 self.notice.clone()
             },
+            supports_link_retry: true,
+            link_issue: if self.book.paused || self.notice.is_empty() || self.retirement.is_some() {
+                HostLinkIssue::NoLinkIssue
+            } else {
+                self.issue
+            } as i32,
             collaboration: self.collaboration_view(),
             ..Default::default()
         };
@@ -486,12 +504,12 @@ impl Links {
 
     fn reset_connection(&mut self) {
         self.client = Client::default();
-        self.punch_servers.clear();
         self.punch_endpoints.clear();
         self.last_sync = None;
         self.directory.clear();
         self.mesh = mesh::Mesh::default();
         self.failures = 0;
+        self.issue = HostLinkIssue::NoLinkIssue;
         self.next = Instant::now();
         self.next_route_check = Instant::now();
     }
@@ -514,6 +532,7 @@ impl Links {
             // A suspended process must not reuse a directory or a heartbeat
             // that was already outstanding when the process went to sleep.
             self.last_sync = None;
+            self.punch_endpoints.remove(&self.book.manager_id);
             self.client = Client::default();
             self.reset_routes();
             self.next = Instant::now();
@@ -540,8 +559,16 @@ impl Links {
             self.verify_manager_routes();
         } else if self.joining.is_some() || self.book.role() == HostRole::Participant {
             if let Some(result) = self.client.poll().await {
-                if let Err(reason) = result.and_then(|resp| self.receive(resp)) {
-                    self.failed(reason)
+                match result {
+                    Ok(response) => {
+                        if let Err(reason) = self.receive(response) {
+                            self.failed(reason)
+                        }
+                    }
+                    Err(issue) => {
+                        self.failed(tls::TLS.into());
+                        self.issue = issue;
+                    }
                 }
             }
         }
@@ -563,6 +590,18 @@ impl Links {
         if self.retirement.is_some() {
             return;
         }
+        if self.joining.is_none()
+            && self.client.is_shared()
+            && self
+                .punch_endpoints
+                .get(&self.book.manager_id)
+                .is_some_and(|lane| self.client.uses_endpoint(&lane.server.endpoint))
+        {
+            // The old NAT mapping may be gone. Release both halves together
+            // so a saved LAN route or a fresh negotiation can take over.
+            self.punch_endpoints.remove(&self.book.manager_id);
+        }
+        self.issue = Self::local_issue(&reason);
         let probing = self.route_probe.take().is_some();
         if probing {
             // Re-evaluate the listener against the last authenticated route.
@@ -587,12 +626,12 @@ impl Links {
             j.punch_remote.and_then(|addr| {
                 self.punch_endpoints
                     .get(&j.owner.id())
-                    .map(|(_, ep)| (addr, ep.clone()))
+                    .map(|lane| (addr, lane.server.endpoint.clone()))
             })
-        } else if self.book.role() == HostRole::Participant {
+        } else if self.book.role() == HostRole::Participant && self.route_probe.is_none() {
             self.punch_endpoints
                 .get(&self.book.manager_id)
-                .map(|(addr, ep)| (*addr, ep.clone()))
+                .map(|lane| (lane.remote, lane.server.endpoint.clone()))
         } else {
             None
         };
@@ -714,6 +753,7 @@ impl Links {
                 if self.route_probe.take().is_some() {
                     self.change += 1;
                 }
+                self.last_hint = None;
                 self.directory = rows;
                 self.last_sync = Some(Instant::now());
             }
@@ -846,8 +886,8 @@ impl Links {
             return false;
         };
         server.configure(config.clone());
-        for punched in &self.punch_servers {
-            punched.configure(config.clone());
+        for punched in self.punch_endpoints.values() {
+            punched.server.configure(config.clone());
         }
         offer.candidate = Some(binding);
         self.change += 1;

@@ -321,12 +321,22 @@ class _Worker {
 
     try {
       return await fetch().timeout(const Duration(seconds: 10));
-    } on TimeoutException {
-      if (epoch == _epoch && client == _client) {
+    } catch (error) {
+      if (error is! TimeoutException && error is! http.ClientException) {
+        rethrow;
+      }
+      _check(epoch);
+      // A route can disappear after the relay has accepted a message.
+      // Drop only the HTTP pool. The native lease and original outbox ID
+      // must remain intact until a positive receipt arrives.
+      if (identical(client, _client)) {
         client.close();
         _client = makeClient();
+        _heartbeat = 0;
+        _directory = 0;
+        _mailbox = null;
       }
-      rethrow;
+      throw const _RouteLost();
     }
   }
 
@@ -408,6 +418,17 @@ class _Worker {
     _directory = at + 10;
   }
 
+  Future<void> _pauseDirectory(int epoch) async {
+    _check(epoch);
+    _directory = 0;
+    final lease = _identity?.lease;
+    if (lease == null) return;
+    await _ipc(
+      epoch,
+      LinkFrame(action: LinkAction.LINK_DIRECTORY_PAUSED, lease: lease),
+    );
+  }
+
   Future<void> _sync(int epoch) async {
     await ensureOpen();
     _check(epoch);
@@ -415,16 +436,10 @@ class _Worker {
       await _refresh(epoch);
     } on _Denied {
       rethrow;
+    } on _RouteLost {
+      rethrow;
     } catch (_) {
-      _check(epoch);
-      _directory = 0;
-      await _ipc(
-        epoch,
-        LinkFrame(
-          action: LinkAction.LINK_DIRECTORY_PAUSED,
-          lease: _identity!.lease,
-        ),
-      );
+      await _pauseDirectory(epoch);
       rethrow;
     }
     _check(epoch);
@@ -503,7 +518,14 @@ class _Worker {
       _errors = min(_errors + 1, 5);
       // A transport exception and a remote account denial have different
       // semantics. Remove the old directory immediately on explicit denial.
-      if (error is _Denied && _identity != null) {
+      if (error is _RouteLost) {
+        try {
+          await _pauseDirectory(epoch);
+        } catch (_) {
+          // If the bridge also disappeared, reopen it on the next sync.
+          if (epoch == _epoch) _identity = null;
+        }
+      } else if (error is _Denied && _identity != null) {
         _directory = 0;
         _mailbox = null;
         try {
@@ -533,6 +555,10 @@ class _Worker {
 
 class _MissingActivity implements Exception {
   const _MissingActivity();
+}
+
+class _RouteLost implements Exception {
+  const _RouteLost();
 }
 
 class _Denied implements Exception {

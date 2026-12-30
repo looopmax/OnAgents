@@ -4,7 +4,40 @@
 use super::*;
 use crate::punch::server_endpoint_on;
 
+/// Keep the socket and its accept task in the same map entry. Forgetting
+/// a failed or replaced mapping also closes the old listener.
+pub(super) struct Lane {
+    pub(super) remote: SocketAddrV4,
+    pub(super) server: Server,
+    since: Instant,
+}
+
 impl Links {
+    fn install_punch(
+        &mut self,
+        id: String,
+        remote: SocketAddrV4,
+        socket: UdpSocket,
+        config: quinn::ServerConfig,
+    ) -> Result<(), String> {
+        if self.retirement.is_some()
+            || self.book.paused
+            || (self.route_probe.is_some() && id == self.book.manager_id)
+        {
+            return Err(STALE.into());
+        }
+        let server = Server::from_endpoint(server_endpoint_on(socket, config)?, true)?;
+        self.punch_endpoints.insert(
+            id,
+            Lane {
+                remote,
+                server,
+                since: Instant::now(),
+            },
+        );
+        Ok(())
+    }
+
     /// Reuse one punched UDP socket for both incoming and outgoing QUIC
     /// connections with `peer_cert`. The peer must already hold a verified
     /// route in this space with the exact same leaf certificate.
@@ -26,11 +59,7 @@ impl Links {
         if !trusted {
             return Err("对端证书不在已验证的空间路由中，拒绝绑定打洞连接。".into());
         }
-        let endpoint = server_endpoint_on(socket, self.server_config()?)?;
-        let server = Server::from_endpoint(endpoint.clone(), true)?;
-        self.punch_servers.push(server);
-        self.punch_endpoints.insert(id, (peer_addr, endpoint));
-        Ok(())
+        self.install_punch(id, peer_addr, socket, self.server_config()?)
     }
 
     pub fn attach_punched_by_id(
@@ -72,7 +101,18 @@ impl Links {
         {
             return Err(INVALID.into());
         }
-        if self.punch_endpoints.contains_key(peer_id) {
+        // A peer may have changed its address while our own socket still
+        // appears open. Ignore overlapping attempts from the same round, but
+        // let a later negotiation replace the old listener on this side too.
+        if self
+            .punch_endpoints
+            .get(peer_id)
+            .is_some_and(|lane| lane.since.elapsed() < ONLINE)
+            || self
+                .joining
+                .as_ref()
+                .is_some_and(|j| j.owner.id() == peer_id)
+        {
             return Ok(());
         }
         if self.participating() {
@@ -89,12 +129,7 @@ impl Links {
         let config = self
             .server_config()
             .or_else(|_| self.key.listener(std::iter::empty(), true))?;
-        let endpoint = server_endpoint_on(socket, config)?;
-        let server = Server::from_endpoint(endpoint.clone(), true)?;
-        self.punch_servers.push(server);
-        self.punch_endpoints
-            .insert(peer_id.to_owned(), (peer_addr, endpoint));
-        Ok(())
+        self.install_punch(peer_id.to_owned(), peer_addr, socket, config)
     }
 
     /// Join a Supabase-authenticated invitation over an established punched
@@ -122,12 +157,8 @@ impl Links {
         let server_config = self
             .key
             .listener(std::iter::once(inv.manager_certificate.as_slice()), false)?;
-        let endpoint = server_endpoint_on(socket, server_config)?;
-        let server = Server::from_endpoint(endpoint.clone(), true)?;
-        self.punch_servers.push(server);
         let owner_id = fingerprint(&inv.manager_certificate);
-        self.punch_endpoints
-            .insert(owner_id, (peer_remote, endpoint));
+        self.install_punch(owner_id, peer_remote, socket, server_config)?;
         let seconds = inv
             .expires_at
             .saturating_sub(now_secs())

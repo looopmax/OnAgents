@@ -120,6 +120,64 @@ void main() {
     );
   }
 
+  test(
+    'lost relay receipt drops the route before retrying a pending delivery',
+    () async {
+      final port = _Harness();
+      addTearDown(port.unbindAccount);
+      final sequence = <String>[];
+      var number = 0;
+      port.bindAccount(
+        owner: 'user',
+        url: 'https://unit.supabase.co',
+        publishable: 'sb_publishable_unit',
+        access: () => 'credential-user',
+        client: () {
+          final channel = ++number;
+          return MockClient((request) async {
+            if (request.url.path == '/functions/v1/coordinator') {
+              final envelope = jsonDecode(request.body) as Map;
+              sequence.add('send $channel ${envelope['envelope_id']}');
+              if (channel == 1) {
+                // The native outbox still owns the unconfirmed message.
+                port.post = true;
+                throw http.ClientException('lost connection');
+              }
+              return http.Response(
+                '{"ok":true,"id":7,"deduplicated":true}',
+                200,
+              );
+            }
+            if (request.url.path == '/rest/v1/devices') {
+              sequence.add('${request.method} $channel');
+            }
+            return http.Response('[]', 200);
+          });
+        },
+      );
+      await port.request(Command(version: 3));
+      await port.paused.future.timeout(wait);
+      expect(port.sent.isCompleted, isFalse);
+      await port.sent.future.timeout(wait);
+      expect(sequence, [
+        'POST 1',
+        'GET 1',
+        'send 1 d1',
+        'POST 2',
+        'GET 2',
+        'send 2 d1',
+      ]);
+      final actions = port.frames.map((f) => f.action);
+      expect(actions.where((a) => a == LinkAction.LINK_OPEN), hasLength(1));
+      expect(
+        actions.where((a) => a == LinkAction.LINK_DIRECTORY_PAUSED),
+        hasLength(1),
+      );
+      expect(actions.where((a) => a == LinkAction.LINK_SENT), hasLength(1));
+      expect(port.frames.last.deliveryId, 'd1');
+    },
+  );
+
   test('directory outage pauses this lease until a complete refresh', () async {
     final port = _Harness()..post = false;
     addTearDown(port.unbindAccount);

@@ -189,6 +189,55 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  for (final entry in {
+    HostLinkIssue.LINK_IDENTITY: '设备身份未通过验证',
+    HostLinkIssue.LINK_PUNCH_TIMEOUT: '跨网络直连超时',
+    HostLinkIssue.LINK_UDP_DENIED: '本机不允许 UDP 连接',
+    HostLinkIssue.LINK_OFFLINE: '管理设备已离线',
+    HostLinkIssue.LINK_SLEEPING: '管理设备正在休眠',
+    HostLinkIssue.LINK_TIMEOUT: '管理设备未响应',
+    HostLinkIssue.LINK_NO_ROUTE: '本机没有可用的局域网地址',
+  }.entries) {
+    testWidgets(
+      'specific direct link advice and a scoped retry ${entry.key.name}',
+      (t) async {
+        final link = await _open(
+          t,
+          HostDirectory(
+            change: 'old-route',
+            hostId: second,
+            managerId: owner,
+            role: HostRole.PARTICIPANT,
+            managerAddress: '192.168.1.1',
+            notice: 'generic message',
+            linkIssue: entry.key,
+            supportsLinkRetry: true,
+            peers: [peer(owner, online: false)],
+          ),
+          entry.key == HostLinkIssue.LINK_IDENTITY
+              ? const Size(1240, 860)
+              : const Size(320, 640),
+        );
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.text('generic message'), findsNothing);
+        if (entry.key == HostLinkIssue.LINK_TIMEOUT) {
+          expect(find.textContaining('防火墙'), findsNothing);
+          expect(find.textContaining('UDP'), findsNothing);
+        }
+        await tap(t, find.text('重试连接'));
+        final request = link.edits.single;
+        expect(request.operation, Operation.MANAGE_HOSTS);
+        expect(request.hosts.action, HostAction.RETRY_LINK);
+        expect(request.hosts.expectedChange, 'old-route');
+        expect(request.hosts.invitation, isEmpty);
+        expect(request.hosts.address, isEmpty);
+        expect(request.hosts.hasCollaboration(), isFalse);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets('route repair can never become a new space invitation', (
     t,
   ) async {
@@ -205,6 +254,7 @@ void main() {
       const Size(365, 625),
     );
     expect(find.text('管理设备未连接'), findsOneWidget);
+    expect(find.text('重试连接'), findsNothing);
     expect(find.text('未同步'), findsOneWidget);
     expect(find.text('模型就绪'), findsNothing);
     expect(find.textContaining('192.168.1.1'), findsOneWidget);
@@ -270,11 +320,15 @@ void main() {
         managerId: owner,
         role: HostRole.PARTICIPANT,
         paused: true,
+        supportsLinkRetry: true,
+        linkIssue: HostLinkIssue.LINK_PUNCH_TIMEOUT,
         peers: [peer(owner), peer(third)],
       ),
       const Size(360, 610),
     );
     expect(find.text('未同步'), findsNWidgets(2));
+    expect(find.text('跨网络直连超时'), findsNothing);
+    expect(find.text('重试连接'), findsNothing);
     expect(find.text('管理设备'), findsOneWidget);
     expect(find.text('模型就绪'), findsNothing);
     expect(find.byTooltip('移除设备'), findsNothing);

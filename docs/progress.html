@@ -42,7 +42,9 @@ svg.icon,nav svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-wid
 .hero .landscape{position:absolute;right:0;top:0;height:100%;width:min(46%,435px);z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 23%)}
 .kicker{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--teal);font-weight:600;margin-bottom:10px}
 .kicker time{font-size:13px;color:var(--sub);font-weight:400;border-left:1px solid #b8cdc1;padding-left:12px;line-height:1.25}
-.hero p{font-size:15px;color:#47645a;max-width: 60ch;margin-top:11px}
+.hero p{font-size:15px;color:#47645a;max-width:60ch;margin-top:11px}
+.hero p a{color:var(--teal);font-weight:550;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#98b4a8}
+.hero p a:hover{ text-decoration-color:currentColor }
 .board{display:grid;grid-template-columns:232px minmax(0,1fr);gap:clamp(24px,3.5vw,54px);align-items:start}
 .totals{display:flex;flex-wrap:wrap;align-items:center;margin-top:15px;font-size:13px;line-height:1.45}
 .totals a{color:var(--sub);padding:3px 16px;white-space:nowrap}
@@ -157,6 +159,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   .hero{padding:19px 18px 21px}
   .hero h1{font-size:24px;max-width:100%}
   .hero p{font-size:13px;max-width:68%;line-height:1.75}
+  .hero p span{display:block}
   .totals{display:grid;grid-template-columns:1.4fr .85fr 1fr .8fr;margin-top:17px;max-width:375px;font-size:12px}
   .totals a{padding:0 0 0 13px}
   .totals b{display:block;margin:2px 0 0;line-height:1.2;font-size:17px}
@@ -222,7 +225,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </defs>
 </svg>
 <header class="top"><div class="wrap">
-  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version"><span data-build>0.6.0+13</span>　内测</span></div>
+  <div class="word"><svg aria-hidden="true"><use href="#mark"/></svg>OnAgents <span class="version"><span data-build>0.6.0+14</span>　内测</span></div>
   <div class="actions-bar">
     <button type="button" class="button print" aria-label="打印七个阶段"><svg class="icon" aria-hidden="true"><use href="#print"/></svg><span>打印</span></button>
     <a class="button cta" id="checklist" download="OnAgents-Todo.html" href="todo.html"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>离线待办</a>
@@ -232,11 +235,11 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <div class="hero">
     <div class="kicker">开发进展与验收手册 <time datetime="2026-12-30">2026 年 12 月 30 日</time></div>
     <h1>从登录到跨设备协作</h1>
-    <p>已支持按设备授权查看推理状态。双端 GitHub 登录待真机验证。</p>
+    <p>本次已验证<a href="#stage-2" id="latest">设备重连与断网协作</a>。<span>双端 GitHub 登录待真机验证。</span></p>
     <div class="totals" role="group" aria-label="按进度打开待办清单">
-      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>41 / 138</b></a>
-      <a href="todo.html#state-open" target="_blank" rel="noopener">待办 <b>67</b></a>
-      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>25</b></a>
+      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>45 / 138</b></a>
+      <a href="todo.html#state-open" target="_blank" rel="noopener">待办 <b>64</b></a>
+      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>24</b></a>
       <a href="todo.html#state-hold" target="_blank" rel="noopener">受阻 <b>5</b></a>
     </div>
     <div class="record" id="record" hidden><span role="status"></span><button type="button"></button></div>
@@ -299,12 +302,12 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <aside><strong>保护授权信息</strong><span>授权等待上限为 5 分钟。取消或超时后，可以重新登录。请勿分享验证码、令牌或授权链接。</span></aside>
 </article>
 <article id="stage-2">
-  <header><span>阶段 02</span><em class="status s2">本地联测通过</em><a class="stage-tasks" href="todo.html#stage-2" target="_blank" rel="noopener"><span>已完成 5 / 15 项</span>查看待办 ↗</a></header>
+  <header><span>阶段 02</span><em class="status s2">本地联测通过</em><a class="stage-tasks" href="todo.html#stage-2" target="_blank" rel="noopener"><span>已完成 9 / 15 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">从设备 A 问，设备 B 回答</h2>
   <p class="intro">A 直接选中 B 的智能体。请求限定账号、来源和目标，运行模型的是 B。A 无需模型，也不能读出 B 的密钥或私有指令。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>使用 +13 交付包，B 用本地 Qwen3-1.7B 回答 A。外部模型调用为零，账号与中继由本机模拟。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li></ol></div>
-    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">桌面私聊</button><button type="button" data-photo="1" aria-pressed="false">手机私聊</button><button type="button" data-photo="2" aria-pressed="false">目录中断</button><button type="button" data-photo="3" aria-pressed="false">恢复连接</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看桌面私聊"><img src="screenshots/workspace-account-private.png" alt="桌面端选中远端智能体并收到它的回复。"></button><figcaption>桌面端选中远端智能体并收到它的回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机私聊"><img src="screenshots/workspace-android-private.png" alt="Android 控制端向电脑上的成员提问。"></button><figcaption>Android 控制端向电脑上的成员提问。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看目录中断"><img src="screenshots/directory-paused.png" alt="设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。"></button><figcaption>设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看恢复连接"><img src="screenshots/directory-restored.png" alt="目录恢复后仍是原来的私聊，草稿等待用户发送。"></button><figcaption>目录恢复后仍是原来的私聊，草稿等待用户发送。</figcaption></figure></div></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>在两台 Linux Host 上验证两轮对话、重复提交、取消和重启。</li><li>使用 +14 交付包，B 用本地 Qwen3-1.7B 回答 A。外部模型调用为零，账号与中继由本机模拟。</li><li>在 Android 模拟器上从设备树进入远端私聊。</li><li>让目录服务暂时返回 503。此时可查看历史、写草稿，无法发消息或拉群。恢复后需主动发送。</li><li>丢弃一条已收消息的回执。移动控制端重连并取得确认，B 只执行了一次。</li><li>双方先后离线再恢复，已确认的问答不丢失。另一条请求在 300 秒后过期，没有进入下一轮对话。</li><li>管理设备换了 IP，成员拒绝同名陌生设备，核对原身份后自动连回。</li><li>断开外网，已配对设备继续用本地模型执行直接任务。接收端审核后才分享结果。</li></ol></div>
+    <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">桌面私聊</button><button type="button" data-photo="1" aria-pressed="false">手机私聊</button><button type="button" data-photo="2" aria-pressed="false">目录中断</button><button type="button" data-photo="3" aria-pressed="false">恢复连接</button><button type="button" data-photo="4" aria-pressed="false">身份核验</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看桌面私聊"><img src="screenshots/workspace-account-private.png" alt="桌面端选中远端智能体并收到它的回复。"></button><figcaption>桌面端选中远端智能体并收到它的回复。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看手机私聊"><img src="screenshots/workspace-android-private.png" alt="Android 控制端向电脑上的成员提问。"></button><figcaption>Android 控制端向电脑上的成员提问。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看目录中断"><img src="screenshots/directory-paused.png" alt="设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。"></button><figcaption>设备目录重连中，历史仍可查看，草稿留在本机，发送按钮停用。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看恢复连接"><img src="screenshots/directory-restored.png" alt="目录恢复后仍是原来的私聊，草稿等待用户发送。"></button><figcaption>目录恢复后仍是原来的私聊，草稿等待用户发送。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看身份核验"><img src="screenshots/hosts-identity.png" alt="另一台同名设备占用原地址，身份验证失败。"></button><figcaption>同名设备无法接手原连接。客户端保留原地址，提示核对证书指纹。</figcaption></figure></div></div>
   </div>
   <aside><strong>验收边界</strong><span>还需在不同公网的两台真实设备上核对身份、消息顺序、断线补收和取消。当前账号私聊依赖加密信封中继。</span></aside>
 </article>
@@ -351,21 +354,24 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 <article id="stage-7">
   <header><span>阶段 07</span><em class="status s7">尚未发布</em><a class="stage-tasks" href="todo.html#stage-7" target="_blank" rel="noopener"><span>已完成 3 / 17 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
-  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +13 与旧版测试签名不同，请使用新模拟器，保留原有登录环境。</p>
+  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Linux 和 Android 均用临时测试密钥。Android +14 与旧版测试签名不同，请使用新模拟器，保留原有登录环境。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0008，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在隔离工作区完成 +12 → +13 → +12，回滚后重复安装 +13 被拒绝。</li><li>Android +13 三种架构通过签名检查。此前的 +8、+9 在模拟器上验证了同签升级、异签拒绝和降级拦截。</li></ol></div>
+    <div class="actions"><h3>已经验证</h3><ol><li>本地 PostgreSQL 17 验证 0001 至 0008，重复应用部署迁移。Node.js 24 的 31 项服务测试通过。</li><li>Linux 在隔离工作区完成 +13 → +14 → +13，回滚后重复安装 +14 被拒绝。</li><li>Android +14 三种架构通过签名检查。此前的 +8、+9 在模拟器上验证了同签升级、异签拒绝和降级拦截。</li></ol></div>
     <div class="results">
   <h3>各项最近一次验证</h3>
   <dl>
-    <div><dt>Rust 工作区</dt><dd>265 项通过</dd></div>
-    <div><dt>Dart 与 Flutter</dt><dd>240 项通过</dd></div>
+    <div><dt>Rust 工作区</dt><dd>271 项通过</dd></div>
+    <div><dt>Dart 与 Flutter</dt><dd>248 项通过</dd></div>
     <div><dt>三个 Host 联调</dt><dd>22 项通过</dd></div>
-    <div><dt>移动端桥接联调</dt><dd>11 项通过</dd></div>
+    <div><dt>移动端桥接联调</dt><dd>12 项通过</dd></div>
+    <div><dt>长断线与恢复</dt><dd>7 项通过</dd></div>
+    <div><dt>同网段自动换址</dt><dd>4 项通过</dd></div>
+    <div><dt>离线直连与本地推理</dt><dd>20 项通过</dd></div>
     <div><dt>数据库权限</dt><dd>121 项通过</dd></div>
     <div><dt>Linux 更新工具</dt><dd>12 项通过</dd></div>
     <div><dt>Android 签名检查</dt><dd>3 个架构</dd></div>
   </dl>
-  <p>另有 3 项 Rust 测试跳过。桌面和移动控制端均通过跨设备查询、撤销授权与编辑测试。账号与中继服务由本机模拟，移动桥接联调未使用实体手机。</p>
+  <p>默认跳过的 3 项 Rust 测试中，已单独验证回环组播，其余 2 项需要真实 Supabase 会话。桌面和移动控制端均通过跨设备查询、撤销授权与编辑测试。账号与中继服务由本机模拟，移动桥接联调未使用实体手机。</p>
 </div>
   </div>
   <aside><strong>验收边界</strong><span>上次核对时线上仍启用邮箱登录。0006 至 0008 与配套函数的线上部署待核验。还需生产密钥、签名、分发、恢复演练和真实设备的长时测试。</span></aside>
@@ -374,7 +380,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     </div>
   </div>
   <footer>
-    <span>OnAgents　·　main　·　内测构建 <span data-build>0.6.0+13</span></span>
+    <span>OnAgents　·　main　·　内测构建 <span data-build>0.6.0+14</span></span>
     <div class="footnav">
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md" target="_blank" rel="noreferrer noopener">复验步骤 ↗</a>
       <a href="https://github.com/looopmax/OnAgents/blob/main/docs/data-boundaries.md" target="_blank" rel="noreferrer noopener">数据去向 ↗</a>
@@ -385,7 +391,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </main>
 <dialog aria-labelledby="caption"><header><strong id="caption"></strong><div class="dialog-buttons"><button type="button" id="actual" aria-pressed="false">原图</button><button type="button" id="close" autofocus>关闭</button></div></header><div class="viewer" tabindex="0" role="region" aria-label="截图，可滚动"><img alt=""></div></dialog>
 <dialog id="task-dialog" aria-label="阶段待办"><header><strong>本机验收记录</strong><button type="button">返回进度</button></header><iframe title="阶段待办清单"></iframe></dialog>
-<script id="task-index" type="application/json">{"edition":"2026-12-30-host-inspection","tasks":[["AUTH-01","1","done"],["AUTH-02","1","hold"],["AUTH-03","1","hold"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","done"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","verify"],["HOST-09","6","verify"],["HOST-10","1","done"],["HOST-11","1","verify"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","verify"],["GROUP-04","3","open"],["GROUP-05","4","open"],["GROUP-06","4","done"],["GROUP-07","4","open"],["GROUP-08","4","open"],["GROUP-09","4","open"],["GROUP-10","4","open"],["GROUP-11","4","verify"],["GROUP-12","4","done"],["GROUP-13","2","verify"],["GROUP-14","3","verify"],["GROUP-15","4","verify"],["GROUP-16","3","open"],["BOUND-01","1","hold"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","verify"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","hold"],["BOUND-08","1","done"],["RUN-01","4","open"],["RUN-02","4","open"],["RUN-03","5","open"],["RUN-04","4","open"],["RUN-05","5","open"],["RUN-06","5","open"],["RUN-07","5","open"],["RUN-08","5","verify"],["RUN-09","4","done"],["MEM-01","5","open"],["MEM-02","5","open"],["MEM-03","5","open"],["MEM-04","5","open"],["MEM-05","5","open"],["MEM-06","5","open"],["MEM-07","2","done"],["MEM-08","5","open"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","open"],["TOOL-02","5","open"],["TOOL-03","5","open"],["TOOL-04","5","open"],["TOOL-05","5","open"],["TOOL-06","5","open"],["TOOL-07","5","open"],["TOOL-08","5","open"],["TOOL-09","5","open"],["TOOL-10","5","done"],["MODEL-01","5","open"],["MODEL-02","5","open"],["MODEL-03","5","open"],["MODEL-04","5","open"],["MODEL-05","5","open"],["MODEL-06","5","open"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","open"],["NET-04","6","open"],["NET-05","6","open"],["NET-06","2","open"],["NET-07","2","verify"],["NET-08","2","open"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","verify"],["UX-01","2","open"],["UX-02","3","open"],["UX-03","4","open"],["UX-04","4","open"],["UX-05","5","open"],["UX-06","3","open"],["UX-07","5","open"],["UX-08","5","open"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["SURFACE-01","5","done"],["SURFACE-02","5","open"],["SURFACE-03","5","open"],["SURFACE-04","5","open"],["SURFACE-05","5","open"],["SURFACE-06","5","open"],["SURFACE-07","5","open"],["SURFACE-08","5","open"],["SURFACE-09","5","open"],["SURFACE-10","5","open"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","verify"],["PLAT-04","6","verify"],["PLAT-05","6","verify"],["PLAT-06","6","hold"],["PLAT-07","6","verify"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","open"],["SHIP-02","7","open"],["SHIP-03","7","open"],["SHIP-04","7","open"],["SHIP-05","7","open"],["SHIP-06","7","open"],["SHIP-07","7","open"],["SHIP-08","7","verify"],["SHIP-09","7","open"],["SHIP-10","7","verify"],["SHIP-11","7","open"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
+<script id="task-index" type="application/json">{"edition":"2026-12-30-route-recovery","tasks":[["AUTH-01","1","done"],["AUTH-02","1","hold"],["AUTH-03","1","hold"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","done"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","verify"],["HOST-09","6","verify"],["HOST-10","1","done"],["HOST-11","1","verify"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","verify"],["GROUP-04","3","open"],["GROUP-05","4","open"],["GROUP-06","4","done"],["GROUP-07","4","open"],["GROUP-08","4","open"],["GROUP-09","4","open"],["GROUP-10","4","open"],["GROUP-11","4","verify"],["GROUP-12","4","done"],["GROUP-13","2","verify"],["GROUP-14","3","verify"],["GROUP-15","4","verify"],["GROUP-16","3","open"],["BOUND-01","1","hold"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","done"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","hold"],["BOUND-08","1","done"],["RUN-01","4","open"],["RUN-02","4","open"],["RUN-03","5","open"],["RUN-04","4","open"],["RUN-05","5","open"],["RUN-06","5","open"],["RUN-07","5","open"],["RUN-08","5","verify"],["RUN-09","4","done"],["MEM-01","5","open"],["MEM-02","5","open"],["MEM-03","5","open"],["MEM-04","5","open"],["MEM-05","5","open"],["MEM-06","5","open"],["MEM-07","2","done"],["MEM-08","5","open"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","open"],["TOOL-02","5","open"],["TOOL-03","5","open"],["TOOL-04","5","open"],["TOOL-05","5","open"],["TOOL-06","5","open"],["TOOL-07","5","open"],["TOOL-08","5","open"],["TOOL-09","5","open"],["TOOL-10","5","done"],["MODEL-01","5","open"],["MODEL-02","5","open"],["MODEL-03","5","open"],["MODEL-04","5","open"],["MODEL-05","5","open"],["MODEL-06","5","open"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","verify"],["NET-04","6","open"],["NET-05","6","open"],["NET-06","2","done"],["NET-07","2","done"],["NET-08","2","done"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","verify"],["UX-01","2","open"],["UX-02","3","open"],["UX-03","4","open"],["UX-04","4","open"],["UX-05","5","open"],["UX-06","3","open"],["UX-07","5","open"],["UX-08","5","open"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["SURFACE-01","5","done"],["SURFACE-02","5","open"],["SURFACE-03","5","open"],["SURFACE-04","5","open"],["SURFACE-05","5","open"],["SURFACE-06","5","open"],["SURFACE-07","5","open"],["SURFACE-08","5","open"],["SURFACE-09","5","open"],["SURFACE-10","5","open"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","verify"],["PLAT-04","6","verify"],["PLAT-05","6","verify"],["PLAT-06","6","hold"],["PLAT-07","6","verify"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","open"],["SHIP-02","7","open"],["SHIP-03","7","open"],["SHIP-04","7","open"],["SHIP-05","7","open"],["SHIP-06","7","open"],["SHIP-07","7","open"],["SHIP-08","7","verify"],["SHIP-09","7","open"],["SHIP-10","7","verify"],["SHIP-11","7","open"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
 <script id="embedded" type="application/octet-stream"></script>
 <script>
 (() => {
@@ -414,6 +420,8 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   const record = one('#record');
   const toggle = one('button',record);
   const counters = many('.totals a');
+  const taskLinks = many('.stage-tasks, .totals a');
+  for (const link of taskLinks) link.dataset.filter = link.hash.slice(1);
   const stageLabels = many('.stage-tasks span');
   const official = tasks.filter(row => row[2] === 'done').length;
   let marks = {}, personal = true, canStore = true;
@@ -434,13 +442,17 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       stage.total++;
       if (state === 'done') stage.done++;
     }
+    if (!changed) personal = true;
+    for (const link of taskLinks) {
+      link.hash = (personal ? '#' : '#build-') + link.dataset.filter;
+    }
     record.hidden = !changed;
     one('span',record).textContent = personal
       ? '我的勾选 · 构建时完成 ' + official + ' 项'
       : '构建进度 · 我已勾选 ' + mine + ' 项';
     toggle.textContent = personal ? '查看构建进度' : '查看我的勾选';
     for (const counter of counters) {
-      const state = counter.hash.slice('#state-'.length);
+      const state = counter.dataset.filter.slice('state-'.length);
       one('b',counter).textContent = tally[state] + (state === 'done' ? ' / ' + tasks.length : '');
     }
     stageLabels.forEach((label,i) => {
@@ -515,6 +527,12 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     event.preventDefault();
     go(Number(link.dataset.id));
   }));
+  one('#latest').onclick = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    go(Number(event.currentTarget.hash.split('-')[1]));
+    one('.board').scrollIntoView({block:'start'});
+  };
   one('#home').onclick = event => {event.preventDefault();go(1);window.scrollTo(0,0);};
   previous.onclick = () => go(Number(picker.value)-1);
   next.onclick = () => go(Number(picker.value)+1);

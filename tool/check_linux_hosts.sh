@@ -5,10 +5,11 @@ mode=service
 case "${1:-}" in
   --client) mode=client; shift ;;
   --delivery) mode=delivery; shift ;;
+  --reconnect) mode=reconnect; shift ;;
   --delivery-ui) mode=delivery-ui; shift ;;
 esac
 if [[ $# != 1 || ! -x $1 || ! -f $1 ]]; then
-  echo "usage: $0 [--client|--delivery|--delivery-ui] /path/to/OnAgents/onagents-host" >&2
+  echo "usage: $0 [--client|--delivery|--delivery-ui|--reconnect] /path/to/OnAgents/onagents-host" >&2
   exit 2
 fi
 host=$(realpath "$1")
@@ -55,6 +56,8 @@ if [[ $2 == client || $2 == delivery-ui ]]; then
   test_file=hosts_ui_test.dart
   if [[ $2 == delivery-ui ]]; then test_file=delivery_ui_test.dart; fi
   flutter test --no-pub --reporter expanded "$test_file"
+elif [[ $2 == reconnect ]]; then
+  dart --packages=.dart_tool/package_config.json recovery_smoke.dart "$1" "$root" "${pids[@]}"
 elif [[ $2 == delivery ]]; then
   dart --packages=.dart_tool/package_config.json delivery_smoke.dart "$1" "$root" "${pids[@]}"
 else

@@ -35,11 +35,16 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         complete = sum(item[2] == "done" for item in stage)
         key = next(item[0] for item in stage if item[2] != "done")
         row = f'.task[data-id="{key}"]'
-        amount = page.locator('.totals a[href$="#state-done"] b')
+        amount = page.locator('.totals a[data-filter="state-done"] b')
         official = f"{done} / {len(tasks)}"
         mine = f"{done + 1} / {len(tasks)}"
         expect(amount).to_have_text(official)
         expect(page.locator('#record')).to_be_hidden()
+        latest = page.locator('#latest')
+        latest.click()
+        expect(page.locator(latest.get_attribute('href'))).to_be_visible()
+        page.locator('#home').click()
+        expect(page.locator('#stage-1')).to_be_visible()
 
         def show(locator):
             if offline:
@@ -73,6 +78,18 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         toggle = page.locator('#record button')
         toggle.click()
         expect(amount).to_have_text(official)
+        published = show(link)
+        expect(published.locator('.task:visible')).to_have_count(len(stage) - complete)
+        expect(published.locator(row + ' input')).to_be_disabled()
+        expect(published.locator(row + ' input')).not_to_be_checked()
+        close(published)
+        released = show(amount)
+        expect(released.locator('.task:visible')).to_have_count(done)
+        expect(released.locator('#save')).to_be_hidden()
+        released.locator('#mine').click()
+        expect(released.locator(row + ' input')).to_be_checked()
+        expect(released.locator('.task:visible')).to_have_count(done + 1)
+        close(released)
         toggle.click()
         expect(amount).to_have_text(mine)
         if not offline:

@@ -11,6 +11,8 @@ import 'smoke_support.dart';
 import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
+part 'offline_smoke.dart';
+
 Future<T> until<T>(
   String label,
   Future<T?> Function() attempt, {
@@ -78,10 +80,11 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final offline = args.length == 2 && args.first == '--offline';
   final process = await Process.start('python3', [
     '-B',
     'account_cluster.py',
-    File(args.single).absolute.path,
+    File(offline ? args.last : args.single).absolute.path,
   ]);
   final stderrPump = process.stderr
       .transform(utf8.decoder)
@@ -139,6 +142,10 @@ Future<void> main(List<String> args) async {
     final remote = 'remote/${atB.id}';
     final opened = await a.read(remote);
     check(opened.remoteAgent.name == renamed.name, 'missing remote profile');
+    if (offline) {
+      await exerciseOfflineDelivery(a, b, atA, atB, control);
+      return;
+    }
     if (Platform.environment['ONAGENTS_TEST_GGUF']?.isNotEmpty ?? false) {
       await a.send(remote, '请用一句话说明月亮为什么会发光。', id: a.newId());
       final reply = await until<ChatMessage>(

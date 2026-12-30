@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-host-inspection">
+<html lang="zh-CN" data-edition="2026-12-30-route-recovery">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -349,18 +349,18 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">97</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">93</span></a>
 <h2><span>P0</span>核心协作</h2>
 <a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="group" href="#group" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-group"/></svg><span>私聊与跨设备群组</span><span class="counter">12</span></a>
-<a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">3</span></a>
+<a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">2</span></a>
 <h2><span>P1</span>运行与网络</h2>
 <a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">8</span></a>
 <a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">7</span></a>
 <a class="nav-link" data-module="tool" href="#tool" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg><span>工具与授权</span><span class="counter">9</span></a>
 <a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">6</span></a>
-<a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">10</span></a>
+<a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">7</span></a>
 <h2><span>P2</span>体验与平台</h2>
 <a class="nav-link" data-module="ux" href="#ux" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-ux"/></svg><span>聊天工作台</span><span class="counter">8</span></a>
 <a class="nav-link" data-module="surface" href="#surface" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-surface"/></svg><span>智能体自定义界面</span><span class="counter">9</span></a>
@@ -379,6 +379,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
     <div class="actions interactive">
       <button type="button" class="btn" id="print" title="打印当前筛选结果和验收条件" aria-label="打印当前清单"><svg aria-hidden="true" class="icon"><use href="#i-print"/></svg><span>打印</span></button>
+      <button type="button" class="btn primary" id="mine" hidden>我的勾选</button>
       <button type="button" class="btn primary" id="save" title="下载含全部条目与当前进度的离线 HTML"><svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>保存副本</button>
     </div>
   </header>
@@ -388,7 +389,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
       <div class="kicker"><svg aria-hidden="true" class="icon"><use href="#i-flag"/></svg>本轮目标</div>
       <h2 id="goal">用同一 GitHub 账号连接两台设备</h2>
       <p>核对两端的智能体目录，<span>再验证私聊、群组和目标协作。</span></p>
-      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 21 项</span></button>
+      <button id="focus" type="button" class="milestone interactive">查看 P0 事项 <svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg><span class="counter">剩余 20 项</span></button>
     </div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
@@ -422,7 +423,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，97 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 138 项，93 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -440,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">97</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">67</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">25</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">41</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">93</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">64</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">24</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">5</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">45</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -840,7 +841,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg></span>
   <div class="section-title"><h2 id="heading-bound"><span class="module-name">云端与本地数据边界</span><span class="priority p0">P0</span></h2><p class="desc">明确哪些内容能进入云端，哪些只能留在设备上，并测试服务中断。</p></div>
-  <div class="section-numbers"><span><span class="counter">5 / 8</span><span class="suffix"> 已完成</span></span><progress value="5" max="8" aria-label="云端与本地数据边界已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">6 / 8</span><span class="suffix"> 已完成</span></span><progress value="6" max="8" aria-label="云端与本地数据边界已完成"></progress></div>
 </header>
 <article class="task" data-id="BOUND-01" data-stage="1" data-base="hold" data-view="hold" data-label="待决策">
   <label><input type="checkbox" aria-labelledby="t-BOUND-01"></label>
@@ -872,13 +873,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="BOUND-04" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-BOUND-04"></label>
+<article class="task" data-id="BOUND-04" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-BOUND-04" checked></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
-      <div class="sources"><span class="id">BOUND-04</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>在无外网的隔离网络中用 Linux 交付包和本地 Qwen3-1.7B 通过 20 项检查。客户端卡死或退出后 Harness 继续执行，接收方审核后才分享结果。登录续期、账号目录和中继聊天仍需联网。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
+      <div class="sources"><span class="id">BOUND-04</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/delivery.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1315,7 +1316,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg></span>
   <div class="section-title"><h2 id="heading-net"><span class="module-name">P2P 与跨网连接</span><span class="priority p1">P1</span></h2><p class="desc">局域网直连是当前基础，公网和移动网络要分开验证。</p></div>
-  <div class="section-numbers"><span><span class="counter">2 / 12</span><span class="suffix"> 已完成</span></span><progress value="2" max="12" aria-label="P2P 与跨网连接已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">5 / 12</span><span class="suffix"> 已完成</span></span><progress value="5" max="12" aria-label="P2P 与跨网连接已完成"></progress></div>
 </header>
 <article class="task" data-id="NET-01" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-NET-01"></label>
@@ -1337,13 +1338,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="NET-03" data-stage="2" data-base="open" data-view="open" data-label="待办">
+<article class="task" data-id="NET-03" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-NET-03"></label>
   <details>
-    <summary><span class="topic" id="t-NET-03">处理 Wi-Fi 和移动网络切换</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-03">处理 Wi-Fi 和移动网络切换</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>切换网络后识别旧连接失效，重新协商地址和身份。未确认的请求按原 ID 查询，避免二次执行。</p>
-      <div class="sources"><span class="id">NET-03</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>已验证旧直连失效后回收通道，以及移动控制端丢回执后的重连。沿用原消息 ID，接收端模型只执行一次。真机切换 Wi-Fi 与蜂窝网络仍待验证。</p><p><b>验收</b>切换网络后识别旧连接失效，重新协商地址和身份。未确认的请求按原 ID 查询，避免二次执行。</p>
+      <div class="sources"><span class="id">NET-03</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1367,33 +1368,33 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="NET-06" data-stage="2" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-NET-06"></label>
+<article class="task" data-id="NET-06" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-NET-06" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-06">设备地址变化后自动重连</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-06">设备地址变化后自动重连</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>处理 DHCP 变更、路由器重启和设备休眠，优先尝试可信的局域网地址，重新验证对端身份。</p>
-      <div class="sources"><span class="id">NET-06</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>隔离局域网内两次更换管理设备 IP，已验证同名设备拒绝、原管理机自动换址、重启后保留地址、暂停后仅手动恢复。地址提示须来自有效的同账号目录。</p><p><b>验收</b>处理 DHCP 变更、路由器重启和设备休眠，优先尝试可信的局域网地址，重新验证对端身份。</p>
+      <div class="sources"><span class="id">NET-06</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="NET-07" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
-  <label><input type="checkbox" aria-labelledby="t-NET-07"></label>
+<article class="task" data-id="NET-07" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-NET-07" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-07">验证长时间离线后的补齐</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-07">验证长时间离线后的补齐</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>发送端与接收端分别离线后恢复。已确认消息不丢失，过期消息不重投，已撤销成员收不到新内容。</p>
-      <div class="sources"><span class="id">NET-07</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>Linux 真实进程、模拟账号与中继。双方先后离线超过心跳时限后，原消息和回复仍在。另一条消息在 300 秒后超时，未进入下一轮推理。撤销离线接收端后，排队请求与新请求均未执行。</p><p><b>验收</b>发送端与接收端分别离线后恢复。已确认消息不丢失，过期消息不重投，已撤销成员收不到新内容。</p>
+      <div class="sources"><span class="id">NET-07</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="NET-08" data-stage="2" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-NET-08"></label>
+<article class="task" data-id="NET-08" data-stage="2" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-NET-08" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-08">解释严格 NAT 和防火墙导致的失败</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-08">解释严格 NAT 和防火墙导致的失败</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>区分对方离线、UDP 被拦、打洞超时和证书失效。提供重试或回到同一局域网的明确建议。</p>
-      <div class="sources"><span class="id">NET-08</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>客户端区分离线、休眠、UDP 被系统拒绝、打洞超时、身份异常、普通超时和无路由。三台 Host 联测验证了同名设备身份冲突与重试。仅凭超时无法确定防火墙或证书问题。</p><p><b>验收</b>区分对方离线、UDP 被拦、打洞超时和证书失效。提供重试或回到同一局域网的明确建议。</p>
+      <div class="sources"><span class="id">NET-08</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1900,7 +1901,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-14">演练 Linux 内测包升级和回滚</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已完成 0.6.0+12 → +13 → +12 的真实构建演练，重复安装 +13 被拒绝。12 项更新器测试通过。</p><p><b>验收</b>用预览公钥核验包和版本，临时工作区试启动后切换。损坏包、错误签名、运行中切换和版本重放必须失败。</p>
+      <p><b>现状</b>已完成 0.6.0+13 → +14 → +13 的真实构建演练，重复安装 +14 被拒绝。12 项更新器测试通过。</p><p><b>验收</b>用预览公钥核验包和版本，临时工作区试启动后切换。损坏包、错误签名、运行中切换和版本重放必须失败。</p>
       <div class="sources"><span class="id">SHIP-14</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1910,7 +1911,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-15">验证 Android 测试签名和升级约束</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>+13 三种架构均已验签。测试签名已更换，无法覆盖 +12 和更早版本。模拟器此前已验证同签升级 4008 → 4009，UID 和首次安装时间保持。</p><p><b>验收</b>对 ARMv7、ARM64、x86_64 逐一核验签名、版本、权限和回调，确保异签包与降级被系统拒绝。</p>
+      <p><b>现状</b>+14 三种架构均已验签。测试签名已更换，无法覆盖 +13 和更早版本。模拟器此前已验证同签升级 4008 → 4009，UID 和首次安装时间保持。</p><p><b>验收</b>对 ARMv7、ARM64、x86_64 逐一核验签名、版本、权限和回调，确保异签包与降级被系统拒绝。</p>
       <div class="sources"><span class="id">SHIP-15</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1940,6 +1941,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   const storageKey = 'onagents.todo.' + document.documentElement.dataset.edition;
   const guide = window.frameElement?.id === 'guide-tasks' &&
       typeof window.frameElement.saveMarks === 'function' ? window.frameElement : null;
+  const target = guide?.dataset.filter || location.hash;
+  const entry = target.replace(/^#build-/, '#');
+  let baseline = entry !== target;
   const search = byId('search');
   const priority = byId('priority');
   const stage = byId('stage');
@@ -1983,6 +1987,18 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     byId('storage-note').textContent = canSave ? '换设备时请保存副本' : '请使用「保存副本」';
   }
   function loadProgress() {
+    byId('save').hidden = baseline;
+    byId('mine').hidden = !baseline;
+    $('h1').textContent = baseline ? '构建进度' : '开发待办';
+    for (const item of items) {
+      item.box.disabled = baseline;
+      item.box.checked = item.box.defaultChecked;
+    }
+    if (baseline) {
+      byId('storage-title').textContent = '构建记录 · 只读';
+      byId('storage-note').textContent = '个人勾选单独保存';
+      return;
+    }
     try {
       const saved = guide ? guide.marks : JSON.parse(localStorage.getItem(storageKey) || '{}');
       for (const item of items) {
@@ -1990,7 +2006,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         item.box.checked = typeof v === 'boolean' ? v : item.box.defaultChecked;
       }
       if (guide) canSave = guide.canStore;
-      else localStorage.setItem(storageKey, JSON.stringify(progressMap()));
+      // Reading a checklist must not overwrite marks from another tab.
+      else if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, '{}');
     } catch { canSave = false; }
     showStorage();
   }
@@ -2101,6 +2118,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     if (focus && small.matches) (open ? byId('close-menu') : byId('menu')).focus({preventScroll: true});
   }
   function change(item) {
+    if (baseline) return;
     const before = !item.box.checked;
     const keepFocus = document.activeElement === item.box;
     persist();
@@ -2193,6 +2211,17 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     setTimeout(() => URL.revokeObjectURL(href), 5000);
     toast('已生成离线副本，包含全部 ' + items.length + ' 项和当前勾选进度');
   }
+  byId('mine').onclick = () => {
+    baseline = false;
+    if (guide) guide.dataset.filter = entry;
+    else {
+      try { history.replaceState(null, '', entry); }
+      catch { location.hash = entry; }
+    }
+    loadProgress();
+    refresh();
+    byId('save').focus({preventScroll:true});
+  };
   byId('save').onclick = saveCopy;
   byId('print').onclick = () => window.print();
   window.addEventListener('beforeprint', () => {
@@ -2204,19 +2233,14 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     expandedBeforePrint = [];
   });
   window.addEventListener('storage', event => {
-    if (event.key !== storageKey || !event.newValue) return;
-    let states;
-    try { states = JSON.parse(event.newValue); } catch { return; }
-    for (const item of items) {
-      if (typeof states?.[item.id] === 'boolean') item.box.checked = states[item.id];
-    }
+    if (baseline || guide || (event.key && event.key !== storageKey)) return;
+    loadProgress();
     refresh();
     toast('已同步其他窗口的勾选进度');
   });
   loadProgress();
   document.documentElement.classList.add('js');
   adjustHeader();
-  const entry = guide?.dataset.filter || location.hash;
   const anchor = modules.find(group => '#' + group.id === entry);
   const phase = /^#stage-([1-7])$/.exec(entry);
   const filter = /^#state-(done|open|verify|hold)$/.exec(entry);

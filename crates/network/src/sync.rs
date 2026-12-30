@@ -1,6 +1,7 @@
 //! Non-blocking Supabase account sync, deterministic auto-pairing, and
 //! NAT hole-punch coordination. Background tasks perform all HTTP/STUN/UDP
 //! waits and communicate with the caller's `Links` over channels only.
+mod connection;
 use crate::account::{
     plan_auto_pair, DeviceRow, InviteRow, PairAction, PairContext, SessionFile, SupabaseClient,
 };
@@ -148,6 +149,7 @@ impl Default for SyncConfig {
 }
 
 struct BgSnapshot {
+    paused: bool,
     space_id: String,
     active_punch_peers: BTreeSet<String>,
 }
@@ -185,8 +187,7 @@ enum BgEvent {
     },
     Punched {
         peer_id: String,
-        socket: Option<std::net::UdpSocket>,
-        peer: Option<SocketAddrV4>,
+        result: io::Result<PunchedSocket>,
     },
 }
 
@@ -229,6 +230,7 @@ pub struct AccountSync {
     join_punch_timeout: Duration,
     next_pair: Instant,
     retry_after: Option<Instant>,
+    last_attempt: Option<connection::Attempt>,
     pub punched_attached: u64,
     pub last_notice: String,
 }
@@ -257,6 +259,7 @@ impl AccountSync {
             name: profile.name.clone(),
             platform: profile.platform.clone(),
             snapshot: BgSnapshot {
+                paused: false,
                 space_id: String::new(),
                 active_punch_peers: BTreeSet::new(),
             },
@@ -295,6 +298,7 @@ impl AccountSync {
             join_punch_timeout: config.punch_budget + Duration::from_secs(3),
             next_pair: Instant::now(),
             retry_after: None,
+            last_attempt: None,
             punched_attached: 0,
             last_notice: String::new(),
         })
@@ -388,12 +392,20 @@ impl AccountSync {
                     self.devices = devices;
                     self.invites = invites;
                 }
-                BgEvent::Punched {
-                    peer_id,
-                    socket,
-                    peer,
-                } => {
-                    if let (Some(socket), Some(peer)) = (socket, peer) {
+                BgEvent::Punched { peer_id, result } => {
+                    if let Err(reason) = &result {
+                        if peer_id == links.view().manager_id {
+                            self.last_attempt =
+                                Some(connection::Attempt::failed(peer_id.clone(), reason.kind()));
+                        }
+                    } else if self
+                        .last_attempt
+                        .as_ref()
+                        .is_some_and(|a| a.peer == peer_id)
+                    {
+                        self.last_attempt = None;
+                    }
+                    if let Ok(PunchedSocket { socket, peer, .. }) = result {
                         if self
                             .join_punch
                             .as_ref()
@@ -415,7 +427,7 @@ impl AccountSync {
                                         Some(Instant::now() + Duration::from_secs(5));
                                 }
                             }
-                        } else if !links.punched_peer_ids().contains(&peer_id) {
+                        } else if !links.view().paused {
                             match links.attach_punched_for_account(socket, peer, &peer_id) {
                                 Ok(()) => self.punched_attached += 1,
                                 Err(err) => self.last_notice = err,
@@ -461,9 +473,34 @@ impl AccountSync {
     fn sync_pairs(&mut self, links: &mut Links) {
         let view = links.view();
         let _ = self.main_tx.send(MainCmd::Snapshot(BgSnapshot {
+            paused: view.paused,
             space_id: view.space_id.clone(),
             active_punch_peers: links.punched_peer_ids().into_iter().collect(),
         }));
+
+        if view.paused {
+            return;
+        }
+        if links.needs_lan_hint() {
+            // Join raw endpoint text back to the fresh, validated device ID.
+            // Hints never add members or turn a paused Host back on.
+            let directory = self.directory();
+            if let Some(peer) = directory.devices.iter().find(|d| {
+                directory.ready
+                    && !directory.sync_paused
+                    && d.online
+                    && d.host_id == view.manager_id
+            }) {
+                if let Some(row) = self.devices.iter().find(|row| {
+                    row.id == peer.id
+                        && row.cert_sha256 == peer.host_id
+                        && row.revoked_at.is_none()
+                        && row.space_id == view.space_id
+                }) {
+                    links.suggest_manager_addresses(&peer.host_id, &row.space_id, &row.endpoints);
+                }
+            }
+        }
 
         if let Some(jp) = self.join_punch.as_mut() {
             if jp.started.elapsed() > self.join_punch_timeout {
@@ -913,7 +950,7 @@ impl BgState {
         let allowed = self.owned_certs.contains(peer)
             || self.account_certs.contains(peer)
             || (force && peer.len() == 64 && peer.bytes().all(|b| b.is_ascii_hexdigit()));
-        if peer == self.local_cert.as_str() || !allowed {
+        if self.snapshot.paused || peer == self.local_cert.as_str() || !allowed {
             return;
         }
         let duplicate_pending = self
@@ -966,7 +1003,7 @@ impl BgState {
         row: &crate::account::SignalRow,
         done_tx: &mpsc::UnboundedSender<PunchDone>,
     ) {
-        if row.expires_at <= now_unix() || row.to_cert != self.local_cert {
+        if self.snapshot.paused || row.expires_at <= now_unix() || row.to_cert != self.local_cert {
             return;
         }
         if !self.account_certs.contains(&row.from_cert)
@@ -1167,7 +1204,7 @@ async fn periodic(
                 devices: devices.clone(),
                 invites: invites.clone(),
             });
-            if st.config.auto_punch && !st.snapshot.space_id.is_empty() {
+            if !st.snapshot.paused && st.config.auto_punch && !st.snapshot.space_id.is_empty() {
                 // Cross-NAT paired peers share the account space before any LAN
                 // route exists; cooldown and active punch sockets bound retries.
                 let targets: Vec<String> = devices
@@ -1233,7 +1270,12 @@ async fn run_bg(
                         let res = st.client.bridge_request(&method, &path, body, &mut st.session, &st.path).await;
                         let _ = reply.send(res);
                     }
-                    MainCmd::Snapshot(snap) => st.snapshot = snap,
+                    MainCmd::Snapshot(snap) => {
+                        if snap.paused {
+                            st.pending_out.clear();
+                        }
+                        st.snapshot = snap;
+                    },
                     MainCmd::Profiles { name, profiles } => {
                         st.name=name;
                         st.profiles=Some(profiles);
@@ -1267,18 +1309,7 @@ async fn run_bg(
             done = done_rx.recv() => {
                 let Some((tag, peer_id, result)) = done else { break; };
                 st.pending_out.remove(&tag);
-                let event = match result {
-                    Ok(punched) => BgEvent::Punched {
-                        peer_id,
-                        socket: Some(punched.socket),
-                        peer: Some(punched.peer),
-                    },
-                    Err(_) => BgEvent::Punched {
-                        peer_id,
-                        socket: None,
-                        peer: None,
-                    },
-                };
+                let event = BgEvent::Punched {peer_id,result};
                 if bg_tx.send(event).is_err() {
                     break;
                 }
@@ -1885,6 +1916,7 @@ mod tests {
             name: "本端".into(),
             platform: "Linux".into(),
             snapshot: BgSnapshot {
+                paused: false,
                 space_id: "space-cross".into(),
                 active_punch_peers: BTreeSet::new(),
             },

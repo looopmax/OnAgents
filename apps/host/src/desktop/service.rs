@@ -369,7 +369,13 @@ impl Host {
 
     fn directory(&self) -> HostDirectory {
         match &self.links {
-            Ok(links) => links.view(),
+            Ok(links) => {
+                let mut view = links.view();
+                if let Some(account) = &self.supabase {
+                    account.describe_connection(&mut view);
+                }
+                view
+            }
             Err(message) => HostDirectory {
                 notice: message.clone(),
                 ..Default::default()

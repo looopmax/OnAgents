@@ -112,6 +112,7 @@ impl Links {
                 next.revoke(&control.host_id)?;
                 self.commit(next)?;
                 self.live.remove(&control.host_id);
+                self.punch_endpoints.remove(&control.host_id);
                 self.reset_routes();
             }
             HostAction::PauseLinks | HostAction::ResumeLinks if role != HostRole::Standalone => {
@@ -123,6 +124,19 @@ impl Links {
                 next.paused = pause;
                 self.commit(next)?;
                 self.stop_transient();
+            }
+            HostAction::RetryLink
+                if idle
+                    && role == HostRole::Participant
+                    && !self.book.paused
+                    && self.last_sync.is_none()
+                    && self.route_probe.is_none() =>
+            {
+                // Only move the retry timer forward. Do not tear down an
+                // in-flight request, rotate credentials or requeue work.
+                self.next = Instant::now();
+                self.next_route_check = self.next;
+                self.issue = HostLinkIssue::NoLinkIssue;
             }
             HostAction::UpdateRoute
                 if idle
@@ -138,22 +152,11 @@ impl Links {
                     .map_err(|_| BAD_ADDRESS)?;
                 let address = SocketAddrV4::new(ip, PORT).to_string();
                 self.remote(&address).map_err(|_| BAD_ADDRESS)?;
-                if self.needs_listener() {
-                    match self.prepare_listener(&address) {
-                        Ok(Some(server)) => self.server = Some(server),
-                        Ok(None) => {}
-                        Err(_) => {
-                            self.notice = ROUTE_RETAINED.into();
-                            self.change += 1;
-                            return Ok(());
-                        }
-                    }
+                if self.begin_probe(address).is_err() {
+                    self.notice = ROUTE_RETAINED.into();
+                    self.change += 1;
+                    return Ok(());
                 }
-                self.reset_connection();
-                self.route_probe = Some(RouteProbe {
-                    endpoint: address,
-                    deadline: Instant::now() + ONLINE,
-                });
             }
             HostAction::LeaveSpace if !matches!(role, HostRole::Standalone) && idle => {
                 if role == HostRole::Manager && self.book.cached().next().is_some() {

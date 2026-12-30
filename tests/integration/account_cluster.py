@@ -110,12 +110,16 @@ def main():
             elif action == "release":
                 ai.release.set()
                 result = True
-            elif action == "restart":
+            elif action in ("restart", "offline", "online"):
                 name = request["host"]
-                processes[name].kill()
-                processes[name].wait(timeout=5)
-                Path(sockets[name]).unlink(missing_ok=True)
-                start(name)
+                if action != "online":
+                    processes[name].kill()
+                    processes[name].wait(timeout=5)
+                    Path(sockets[name]).unlink(missing_ok=True)
+                if action != "offline":
+                    if processes[name].poll() is None:
+                        raise RuntimeError("Host is already online")
+                    start(name)
                 result = True
             elif action == "account_audit":
                 result = audit.report()
@@ -133,8 +137,15 @@ def main():
                 audit.protect("file content", request["contents"].splitlines()[0])
                 path.write_text(request["contents"], encoding="utf-8")
                 result = str(path)
+            elif action == "revocation_observed":
+                result = fx.revocation_observed.is_set()
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
+            elif action == "interrupt_next_receipt":
+                fx.interrupt_next_reply(request["sender"])
+                result = True
+            elif action == "delivery_recovered":
+                result = fx.recovered_delivery()
             elif action == "replay":
                 result = fx.replay_last("shared", request["kind"])
             elif action == "count":

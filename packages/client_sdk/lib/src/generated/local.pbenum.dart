@@ -116,6 +116,8 @@ class HostAction extends $pb.ProtobufEnum {
       HostAction._(9, _omitEnumNames ? '' : 'UPDATE_ROUTE');
   static const HostAction COLLABORATE =
       HostAction._(10, _omitEnumNames ? '' : 'COLLABORATE');
+  static const HostAction RETRY_LINK =
+      HostAction._(11, _omitEnumNames ? '' : 'RETRY_LINK');
 
   static const $core.List<HostAction> values = <HostAction>[
     HOST_UNSPECIFIED,
@@ -129,10 +131,11 @@ class HostAction extends $pb.ProtobufEnum {
     LEAVE_SPACE,
     UPDATE_ROUTE,
     COLLABORATE,
+    RETRY_LINK,
   ];
 
   static final $core.List<HostAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
   static HostAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -162,6 +165,44 @@ class HostRole extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const HostRole._(super.value, super.name);
+}
+
+/// Local diagnostics only. A timeout by itself is never proof of a firewall.
+class HostLinkIssue extends $pb.ProtobufEnum {
+  static const HostLinkIssue NO_LINK_ISSUE =
+      HostLinkIssue._(0, _omitEnumNames ? '' : 'NO_LINK_ISSUE');
+  static const HostLinkIssue LINK_OFFLINE =
+      HostLinkIssue._(1, _omitEnumNames ? '' : 'LINK_OFFLINE');
+  static const HostLinkIssue LINK_SLEEPING =
+      HostLinkIssue._(2, _omitEnumNames ? '' : 'LINK_SLEEPING');
+  static const HostLinkIssue LINK_UDP_DENIED =
+      HostLinkIssue._(3, _omitEnumNames ? '' : 'LINK_UDP_DENIED');
+  static const HostLinkIssue LINK_PUNCH_TIMEOUT =
+      HostLinkIssue._(4, _omitEnumNames ? '' : 'LINK_PUNCH_TIMEOUT');
+  static const HostLinkIssue LINK_IDENTITY =
+      HostLinkIssue._(5, _omitEnumNames ? '' : 'LINK_IDENTITY');
+  static const HostLinkIssue LINK_TIMEOUT =
+      HostLinkIssue._(6, _omitEnumNames ? '' : 'LINK_TIMEOUT');
+  static const HostLinkIssue LINK_NO_ROUTE =
+      HostLinkIssue._(7, _omitEnumNames ? '' : 'LINK_NO_ROUTE');
+
+  static const $core.List<HostLinkIssue> values = <HostLinkIssue>[
+    NO_LINK_ISSUE,
+    LINK_OFFLINE,
+    LINK_SLEEPING,
+    LINK_UDP_DENIED,
+    LINK_PUNCH_TIMEOUT,
+    LINK_IDENTITY,
+    LINK_TIMEOUT,
+    LINK_NO_ROUTE,
+  ];
+
+  static final $core.List<HostLinkIssue?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static HostLinkIssue? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HostLinkIssue._(super.value, super.name);
 }
 
 class CollaborationAction extends $pb.ProtobufEnum {

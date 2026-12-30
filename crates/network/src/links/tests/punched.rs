@@ -78,7 +78,9 @@ async fn punched_join_relaxes_only_endpoint_address_check() {
     .unwrap();
     assert_eq!(b.view().role(), HostRole::Joining);
     assert_eq!(
-        b.punch_endpoints.get(&a.book.local_id).map(|(a, _)| *a),
+        b.punch_endpoints
+            .get(&a.book.local_id)
+            .map(|lane| lane.remote),
         Some("127.0.0.1:12345".parse().unwrap())
     );
 }

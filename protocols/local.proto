@@ -63,6 +63,7 @@ enum HostAction {
   LEAVE_SPACE = 8;
   UPDATE_ROUTE = 9;
   COLLABORATE = 10;
+  RETRY_LINK = 11; // Local participant only, no new invitation or identity.
 }
 message HostControl {
   HostAction action = 1;
@@ -85,6 +86,17 @@ message LinkedHost {
   bool online = 4;
   bool model_ready = 5; // Availability only. Does not authorize dispatch.
 }
+// Local diagnostics only. A timeout by itself is never proof of a firewall.
+enum HostLinkIssue {
+  NO_LINK_ISSUE = 0;
+  LINK_OFFLINE = 1;
+  LINK_SLEEPING = 2;
+  LINK_UDP_DENIED = 3;
+  LINK_PUNCH_TIMEOUT = 4;
+  LINK_IDENTITY = 5;
+  LINK_TIMEOUT = 6;
+  LINK_NO_ROUTE = 7;
+}
 message HostDirectory {
   string host_id = 1;
   HostRole role = 2;
@@ -101,6 +113,8 @@ message HostDirectory {
   string manager_address = 13; // Local view only. No participant addresses in the roster.
   string checking_address = 14; // Temporary. Previous address survives a failed probe.
   Collaboration collaboration = 15; // Optional direct messaging adapter.
+  HostLinkIssue link_issue = 16;
+  bool supports_link_retry = 17;
 }
 enum CollaborationAction {
   NO_ACTION = 0;

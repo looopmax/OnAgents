@@ -62,6 +62,9 @@
 
 ### 设备
 
+- `HostDirectory.link_issue` 只给本机工作台提供连接提示。离线、休眠、系统拒绝 UDP、打洞超时、身份验证失败、普通超时和缺少路由各有独立枚举。默认值无提示。界面只在 `supports_link_retry` 为真且成员未暂停、未连接时提供 `RETRY_LINK`。服务校验 `change` 并提前重试，不更换证书、成员关系或正在核验的地址。旧端忽略新字段。
+- 移动控制端遇到 HTTP 连接中断或超时，用当前租约发送 `LINK_DIRECTORY_PAUSED`。保留只读目录、草稿与在途消息 ID，重新登记并核对身份后继续。明确的账号拒绝会清理旧目录。
+
 - `Snapshot.capabilities` 分开声明 `inference`、`model_management`、`nearby_discovery` 三项平台集成。支持某项能力不代表模型已就绪、已获用户授权或正在发现。宿主必须在执行前检查实际可用性。0.4.2 以前的 v3 Linux 服务未发送此字段，客户端保留原有桌面入口。嵌入端缺省关闭三项能力。
 - Android 主进程通过 [Binder](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl) 传递 v3 命令，并分块读取回执。独立服务进程使用 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 连接 Rust。停止、前后台转换、错误码和缓冲区所有权见[移动宿主契约](../docs/mobile.md)。
 

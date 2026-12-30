@@ -4,6 +4,8 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import 'connection_help.dart';
+
 /// This is the local Host's view of a space. Nearby announcements never
 /// enter this list or become targets of a membership operation.
 class HostSpace extends StatefulWidget {
@@ -204,8 +206,17 @@ class _HostSpaceState extends State<HostSpace> {
     final checking = d.checkingAddress.isNotEmpty;
     final waiting =
         member && !d.peers.any((p) => p.hostId == d.managerId && p.online);
+    final canReconnect =
+        live && waiting && !checking && !d.paused && d.change.isNotEmpty;
     final connected = d.peers.where((p) => p.online).length + 1;
     final count = d.peers.length + 1;
+    final active =
+        live &&
+        d.change.isNotEmpty &&
+        !checking &&
+        !waiting &&
+        !d.paused &&
+        (manager || member);
     final status = !live || d.change.isEmpty
         ? '暂不可用'
         : d.paused
@@ -231,12 +242,9 @@ class _HostSpaceState extends State<HostSpace> {
             Text('个人空间', style: type(16, weight: FontWeight.w700)),
             Label(
               status,
-              dot:
-                  live &&
-                  !checking &&
-                  !waiting &&
-                  !d.paused &&
-                  (manager || member),
+              fg: active ? forest : subtle,
+              bg: active ? tint : surface,
+              dot: active,
             ),
           ],
         ),
@@ -267,7 +275,11 @@ class _HostSpaceState extends State<HostSpace> {
               style: type(12, color: subtle),
             ),
           ),
-        if (d.notice.isNotEmpty || error != null)
+        if (canReconnect &&
+            error == null &&
+            d.linkIssue != HostLinkIssue.NO_LINK_ISSUE)
+          ConnectionHelp(d.linkIssue)
+        else if (d.notice.isNotEmpty || error != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
@@ -292,6 +304,14 @@ class _HostSpaceState extends State<HostSpace> {
             runSpacing: 5,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (canReconnect && d.supportsLinkRetry)
+                TextButton.icon(
+                  onPressed: enabled
+                      ? () => _act(d, HostAction.RETRY_LINK)
+                      : null,
+                  icon: const Icon(LucideIcons.rotateCw, size: 15),
+                  label: const Text('重试连接'),
+                ),
               if (!member && !d.paused)
                 FilledButton.icon(
                   onPressed: enabled

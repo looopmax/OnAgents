@@ -227,6 +227,8 @@ pub async fn punch_udp(
     let mut first_confirmed: Option<std::time::Instant> = None;
     let mut learned: Vec<SocketAddrV4> = Vec::new();
     let mut target_cursor = 0usize;
+    let mut denied_sends = 0usize;
+    let mut sends = 0usize;
     let mut learned_cursor = 0usize;
     let mut last_send = std::time::Instant::now() - Duration::from_millis(200);
     let mut buf = [0u8; MAX_DATAGRAM];
@@ -265,7 +267,14 @@ pub async fn punch_udp(
                 target_cursor = (target_cursor + count) % targets.len();
             }
             for target in &batch {
-                let _ = socket.send_to(&request, target).await;
+                sends += 1;
+                if socket
+                    .send_to(&request, target)
+                    .await
+                    .is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied)
+                {
+                    denied_sends += 1;
+                }
             }
             last_send = std::time::Instant::now();
         }
@@ -311,6 +320,8 @@ pub async fn punch_udp(
             peer,
             confirmed,
         })
+    } else if sends > 0 && sends == denied_sends {
+        Err(io::ErrorKind::PermissionDenied.into())
     } else {
         Err(io::Error::new(
             io::ErrorKind::TimedOut,

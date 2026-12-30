@@ -43,12 +43,16 @@ class AccountFixture:
     def __init__(self, audit: AccountAudit | None = None) -> None:
         self._audit = audit
         self._lock = threading.RLock()
+        self._interrupt_from: str | None = None
+        self._interrupted: str | None = None
+        self._duplicates = 0
         self._users: dict[str, dict[str, object]] = {}
         self._tokens: dict[str, str] = {}  # access token -> owner key
         self._refresh_tokens: dict[str, tuple[str, str]] = {}  # refresh token -> (owner, access token)
         self._devices: list[dict[str, object]] = []
         self._agents: list[dict[str, object]] = []
         self.directory_offline = False
+        self.revocation_observed = threading.Event()
         self._relays: list[dict[str, object]] = []
         self._next_relay_id = 1
         self._server: ThreadingHTTPServer | None = None
@@ -204,6 +208,7 @@ class AccountFixture:
                                     return self._reply({"message": "invalid cert_sha256"}, 400)
                                 current = next((item for item in visible if item.get("cert_sha256") == cert), None)
                                 if current is not None and current.get("revoked_at") is not None:
+                                    fixture.revocation_observed.set()
                                     return self._reply({"message": "device revoked"}, 403)
                                 row.setdefault("name", "Test Host")
                                 row.setdefault("platform", "Linux")
@@ -340,6 +345,8 @@ class AccountFixture:
                                       and row.get("from_device_id") == from_id
                                       and row.get("envelope_id") == envelope_id), None)
                     if duplicate is not None:
+                        if envelope_id == fixture._interrupted:
+                            fixture._duplicates += 1
                         return self._reply({"ok": True, "id": duplicate["id"], "deduplicated": True}, 200)
                     ttl = body.get("ttl_secs", 60)
                     if ttl is None:
@@ -362,6 +369,13 @@ class AccountFixture:
                         "created_at": now,
                         "expires_at": now + ttl,
                     })
+                    if from_id == fixture._interrupt_from and kind == "agent-chat-v1":
+                        # The relay accepted the message just as the route
+                        # disappeared. No receipt bytes reach the sender.
+                        fixture._interrupted = envelope_id
+                        fixture._interrupt_from = None
+                        self.close_connection = True
+                        return
                     return self._reply({"ok": True, "id": relay_id, "deduplicated": False}, 201)
 
             def do_PATCH(self) -> None:
@@ -429,6 +443,16 @@ class AccountFixture:
                 return False
             row["revoked_at"] = int(time.time())
             return True
+
+    def interrupt_next_reply(self, sender: str) -> None:
+        with self._lock:
+            self._interrupt_from = sender
+            self._interrupted = None
+            self._duplicates = 0
+
+    def recovered_delivery(self) -> bool:
+        with self._lock:
+            return self._interrupted is not None and self._duplicates > 0
 
     def relay_count(self, owner: str, kind: str) -> int:
         """Return the number of stored relay rows for an owner and exact kind."""

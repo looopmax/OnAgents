@@ -85,7 +85,7 @@ impl Links {
         let punched = self
             .punch_endpoints
             .get(&fingerprint(cert))
-            .is_some_and(|(peer_addr, _)| *peer_addr == addr);
+            .is_some_and(|lane| lane.remote == addr);
         if !punched {
             self.remote(&endpoint).map_err(|_| INVALID)?;
         }
@@ -144,7 +144,7 @@ impl Links {
             let punched = self
                 .punch_endpoints
                 .get(id)
-                .is_some_and(|(peer_addr, _)| peer_addr.to_string() == r.endpoint);
+                .is_some_and(|lane| lane.remote.to_string() == r.endpoint);
             if !punched {
                 self.remote(&r.endpoint).map_err(|_| INVALID)?;
             }
