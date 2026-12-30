@@ -82,13 +82,7 @@ impl Host {
     }
 
     pub(super) fn chat_provider(&self, agent: &ChatAgent) -> ModelProviderConfig {
-        let mut provider = self.model_provider.clone();
-        match agent.backend() {
-            ChatBackend::DeviceDefault => {}
-            ChatBackend::DeviceApi => provider.mode = "openai".into(),
-            ChatBackend::DeviceGguf => provider.mode = "local_gguf".into(),
-        }
-        provider
+        self.model_provider.for_chat(agent)
     }
 
     pub(super) fn account_chat(

@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'inference_controls.dart';
 
 String backendLabel(ChatBackend backend) => switch (backend) {
   ChatBackend.DEVICE_API => '兼容接口',
@@ -44,6 +45,9 @@ class AgentEditorState extends State<AgentEditor> {
   late ChatBackend backend =
       widget.source?.backend ?? ChatBackend.DEVICE_DEFAULT;
   late String style = widget.source?.style ?? 'auto';
+  late AgentTuning? tuning = widget.source?.hasTuning() == true
+      ? widget.source!.tuning.deepCopy()
+      : null;
   late bool listed = !(widget.source?.hiddenFromAccount ?? false);
   late bool remoteEditing = widget.source?.allowRemoteSettings ?? false;
   late bool editingName = widget.source == null;
@@ -61,6 +65,7 @@ class AgentEditorState extends State<AgentEditor> {
     ),
     role: role.text.trim(),
     backend: backend,
+    tuning: tuning,
     style: style,
     hiddenFromAccount: widget.state.book.supportsAccountVisibility
         ? !listed
@@ -93,6 +98,11 @@ class AgentEditorState extends State<AgentEditor> {
         validation = '请填写名称、职责和行为指令。';
         if (name.text.trim().isEmpty) editingName = true;
       });
+      return;
+    }
+    final profile = limitsFor(widget.state.book.modelOptions, backend);
+    if (tuning != null && tuning!.modelId != profile?.initial.modelId) {
+      setState(() => validation = '请重新开启独立推理参数或清除旧设置。');
       return;
     }
     final ok = await widget.state.saveAgent(_value());
@@ -298,8 +308,18 @@ class AgentEditorState extends State<AgentEditor> {
                       ],
                       onChanged: !available
                           ? null
-                          : (value) =>
-                                setState(() => backend = value ?? backend),
+                          : (value) => setState(() {
+                              if (value == null || value == backend) return;
+                              backend = value;
+                              if (tuning?.modelId !=
+                                  limitsFor(
+                                    state.book.modelOptions,
+                                    value,
+                                  )?.initial.modelId) {
+                                tuning = null;
+                              }
+                              validation = null;
+                            }),
                     ),
                     const SizedBox(height: 9),
                     Row(
@@ -322,6 +342,19 @@ class AgentEditorState extends State<AgentEditor> {
                         ),
                       ],
                     ),
+                    if (available && state.book.hasModelOptions()) ...[
+                      const SizedBox(height: 14),
+                      const Divider(),
+                      AgentInferenceControls(
+                        profile: limitsFor(state.book.modelOptions, backend),
+                        selection: tuning,
+                        enabled: state.ready && !changed,
+                        changed: (value) => setState(() {
+                          tuning = value;
+                          validation = null;
+                        }),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     const Divider(),
                     Row(

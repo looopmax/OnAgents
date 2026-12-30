@@ -536,6 +536,27 @@ message ChatAgent {
   optional bool hidden_from_account = 7;
   // Off unless enabled here. Hiding this profile also revokes editing.
   optional bool allow_remote_settings = 8;
+  AgentTuning tuning = 9; // Local profile only. Never part of the published settings.
+}
+// All limits originate on the executing Host. An API input limit is in
+// Unicode scalar values. A GGUF input limit is in model tokens.
+message AgentTuning {
+  string model_id = 1; // Stable non-secret backend + model binding.
+  uint32 temperature_tenths = 2; // 0..20
+  uint32 max_output = 3; // 16..2048 tokens
+  uint32 max_input = 4; // 512..6144 tokens or 512..24000 characters
+  bool api = 5;
+}
+message ChatModelLimits {
+  AgentTuning initial = 1;
+  uint32 input_ceiling = 2;
+  uint32 output_ceiling = 3;
+  string name = 4; // Model display name only.
+}
+message ChatModelOptions {
+  ChatModelLimits local = 1;
+  ChatModelLimits api = 2;
+  bool api_default = 3;
 }
 // No local agent key, role, system instructions, backend or grants.
 message AgentSettings {
@@ -606,6 +627,7 @@ message ConversationCommand {
   FactEdit fact = 25;
   FactSelection fact_selection = 26; // Optional one-send selection.
   ChatSearch search = 27;
+  bool edit_tuning = 28; // SAVE_AGENT only. Presence distinguishes reset from older editors.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -741,6 +763,7 @@ message ConversationView {
   FactBook facts = 28; // Selected local private agent only.
   ChatSearchResults search_results = 29;
   bool supports_search = 30;
+  ChatModelOptions model_options = 31; // Only when local per-agent inference is available.
 }
 message GroupTransfer {
   string device_id = 1;

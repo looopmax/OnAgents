@@ -3,6 +3,7 @@ mod activity;
 mod bridge_sync;
 mod coordinator;
 mod engine;
+mod generation;
 mod model;
 mod provider;
 mod service;

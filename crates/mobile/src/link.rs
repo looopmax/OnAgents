@@ -137,6 +137,14 @@ impl Controller {
         }
         let view = self.view();
         let dir = GroupDirectory::from_roster(&view);
+        if op.edit_tuning
+            || op
+                .agent
+                .as_ref()
+                .is_some_and(|agent| agent.tuning.is_some())
+        {
+            return Err("请在智能体的执行设备上修改推理参数。".into());
+        }
         if op.action() == ConversationAction::SearchChat {
             return store.search_chat(op, &dir);
         }

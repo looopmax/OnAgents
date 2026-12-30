@@ -20,6 +20,13 @@ fn local() -> ChatAgent {
             avatar: 3,
         }),
         backend: ChatBackend::DeviceApi as i32,
+        tuning: Some(AgentTuning {
+            api: true,
+            model_id: "c".repeat(64),
+            temperature_tenths: 11,
+            max_input: 3000,
+            max_output: 256,
+        }),
         ..Default::default()
     }
 }
@@ -31,6 +38,7 @@ fn profile(a: &ChatAgent, store: &ConversationStore) {
             owner: OWNER.into(),
             thread: "agent/private_key".into(),
             agent: Some(a.clone()),
+            edit_tuning: true,
             ..Default::default()
         },
     )
@@ -105,6 +113,10 @@ fn pop(s: &ConversationStore) -> Vec<u8> {
         "private_key",
         "私有",
         "backend",
+        "model_id",
+        "tuning",
+        "temperature",
+        "cccccccccccccccc",
         "instructions",
         "allow_remote_settings",
     ] {

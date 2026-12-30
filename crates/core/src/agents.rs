@@ -65,3 +65,85 @@ mod tests {
         assert_eq!(workspace_agents(None, &reversed)[0].slot, rows[2].slot);
     }
 }
+
+impl crate::wire::AgentTuning {
+    pub const LOCAL_INPUT: u32 = 6144;
+    pub const API_INPUT: u32 = 24000;
+    pub const MAX_OUTPUT: u32 = 2048;
+    // Static, non-sensitive failures that may be shown in local private chat.
+    pub const INPUT_LIMIT: &'static str =
+        "本次请求超过该智能体的输入上限。请缩短内容，或在智能体设置中调整输入上下文。";
+    pub const OUTPUT_LIMIT: &'static str =
+        "回复超出该智能体的输出上限，未保存结果。请要求更简短的回复或调高最大输出。";
+
+    pub fn valid(&self) -> bool {
+        let ceiling = if self.api {
+            Self::API_INPUT
+        } else {
+            Self::LOCAL_INPUT
+        };
+        self.model_id.len() == 64
+            && self.model_id.bytes().all(|b| b.is_ascii_hexdigit())
+            && self.temperature_tenths <= 20
+            && (16..=Self::MAX_OUTPUT).contains(&self.max_output)
+            && (512..=ceiling).contains(&self.max_input)
+    }
+}
+
+#[cfg(test)]
+mod tuning_tests {
+    use crate::wire::AgentTuning;
+
+    #[test]
+    fn generation_ranges_are_checked_before_persistence() {
+        let good = AgentTuning {
+            model_id: "c".repeat(64),
+            temperature_tenths: 0,
+            max_input: 512,
+            max_output: 16,
+            api: false,
+        };
+        assert!(good.valid());
+        for broken in [
+            AgentTuning {
+                temperature_tenths: 21,
+                ..good.clone()
+            },
+            AgentTuning {
+                max_input: 511,
+                ..good.clone()
+            },
+            AgentTuning {
+                max_input: 6145,
+                ..good.clone()
+            },
+            AgentTuning {
+                max_input: 24001,
+                api: true,
+                ..good.clone()
+            },
+            AgentTuning {
+                max_output: 15,
+                ..good.clone()
+            },
+            AgentTuning {
+                max_output: 2049,
+                ..good.clone()
+            },
+            AgentTuning {
+                model_id: "z".repeat(64),
+                ..good.clone()
+            },
+        ] {
+            assert!(!broken.valid());
+        }
+        assert!(AgentTuning {
+            api: true,
+            max_input: 24000,
+            max_output: 2048,
+            temperature_tenths: 20,
+            ..good
+        }
+        .valid());
+    }
+}

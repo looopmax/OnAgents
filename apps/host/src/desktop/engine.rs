@@ -1,5 +1,7 @@
 //! A single local inference, isolated from the scheduler and any other task.
 //! A dropped future closes the pipe and kills its child, including on timeout.
+use super::generation::Generation;
+use onagents_core::wire::AgentTuning;
 use onagents_models::*;
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
@@ -19,7 +21,7 @@ pub async fn test_model(path: &Path) -> Result<(), String> {
         "中国的首都是哪个城市？格式为 {\"city\":\"城市名\"}，不要输出其他文字。",
         None,
     );
-    let result = infer(path, Call::new(Mode::Text, prompt), |_| {}).await?;
+    let result = infer(path, Call::new(Mode::Text, prompt), None, |_| {}).await?;
     let json = result
         .text
         .trim()
@@ -38,13 +40,21 @@ pub async fn test_model(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn infer(
+pub(super) async fn infer(
     path: &Path,
     call: Call,
+    tuning: Option<Generation>,
     mut partial: impl FnMut(&str),
 ) -> Result<Completion, String> {
+    if tuning.is_some_and(|p| !p.local_valid()) {
+        return Err("请核对本机模型的输入与输出范围。".into());
+    }
     let io_error = |_| "本地推理进程不可用，请检查内存与安装包。".to_owned();
     let mut child = tokio::process::Command::new(std::env::current_exe().map_err(io_error)?)
+        .env_remove("SUPABASE_ACCESS_TOKEN")
+        .env_remove("SUPABASE_SERVICE_ROLE_KEY")
+        .env_remove("SUPABASE_DB_URL")
+        .env_remove("ONAGENTS_LIVE_SESSION")
         .arg("--inference-worker")
         .arg(path)
         .stdin(Stdio::piped())
@@ -54,7 +64,9 @@ pub async fn infer(
         .spawn()
         .map_err(io_error)?;
     let mut input = child.stdin.take().unwrap();
-    let bytes = serde_json::to_vec(&call).map_err(|_| BAD_REPLY)?;
+    // Send only the bounded request and numeric settings. No provider
+    // secrets, endpoint, agent profile, or other conversation crosses IPC.
+    let bytes = serde_json::to_vec(&(&call, tuning)).map_err(|_| BAD_REPLY)?;
     input.write_all(&bytes).await.map_err(io_error)?;
     drop(input);
     let pipe = child.stdout.take().unwrap().take(256 * 1024);
@@ -73,6 +85,7 @@ pub async fn infer(
                 if !child.wait().await.map_err(io_error)?.success()
                     || text.trim().is_empty()
                     || !call.mode.valid_usage(input, output)
+                    || tuning.is_some_and(|p| input > p.max_input || output > p.max_output)
                 {
                     return Err(BAD_REPLY.into());
                 }
@@ -382,18 +395,30 @@ pub async fn infer_openai(
     mut partial: impl FnMut(&str),
 ) -> Result<Completion, String> {
     use serde_json::json;
-    let max_out = cfg.max_tokens.clamp(16, call.mode.limit());
+    let max_out = cfg
+        .tuning
+        .map_or(cfg.max_tokens, |p| p.max_output)
+        .clamp(16, call.mode.limit());
+    let temperature = cfg
+        .tuning
+        .map_or(cfg.temperature, |p| p.temperature_tenths as f32 / 10.0);
     let messages = openai_messages(&call);
     let input_chars: usize = messages
         .iter()
         .filter_map(|m| m.get("content").and_then(|c| c.as_str()))
         .map(|s| s.chars().count())
         .sum();
+    if cfg
+        .tuning
+        .is_some_and(|p| input_chars > p.max_input as usize)
+    {
+        return Err(AgentTuning::INPUT_LIMIT.into());
+    }
     let input_est = (input_chars / 3).max(1) as u32;
     let mut req_body = json!({
         "model": cfg.model.trim(),
         "messages": messages,
-        "temperature": cfg.temperature,
+        "temperature": temperature,
         "max_tokens": max_out,
         "stream": true,
         "stream_options": {"include_usage": true},
@@ -428,7 +453,12 @@ pub async fn infer_openai(
             partial(&acc.text);
         }
     }
-    acc.finish()?;
+    if let Err(error) = acc.finish() {
+        if cfg.tuning.is_some() && acc.finish_reason.as_deref() == Some("length") {
+            return Err(AgentTuning::OUTPUT_LIMIT.into());
+        }
+        return Err(error);
+    }
     let content = acc.text.trim().to_owned();
     if content.is_empty() {
         return Err("模型流式接口未返回正文。".into());
@@ -436,15 +466,18 @@ pub async fn infer_openai(
     if content.len() > MAX_TEXT {
         return Err("模型输出超出长度上限。".into());
     }
+    if cfg.tuning.is_some() && acc.completion_tokens > u64::from(max_out) {
+        return Err(AgentTuning::OUTPUT_LIMIT.into());
+    }
     let input_tokens = if acc.prompt_tokens > 0 {
-        (acc.prompt_tokens as u32).min(MAX_INPUT)
+        acc.prompt_tokens.min(u64::from(MAX_INPUT)) as u32
     } else {
         input_est.min(MAX_INPUT)
     }
     .max(1);
     let output_est = (content.chars().count() / 2).max(1) as u32;
     let output_tokens = (if acc.completion_tokens > 0 {
-        acc.completion_tokens as u32
+        acc.completion_tokens.min(u64::from(call.mode.limit())) as u32
     } else {
         output_est
     })
@@ -469,10 +502,15 @@ pub fn worker(path: &Path) {
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } != 0 {
         return;
     }
-    let Ok(call) = serde_json::from_reader::<_, Call>(std::io::stdin().take(256 * 1024)) else {
+    let Ok((call, tuning)) =
+        serde_json::from_reader::<_, (Call, Option<Generation>)>(std::io::stdin().take(256 * 1024))
+    else {
         return;
     };
-    if call.prompt.is_empty() || call.prompt.len() > 96 * 1024 {
+    if call.prompt.is_empty()
+        || call.prompt.len() > 96 * 1024
+        || tuning.is_some_and(|p| !p.local_valid())
+    {
         return;
     }
     let mut pipe = std::io::stdout().lock();
@@ -482,7 +520,7 @@ pub fn worker(path: &Path) {
             .and_then(|_| pipe.flush())
             .map_err(|_| BAD_REPLY.to_owned())
     };
-    if let Err(error) = generate(path, &call, &mut send) {
+    if let Err(error) = generate(path, &call, tuning, &mut send) {
         let _ = send(Line::Error(error));
     }
 }
@@ -491,6 +529,7 @@ pub fn worker(path: &Path) {
 fn generate(
     path: &Path,
     call: &Call,
+    tuning: Option<Generation>,
     send: &mut impl FnMut(Line) -> Result<(), String>,
 ) -> Result<(), String> {
     use llama_cpp_2::{
@@ -503,7 +542,13 @@ fn generate(
     #[cfg(target_os = "linux")]
     use std::os::fd::AsRawFd;
     const LOAD: &str = "模型未能加载，请检查可用内存或重新安装。";
-    const CONTEXT: u32 = MAX_INPUT + MAX_OUTPUT;
+    let input_limit = tuning.map_or(MAX_INPUT, |p| p.max_input);
+    let limit = tuning.map_or(call.mode.limit(), |p| p.max_output.min(call.mode.limit()));
+    let context = tuning.map_or(MAX_INPUT + MAX_OUTPUT, |_| {
+        (input_limit + limit)
+            .next_multiple_of(256)
+            .clamp(1024, MAX_INPUT + MAX_OUTPUT)
+    });
     const BATCH: usize = 512;
     // Hold this descriptor across loading. Replacing the original path after
     // verification cannot make llama.cpp load a different file.
@@ -533,16 +578,21 @@ fn generate(
     drop(file);
     let model = loaded.map_err(|_| LOAD)?;
     let vocab = model.vocab();
-    let tokens = call.fit(MAX_INPUT as usize, |prompt| {
-        vocab.tokenize(prompt.as_bytes(), false, true)
-    })?;
+    let tokens = call
+        .fit(input_limit as usize, |prompt| {
+            vocab.tokenize(prompt.as_bytes(), false, true)
+        })
+        .map_err(|error| match tuning {
+            Some(_) => AgentTuning::INPUT_LIMIT.to_owned(),
+            None => error,
+        })?;
     let mut pos = tokens.len() as u32;
     // Leave room for the active client's renderer and the device's other
     // work. Small CPU quotas make llama.cpp's thread barriers expensive.
     let threads =
         std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 4)) as i32;
     let params = LlamaContextParams::default()
-        .with_n_ctx(std::num::NonZeroU32::new(CONTEXT))
+        .with_n_ctx(std::num::NonZeroU32::new(context))
         .with_n_batch(BATCH as u32)
         .with_n_threads(threads)
         .with_n_threads_batch(threads);
@@ -581,10 +631,18 @@ fn generate(
             let shape = LlamaSampler::grammar(&model, grammar, "root").map_err(|_| BAD_REPLY)?;
             LlamaSampler::chain_simple([shape, LlamaSampler::greedy()])
         }
+        Mode::Text if tuning.is_some_and(|p| p.temperature_tenths > 0) => {
+            let temp = tuning.unwrap().temperature_tenths as f32 / 10.0;
+            LlamaSampler::chain_simple([
+                LlamaSampler::top_k(40),
+                LlamaSampler::top_p(0.9, 1),
+                LlamaSampler::temp(temp),
+                LlamaSampler::dist(u32::MAX),
+            ])
+        }
         _ => LlamaSampler::greedy(),
     };
     let mut bytes = Vec::new();
-    let limit = call.mode.limit();
     for count in 0..=limit {
         let token = sampler.sample(&ctx, -1);
         if vocab.is_eog(token) {
@@ -614,6 +672,9 @@ fn generate(
             .map_err(|_| BAD_REPLY)?;
         pos += 1;
         ctx.decode(&mut batch).map_err(|_| BAD_REPLY)?;
+    }
+    if tuning.is_some() {
+        return Err(AgentTuning::OUTPUT_LIMIT.into());
     }
     Err(format!(
         "达到本步 {limit} 个输出 token 上限，未保存不完整的结果。请缩短任务。"
@@ -889,6 +950,57 @@ mod provider_tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn inference_preferences_limit_input_before_dispatch_and_check_provider_usage() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = ModelProviderConfig {
+            base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+            api_key: "test".into(),
+            model: "fixture-model".into(),
+            tuning: Some(super::Generation {
+                temperature_tenths: 13,
+                max_input: 512,
+                max_output: 128,
+            }),
+            ..Default::default()
+        };
+        // Include the entire prompt, even when the newest user input is short.
+        let make_call = || Call::new(Mode::Text, chat("说明", "本次问题", None));
+        let mut too_long = make_call();
+        too_long
+            .history
+            .recent
+            .push(serde_json::from_value(exchange(1, "历史", &"字".repeat(512))).unwrap());
+        let failure = infer_openai(&cfg, too_long, |_| {}).await.err().unwrap();
+        assert_eq!(failure, super::AgentTuning::INPUT_LIMIT);
+        let server = tokio::spawn(async move {
+            for count in [8, 129] {
+                let (mut connection, _) = listener.accept().await.unwrap();
+                let body = read_http_request(&mut connection).await;
+                let request: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(request["model"], "fixture-model");
+                assert_eq!(request["max_tokens"], 128);
+                assert!((request["temperature"].as_f64().unwrap() - 1.3).abs() < 0.0001);
+                let finished = json!({
+                    "choices": [{"delta": {"content": "回答"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 15, "completion_tokens": count}
+                });
+                write_http_response(
+                    &mut connection,
+                    200,
+                    &format!("data: {finished}\n\ndata: [DONE]\n\n"),
+                )
+                .await;
+            }
+        });
+        let answer = infer_openai(&cfg, make_call(), |_| {}).await.unwrap();
+        assert_eq!(answer.text, "回答");
+        assert_eq!(answer.output_tokens, 8);
+        let failure = infer_openai(&cfg, make_call(), |_| {}).await.err().unwrap();
+        assert!(failure.contains("输出上限"));
+        server.await.unwrap();
     }
 
     #[tokio::test]

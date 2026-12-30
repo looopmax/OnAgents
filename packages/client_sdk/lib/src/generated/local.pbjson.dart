@@ -1880,6 +1880,14 @@ const ChatAgent$json = {
       '10': 'allowRemoteSettings',
       '17': true
     },
+    {
+      '1': 'tuning',
+      '3': 9,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentTuning',
+      '10': 'tuning'
+    },
   ],
   '8': [
     {'1': '_hidden_from_account'},
@@ -1894,8 +1902,88 @@ final $typed_data.Uint8List chatAgentDescriptor = $convert.base64Decode(
     'b2xlGAQgASgJUgRyb2xlEjgKB2JhY2tlbmQYBSABKA4yHi5vbmFnZW50cy5sb2NhbC52My5DaG'
     'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGUSMwoTaGlkZGVuX2Zyb21f'
     'YWNjb3VudBgHIAEoCEgAUhFoaWRkZW5Gcm9tQWNjb3VudIgBARI3ChVhbGxvd19yZW1vdGVfc2'
-    'V0dGluZ3MYCCABKAhIAVITYWxsb3dSZW1vdGVTZXR0aW5nc4gBAUIWChRfaGlkZGVuX2Zyb21f'
-    'YWNjb3VudEIYChZfYWxsb3dfcmVtb3RlX3NldHRpbmdz');
+    'V0dGluZ3MYCCABKAhIAVITYWxsb3dSZW1vdGVTZXR0aW5nc4gBARI2CgZ0dW5pbmcYCSABKAsy'
+    'Hi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFR1bmluZ1IGdHVuaW5nQhYKFF9oaWRkZW5fZnJvbV'
+    '9hY2NvdW50QhgKFl9hbGxvd19yZW1vdGVfc2V0dGluZ3M=');
+
+@$core.Deprecated('Use agentTuningDescriptor instead')
+const AgentTuning$json = {
+  '1': 'AgentTuning',
+  '2': [
+    {'1': 'model_id', '3': 1, '4': 1, '5': 9, '10': 'modelId'},
+    {
+      '1': 'temperature_tenths',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '10': 'temperatureTenths'
+    },
+    {'1': 'max_output', '3': 3, '4': 1, '5': 13, '10': 'maxOutput'},
+    {'1': 'max_input', '3': 4, '4': 1, '5': 13, '10': 'maxInput'},
+    {'1': 'api', '3': 5, '4': 1, '5': 8, '10': 'api'},
+  ],
+};
+
+/// Descriptor for `AgentTuning`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentTuningDescriptor = $convert.base64Decode(
+    'CgtBZ2VudFR1bmluZxIZCghtb2RlbF9pZBgBIAEoCVIHbW9kZWxJZBItChJ0ZW1wZXJhdHVyZV'
+    '90ZW50aHMYAiABKA1SEXRlbXBlcmF0dXJlVGVudGhzEh0KCm1heF9vdXRwdXQYAyABKA1SCW1h'
+    'eE91dHB1dBIbCgltYXhfaW5wdXQYBCABKA1SCG1heElucHV0EhAKA2FwaRgFIAEoCFIDYXBp');
+
+@$core.Deprecated('Use chatModelLimitsDescriptor instead')
+const ChatModelLimits$json = {
+  '1': 'ChatModelLimits',
+  '2': [
+    {
+      '1': 'initial',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentTuning',
+      '10': 'initial'
+    },
+    {'1': 'input_ceiling', '3': 2, '4': 1, '5': 13, '10': 'inputCeiling'},
+    {'1': 'output_ceiling', '3': 3, '4': 1, '5': 13, '10': 'outputCeiling'},
+    {'1': 'name', '3': 4, '4': 1, '5': 9, '10': 'name'},
+  ],
+};
+
+/// Descriptor for `ChatModelLimits`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatModelLimitsDescriptor = $convert.base64Decode(
+    'Cg9DaGF0TW9kZWxMaW1pdHMSOAoHaW5pdGlhbBgBIAEoCzIeLm9uYWdlbnRzLmxvY2FsLnYzLk'
+    'FnZW50VHVuaW5nUgdpbml0aWFsEiMKDWlucHV0X2NlaWxpbmcYAiABKA1SDGlucHV0Q2VpbGlu'
+    'ZxIlCg5vdXRwdXRfY2VpbGluZxgDIAEoDVINb3V0cHV0Q2VpbGluZxISCgRuYW1lGAQgASgJUg'
+    'RuYW1l');
+
+@$core.Deprecated('Use chatModelOptionsDescriptor instead')
+const ChatModelOptions$json = {
+  '1': 'ChatModelOptions',
+  '2': [
+    {
+      '1': 'local',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatModelLimits',
+      '10': 'local'
+    },
+    {
+      '1': 'api',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatModelLimits',
+      '10': 'api'
+    },
+    {'1': 'api_default', '3': 3, '4': 1, '5': 8, '10': 'apiDefault'},
+  ],
+};
+
+/// Descriptor for `ChatModelOptions`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List chatModelOptionsDescriptor = $convert.base64Decode(
+    'ChBDaGF0TW9kZWxPcHRpb25zEjgKBWxvY2FsGAEgASgLMiIub25hZ2VudHMubG9jYWwudjMuQ2'
+    'hhdE1vZGVsTGltaXRzUgVsb2NhbBI0CgNhcGkYAiABKAsyIi5vbmFnZW50cy5sb2NhbC52My5D'
+    'aGF0TW9kZWxMaW1pdHNSA2FwaRIfCgthcGlfZGVmYXVsdBgDIAEoCFIKYXBpRGVmYXVsdA==');
 
 @$core.Deprecated('Use agentSettingsDescriptor instead')
 const AgentSettings$json = {
@@ -2123,6 +2211,7 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.ChatSearch',
       '10': 'search'
     },
+    {'1': 'edit_tuning', '3': 28, '4': 1, '5': 8, '10': 'editTuning'},
   ],
   '8': [
     {'1': '_visible_through'},
@@ -2153,7 +2242,8 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'QYGSABKAsyGy5vbmFnZW50cy5sb2NhbC52My5GYWN0RWRpdFIEZmFjdBJHCg5mYWN0X3NlbGVj'
     'dGlvbhgaIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RTZWxlY3Rpb25SDWZhY3RTZWxlY3'
     'Rpb24SNQoGc2VhcmNoGBsgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFIGc2Vh'
-    'cmNoQhIKEF92aXNpYmxlX3Rocm91Z2g=');
+    'cmNoEh8KC2VkaXRfdHVuaW5nGBwgASgIUgplZGl0VHVuaW5nQhIKEF92aXNpYmxlX3Rocm91Z2'
+    'g=');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -2605,6 +2695,14 @@ const ConversationView$json = {
       '10': 'searchResults'
     },
     {'1': 'supports_search', '3': 30, '4': 1, '5': 8, '10': 'supportsSearch'},
+    {
+      '1': 'model_options',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatModelOptions',
+      '10': 'modelOptions'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2663,9 +2761,11 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'LmxvY2FsLnYzLlRhc2tDb3B5UmV2aWV3Ugp0YXNrQ29waWVzEjEKBWZhY3RzGBwgASgLMhsub2'
     '5hZ2VudHMubG9jYWwudjMuRmFjdEJvb2tSBWZhY3RzEksKDnNlYXJjaF9yZXN1bHRzGB0gASgL'
     'MiQub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFJlc3VsdHNSDXNlYXJjaFJlc3VsdHMSJw'
-    'oPc3VwcG9ydHNfc2VhcmNoGB4gASgIUg5zdXBwb3J0c1NlYXJjaBo5CgtVbnJlYWRFbnRyeRIQ'
-    'CgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbH'
-    'NFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'oPc3VwcG9ydHNfc2VhcmNoGB4gASgIUg5zdXBwb3J0c1NlYXJjaBJICg1tb2RlbF9vcHRpb25z'
+    'GB8gASgLMiMub25hZ2VudHMubG9jYWwudjMuQ2hhdE1vZGVsT3B0aW9uc1IMbW9kZWxPcHRpb2'
+    '5zGjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1'
+    'ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgAS'
+    'gNUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

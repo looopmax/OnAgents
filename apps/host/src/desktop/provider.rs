@@ -20,6 +20,9 @@ pub struct ModelProviderConfig {
     pub max_tokens: u32,
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
+    // Ephemeral, supplied by the authenticated owner's ChatAgent.
+    #[serde(skip)]
+    pub(super) tuning: Option<super::generation::Generation>,
 }
 
 fn default_mode() -> String {
@@ -51,6 +54,7 @@ impl Default for ModelProviderConfig {
             temperature: default_temperature(),
             max_tokens: default_max_tokens(),
             timeout_secs: default_timeout_secs(),
+            tuning: None,
         }
     }
 }

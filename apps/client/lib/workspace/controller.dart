@@ -657,6 +657,16 @@ class WorkspaceController extends ChangeNotifier {
           book.clearTaskSync();
         }
       }
+      final modelsChanged =
+          book.hasModelOptions() != next.hasModelOptions() ||
+          book.modelOptions != next.modelOptions;
+      if (modelsChanged) {
+        if (next.hasModelOptions()) {
+          book.modelOptions = next.modelOptions;
+        } else {
+          book.clearModelOptions();
+        }
+      }
       final agentsChanged = !listEquals(book.agents, next.agents);
       if (agentsChanged) {
         book.agents
@@ -679,6 +689,7 @@ class WorkspaceController extends ChangeNotifier {
           ..addAll(next.unread);
       }
       if (syncChanged ||
+          modelsChanged ||
           agentsChanged ||
           groupsChanged ||
           unreadChanged ||
@@ -1023,6 +1034,7 @@ class WorkspaceController extends ChangeNotifier {
       () => client.request(
         ConversationCommand(
           action: ConversationAction.SAVE_AGENT,
+          editTuning: book.hasModelOptions(),
           agent: value,
           thread: thread,
         ),

@@ -115,7 +115,18 @@ impl Request {
                 }
                 expected.search.clone_from(&op.search);
             }
-            ConversationAction::SaveAgent => expected.agent.clone_from(&op.agent),
+            ConversationAction::SaveAgent => {
+                if op
+                    .agent
+                    .as_ref()
+                    .and_then(|a| a.tuning.as_ref())
+                    .is_some_and(|p| !op.edit_tuning || !p.valid())
+                {
+                    return Err("请检查本机智能体的推理参数。".into());
+                }
+                expected.edit_tuning = op.edit_tuning;
+                expected.agent.clone_from(&op.agent);
+            }
             ConversationAction::FetchAgentSettings => {}
             ConversationAction::UpdateAgentSettings => {
                 expected.settings.clone_from(&op.settings);
@@ -577,6 +588,62 @@ mod tests {
         assert!(!allows(&op));
         op.set_action(ConversationAction::ReadChat);
         assert!(!allows(&op));
+    }
+
+    #[test]
+    fn only_a_local_explicit_profile_save_can_include_agent_tuning() {
+        use onagents_core::wire::{AgentTuning, ChatAgent};
+        let mut cmd = ConversationCommand {
+            owner: "first".into(),
+            thread: "agent/one".into(),
+            action: ConversationAction::SaveAgent.into(),
+            edit_tuning: true,
+            agent: Some(ChatAgent {
+                id: "one".into(),
+                tuning: Some(AgentTuning {
+                    model_id: "f".repeat(64),
+                    api: false,
+                    max_input: 2048,
+                    max_output: 512,
+                    temperature_tenths: 8,
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let valid = |op: &ConversationCommand| {
+            let envelope = Command {
+                command_id: "model".into(),
+                version: PROTOCOL_VERSION,
+                operation: Operation::Conversation as i32,
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            Request::decode(&envelope.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok_and(|op| op.is_some())
+        };
+        assert!(valid(&cmd));
+        cmd.edit_tuning = false;
+        assert!(!valid(&cmd));
+        cmd.edit_tuning = true;
+        cmd.agent
+            .as_mut()
+            .unwrap()
+            .tuning
+            .as_mut()
+            .unwrap()
+            .max_input = 6145;
+        assert!(!valid(&cmd));
+        cmd.agent = None;
+        cmd.set_action(ConversationAction::SendChat);
+        cmd.text = "文字".into();
+        assert!(!valid(&cmd));
+        cmd.text.clear();
+        cmd.thread = "remote/one".into();
+        cmd.set_action(ConversationAction::FetchAgentSettings);
+        assert!(!valid(&cmd));
     }
 
     #[test]

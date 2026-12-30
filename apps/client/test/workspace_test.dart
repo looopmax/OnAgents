@@ -79,6 +79,7 @@ class _ChatLink extends MemoryLink {
   bool noCopies = false;
   final syncChanges = <ConversationCommand>[];
   final moves = <ConversationCommand>[];
+  ChatModelOptions? modelOptions;
   bool supportsVisibility = true;
   bool supportsSettings = true;
   final settingsCommands = <ConversationCommand>[];
@@ -201,6 +202,7 @@ class _ChatLink extends MemoryLink {
           },
         );
       case ConversationAction.SAVE_AGENT:
+        expect(cmd.editTuning, modelOptions != null);
         final a = cmd.agent.deepCopy()..revision = cmd.agent.revision + 1;
         expect(thread, 'agent/${a.id}');
         final existing = agents.indexWhere((item) => item.id == a.id);
@@ -284,6 +286,7 @@ class _ChatLink extends MemoryLink {
       lastThread: last,
       accountDirectory: directory,
       supportsSearch: search != null,
+      modelOptions: modelOptions,
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
       supportsGroupTransfer: supportsTransfer,
@@ -1054,6 +1057,128 @@ void main() {
       await _close(t);
     },
   );
+
+  ChatModelOptions profiles({String api = 'c'}) {
+    ChatModelLimits limits(bool remote) {
+      final input = remote ? 24000 : 6144;
+      return ChatModelLimits(
+        initial: AgentTuning(
+          api: remote,
+          modelId: (remote ? api : 'a') * 64,
+          temperatureTenths: remote ? 7 : 0,
+          maxOutput: 1024,
+          maxInput: input,
+        ),
+        inputCeiling: input,
+        outputCeiling: 2048,
+        name: remote ? 'fixture-model' : 'Qwen3 · GGUF',
+      );
+    }
+
+    return ChatModelOptions(
+      local: limits(false),
+      api: limits(true),
+      apiDefault: true,
+    );
+  }
+
+  final inferenceSwitch = find.byKey(const ValueKey('custom-inference'));
+  for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
+    testWidgets(
+      'agent tuning remains private, reversible and usable at $size',
+      (t) async {
+        final link = _ChatLink()..modelOptions = profiles();
+        link.snapshot.apiDefault = true;
+        await _start(t, link, size: size);
+        await _tap(t, settings);
+        final scrollable = find
+            .descendant(
+              of: find.byType(AgentEditor),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        Future<void> reveal(Finder finder) async {
+          if (finder.evaluate().isEmpty) {
+            await t.scrollUntilVisible(finder, 80, scrollable: scrollable);
+          }
+          await Scrollable.ensureVisible(t.element(finder), alignment: 0.5);
+          await t.pumpAndSettle();
+        }
+
+        await reveal(inferenceSwitch);
+        expect(t.widget<SwitchListTile>(inferenceSwitch).value, isFalse);
+        await _tap(t, inferenceSwitch);
+        Future<void> adjust(String id, double value) async {
+          final s = find.byKey(ValueKey('inference-$id'));
+          await reveal(s);
+          t.widget<Slider>(s).onChanged!(value);
+          await t.pumpAndSettle();
+          expect(t.widget<Slider>(s).value, value);
+        }
+
+        await adjust('input', 1024);
+        await adjust('output', 256);
+        await adjust('temperature', 13);
+        expect(find.text('1.3'), findsOneWidget);
+        expect(find.text('1024 字符'), findsOneWidget);
+        expect(link.modelOptions!.api.initial.maxOutput, 1024);
+        await _tap(t, find.text('保存'));
+        final saved = link.agents.first.tuning;
+        expect(saved.api, isTrue);
+        expect(saved.maxInput, 1024);
+        expect(saved.temperatureTenths, 13);
+        expect(saved.maxOutput, 256);
+        expect(link.agents.last.hasTuning(), isFalse);
+        await _tap(t, settings);
+        await reveal(find.text('重置参数'));
+        await _tap(t, find.text('重置参数'));
+        expect(find.text('0.7'), findsOneWidget);
+        expect(find.text('24000 字符'), findsOneWidget);
+        await reveal(inferenceSwitch);
+        await _tap(t, inferenceSwitch);
+        await _tap(t, find.text('保存'));
+        expect(link.agents.first.hasTuning(), isFalse);
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+  }
+
+  testWidgets(
+    'agent tuning detects a stale model and clears on backend switch',
+    (t) async {
+      final link = _ChatLink()..modelOptions = profiles();
+      link.snapshot.apiDefault = true;
+      link.agents.first.tuning = profiles(api: 'b').api.initial;
+      await _start(t, link);
+      await _tap(t, settings);
+      expect(t.widget<SwitchListTile>(inferenceSwitch).value, isFalse);
+      await _tap(t, find.text('保存'));
+      expect(find.text('请重新开启独立推理参数或清除旧设置。'), findsOneWidget);
+      await _tap(t, find.text('清除旧设置'));
+      await _tap(t, inferenceSwitch);
+      expect(find.text('24000 字符'), findsOneWidget);
+      await _tap(t, find.byType(DropdownButtonFormField<ChatBackend>));
+      await _tap(t, find.text('本机 GGUF').last);
+      expect(t.widget<SwitchListTile>(inferenceSwitch).value, isFalse);
+      await _tap(t, inferenceSwitch);
+      expect(find.text('6144 token'), findsOneWidget);
+      await _tap(t, find.text('保存'));
+      expect(link.agents.first.tuning.api, isFalse);
+      expect(link.agents.first.tuning.modelId, 'a' * 64);
+      await _close(t);
+    },
+  );
+
+  testWidgets('agent tuning is absent with a legacy Host', (t) async {
+    final link = _ChatLink();
+    await _start(t, link);
+    await _tap(t, settings);
+    expect(inferenceSwitch, findsNothing);
+    await _tap(t, find.text('保存'));
+    expect(link.agents.first.hasTuning(), isFalse);
+    await _close(t);
+  });
 
   testWidgets('account visibility is opt-out, saved per agent and reversible', (
     t,

@@ -29,6 +29,7 @@ class InferenceFixture:
         self._counts: dict[str, int] = {}
         self._last_texts: dict[str, list[str]] = {}
         self._history: dict[str, list[list[str]]] = {}
+        self._parameters: dict[str, list[tuple[str, float, int]]] = {}
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -82,6 +83,9 @@ class InferenceFixture:
                     fixture._counts[label] = count
                     fixture._last_texts[label] = texts
                     fixture._history.setdefault(label, []).append(list(texts))
+                    fixture._parameters.setdefault(label, []).append((
+                        str(request.get("model")), round(float(request.get("temperature", -1)), 2),
+                        int(request.get("max_tokens", 0))))
                     block = fixture.hold_next
                     fixture.hold_next = False
 
@@ -209,6 +213,11 @@ class InferenceFixture:
         """Return the content strings from the label's most recent request."""
         with self._lock:
             return list(self._last_texts.get(str(label), []))
+
+    def parameters(self, label: str) -> list[tuple[str, float, int]]:
+        """The actual model, temperature and max_tokens received, in call order."""
+        with self._lock:
+            return list(self._parameters.get(str(label), []))
 
     def texts_at(self, label: str, request: int) -> list[str]:
         """Return messages from a one-based request number for a label."""

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-24">
+<html lang="zh-CN" data-edition="2026-12-30-25">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">70</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">36</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">33</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">68</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">70</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">35</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">34</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">68</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -1251,13 +1251,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="MODEL-02" data-stage="5" data-base="open" data-view="open" data-label="待办">
+<article class="task" data-id="MODEL-02" data-stage="5" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-MODEL-02"></label>
   <details>
-    <summary><span class="topic" id="t-MODEL-02">为不同智能体分别保存推理参数</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MODEL-02">为不同智能体分别保存推理参数</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>调整温度、最大输出和上下文限制。展示模型支持范围，切换模型时不沿用不兼容参数。</p>
-      <div class="sources"><span class="id">MODEL-02</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/models.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>桌面端可以单独设置温度、输入和最大输出。真实 Harness 与回环接口验证了两个智能体参数互不影响，尚待本机 GGUF 复测。</p><p><b>验收</b>调整温度、最大输出和上下文限制。展示模型支持范围，切换模型时不沿用不兼容参数。</p>
+      <div class="sources"><span class="id">MODEL-02</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/models.md#agent-tuning">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>

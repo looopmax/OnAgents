@@ -282,7 +282,7 @@ impl Host {
                 if provider_cfg.is_openai() {
                     engine::infer_openai(&provider_cfg, call, &mut send_part).await
                 } else {
-                    engine::infer(&model, call, &mut send_part).await
+                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part).await
                 }
             };
             tokio::time::timeout(remaining, fut)
@@ -1265,6 +1265,13 @@ impl Host {
                 ..Default::default()
             });
         }
+        if op.action() == ConversationAction::SaveAgent && op.edit_tuning {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            let agent = op.agent.as_ref().ok_or("请选择智能体。")?;
+            if agent.tuning.is_some() && self.chat_provider(agent).tuning.is_none() {
+                return Err("当前模型或参数范围已更改，请重新选择推理参数。".into());
+            }
+        }
         if let Some(selection) = &op.fact_selection {
             self.refresh_provider(file_stamp(&self.provider_path));
             let agent = self
@@ -1390,6 +1397,7 @@ impl Host {
                 view.partial = partial.borrow().clone();
             }
         }
+        view.model_options = Some(self.model_provider.model_options());
         view.supports_search = true;
         view.supports_goal_review = true;
         if bound {
@@ -1598,6 +1606,84 @@ mod tests {
             !host.effective_model_ready(),
             "local_gguf without model file not ready"
         );
+    }
+
+    #[tokio::test]
+    async fn tuning_survives_reopen_but_stale_model_edits_fail_before_a_profile_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        write_session(&host.account_path, "rt", "at");
+        let owner = "00000000-0000-0000-0000-000000000001";
+        let mut device = ModelProviderConfig {
+            api_key: "test".into(),
+            base_url: "http://127.0.0.1:9/v1".into(),
+            model: "fixture-first".into(),
+            ..Default::default()
+        };
+        fs::write(&host.provider_path, serde_json::to_vec(&device).unwrap()).unwrap();
+        host.refresh_provider(file_stamp(&host.provider_path));
+        let mut tuning = host
+            .model_provider
+            .model_options()
+            .api
+            .unwrap()
+            .initial
+            .unwrap();
+        tuning.max_output = 256;
+        let mut cmd = ConversationCommand {
+            action: ConversationAction::SaveAgent.into(),
+            edit_tuning: true,
+            owner: owner.into(),
+            thread: "agent/one".into(),
+            agent: Some(ChatAgent {
+                id: "one".into(),
+                role: "编辑".into(),
+                style: "auto".into(),
+                member: Some(Member {
+                    name: "小棠".into(),
+                    instructions: "只回复一句话。".into(),
+                    avatar: 1,
+                }),
+                tuning: Some(tuning.clone()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let saved = host
+            .conversation(&cmd, "create", &[1; 32])
+            .await
+            .unwrap()
+            .conversation
+            .unwrap();
+        assert_eq!(saved.agents[0].tuning.as_ref(), Some(&tuning));
+        drop(host);
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        let read = |host: &Host| {
+            host.chats
+                .as_ref()
+                .unwrap()
+                .private_agent(owner, "agent/one")
+                .unwrap()
+        };
+        assert_eq!(
+            host.chat_provider(&read(&host)).tuning.unwrap().max_output,
+            256
+        );
+        device.model = "fixture-next".into();
+        fs::write(&host.provider_path, serde_json::to_vec(&device).unwrap()).unwrap();
+        cmd.agent.as_mut().unwrap().revision = 1;
+        cmd.agent.as_mut().unwrap().role = "新角色".into();
+        let error = host
+            .conversation(&cmd, "stale", &[2; 32])
+            .await
+            .unwrap_err();
+        assert!(error.contains("当前模型"));
+        assert_eq!(read(&host).role, "编辑");
+        assert!(host.chat_provider(&read(&host)).tuning.is_none());
+        cmd.agent.as_mut().unwrap().tuning = None;
+        host.conversation(&cmd, "reset", &[3; 32]).await.unwrap();
+        assert!(read(&host).tuning.is_none());
+        assert_eq!(read(&host).revision, 2);
     }
 
     #[tokio::test]

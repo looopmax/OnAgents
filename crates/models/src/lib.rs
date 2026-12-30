@@ -5,8 +5,8 @@ use onagents_core::wire::{ChatMessage, ChatState, Task, Turn};
 use serde::{Deserialize, Serialize};
 pub const MAX_PARTS: u32 = 128;
 /// Every backend must reserve room for an entire completion when tokenizing.
-pub const MAX_INPUT: u32 = 6_144;
-pub const MAX_OUTPUT: u32 = 2048;
+pub const MAX_INPUT: u32 = onagents_core::wire::AgentTuning::LOCAL_INPUT;
+pub const MAX_OUTPUT: u32 = onagents_core::wire::AgentTuning::MAX_OUTPUT;
 pub const MAX_TEXT: usize = 32 * 1024;
 pub const BAD_REPLY: &str = "本地模型没有返回完整结果，请重试。";
 

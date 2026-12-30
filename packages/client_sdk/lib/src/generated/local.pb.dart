@@ -4404,6 +4404,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     $core.String? style,
     $core.bool? hiddenFromAccount,
     $core.bool? allowRemoteSettings,
+    AgentTuning? tuning,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -4415,6 +4416,7 @@ class ChatAgent extends $pb.GeneratedMessage {
     if (hiddenFromAccount != null) result.hiddenFromAccount = hiddenFromAccount;
     if (allowRemoteSettings != null)
       result.allowRemoteSettings = allowRemoteSettings;
+    if (tuning != null) result.tuning = tuning;
     return result;
   }
 
@@ -4441,6 +4443,8 @@ class ChatAgent extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'style')
     ..aOB(7, _omitFieldNames ? '' : 'hiddenFromAccount')
     ..aOB(8, _omitFieldNames ? '' : 'allowRemoteSettings')
+    ..aOM<AgentTuning>(9, _omitFieldNames ? '' : 'tuning',
+        subBuilder: AgentTuning.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4536,6 +4540,304 @@ class ChatAgent extends $pb.GeneratedMessage {
   $core.bool hasAllowRemoteSettings() => $_has(7);
   @$pb.TagNumber(8)
   void clearAllowRemoteSettings() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  AgentTuning get tuning => $_getN(8);
+  @$pb.TagNumber(9)
+  set tuning(AgentTuning value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTuning() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTuning() => $_clearField(9);
+  @$pb.TagNumber(9)
+  AgentTuning ensureTuning() => $_ensure(8);
+}
+
+/// All limits originate on the executing Host. An API input limit is in
+/// Unicode scalar values. A GGUF input limit is in model tokens.
+class AgentTuning extends $pb.GeneratedMessage {
+  factory AgentTuning({
+    $core.String? modelId,
+    $core.int? temperatureTenths,
+    $core.int? maxOutput,
+    $core.int? maxInput,
+    $core.bool? api,
+  }) {
+    final result = create();
+    if (modelId != null) result.modelId = modelId;
+    if (temperatureTenths != null) result.temperatureTenths = temperatureTenths;
+    if (maxOutput != null) result.maxOutput = maxOutput;
+    if (maxInput != null) result.maxInput = maxInput;
+    if (api != null) result.api = api;
+    return result;
+  }
+
+  AgentTuning._();
+
+  factory AgentTuning.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AgentTuning.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AgentTuning',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'modelId')
+    ..aI(2, _omitFieldNames ? '' : 'temperatureTenths',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'maxOutput', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'maxInput', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(5, _omitFieldNames ? '' : 'api')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentTuning clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentTuning copyWith(void Function(AgentTuning) updates) =>
+      super.copyWith((message) => updates(message as AgentTuning))
+          as AgentTuning;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AgentTuning create() => AgentTuning._();
+  @$core.override
+  AgentTuning createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AgentTuning getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AgentTuning>(create);
+  static AgentTuning? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get modelId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set modelId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasModelId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearModelId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get temperatureTenths => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set temperatureTenths($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTemperatureTenths() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTemperatureTenths() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get maxOutput => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set maxOutput($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMaxOutput() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMaxOutput() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get maxInput => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set maxInput($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMaxInput() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMaxInput() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get api => $_getBF(4);
+  @$pb.TagNumber(5)
+  set api($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasApi() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearApi() => $_clearField(5);
+}
+
+class ChatModelLimits extends $pb.GeneratedMessage {
+  factory ChatModelLimits({
+    AgentTuning? initial,
+    $core.int? inputCeiling,
+    $core.int? outputCeiling,
+    $core.String? name,
+  }) {
+    final result = create();
+    if (initial != null) result.initial = initial;
+    if (inputCeiling != null) result.inputCeiling = inputCeiling;
+    if (outputCeiling != null) result.outputCeiling = outputCeiling;
+    if (name != null) result.name = name;
+    return result;
+  }
+
+  ChatModelLimits._();
+
+  factory ChatModelLimits.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatModelLimits.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatModelLimits',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOM<AgentTuning>(1, _omitFieldNames ? '' : 'initial',
+        subBuilder: AgentTuning.create)
+    ..aI(2, _omitFieldNames ? '' : 'inputCeiling',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'outputCeiling',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'name')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModelLimits clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModelLimits copyWith(void Function(ChatModelLimits) updates) =>
+      super.copyWith((message) => updates(message as ChatModelLimits))
+          as ChatModelLimits;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatModelLimits create() => ChatModelLimits._();
+  @$core.override
+  ChatModelLimits createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatModelLimits getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatModelLimits>(create);
+  static ChatModelLimits? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  AgentTuning get initial => $_getN(0);
+  @$pb.TagNumber(1)
+  set initial(AgentTuning value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasInitial() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearInitial() => $_clearField(1);
+  @$pb.TagNumber(1)
+  AgentTuning ensureInitial() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.int get inputCeiling => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set inputCeiling($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInputCeiling() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInputCeiling() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get outputCeiling => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set outputCeiling($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOutputCeiling() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOutputCeiling() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get name => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set name($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasName() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearName() => $_clearField(4);
+}
+
+class ChatModelOptions extends $pb.GeneratedMessage {
+  factory ChatModelOptions({
+    ChatModelLimits? local,
+    ChatModelLimits? api,
+    $core.bool? apiDefault,
+  }) {
+    final result = create();
+    if (local != null) result.local = local;
+    if (api != null) result.api = api;
+    if (apiDefault != null) result.apiDefault = apiDefault;
+    return result;
+  }
+
+  ChatModelOptions._();
+
+  factory ChatModelOptions.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatModelOptions.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatModelOptions',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOM<ChatModelLimits>(1, _omitFieldNames ? '' : 'local',
+        subBuilder: ChatModelLimits.create)
+    ..aOM<ChatModelLimits>(2, _omitFieldNames ? '' : 'api',
+        subBuilder: ChatModelLimits.create)
+    ..aOB(3, _omitFieldNames ? '' : 'apiDefault')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModelOptions clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModelOptions copyWith(void Function(ChatModelOptions) updates) =>
+      super.copyWith((message) => updates(message as ChatModelOptions))
+          as ChatModelOptions;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatModelOptions create() => ChatModelOptions._();
+  @$core.override
+  ChatModelOptions createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatModelOptions getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatModelOptions>(create);
+  static ChatModelOptions? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChatModelLimits get local => $_getN(0);
+  @$pb.TagNumber(1)
+  set local(ChatModelLimits value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLocal() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLocal() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChatModelLimits ensureLocal() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  ChatModelLimits get api => $_getN(1);
+  @$pb.TagNumber(2)
+  set api(ChatModelLimits value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasApi() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearApi() => $_clearField(2);
+  @$pb.TagNumber(2)
+  ChatModelLimits ensureApi() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  $core.bool get apiDefault => $_getBF(2);
+  @$pb.TagNumber(3)
+  set apiDefault($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasApiDefault() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearApiDefault() => $_clearField(3);
 }
 
 /// No local agent key, role, system instructions, backend or grants.
@@ -4967,6 +5269,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     FactEdit? fact,
     FactSelection? factSelection,
     ChatSearch? search,
+    $core.bool? editTuning,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4996,6 +5299,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (fact != null) result.fact = fact;
     if (factSelection != null) result.factSelection = factSelection;
     if (search != null) result.search = search;
+    if (editTuning != null) result.editTuning = editTuning;
     return result;
   }
 
@@ -5055,6 +5359,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: FactSelection.create)
     ..aOM<ChatSearch>(27, _omitFieldNames ? '' : 'search',
         subBuilder: ChatSearch.create)
+    ..aOB(28, _omitFieldNames ? '' : 'editTuning')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5343,6 +5648,15 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearSearch() => $_clearField(27);
   @$pb.TagNumber(27)
   ChatSearch ensureSearch() => $_ensure(26);
+
+  @$pb.TagNumber(28)
+  $core.bool get editTuning => $_getBF(27);
+  @$pb.TagNumber(28)
+  set editTuning($core.bool value) => $_setBool(27, value);
+  @$pb.TagNumber(28)
+  $core.bool hasEditTuning() => $_has(27);
+  @$pb.TagNumber(28)
+  void clearEditTuning() => $_clearField(28);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -6532,6 +6846,7 @@ class ConversationView extends $pb.GeneratedMessage {
     FactBook? facts,
     ChatSearchResults? searchResults,
     $core.bool? supportsSearch,
+    ChatModelOptions? modelOptions,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -6570,6 +6885,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (facts != null) result.facts = facts;
     if (searchResults != null) result.searchResults = searchResults;
     if (supportsSearch != null) result.supportsSearch = supportsSearch;
+    if (modelOptions != null) result.modelOptions = modelOptions;
     return result;
   }
 
@@ -6639,6 +6955,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOM<ChatSearchResults>(29, _omitFieldNames ? '' : 'searchResults',
         subBuilder: ChatSearchResults.create)
     ..aOB(30, _omitFieldNames ? '' : 'supportsSearch')
+    ..aOM<ChatModelOptions>(31, _omitFieldNames ? '' : 'modelOptions',
+        subBuilder: ChatModelOptions.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6923,6 +7241,17 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsSearch() => $_has(29);
   @$pb.TagNumber(30)
   void clearSupportsSearch() => $_clearField(30);
+
+  @$pb.TagNumber(31)
+  ChatModelOptions get modelOptions => $_getN(30);
+  @$pb.TagNumber(31)
+  set modelOptions(ChatModelOptions value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasModelOptions() => $_has(30);
+  @$pb.TagNumber(31)
+  void clearModelOptions() => $_clearField(31);
+  @$pb.TagNumber(31)
+  ChatModelOptions ensureModelOptions() => $_ensure(30);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

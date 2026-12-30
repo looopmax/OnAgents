@@ -58,6 +58,11 @@ fn member(agent: &ChatAgent) -> Result<&Member, String> {
         || !valid_name(&agent.role)
         || !matches!(agent.style.as_str(), "auto" | "concise" | "detailed")
         || ChatBackend::try_from(agent.backend).is_err()
+        || agent.tuning.as_ref().is_some_and(|p| {
+            !p.valid()
+                || (agent.backend() == ChatBackend::DeviceApi && !p.api)
+                || (agent.backend() == ChatBackend::DeviceGguf && p.api)
+        })
     {
         return Err("请检查名称、职责、行为指令和模型选项。".into());
     }
@@ -114,10 +119,17 @@ fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String
         return Err(INVALID.into());
     }
     let before = agent.revision;
-    if before != 0 && (agent.hidden_from_account.is_none() || agent.allow_remote_settings.is_none())
-    {
-        // An old editor can change a name without implicitly changing either policy.
+    if before != 0 {
+        // An old editor or remote projection can change a name without
+        // implicitly changing privacy settings or model-specific limits.
         let previous = record::<ChatAgent>(conn, owner, &cmd.thread)?;
+        if !cmd.edit_tuning {
+            agent.tuning = if previous.backend == agent.backend {
+                previous.tuning
+            } else {
+                None
+            };
+        }
         agent.hidden_from_account = agent.hidden_from_account.or(previous.hidden_from_account);
         agent.allow_remote_settings = agent
             .allow_remote_settings
@@ -495,6 +507,17 @@ impl ConversationStore {
             Ok(text) if text.len() <= 32 * 1024 && !text.trim().is_empty() => {
                 (text, ChatState::Posted)
             }
+            // Never persist arbitrary model or transport errors, nor disclose
+            // the owner's policy to a group or a remote sender.
+            Err(error)
+                if job.thread.starts_with("agent/")
+                    && matches!(
+                        error.as_str(),
+                        AgentTuning::INPUT_LIMIT | AgentTuning::OUTPUT_LIMIT
+                    ) =>
+            {
+                (error, ChatState::ReplyFailed)
+            }
             _ => (
                 "本次回复未完成，请检查模型或网络后重试。".into(),
                 ChatState::ReplyFailed,
@@ -663,6 +686,52 @@ mod tests {
         }
     }
     #[test]
+    fn inference_overrides_survive_legacy_edits_but_not_backend_changes_or_explicit_reset() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        let tuning = AgentTuning {
+            api: true,
+            model_id: "a".repeat(64),
+            temperature_tenths: 12,
+            max_input: 10000,
+            max_output: 256,
+        };
+        let mut cmd = agent("writer");
+        cmd.edit_tuning = true;
+        cmd.agent.as_mut().unwrap().tuning = Some(tuning.clone());
+        db.apply(&cmd, "new", &[1; 32], true).unwrap();
+        db.apply(&cmd, "new", &[1; 32], true).unwrap();
+        let read = |db: &ConversationStore| db.view("user-a", "", 0).unwrap().agents.pop().unwrap();
+        assert_eq!(read(&db).tuning.as_ref(), Some(&tuning));
+        assert!(db.view("user-b", "", 0).unwrap().agents.is_empty());
+
+        cmd.edit_tuning = false;
+        let agent = cmd.agent.as_mut().unwrap();
+        agent.revision = 1;
+        agent.tuning = None;
+        agent.role = "文字助手".into();
+        db.apply(&cmd, "rename", &[2; 32], true).unwrap();
+        assert_eq!(read(&db).tuning.as_ref(), Some(&tuning));
+        cmd.agent.as_mut().unwrap().revision = 2;
+        cmd.agent.as_mut().unwrap().backend = ChatBackend::DeviceGguf.into();
+        db.apply(&cmd, "switch", &[3; 32], true).unwrap();
+        assert_eq!(read(&db).tuning, None);
+
+        cmd.edit_tuning = true;
+        cmd.agent.as_mut().unwrap().revision = 3;
+        cmd.agent.as_mut().unwrap().tuning = Some(tuning);
+        assert!(db.apply(&cmd, "bad", &[4; 32], true).is_err());
+        let local = cmd.agent.as_mut().unwrap().tuning.as_mut().unwrap();
+        local.api = false;
+        local.max_input = 1024;
+        db.apply(&cmd, "local", &[5; 32], true).unwrap();
+        assert!(read(&db).tuning.is_some());
+        cmd.agent.as_mut().unwrap().revision = 4;
+        cmd.agent.as_mut().unwrap().tuning = None;
+        db.apply(&cmd, "reset", &[6; 32], true).unwrap();
+        assert!(read(&db).tuning.is_none());
+    }
+
+    #[test]
     fn selection_and_stop_are_scoped_and_stale_writes_cannot_create_ghost_threads() {
         let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
         let mut mismatched = agent("one");
@@ -695,6 +764,28 @@ mod tests {
         assert_eq!(page.messages[1].state(), ChatState::ReplyStopped);
         assert!(page.unread.is_empty());
         assert_eq!(page.pending, 0);
+    }
+
+    #[test]
+    fn private_chat_allows_only_exact_static_context_errors() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
+        for (key, error) in [
+            ("b", AgentTuning::INPUT_LIMIT.to_string()),
+            ("c", AgentTuning::OUTPUT_LIMIT.to_string()),
+            ("d", format!("{}secret", AgentTuning::OUTPUT_LIMIT)),
+        ] {
+            let job = db
+                .apply(&send("agent/one", "问题"), key, &[2; 32], true)
+                .unwrap()
+                .unwrap();
+            db.finish(&job, Err(error.clone())).unwrap();
+            let view = db.view("user-a", "agent/one", 0).unwrap();
+            let last = view.messages.last().unwrap();
+            assert_eq!(last.state(), ChatState::ReplyFailed);
+            assert_eq!(last.text == error, key != "d");
+            assert!(!last.text.contains("secret"));
+        }
     }
 
     #[test]
