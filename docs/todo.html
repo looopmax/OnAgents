@@ -848,8 +848,8 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-01">任务只在设备之间传递，服务器不保存任务</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已确定任务只在客户端之间传递。旧版本可能上传内容，正在移除写入路径。0009 已上线，未清除任何云端数据。</p><p><b>验收</b>任务正文、事件、记忆和接续请求不写入服务端。设备间传递时校验身份、权限和回执，离线任务只在设备保留。</p>
-      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/workspace.md#管理云端任务副本">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>0010 已通过四组隔离数据库测试，生产仍为 0009。新版正在移除云端任务和离线信封的读写路径，旧版仍可能上传。</p><p><b>验收</b>任务、记忆、接续请求和加密信封均不写入账号数据库。验证在线实时转发、发送端离线排队、设备回执、重启去重和身份变化。</p>
+      <div class="sources"><span class="id">BOUND-01</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/supabase/pending/README.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
