@@ -87,7 +87,9 @@ def main():
                 sessions[name] = json.loads(path.read_text())
             child = subprocess.Popen(
                 [os.environ.get("ONAGENTS_TEST_PEER_HOST", binary) if name == "B" else binary],
-                env={**os.environ, "HOME": str(home),
+                env={**{k: v for k, v in os.environ.items() if k in (
+                        "PATH", "LANG", "LD_LIBRARY_PATH", "RUST_BACKTRACE", "TMPDIR")},
+                     "HOME": str(home),
                                "XDG_DATA_HOME": str(home / ".local/share"),
                                "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"},
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -145,6 +147,10 @@ def main():
                         raise RuntimeError("Host is already online")
                     start(name)
                 result = True
+            elif action == "sample" and os.environ.get("ONAGENTS_TEST_SOAK") == "1":
+                from host_metrics import sample
+                result = {key: sample(child, homes[key]) for key, child in processes.items()}
+                result["renewed"] = fx.renewal_count()
             elif action == "account_audit":
                 result = audit.report()
             elif action == "directory_offline":

@@ -12,6 +12,7 @@ import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
 part 'offline_smoke.dart';
+part 'soak_smoke.dart';
 
 Future<T> until<T>(
   String label,
@@ -82,11 +83,40 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
 
 Future<void> main(List<String> args) async {
   final offline = args.length == 2 && args.first == '--offline';
-  final process = await Process.start('python3', [
-    '-B',
-    'account_cluster.py',
-    File(offline ? args.last : args.single).absolute.path,
-  ]);
+  final soak = args.length == 2 && args.first.startsWith('--soak=');
+  final seconds = soak ? int.tryParse(args.first.substring(7)) : null;
+  if (soak &&
+      (!Platform.isLinux ||
+          seconds == null ||
+          seconds < 60 ||
+          seconds > 14400)) {
+    throw ArgumentError('Use --soak=60..14400 with a Linux desktop Host.');
+  }
+  if (soak &&
+      [
+        'ONAGENTS_TEST_PEER_HOST',
+        'ONAGENTS_TEST_GGUF',
+        'ONAGENTS_TEST_SINGLE_DESKTOP',
+      ].any((key) => Platform.environment[key]?.isNotEmpty == true)) {
+    throw ArgumentError(
+      'Use the same three Linux Hosts and loopback inference for soak testing.',
+    );
+  }
+  final process = await Process.start(
+    'python3',
+    [
+      '-B',
+      'account_cluster.py',
+      File(offline || soak ? args.last : args.single).absolute.path,
+    ],
+    environment: soak
+        ? {
+            'ONAGENTS_TEST_SOAK': '1',
+            'ONAGENTS_TEST_POSTGREST': '1',
+            'ONAGENTS_TEST_GROUP_MEMBERS': '1',
+          }
+        : null,
+  );
   final stderrPump = process.stderr
       .transform(utf8.decoder)
       .listen(stderr.write);
@@ -143,6 +173,10 @@ Future<void> main(List<String> args) async {
     final remote = 'remote/${atB.id}';
     final opened = await a.read(remote);
     check(opened.remoteAgent.name == renamed.name, 'missing remote profile');
+    if (soak) {
+      await exerciseSoak(a, b, c, atA, atB, control, seconds!);
+      return;
+    }
     if (offline) {
       await exerciseOfflineDelivery(a, b, atA, atB, control);
       return;

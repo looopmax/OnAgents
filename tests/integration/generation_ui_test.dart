@@ -109,9 +109,11 @@ void main() {
             editTuning: true,
           ),
         );
-        final result = await ask(first, '请只回答数字，2 + 2 等于几？');
+        // The assertion checks the route after an API-to-local switch,
+        // independently of the small model's arithmetic on unrelated history.
+        final result = await ask(first, '只输出下面两个字，不加标点和解释。山茶');
         expect(result.state, ChatState.POSTED);
-        expect(result.text, contains('4'));
+        expect(result.text.trim(), '山茶');
         final tooLong = await ask(first, '字' * 1200);
         expect(tooLong.state, ChatState.REPLY_FAILED);
         expect(tooLong.text, contains('输入上限'));

@@ -41,11 +41,38 @@ class PostgrestFixture(AccountFixture):
     def _issue_access(self, user_id):
         uid = uuid.UUID(user_id)
         self.pg.psql(f"insert into auth.users (id) values ('{uid}') on conflict do nothing;")
-        return jwt.encode({
-            "sub": str(uid), "session_id": str(uuid.uuid4()), "role": "authenticated",
+        return self._access(str(uid), str(uuid.uuid4()))
+
+    def _access(self, user_id, session_id):
+        token = jwt.encode({
+            "sub": user_id, "session_id": session_id, "role": "authenticated",
             "exp": int(time.time()) + 3600, "amr": [{"method": "oauth"}],
             "app_metadata": {"provider": "github", "providers": ["github"]},
+            "jti": str(uuid.uuid4()),
         }, self._secret, algorithm="HS256")
+        self._sessions[token] = session_id
+        return token
+
+    def _renew(self, refresh):
+        # This synthetic issuer must rotate both credentials. Reusing the
+        # original signed token would cut off an otherwise healthy long run.
+        with self._lock:
+            current = self._refresh_tokens.pop(refresh, None)
+            if not current:
+                return None
+            owner, previous = current
+            user = self._users[owner]
+            session_id = self._sessions.pop(previous)
+            token = self._access(user["id"], session_id)
+            renewed = secrets.token_urlsafe(32)
+            self._tokens[token] = owner
+            self._refresh_tokens[renewed] = (owner, token)
+            self._renewed.add(session_id)
+            return {"access_token": token, "user": user, "refresh_token": renewed, "expires_in": 3600}
+
+    def renewal_count(self):
+        with self._lock:
+            return len(self._renewed)
 
     def __enter__(self):
         with ExitStack() as stack:
@@ -65,7 +92,11 @@ class PostgrestFixture(AccountFixture):
             for migration in MIGRATIONS:
                 self.pg.psql(Path(migration).read_text())
             self._secret = secrets.token_hex(32)
-            self._service = jwt.encode({"role": "service_role", "exp": int(time.time()) + 3600},
+            self._sessions = {}
+            self._renewed = set()
+            # The local coordinator is a subprocess scoped to this fixture.
+            service_lifetime = 5 * 3600 if os.environ.get("ONAGENTS_TEST_SOAK") == "1" else 3600
+            self._service = jwt.encode({"role": "service_role", "exp": int(time.time()) + service_lifetime},
                                        self._secret, algorithm="HS256")
             self._rest = pick_free_port()
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LD_LIBRARY_PATH")}
@@ -150,15 +181,18 @@ class PostgrestFixture(AccountFixture):
                     return self.reply(403, {})
                 bearer = self.headers.get("Authorization", "")
                 if target.path == "/auth/v1/user" and self.command == "GET":
-                    owner = fx._tokens.get(bearer.removeprefix("Bearer "))
+                    token = bearer.removeprefix("Bearer ")
+                    owner = fx._tokens.get(token)
+                    if owner:
+                        try:
+                            jwt.decode(token, fx._secret, algorithms=["HS256"])
+                        except jwt.InvalidTokenError:
+                            return self.reply(401, {})
                     return self.reply(200, fx._users[owner]) if owner else self.reply(401, {})
                 if self.path == "/auth/v1/token?grant_type=refresh_token" and self.command == "POST":
-                    item = fx._refresh_tokens.get(body.get("refresh_token"))
-                    if not item:
-                        return self.reply(401, {})
-                    owner, token = item
-                    return self.reply(200, {"access_token": token, "user": fx._users[owner],
-                                            "refresh_token": body["refresh_token"], "expires_in": 3600})
+                    refresh = body.get("refresh_token")
+                    renewed = fx._renew(refresh) if isinstance(refresh, str) else None
+                    return self.reply(200, renewed) if renewed else self.reply(401, {})
                 if fx._audit and key == ANON_KEY:
                     fx._audit.observe(self.command, self.path, body)
                 headers = {k: self.headers[k] for k in ("Authorization", "Prefer", "Content-Type", "Accept")
