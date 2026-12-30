@@ -1,6 +1,6 @@
 # OnAgents Global Coordinator (`apps/coordinator`)
 
-中心化全局群协调器：TypeScript 实现，运行于 **Supabase Edge Functions（Deno 托管运行时）**，所有共享状态持久化在 **Supabase Postgres**。设备上的 Rust Host 只负责执行 Harness（Agent Loop）与设备间 P2P 互联（UDP 打洞 + QUIC mTLS），不承担群状态的权威写入。
+本目录保留 Supabase Edge Function v4 的 TypeScript 服务和兼容测试。下面的任务、群组、持久化信封及会话接口描述旧版。`0.6.0+26` 已移除桌面云任务执行器，私聊、群协作和会话接续由各设备的 Harness 处理，参见[当前传输路径](../../docs/supabase-account.md)。请勿用本页历史示例向线上提交任务。生产目前为 `0009`，旧版仍可写入。候选 `0010` 位于[待部署目录](../../supabase/pending/README.md)，只在隔离库验证。
 
 ## 架构与一致性模型
 
