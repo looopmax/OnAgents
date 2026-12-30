@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">81</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">50</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">30</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">57</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">81</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">49</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">31</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">57</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -1806,13 +1806,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="SHIP-05" data-stage="7" data-base="open" data-view="open" data-label="待办">
+<article class="task" data-id="SHIP-05" data-stage="7" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-SHIP-05"></label>
   <details>
-    <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-SHIP-05">完善数据库迁移与回滚</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>工作区升级至 v7。v1 到 v6 在迁移前备份，v6 的授权与队列保持不变。Linux 更新工具识别 v5 和 v6 签名历史，拒绝启动与当前工作区不兼容的回滚。真实旧包中断与恢复演练进行中。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
-      <div class="sources"><span class="id">SHIP-05</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>已用 +20 和 +21 的 Linux 发行包生成工作区，验证写入 WAL 后强制退出、备份完成后中断、+22 迁移重试、旧程序拒开新库和离线还原。核对两版群成果、任务、身份、草稿、授权与模型未重复调用。设备物理断电和存储异常仍待验证。</p><p><b>验收</b>在旧版实际工作区演练升级、断电和备份恢复。核对身份、会话、授权与成果版本。</p>
+      <div class="sources"><span class="id">SHIP-05</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/release.md#linux-工作区升级演练">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
