@@ -1,6 +1,7 @@
 //! A lossless task history lives in SQLite. This expendable projection is
 //! only the context for the next turn. It never contains capabilities.
 #![forbid(unsafe_code)]
+pub mod facts;
 use serde::{Deserialize, Serialize};
 
 const RECENT_PAIRS: usize = 3;

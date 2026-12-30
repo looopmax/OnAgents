@@ -76,7 +76,12 @@ class WorkspaceController extends ChangeNotifier {
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
-  final _retries = <String, ({String text, String target, String id})>{};
+  final _retries =
+      <
+        String,
+        ({String text, String target, String id, FactSelection? facts})
+      >{};
+  FactSelection? _selectedFacts;
   Future<void> _draftQueue = Future.value();
   String selected = '';
   String error = '';
@@ -584,6 +589,18 @@ class WorkspaceController extends ChangeNotifier {
       final boundary = next.messages.first.sequence;
       older.addAll(book.messages.where((m) => m.sequence < boundary));
     }
+    final choice = _selectedFacts;
+    if (choice != null &&
+        (book.thread != next.thread ||
+            next.facts.revision != choice.revision ||
+            next.facts.recipient.binding != choice.recipient ||
+            next.agents
+                    .where((a) => 'agent/${a.id}' == next.thread)
+                    .firstOrNull
+                    ?.revision !=
+                choice.agentRevision)) {
+      _selectedFacts = null;
+    }
     book = next;
     loaded = true;
     if (older.isEmpty) hasMore = next.hasMore;
@@ -786,6 +803,7 @@ class WorkspaceController extends ChangeNotifier {
     if (_disposed || !online) return;
     final generation = ++_generation;
     final previous = flushDraft();
+    if (thread != selected) _selectedFacts = null;
     selected = thread;
     reading = true;
     error = '';
@@ -1037,6 +1055,103 @@ class WorkspaceController extends ChangeNotifier {
     ),
   );
 
+  FactBook? get privateFacts =>
+      online &&
+          selected == book.thread &&
+          agent != null &&
+          book.hasFacts() &&
+          book.facts.hasRecipient() &&
+          book.facts.recipient.binding.isNotEmpty &&
+          book.facts.revision > 0
+      ? book.facts
+      : null;
+
+  List<SavedFact> get selectedFacts =>
+      privateFacts?.entries
+          .where((f) => _selectedFacts?.ids.contains(f.id) == true)
+          .toList() ??
+      const [];
+
+  bool chooseFacts(
+    String thread,
+    FactBook displayed,
+    int agentRevision,
+    Set<int> ids,
+  ) {
+    final current = privateFacts;
+    if (!ready ||
+        thread != selected ||
+        current == null ||
+        current.revision != displayed.revision ||
+        current.recipient.binding != displayed.recipient.binding ||
+        agent?.revision != agentRevision ||
+        ids.length > 3 ||
+        !ids.every((id) => current.entries.any((f) => f.id == id))) {
+      return false;
+    }
+    _selectedFacts = ids.isEmpty
+        ? null
+        : FactSelection(
+            revision: displayed.revision,
+            agentRevision: agentRevision,
+            recipient: displayed.recipient.binding,
+            ids: ids.toList()..sort(),
+          );
+    _notify();
+    return true;
+  }
+
+  void clearFacts() {
+    _selectedFacts = null;
+    _notify();
+  }
+
+  Future<ChatMessage?> readFactSource(
+    String thread,
+    int revision,
+    int source,
+  ) async {
+    if (selected != thread || privateFacts?.revision != revision || !ready) {
+      return null;
+    }
+    final snapshot = await client.request(
+      ConversationCommand(
+        action: ConversationAction.SOURCE_FACT,
+        thread: thread,
+        fact: FactEdit(revision: revision, source: source),
+      ),
+    );
+    if (_disposed ||
+        selected != thread ||
+        privateFacts?.revision != revision ||
+        snapshot.facts.revision != revision ||
+        !snapshot.facts.hasOriginal() ||
+        snapshot.facts.original.sequence != source) {
+      return null;
+    }
+    return snapshot.facts.original;
+  }
+
+  Future<bool> changeFact(
+    String thread,
+    FactEdit edit, {
+    bool remove = false,
+  }) async {
+    if (thread != selected ||
+        privateFacts?.revision != edit.revision ||
+        generating) {
+      return false;
+    }
+    final cmd = ConversationCommand(
+      action: remove
+          ? ConversationAction.REMOVE_FACT
+          : ConversationAction.SAVE_FACT,
+      thread: thread,
+      fact: edit,
+    );
+    return _change(() => client.request(cmd));
+  }
+
   Future<bool> send(String text, {String target = ''}) async {
     if (goalActive || (isRemote && !remoteOnline)) return false;
     if (group != null &&
@@ -1045,16 +1160,34 @@ class WorkspaceController extends ChangeNotifier {
     }
     final thread = selected;
     final last = _retries[thread];
-    final id = last != null && last.text == text && last.target == target
+    final selection = _selectedFacts;
+    if (selection != null &&
+        (privateFacts == null ||
+            selection.revision != privateFacts!.revision ||
+            selection.agentRevision != agent?.revision ||
+            selection.recipient != privateFacts!.recipient.binding)) {
+      error = '本次选择的记忆已变更，请重新核对。';
+      _notify();
+      return false;
+    }
+    final id =
+        last != null &&
+            last.text == text &&
+            last.target == target &&
+            last.facts == selection
         ? last.id
         : client.newId();
-    _retries[thread] = (text: text, target: target, id: id);
+    _retries[thread] = (text: text, target: target, id: id, facts: selection);
     final ok = await _change(
-      () => client.send(thread, text, target: target, id: id),
+      () => client.send(thread, text, target: target, id: id, facts: selection),
     );
     if (ok) {
       _retries.remove(thread);
       _drafts.remove(thread);
+      if (identical(selection, _selectedFacts) && selection != null) {
+        _selectedFacts = null;
+        _notify();
+      }
       // Acknowledgement of a retried send may follow a draft save that
       // raced the original response. Clear only the acknowledged draft.
       if (book.thread == thread && book.draft.trim() == text) {

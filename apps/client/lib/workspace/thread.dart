@@ -11,6 +11,7 @@ import 'controller.dart';
 import 'goal_panel.dart';
 import 'goal_result.dart';
 import 'group_activity.dart';
+import 'private_facts.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({
@@ -685,6 +686,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (state.selectedFacts.isNotEmpty) FactSummary(state),
                 Focus(
                   onKeyEvent: _key,
                   child: TextField(
@@ -774,6 +776,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                               ),
                               label: const Text('任务与记录'),
                             ),
+                          if (state.privateFacts != null) FactButton(state),
                           if (group != null &&
                               group.agentIds.length >= 2 &&
                               !group.archived) ...[

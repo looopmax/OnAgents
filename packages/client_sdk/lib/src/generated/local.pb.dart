@@ -4964,6 +4964,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     TaskSyncPolicy? taskSync,
     $core.bool? confirmTaskUpload,
     $core.String? copyReviewId,
+    FactEdit? fact,
+    FactSelection? factSelection,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -4990,6 +4992,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (taskSync != null) result.taskSync = taskSync;
     if (confirmTaskUpload != null) result.confirmTaskUpload = confirmTaskUpload;
     if (copyReviewId != null) result.copyReviewId = copyReviewId;
+    if (fact != null) result.fact = fact;
+    if (factSelection != null) result.factSelection = factSelection;
     return result;
   }
 
@@ -5043,6 +5047,10 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: TaskSyncPolicy.create)
     ..aOB(23, _omitFieldNames ? '' : 'confirmTaskUpload')
     ..aOS(24, _omitFieldNames ? '' : 'copyReviewId')
+    ..aOM<FactEdit>(25, _omitFieldNames ? '' : 'fact',
+        subBuilder: FactEdit.create)
+    ..aOM<FactSelection>(26, _omitFieldNames ? '' : 'factSelection',
+        subBuilder: FactSelection.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5298,6 +5306,28 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasCopyReviewId() => $_has(23);
   @$pb.TagNumber(24)
   void clearCopyReviewId() => $_clearField(24);
+
+  @$pb.TagNumber(25)
+  FactEdit get fact => $_getN(24);
+  @$pb.TagNumber(25)
+  set fact(FactEdit value) => $_setField(25, value);
+  @$pb.TagNumber(25)
+  $core.bool hasFact() => $_has(24);
+  @$pb.TagNumber(25)
+  void clearFact() => $_clearField(25);
+  @$pb.TagNumber(25)
+  FactEdit ensureFact() => $_ensure(24);
+
+  @$pb.TagNumber(26)
+  FactSelection get factSelection => $_getN(25);
+  @$pb.TagNumber(26)
+  set factSelection(FactSelection value) => $_setField(26, value);
+  @$pb.TagNumber(26)
+  $core.bool hasFactSelection() => $_has(25);
+  @$pb.TagNumber(26)
+  void clearFactSelection() => $_clearField(26);
+  @$pb.TagNumber(26)
+  FactSelection ensureFactSelection() => $_ensure(25);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -5518,6 +5548,446 @@ class TaskSyncPolicy extends $pb.GeneratedMessage {
   void clearEnabled() => $_clearField(3);
 }
 
+class FactEdit extends $pb.GeneratedMessage {
+  factory FactEdit({
+    $core.int? revision,
+    $core.int? id,
+    $core.int? source,
+    FactKind? kind,
+    $core.String? title,
+    $core.String? text,
+  }) {
+    final result = create();
+    if (revision != null) result.revision = revision;
+    if (id != null) result.id = id;
+    if (source != null) result.source = source;
+    if (kind != null) result.kind = kind;
+    if (title != null) result.title = title;
+    if (text != null) result.text = text;
+    return result;
+  }
+
+  FactEdit._();
+
+  factory FactEdit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory FactEdit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'FactEdit',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'id', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'source', fieldType: $pb.PbFieldType.OU3)
+    ..aE<FactKind>(4, _omitFieldNames ? '' : 'kind',
+        enumValues: FactKind.values)
+    ..aOS(5, _omitFieldNames ? '' : 'title')
+    ..aOS(6, _omitFieldNames ? '' : 'text')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactEdit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactEdit copyWith(void Function(FactEdit) updates) =>
+      super.copyWith((message) => updates(message as FactEdit)) as FactEdit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static FactEdit create() => FactEdit._();
+  @$core.override
+  FactEdit createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static FactEdit getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FactEdit>(create);
+  static FactEdit? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get revision => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set revision($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get id => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set id($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get source => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set source($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSource() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSource() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  FactKind get kind => $_getN(3);
+  @$pb.TagNumber(4)
+  set kind(FactKind value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKind() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKind() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get title => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set title($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTitle() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTitle() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get text => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set text($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasText() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearText() => $_clearField(6);
+}
+
+class SavedFact extends $pb.GeneratedMessage {
+  factory SavedFact({
+    $core.int? id,
+    $core.int? source,
+    $core.int? sourceCreated,
+    $core.int? updated,
+    FactKind? kind,
+    $core.String? title,
+    $core.String? text,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (source != null) result.source = source;
+    if (sourceCreated != null) result.sourceCreated = sourceCreated;
+    if (updated != null) result.updated = updated;
+    if (kind != null) result.kind = kind;
+    if (title != null) result.title = title;
+    if (text != null) result.text = text;
+    return result;
+  }
+
+  SavedFact._();
+
+  factory SavedFact.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SavedFact.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SavedFact',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'id', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'source', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'sourceCreated',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'updated', fieldType: $pb.PbFieldType.OU3)
+    ..aE<FactKind>(5, _omitFieldNames ? '' : 'kind',
+        enumValues: FactKind.values)
+    ..aOS(6, _omitFieldNames ? '' : 'title')
+    ..aOS(7, _omitFieldNames ? '' : 'text')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SavedFact clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SavedFact copyWith(void Function(SavedFact) updates) =>
+      super.copyWith((message) => updates(message as SavedFact)) as SavedFact;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SavedFact create() => SavedFact._();
+  @$core.override
+  SavedFact createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SavedFact getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SavedFact>(create);
+  static SavedFact? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get id => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set id($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get source => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set source($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSource() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSource() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get sourceCreated => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set sourceCreated($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSourceCreated() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSourceCreated() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get updated => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set updated($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasUpdated() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearUpdated() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  FactKind get kind => $_getN(4);
+  @$pb.TagNumber(5)
+  set kind(FactKind value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasKind() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearKind() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get title => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set title($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTitle() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTitle() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get text => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set text($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasText() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearText() => $_clearField(7);
+}
+
+class FactSelection extends $pb.GeneratedMessage {
+  factory FactSelection({
+    $core.int? revision,
+    $core.Iterable<$core.int>? ids,
+    $core.String? recipient,
+    $core.int? agentRevision,
+  }) {
+    final result = create();
+    if (revision != null) result.revision = revision;
+    if (ids != null) result.ids.addAll(ids);
+    if (recipient != null) result.recipient = recipient;
+    if (agentRevision != null) result.agentRevision = agentRevision;
+    return result;
+  }
+
+  FactSelection._();
+
+  factory FactSelection.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory FactSelection.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'FactSelection',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..p<$core.int>(2, _omitFieldNames ? '' : 'ids', $pb.PbFieldType.KU3)
+    ..aOS(3, _omitFieldNames ? '' : 'recipient')
+    ..aI(4, _omitFieldNames ? '' : 'agentRevision',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactSelection clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactSelection copyWith(void Function(FactSelection) updates) =>
+      super.copyWith((message) => updates(message as FactSelection))
+          as FactSelection;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static FactSelection create() => FactSelection._();
+  @$core.override
+  FactSelection createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static FactSelection getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<FactSelection>(create);
+  static FactSelection? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get revision => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set revision($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.int> get ids => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get recipient => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set recipient($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRecipient() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRecipient() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get agentRevision => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set agentRevision($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAgentRevision() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAgentRevision() => $_clearField(4);
+}
+
+class FactBook extends $pb.GeneratedMessage {
+  factory FactBook({
+    $core.int? revision,
+    $core.Iterable<SavedFact>? entries,
+    $core.Iterable<SavedFact>? suggestions,
+    ChatMessage? original,
+    TaskRecipient? recipient,
+    $core.int? excludedThrough,
+  }) {
+    final result = create();
+    if (revision != null) result.revision = revision;
+    if (entries != null) result.entries.addAll(entries);
+    if (suggestions != null) result.suggestions.addAll(suggestions);
+    if (original != null) result.original = original;
+    if (recipient != null) result.recipient = recipient;
+    if (excludedThrough != null) result.excludedThrough = excludedThrough;
+    return result;
+  }
+
+  FactBook._();
+
+  factory FactBook.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory FactBook.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'FactBook',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<SavedFact>(2, _omitFieldNames ? '' : 'entries',
+        subBuilder: SavedFact.create)
+    ..pPM<SavedFact>(3, _omitFieldNames ? '' : 'suggestions',
+        subBuilder: SavedFact.create)
+    ..aOM<ChatMessage>(4, _omitFieldNames ? '' : 'original',
+        subBuilder: ChatMessage.create)
+    ..aOM<TaskRecipient>(5, _omitFieldNames ? '' : 'recipient',
+        subBuilder: TaskRecipient.create)
+    ..aI(6, _omitFieldNames ? '' : 'excludedThrough',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactBook clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FactBook copyWith(void Function(FactBook) updates) =>
+      super.copyWith((message) => updates(message as FactBook)) as FactBook;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static FactBook create() => FactBook._();
+  @$core.override
+  FactBook createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static FactBook getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FactBook>(create);
+  static FactBook? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get revision => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set revision($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<SavedFact> get entries => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<SavedFact> get suggestions => $_getList(2);
+
+  @$pb.TagNumber(4)
+  ChatMessage get original => $_getN(3);
+  @$pb.TagNumber(4)
+  set original(ChatMessage value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasOriginal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearOriginal() => $_clearField(4);
+  @$pb.TagNumber(4)
+  ChatMessage ensureOriginal() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  TaskRecipient get recipient => $_getN(4);
+  @$pb.TagNumber(5)
+  set recipient(TaskRecipient value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRecipient() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRecipient() => $_clearField(5);
+  @$pb.TagNumber(5)
+  TaskRecipient ensureRecipient() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  $core.int get excludedThrough => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set excludedThrough($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExcludedThrough() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExcludedThrough() => $_clearField(6);
+}
+
 class ChatMessage extends $pb.GeneratedMessage {
   factory ChatMessage({
     $core.int? sequence,
@@ -5712,6 +6182,7 @@ class ConversationView extends $pb.GeneratedMessage {
     GroupTransfer? transfer,
     TaskSyncPolicy? taskSync,
     TaskCopyReview? taskCopies,
+    FactBook? facts,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -5747,6 +6218,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (transfer != null) result.transfer = transfer;
     if (taskSync != null) result.taskSync = taskSync;
     if (taskCopies != null) result.taskCopies = taskCopies;
+    if (facts != null) result.facts = facts;
     return result;
   }
 
@@ -5811,6 +6283,8 @@ class ConversationView extends $pb.GeneratedMessage {
         subBuilder: TaskSyncPolicy.create)
     ..aOM<TaskCopyReview>(27, _omitFieldNames ? '' : 'taskCopies',
         subBuilder: TaskCopyReview.create)
+    ..aOM<FactBook>(28, _omitFieldNames ? '' : 'facts',
+        subBuilder: FactBook.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6064,6 +6538,17 @@ class ConversationView extends $pb.GeneratedMessage {
   void clearTaskCopies() => $_clearField(27);
   @$pb.TagNumber(27)
   TaskCopyReview ensureTaskCopies() => $_ensure(26);
+
+  @$pb.TagNumber(28)
+  FactBook get facts => $_getN(27);
+  @$pb.TagNumber(28)
+  set facts(FactBook value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasFacts() => $_has(27);
+  @$pb.TagNumber(28)
+  void clearFacts() => $_clearField(28);
+  @$pb.TagNumber(28)
+  FactBook ensureFacts() => $_ensure(27);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

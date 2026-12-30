@@ -66,12 +66,14 @@ class ConversationClient {
     String text, {
     String target = '',
     required String id,
+    FactSelection? facts,
   }) => request(
     ConversationCommand(
       action: ConversationAction.SEND_CHAT,
       thread: thread,
       text: text,
       target: target,
+      factSelection: facts,
     ),
     id: id,
   );

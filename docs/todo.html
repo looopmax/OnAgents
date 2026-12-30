@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-edition="2026-12-30-23">
+<html lang="zh-CN" data-edition="2026-12-30-24">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -349,7 +349,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     <button class="mobile interactive" id="close-menu" type="button" aria-label="关闭导航"><svg aria-hidden="true" class="icon"><use href="#i-close"/></svg></button>
   </div>
   <nav aria-label="按模块筛选，数字为未完成项数">
-<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">77</span></a>
+<a class="nav-link" data-module="all" href="#list" aria-current="true"><svg aria-hidden="true" class="icon"><use href="#i-all"/></svg><span>全部模块</span><span class="counter">73</span></a>
 <h2><span>P0</span>核心协作</h2>
 <a class="nav-link" data-module="auth" href="#auth" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-auth"/></svg><span>GitHub 登录</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="host" href="#host" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-host"/></svg><span>设备与 Host</span><span class="counter">3</span></a>
@@ -357,7 +357,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <a class="nav-link" data-module="bound" href="#bound" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-bound"/></svg><span>云端与本地数据边界</span><span class="counter">2</span></a>
 <h2><span>P1</span>运行与网络</h2>
 <a class="nav-link" data-module="run" href="#run" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-run"/></svg><span>Harness 与执行循环</span><span class="counter">6</span></a>
-<a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">7</span></a>
+<a class="nav-link" data-module="mem" href="#mem" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg><span>会话与记忆</span><span class="counter">3</span></a>
 <a class="nav-link" data-module="tool" href="#tool" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-tool"/></svg><span>工具与授权</span><span class="counter">7</span></a>
 <a class="nav-link" data-module="model" href="#model" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-model"/></svg><span>模型管理</span><span class="counter">6</span></a>
 <a class="nav-link" data-module="net" href="#net" aria-current="false"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg><span>P2P 与跨网连接</span><span class="counter">7</span></a>
@@ -423,7 +423,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </section>
-  <noscript><p>共 138 项，77 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
+  <noscript><p>共 138 项，73 项未完成。展开标题可以查看验收条件。启用 JavaScript 后可筛选、保存进度和导出副本。</p></noscript>
   <div id="list" tabindex="-1"></div>
   <div class="tools interactive">
     <div class="controls">
@@ -441,7 +441,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
         </select><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg>
       </div>
     </div>
-    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">77</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">43</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">33</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">61</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
+    <div class="tabs" aria-label="按进度筛选" role="group"><button type="button" data-state="pending" aria-pressed="true">未完成<span class="counter">73</span></button><button type="button" data-state="open" aria-pressed="false">待办<span class="counter">39</span></button><button type="button" data-state="verify" aria-pressed="false">待验证<span class="counter">33</span></button><button type="button" data-state="hold" aria-pressed="false">受阻<span class="counter">1</span></button><button type="button" data-state="done" aria-pressed="false">已完成<span class="counter">65</span></button><button type="button" data-state="all" aria-pressed="false">全部<span class="counter">138</span></button></div>
     <div class="context" hidden><span id="context-label"></span><button class="link" type="button" id="reset">清除筛选</button></div>
     <span class="sr" id="report" aria-live="polite"></span>
   </div>
@@ -1025,15 +1025,15 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-mem"/></svg></span>
   <div class="section-title"><h2 id="heading-mem"><span class="module-name">会话与记忆</span><span class="priority p1">P1</span></h2><p class="desc">让历史可追溯、可管理，同时保留私聊、群组和账号之间的边界。</p></div>
-  <div class="section-numbers"><span><span class="counter">3 / 10</span><span class="suffix"> 已完成</span></span><progress value="3" max="10" aria-label="会话与记忆已完成"></progress></div>
+  <div class="section-numbers"><span><span class="counter">7 / 10</span><span class="suffix"> 已完成</span></span><progress value="7" max="10" aria-label="会话与记忆已完成"></progress></div>
 </header>
-<article class="task" data-id="MEM-01" data-stage="5" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-MEM-01"></label>
+<article class="task" data-id="MEM-01" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MEM-01" checked></label>
   <details>
-    <summary><span class="topic" id="t-MEM-01">建立可追溯的长期记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MEM-01">建立可追溯的长期记忆</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>保存经确认的事实、出处、时间和适用范围。压缩后仍能回到原始消息核对内容。</p>
-      <div class="sources"><span class="id">MEM-01</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>确认后在本机保存分类、内容、来源消息序号和时间。较早页面的原文可以在重启后按实际编号重新查看。</p><p><b>验收</b>保存经确认的事实、出处、时间和适用范围。压缩后仍能回到原始消息核对内容。</p>
+      <div class="sources"><span class="id">MEM-01</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/memory.md#facts">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1047,23 +1047,23 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="MEM-03" data-stage="5" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-MEM-03"></label>
+<article class="task" data-id="MEM-03" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MEM-03" checked></label>
   <details>
-    <summary><span class="topic" id="t-MEM-03">自动提取和修正重要事实</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MEM-03">自动提取和修正重要事实</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>识别偏好、决策和未完成事项。出现冲突时要求确认，不替换用户固定的记忆。</p>
-      <div class="sources"><span class="id">MEM-03</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>按本机明确措辞规则提出偏好、决定或待办建议。待确认前不写入。同名或同来源拒绝自动覆盖，修正需要核对原文。</p><p><b>验收</b>识别偏好、决策和未完成事项。出现冲突时要求确认，不替换用户固定的记忆。</p>
+      <div class="sources"><span class="id">MEM-03</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/memory.md#facts">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
-<article class="task" data-id="MEM-04" data-stage="5" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-MEM-04"></label>
+<article class="task" data-id="MEM-04" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MEM-04" checked></label>
   <details>
-    <summary><span class="topic" id="t-MEM-04">隔离每个智能体的记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MEM-04">隔离每个智能体的记忆</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>指定一位智能体记住一条事实，切换成员或账号后无法从未授权上下文中检索它。</p>
-      <div class="sources"><span class="id">MEM-04</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>仅限当前账号和本机智能体私聊。已验证同名成员、不同账号、过期接收方与切换智能体后清除选择，不将记忆附到普通草稿。</p><p><b>验收</b>指定一位智能体记住一条事实，切换成员或账号后无法从未授权上下文中检索它。</p>
+      <div class="sources"><span class="id">MEM-04</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/memory.md#facts">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>
@@ -1097,13 +1097,13 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
     </div>
   </details>
 </article>
-<article class="task" data-id="MEM-08" data-stage="5" data-base="open" data-view="open" data-label="待办">
-  <label><input type="checkbox" aria-labelledby="t-MEM-08"></label>
+<article class="task" data-id="MEM-08" data-stage="5" data-base="done" data-view="done" data-label="已完成">
+  <label><input type="checkbox" aria-labelledby="t-MEM-08" checked></label>
   <details>
-    <summary><span class="topic" id="t-MEM-08">查看、修改和删除记忆</span><span class="status">待办</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-MEM-08">查看、修改和删除记忆</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>验收</b>用户能查看来源、纠正内容或删除。删除后摘要、检索索引和后续提示不再使用旧信息。</p>
-      <div class="sources"><span class="id">MEM-08</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/memory.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
+      <p><b>现状</b>已验证修改与移除后不把旧值带入后续推理。原消息仍可查看，系统备份及已交付给模型的副本另计。</p><p><b>验收</b>用户能查看来源、纠正内容或删除。删除后摘要、检索索引和后续提示不再使用旧信息。</p>
+      <div class="sources"><span class="id">MEM-08</span><span>阶段 5 · Harness 能力增强</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/memory.md#facts">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
 </article>

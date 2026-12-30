@@ -71,6 +71,7 @@ class _ChatLink extends MemoryLink {
   bool supportsControllers = false;
   bool supportsTransfer = false;
   GroupTransfer? transfer;
+  FactBook? facts;
   TaskSyncPolicy? syncPolicy;
   TaskCopyReview? copies;
   final copyCommands = <ConversationCommand>[];
@@ -273,6 +274,7 @@ class _ChatLink extends MemoryLink {
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
       supportsGroupTransfer: supportsTransfer,
+      facts: thread == 'agent/one' ? facts : null,
       taskSync: syncPolicy,
       taskCopies: copies,
       transfer: thread == _shared ? transfer : null,
@@ -353,6 +355,89 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  for (final size in [
+    const Size(320, 640),
+    const Size(568, 320),
+    const Size(1290, 840),
+  ]) {
+    testWidgets(
+      'private facts are previewed once and scoped to the active agent on $size',
+      (t) async {
+        final link = _ChatLink()
+          ..facts = FactBook(
+            revision: 3,
+            recipient: TaskRecipient(
+              binding: 'f' * 64,
+              label: 'https://model.example.test',
+              external: true,
+            ),
+            entries: List.generate(
+              4,
+              (i) => SavedFact(
+                id: 10 + i,
+                source: 1 + i,
+                sourceCreated: 100,
+                title: '排版要求 $i',
+                text: '只在选择后使用的内容 $i',
+              ),
+            ),
+          );
+        await _start(t, link, size: size);
+        await _tap(t, find.byKey(const ValueKey('private-facts')));
+        expect(find.textContaining('model.example.test'), findsOneWidget);
+        for (final id in [10, 11, 12]) {
+          await _tap(t, find.byKey(ValueKey('pick-fact-$id')));
+        }
+        expect(
+          t
+              .widget<Checkbox>(find.byKey(const ValueKey('pick-fact-13')))
+              .onChanged,
+          isNull,
+        );
+        await _tap(t, find.text('本次使用 3 条'));
+        expect(find.byTooltip('清空本次记忆'), findsOneWidget);
+        await t.enterText(_input, '简短回复');
+        await t.pumpAndSettle();
+        await _tap(t, find.byTooltip('发送消息'));
+        expect(link.sent.single.conversation.factSelection.ids, [10, 11, 12]);
+        expect(link.sent.single.conversation.factSelection.recipient, 'f' * 64);
+        expect(link.sent.single.conversation.text, '简短回复');
+        expect(find.byTooltip('清空本次记忆'), findsNothing);
+        await t.enterText(_input, '下一条消息');
+        await t.pumpAndSettle();
+        await _tap(t, find.byTooltip('发送消息'));
+        expect(link.sent.last.conversation.hasFactSelection(), isFalse);
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+  }
+  testWidgets(
+    'switching members drops private selections and preserves just the plain draft',
+    (t) async {
+      final link = _ChatLink()
+        ..facts = FactBook(
+          revision: 2,
+          recipient: TaskRecipient(binding: 'f' * 64, label: '本机模型'),
+          entries: [SavedFact(id: 7, source: 5, title: '偏好', text: '不要写入草稿')],
+        );
+      await _start(t, link);
+      await _tap(t, find.byKey(const ValueKey('private-facts')));
+      await _tap(t, find.byKey(const ValueKey('pick-fact-7')));
+      await _tap(t, find.text('本次使用 1 条'));
+      await t.enterText(_input, '尚未发出的草稿');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('小芽').first);
+      expect(find.byKey(const ValueKey('private-facts')), findsNothing);
+      expect(find.byTooltip('清空本次记忆'), findsNothing);
+      expect(link.drafts['agent/one'], '尚未发出的草稿');
+      await _tap(t, find.text('阿墨').first);
+      expect(find.byTooltip('清空本次记忆'), findsNothing);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
   testWidgets('a relayed group reply uses the local Agent portrait', (t) async {
     final link = _withSharedGroup(count: 2);
     link.agents.first.member.avatar = 2;

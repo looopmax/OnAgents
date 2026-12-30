@@ -176,7 +176,46 @@ impl Request {
                 expected.allow_files = op.allow_files;
                 expected.skip_questions = op.skip_questions;
             }
+            ConversationAction::SourceFact
+            | ConversationAction::SaveFact
+            | ConversationAction::RemoveFact => {
+                let edit = op.fact.as_ref().ok_or("缺少记忆操作。")?;
+                let shape = match op.action() {
+                    ConversationAction::SourceFact => {
+                        edit.source != 0
+                            && edit.id == 0
+                            && edit.title.is_empty()
+                            && edit.text.is_empty()
+                            && edit.kind == 0
+                    }
+                    ConversationAction::RemoveFact => {
+                        edit.id != 0
+                            && edit.source == 0
+                            && edit.title.is_empty()
+                            && edit.text.is_empty()
+                            && edit.kind == 0
+                    }
+                    _ => edit.source != 0 && !edit.title.is_empty() && !edit.text.is_empty(),
+                };
+                if !op.thread.starts_with("agent/") || edit.revision == 0 || !shape {
+                    return Err("请重新确认记忆的来源和用途。".into());
+                }
+                expected.fact.clone_from(&op.fact);
+            }
             ConversationAction::SendChat => {
+                if let Some(selection) = &op.fact_selection {
+                    if !op.thread.starts_with("agent/")
+                        || selection.revision == 0
+                        || selection.agent_revision == 0
+                        || selection.recipient.len() != 64
+                        || !selection.recipient.bytes().all(|b| b.is_ascii_hexdigit())
+                        || !(1..=3).contains(&selection.ids.len())
+                        || selection.ids.contains(&0)
+                    {
+                        return Err("请重新选择本次私聊使用的记忆。".into());
+                    }
+                    expected.fact_selection.clone_from(&op.fact_selection);
+                }
                 expected.text.clone_from(&op.text);
                 expected.target.clone_from(&op.target);
             }
@@ -288,6 +327,67 @@ mod tests {
         cmd.conversation = None;
         cmd.set_operation(Operation::Start);
         assert!(parse(&cmd).inspection().is_err());
+    }
+
+    #[test]
+    fn private_facts_are_never_group_input_or_background_draft_data() {
+        use onagents_core::wire::{FactEdit, FactSelection};
+        let accepts = |op: &ConversationCommand| {
+            let cmd = Command {
+                version: PROTOCOL_VERSION,
+                command_id: "local".into(),
+                operation: Operation::Conversation.into(),
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            Request::decode(&cmd.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok()
+        };
+        let mut op = ConversationCommand {
+            thread: "agent/one".into(),
+            owner: "owner".into(),
+            action: ConversationAction::SendChat.into(),
+            text: "one reply".into(),
+            fact_selection: Some(FactSelection {
+                revision: 1,
+                agent_revision: 1,
+                recipient: "a".repeat(64),
+                ids: vec![4],
+            }),
+            ..Default::default()
+        };
+        assert!(accepts(&op));
+        for thread in ["group/one", "remote/one", ""] {
+            op.thread = thread.into();
+            assert!(!accepts(&op));
+        }
+        op.thread = "agent/one".into();
+        op.set_action(ConversationAction::SaveDraft);
+        assert!(!accepts(&op));
+        op.text.clear();
+        op.set_action(ConversationAction::SourceFact);
+        op.fact = Some(FactEdit {
+            revision: 1,
+            source: 3,
+            ..Default::default()
+        });
+        assert!(!accepts(&op));
+        op.fact_selection = None;
+        assert!(accepts(&op));
+        op.fact.as_mut().unwrap().text = "extra content".into();
+        assert!(!accepts(&op));
+        op.set_action(ConversationAction::RemoveFact);
+        assert!(!accepts(&op));
+        op.fact = Some(FactEdit {
+            revision: 1,
+            id: 4,
+            ..Default::default()
+        });
+        assert!(accepts(&op));
+        op.allow_files = true;
+        assert!(!accepts(&op));
     }
 
     #[test]

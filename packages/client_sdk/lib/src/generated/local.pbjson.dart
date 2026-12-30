@@ -374,6 +374,9 @@ const ConversationAction$json = {
     {'1': 'SET_TASK_SYNC', '2': 18},
     {'1': 'CHECK_TASK_COPIES', '2': 19},
     {'1': 'DELETE_TASK_COPIES', '2': 20},
+    {'1': 'SOURCE_FACT', '2': 21},
+    {'1': 'SAVE_FACT', '2': 22},
+    {'1': 'REMOVE_FACT', '2': 23},
   ],
 };
 
@@ -386,7 +389,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'CxIYChRGRVRDSF9BR0VOVF9TRVRUSU5HUxAMEhkKFVVQREFURV9BR0VOVF9TRVRUSU5HUxANEg'
     '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
     'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxASEhUKEUNIRUNLX1RBU0tfQ09QSUVTEB'
-    'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQ=');
+    'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQSDwoLU09VUkNFX0ZBQ1QQFRINCglTQVZFX0ZBQ1QQ'
+    'FhIPCgtSRU1PVkVfRkFDVBAX');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -440,6 +444,22 @@ final $typed_data.Uint8List chatStateDescriptor = $convert.base64Decode(
     'CglDaGF0U3RhdGUSCgoGUE9TVEVEEAASDgoKR0VORVJBVElORxABEhAKDFJFUExZX0ZBSUxFRB'
     'ACEhEKDVJFUExZX1NUT1BQRUQQAxISCg5SRU1PVEVfUEVORElORxAEEg4KClBVQkxJU0hJTkcQ'
     'BQ==');
+
+@$core.Deprecated('Use factKindDescriptor instead')
+const FactKind$json = {
+  '1': 'FactKind',
+  '2': [
+    {'1': 'FACT_NOTE', '2': 0},
+    {'1': 'FACT_PREFERENCE', '2': 1},
+    {'1': 'FACT_DECISION', '2': 2},
+    {'1': 'FACT_TODO', '2': 3},
+  ],
+};
+
+/// Descriptor for `FactKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List factKindDescriptor = $convert.base64Decode(
+    'CghGYWN0S2luZBINCglGQUNUX05PVEUQABITCg9GQUNUX1BSRUZFUkVOQ0UQARIRCg1GQUNUX0'
+    'RFQ0lTSU9OEAISDQoJRkFDVF9UT0RPEAM=');
 
 @$core.Deprecated('Use goalStateDescriptor instead')
 const GoalState$json = {
@@ -2078,6 +2098,22 @@ const ConversationCommand$json = {
       '10': 'confirmTaskUpload'
     },
     {'1': 'copy_review_id', '3': 24, '4': 1, '5': 9, '10': 'copyReviewId'},
+    {
+      '1': 'fact',
+      '3': 25,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.FactEdit',
+      '10': 'fact'
+    },
+    {
+      '1': 'fact_selection',
+      '3': 26,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.FactSelection',
+      '10': 'factSelection'
+    },
   ],
   '8': [
     {'1': '_visible_through'},
@@ -2104,8 +2140,10 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'dvYWxBZGp1c3RtZW50UgphZGp1c3RtZW50EiUKDmdyb3VwX3JldmlzaW9uGBUgASgNUg1ncm91'
     'cFJldmlzaW9uEj4KCXRhc2tfc3luYxgWIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tTeW'
     '5jUG9saWN5Ugh0YXNrU3luYxIuChNjb25maXJtX3Rhc2tfdXBsb2FkGBcgASgIUhFjb25maXJt'
-    'VGFza1VwbG9hZBIkCg5jb3B5X3Jldmlld19pZBgYIAEoCVIMY29weVJldmlld0lkQhIKEF92aX'
-    'NpYmxlX3Rocm91Z2g=');
+    'VGFza1VwbG9hZBIkCg5jb3B5X3Jldmlld19pZBgYIAEoCVIMY29weVJldmlld0lkEi8KBGZhY3'
+    'QYGSABKAsyGy5vbmFnZW50cy5sb2NhbC52My5GYWN0RWRpdFIEZmFjdBJHCg5mYWN0X3NlbGVj'
+    'dGlvbhgaIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RTZWxlY3Rpb25SDWZhY3RTZWxlY3'
+    'Rpb25CEgoQX3Zpc2libGVfdGhyb3VnaA==');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -2144,6 +2182,128 @@ const TaskSyncPolicy$json = {
 final $typed_data.Uint8List taskSyncPolicyDescriptor = $convert.base64Decode(
     'Cg5UYXNrU3luY1BvbGljeRIYCgdiaW5kaW5nGAEgASgJUgdiaW5kaW5nEhoKCHJldmlzaW9uGA'
     'IgASgNUghyZXZpc2lvbhIYCgdlbmFibGVkGAMgASgIUgdlbmFibGVk');
+
+@$core.Deprecated('Use factEditDescriptor instead')
+const FactEdit$json = {
+  '1': 'FactEdit',
+  '2': [
+    {'1': 'revision', '3': 1, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'id', '3': 2, '4': 1, '5': 13, '10': 'id'},
+    {'1': 'source', '3': 3, '4': 1, '5': 13, '10': 'source'},
+    {
+      '1': 'kind',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.FactKind',
+      '10': 'kind'
+    },
+    {'1': 'title', '3': 5, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'text', '3': 6, '4': 1, '5': 9, '10': 'text'},
+  ],
+};
+
+/// Descriptor for `FactEdit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List factEditDescriptor = $convert.base64Decode(
+    'CghGYWN0RWRpdBIaCghyZXZpc2lvbhgBIAEoDVIIcmV2aXNpb24SDgoCaWQYAiABKA1SAmlkEh'
+    'YKBnNvdXJjZRgDIAEoDVIGc291cmNlEi8KBGtpbmQYBCABKA4yGy5vbmFnZW50cy5sb2NhbC52'
+    'My5GYWN0S2luZFIEa2luZBIUCgV0aXRsZRgFIAEoCVIFdGl0bGUSEgoEdGV4dBgGIAEoCVIEdG'
+    'V4dA==');
+
+@$core.Deprecated('Use savedFactDescriptor instead')
+const SavedFact$json = {
+  '1': 'SavedFact',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 13, '10': 'id'},
+    {'1': 'source', '3': 2, '4': 1, '5': 13, '10': 'source'},
+    {'1': 'source_created', '3': 3, '4': 1, '5': 13, '10': 'sourceCreated'},
+    {'1': 'updated', '3': 4, '4': 1, '5': 13, '10': 'updated'},
+    {
+      '1': 'kind',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.FactKind',
+      '10': 'kind'
+    },
+    {'1': 'title', '3': 6, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'text', '3': 7, '4': 1, '5': 9, '10': 'text'},
+  ],
+};
+
+/// Descriptor for `SavedFact`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List savedFactDescriptor = $convert.base64Decode(
+    'CglTYXZlZEZhY3QSDgoCaWQYASABKA1SAmlkEhYKBnNvdXJjZRgCIAEoDVIGc291cmNlEiUKDn'
+    'NvdXJjZV9jcmVhdGVkGAMgASgNUg1zb3VyY2VDcmVhdGVkEhgKB3VwZGF0ZWQYBCABKA1SB3Vw'
+    'ZGF0ZWQSLwoEa2luZBgFIAEoDjIbLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RLaW5kUgRraW5kEh'
+    'QKBXRpdGxlGAYgASgJUgV0aXRsZRISCgR0ZXh0GAcgASgJUgR0ZXh0');
+
+@$core.Deprecated('Use factSelectionDescriptor instead')
+const FactSelection$json = {
+  '1': 'FactSelection',
+  '2': [
+    {'1': 'revision', '3': 1, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'ids', '3': 2, '4': 3, '5': 13, '10': 'ids'},
+    {'1': 'recipient', '3': 3, '4': 1, '5': 9, '10': 'recipient'},
+    {'1': 'agent_revision', '3': 4, '4': 1, '5': 13, '10': 'agentRevision'},
+  ],
+};
+
+/// Descriptor for `FactSelection`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List factSelectionDescriptor = $convert.base64Decode(
+    'Cg1GYWN0U2VsZWN0aW9uEhoKCHJldmlzaW9uGAEgASgNUghyZXZpc2lvbhIQCgNpZHMYAiADKA'
+    '1SA2lkcxIcCglyZWNpcGllbnQYAyABKAlSCXJlY2lwaWVudBIlCg5hZ2VudF9yZXZpc2lvbhgE'
+    'IAEoDVINYWdlbnRSZXZpc2lvbg==');
+
+@$core.Deprecated('Use factBookDescriptor instead')
+const FactBook$json = {
+  '1': 'FactBook',
+  '2': [
+    {'1': 'revision', '3': 1, '4': 1, '5': 13, '10': 'revision'},
+    {
+      '1': 'entries',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.SavedFact',
+      '10': 'entries'
+    },
+    {
+      '1': 'suggestions',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.SavedFact',
+      '10': 'suggestions'
+    },
+    {
+      '1': 'original',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatMessage',
+      '10': 'original'
+    },
+    {
+      '1': 'recipient',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.TaskRecipient',
+      '10': 'recipient'
+    },
+    {'1': 'excluded_through', '3': 6, '4': 1, '5': 13, '10': 'excludedThrough'},
+  ],
+};
+
+/// Descriptor for `FactBook`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List factBookDescriptor = $convert.base64Decode(
+    'CghGYWN0Qm9vaxIaCghyZXZpc2lvbhgBIAEoDVIIcmV2aXNpb24SNgoHZW50cmllcxgCIAMoCz'
+    'IcLm9uYWdlbnRzLmxvY2FsLnYzLlNhdmVkRmFjdFIHZW50cmllcxI+CgtzdWdnZXN0aW9ucxgD'
+    'IAMoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLlNhdmVkRmFjdFILc3VnZ2VzdGlvbnMSOgoIb3JpZ2'
+    'luYWwYBCABKAsyHi5vbmFnZW50cy5sb2NhbC52My5DaGF0TWVzc2FnZVIIb3JpZ2luYWwSPgoJ'
+    'cmVjaXBpZW50GAUgASgLMiAub25hZ2VudHMubG9jYWwudjMuVGFza1JlY2lwaWVudFIJcmVjaX'
+    'BpZW50EikKEGV4Y2x1ZGVkX3Rocm91Z2gYBiABKA1SD2V4Y2x1ZGVkVGhyb3VnaA==');
 
 @$core.Deprecated('Use chatMessageDescriptor instead')
 const ChatMessage$json = {
@@ -2343,6 +2503,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.TaskCopyReview',
       '10': 'taskCopies'
     },
+    {
+      '1': 'facts',
+      '3': 28,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.FactBook',
+      '10': 'facts'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2398,9 +2566,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'BUcmFuc2ZlchI8Cgh0cmFuc2ZlchgZIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwVHJh'
     'bnNmZXJSCHRyYW5zZmVyEj4KCXRhc2tfc3luYxgaIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLl'
     'Rhc2tTeW5jUG9saWN5Ugh0YXNrU3luYxJCCgt0YXNrX2NvcGllcxgbIAEoCzIhLm9uYWdlbnRz'
-    'LmxvY2FsLnYzLlRhc2tDb3B5UmV2aWV3Ugp0YXNrQ29waWVzGjkKC1VucmVhZEVudHJ5EhAKA2'
-    'tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0Vu'
-    'dHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
+    'LmxvY2FsLnYzLlRhc2tDb3B5UmV2aWV3Ugp0YXNrQ29waWVzEjEKBWZhY3RzGBwgASgLMhsub2'
+    '5hZ2VudHMubG9jYWwudjMuRmFjdEJvb2tSBWZhY3RzGjkKC1VucmVhZEVudHJ5EhAKA2tleRgB'
+    'IAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5Eh'
+    'AKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

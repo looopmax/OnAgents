@@ -515,6 +515,9 @@ enum ConversationAction {
   SET_TASK_SYNC = 18; // Only local clients may change this installation's task sync policy.
   CHECK_TASK_COPIES = 19; // Counts for this local desktop only. Requires sync off.
   DELETE_TASK_COPIES = 20; // Consume a short-lived local review handle.
+  SOURCE_FACT = 21; // Preview a local private source, without selecting the thread.
+  SAVE_FACT = 22; // Explicit user confirmation only.
+  REMOVE_FACT = 23;
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -599,6 +602,8 @@ message ConversationCommand {
   TaskSyncPolicy task_sync = 22; // SET_TASK_SYNC. Desired state with displayed binding + revision.
   bool confirm_task_upload = 23; // Required only when enabling task sync.
   string copy_review_id = 24; // DELETE_TASK_COPIES only. No caller-defined device or filters.
+  FactEdit fact = 25;
+  FactSelection fact_selection = 26; // Optional one-send selection.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -623,6 +628,47 @@ enum ChatState {
   REMOTE_PENDING = 4;
   PUBLISHING = 5; // Awaiting acceptance from the group home.
 }
+
+// Local owner controls for confirmed facts from agent/<id> private messages.
+// They never travel in an account directory, delivery payload or chat draft.
+enum FactKind {
+  FACT_NOTE = 0;
+  FACT_PREFERENCE = 1;
+  FACT_DECISION = 2;
+  FACT_TODO = 3;
+}
+message FactEdit {
+  uint32 revision = 1; // Exact book revision displayed before save/delete.
+  uint32 id = 2; // Zero creates. Stable on correction. Never reused.
+  uint32 source = 3; // One posted message in this same private thread.
+  FactKind kind = 4;
+  string title = 5;
+  string text = 6;
+}
+message SavedFact {
+  uint32 id = 1; // Zero for an unconfirmed suggestion.
+  uint32 source = 2;
+  uint32 source_created = 3;
+  uint32 updated = 4;
+  FactKind kind = 5;
+  string title = 6;
+  string text = 7;
+}
+message FactSelection {
+  uint32 revision = 1;
+  repeated uint32 ids = 2; // One to three exact IDs. No client-provided text.
+  string recipient = 3;
+  uint32 agent_revision = 4;
+}
+message FactBook {
+  uint32 revision = 1;
+  repeated SavedFact entries = 2;
+  repeated SavedFact suggestions = 3;
+  ChatMessage original = 4; // Only on an explicit SOURCE_FACT request.
+  TaskRecipient recipient = 5; // Model for this local agent, not the device default.
+  uint32 excluded_through = 6; // History retained for display, omitted from prompts.
+}
+
 message ChatMessage {
   uint32 sequence = 1;
   uint32 created = 2;
@@ -665,6 +711,7 @@ message ConversationView {
   GroupTransfer transfer = 25; // Local status on the device initiating a handoff.
   TaskSyncPolicy task_sync = 26; // Present only when supported and bound to this account.
   TaskCopyReview task_copies = 27; // Local desktop only. Empty when available but never checked.
+  FactBook facts = 28; // Selected local private agent only.
 }
 message GroupTransfer {
   string device_id = 1;

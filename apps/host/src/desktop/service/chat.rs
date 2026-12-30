@@ -53,6 +53,8 @@ impl Host {
         let activity = format!("chat-{}", job.sequence);
         let history = if job.thread.starts_with("group/") {
             ChatHistory::Group(&job.history)
+        } else if !job.facts.is_empty() {
+            ChatHistory::DirectWithFacts(&job.history, &job.facts)
         } else {
             ChatHistory::Direct(&job.history)
         };

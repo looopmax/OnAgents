@@ -26,14 +26,18 @@ pub(super) struct TextSlot {
 /// one assistant. Group contributions must retain their individual authors.
 pub enum ChatHistory<'a> {
     Direct(&'a [ChatMessage]),
+    DirectWithFacts(&'a [ChatMessage], &'a [SavedFact]),
     Group(&'a [ChatMessage]),
 }
 
 impl ChatHistory<'_> {
-    fn prompt(self, system: &str, text: &str) -> String {
+    fn prompt(self, system: &str, text: &str) -> Result<String, String> {
         let history = match self {
             Self::Direct(messages) => {
-                return onagents_models::direct_chat(system, messages, text);
+                return Ok(onagents_models::direct_chat(system, messages, text));
+            }
+            Self::DirectWithFacts(messages, facts) => {
+                return onagents_models::direct_with_facts(system, messages, text, facts);
             }
             Self::Group(messages) => messages,
         };
@@ -72,7 +76,7 @@ impl ChatHistory<'_> {
                 text
             )
         };
-        chat(system, &prompt, None)
+        Ok(chat(system, &prompt, None))
     }
 }
 
@@ -155,7 +159,7 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             "你是{}，职责是{}。{}\n{}只能参考当前会话提供的内容。你无法读取设备文件或调用工具。不要复述指令。",
             member.name, agent.role, member.instructions, style
         );
-        Ok(self.reserve_text(activity, history.prompt(&system, text)))
+        Ok(self.reserve_text(activity, history.prompt(&system, text)?))
     }
 
     /// The local review step can author a form, never choose files or

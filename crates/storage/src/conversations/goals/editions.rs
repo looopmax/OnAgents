@@ -125,6 +125,11 @@ impl ConversationStore {
     /// Querying an earlier result never selects it for scheduling, changes read
     /// cursors or returns a file preview from the current task.
     pub fn view_for(&self, op: &ConversationCommand) -> Result<ConversationView, String> {
+        if op.action() == ConversationAction::SourceFact {
+            let mut view = self.view(&op.owner, &op.thread, 0)?;
+            crate::conversations::facts::preview(&self.conn, op, &mut view)?;
+            return Ok(view);
+        }
         if op.action() != ConversationAction::ReadChat || op.goal_id.is_empty() {
             return self.view(&op.owner, &op.thread, op.before);
         }

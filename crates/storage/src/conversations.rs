@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
 mod briefs;
+mod facts;
 pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
@@ -31,6 +32,7 @@ pub struct ChatJob {
     pub sequence: u32,
     pub agent: ChatAgent,
     pub history: Vec<ChatMessage>,
+    pub facts: Vec<SavedFact>,
     pub text: String,
 }
 
@@ -213,7 +215,8 @@ fn queue(
         }
         Some(record(conn, owner, &format!("agent/{target}"))?)
     };
-    let history = groups::history(conn, cmd)?;
+    let mut history = groups::history(conn, cmd)?;
+    let facts = facts::resolve(conn, cmd, agent.as_ref(), &mut history)?;
     // Goal steps are internal handoffs. Only the original objective
     // and the members' answers belong in the visible transcript.
     if cmd.action() != ConversationAction::StartGoal {
@@ -232,10 +235,15 @@ fn queue(
     let m = member(&agent)?;
     conn.execute("INSERT INTO chat_messages(owner,thread,created,author,name,avatar,state) VALUES(?,?,?,?,?,?,1)",
         params![owner,thread,now(),agent.id,m.name,m.avatar]).map_err(db)?;
+    let sequence = conn.last_insert_rowid().try_into().map_err(|_| DB)?;
+    if !facts.is_empty() {
+        facts::separate_reply(conn, cmd, sequence)?;
+    }
     Ok(Some(ChatJob {
         owner: owner.clone(),
         thread: thread.clone(),
-        sequence: conn.last_insert_rowid().try_into().map_err(|_| DB)?,
+        sequence,
+        facts,
         agent,
         history,
         text: text.to_owned(),
@@ -269,6 +277,7 @@ impl ConversationStore {
              CREATE TABLE IF NOT EXISTS chat_receipts(
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
+        facts::initialize(&conn)?;
         remote::initialize(&conn)?;
         settings::initialize(&conn)?;
         inspection::initialize(&conn)?;
@@ -308,6 +317,20 @@ impl ConversationStore {
         directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
+        if cmd.fact_selection.is_some()
+            && (action != ConversationAction::SendChat || !cmd.thread.starts_with("agent/"))
+        {
+            return Err(INVALID.into());
+        }
+        if action == ConversationAction::SourceFact {
+            if !key(&cmd.owner)
+                || !cmd.thread.strip_prefix("agent/").is_some_and(key)
+                || cmd.fact.is_none()
+            {
+                return Err(INVALID.into());
+            }
+            return Ok(None);
+        }
         if !key(&cmd.owner) || id.is_empty() || id.len() > 96 || cmd.thread.len() > 72 {
             return Err(INVALID.into());
         }
@@ -376,6 +399,10 @@ impl ConversationStore {
                     )
                     .map_err(db)?;
                 }
+            }
+            ConversationAction::SourceFact => unreachable!("handled as read-only"),
+            ConversationAction::SaveFact | ConversationAction::RemoveFact => {
+                facts::change(&tx, cmd)?
             }
             ConversationAction::SaveAgent => save_agent(&tx, cmd)?,
             ConversationAction::FetchAgentSettings | ConversationAction::UpdateAgentSettings => {
@@ -577,6 +604,9 @@ impl ConversationStore {
                 .map_err(db)?
                 .ok_or(INVALID)?;
             (view.messages, view.has_more) = read_messages(&self.conn, owner, thread, before)?;
+            if thread.starts_with("agent/") && before == 0 {
+                view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
+            }
             if thread.starts_with("group/") {
                 view.transfer = groups::handoff::status(&self.conn, owner, thread)?;
                 view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
@@ -598,7 +628,7 @@ impl ConversationStore {
 mod tests {
     use super::*;
 
-    fn agent(id: &str) -> ConversationCommand {
+    pub(super) fn agent(id: &str) -> ConversationCommand {
         ConversationCommand {
             owner: "user-a".into(),
             action: ConversationAction::SaveAgent.into(),
@@ -617,7 +647,7 @@ mod tests {
             ..Default::default()
         }
     }
-    fn send(thread: &str, text: &str) -> ConversationCommand {
+    pub(super) fn send(thread: &str, text: &str) -> ConversationCommand {
         ConversationCommand {
             owner: "user-a".into(),
             thread: thread.into(),

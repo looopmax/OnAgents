@@ -642,6 +642,12 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(19, _omitEnumNames ? '' : 'CHECK_TASK_COPIES');
   static const ConversationAction DELETE_TASK_COPIES =
       ConversationAction._(20, _omitEnumNames ? '' : 'DELETE_TASK_COPIES');
+  static const ConversationAction SOURCE_FACT =
+      ConversationAction._(21, _omitEnumNames ? '' : 'SOURCE_FACT');
+  static const ConversationAction SAVE_FACT =
+      ConversationAction._(22, _omitEnumNames ? '' : 'SAVE_FACT');
+  static const ConversationAction REMOVE_FACT =
+      ConversationAction._(23, _omitEnumNames ? '' : 'REMOVE_FACT');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -665,10 +671,13 @@ class ConversationAction extends $pb.ProtobufEnum {
     SET_TASK_SYNC,
     CHECK_TASK_COPIES,
     DELETE_TASK_COPIES,
+    SOURCE_FACT,
+    SAVE_FACT,
+    REMOVE_FACT,
   ];
 
   static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 20);
+      $pb.ProtobufEnum.$_initByValueList(values, 23);
   static ConversationAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -757,6 +766,33 @@ class ChatState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const ChatState._(super.value, super.name);
+}
+
+/// Local owner controls for confirmed facts from agent/<id> private messages.
+/// They never travel in an account directory, delivery payload or chat draft.
+class FactKind extends $pb.ProtobufEnum {
+  static const FactKind FACT_NOTE =
+      FactKind._(0, _omitEnumNames ? '' : 'FACT_NOTE');
+  static const FactKind FACT_PREFERENCE =
+      FactKind._(1, _omitEnumNames ? '' : 'FACT_PREFERENCE');
+  static const FactKind FACT_DECISION =
+      FactKind._(2, _omitEnumNames ? '' : 'FACT_DECISION');
+  static const FactKind FACT_TODO =
+      FactKind._(3, _omitEnumNames ? '' : 'FACT_TODO');
+
+  static const $core.List<FactKind> values = <FactKind>[
+    FACT_NOTE,
+    FACT_PREFERENCE,
+    FACT_DECISION,
+    FACT_TODO,
+  ];
+
+  static final $core.List<FactKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static FactKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const FactKind._(super.value, super.name);
 }
 
 /// A group goal is one explicitly requested, bounded execution. Step order

@@ -567,18 +567,23 @@ impl Host {
     }
 
     fn task_recipient(&self) -> TaskRecipient {
+        self.recipient_for(&self.model_provider)
+    }
+
+    fn recipient_for(&self, provider: &ModelProviderConfig) -> TaskRecipient {
         // An opaque configuration revision, never derived from a credential,
         // URL or prompt. Restarting the Host also invalidates open dialogs.
         let revision = format!(
-            "{}|{:?}|{}|{}",
+            "{}|{:?}|{}|{}|{}",
             self.device.id,
             self.provider_epoch,
             std::process::id(),
-            self.provider_revision
+            self.provider_revision,
+            provider.is_openai()
         );
-        let external = self.model_provider.is_openai();
+        let external = provider.is_openai();
         let label = if external {
-            reqwest::Url::parse(&self.model_provider.chat_url())
+            reqwest::Url::parse(&provider.chat_url())
                 .ok()
                 .filter(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
                 .map(|u| u.origin().ascii_serialization())
@@ -1247,6 +1252,21 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
+        if let Some(selection) = &op.fact_selection {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            let agent = self
+                .chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .private_agent(&op.owner, &op.thread)?;
+            let shown = self.recipient_for(&self.chat_provider(&agent));
+            if op.action() != ConversationAction::SendChat
+                || agent.revision != selection.agent_revision
+                || shown.binding != selection.recipient
+            {
+                return Err("智能体或模型接收方已变更，请重新确认本次选择的记忆。".into());
+            }
+        }
         let bound = self.account_user_key.as_ref() == Some(&session_key(&session))
             && self.supabase.is_some();
         self.task_copies.poll(
@@ -1339,6 +1359,14 @@ impl Host {
             }
         }
         let mut view = self.chats.as_ref().map_err(Clone::clone)?.view_for(op)?;
+        if let Some(facts) = view.facts.as_mut() {
+            let agent = view
+                .agents
+                .iter()
+                .find(|a| op.thread.strip_prefix("agent/") == Some(a.id.as_str()))
+                .ok_or("无法核对记忆所属的智能体。")?;
+            facts.recipient = Some(self.recipient_for(&self.chat_provider(agent)));
+        }
         if let Some(Run {
             worker: Worker::Conversation { job, .. },
             partial,
@@ -1556,6 +1584,93 @@ mod tests {
             !host.effective_model_ready(),
             "local_gguf without model file not ready"
         );
+    }
+
+    #[tokio::test]
+    async fn private_fact_grant_uses_agent_override_and_fails_before_journaling_a_stale_send() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        write_session(&host.account_path, "rt", "at");
+        let owner = "00000000-0000-0000-0000-000000000001";
+        let mut cmd = ConversationCommand {
+            action: ConversationAction::SaveAgent.into(),
+            owner: owner.into(),
+            thread: "agent/one".into(),
+            agent: Some(ChatAgent {
+                id: "one".into(),
+                role: "编辑".into(),
+                style: "auto".into(),
+                member: Some(Member {
+                    name: "小棠".into(),
+                    instructions: "只回复一句话。".into(),
+                    avatar: 1,
+                }),
+                backend: ChatBackend::DeviceGguf.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let saved = host
+            .conversation(&cmd, "create", &[1; 32])
+            .await
+            .unwrap()
+            .conversation
+            .unwrap();
+        let recipient = saved.facts.unwrap().recipient.unwrap();
+        assert!(!recipient.external);
+        assert!(host.task_recipient().external);
+        assert_ne!(recipient.binding, host.task_recipient().binding);
+        let grant = ConversationCommand {
+            action: ConversationAction::SendChat.into(),
+            thread: cmd.thread.clone(),
+            owner: cmd.owner.clone(),
+            text: "只使用已选记忆".into(),
+            fact_selection: Some(FactSelection {
+                revision: 1,
+                agent_revision: 1,
+                recipient: recipient.binding,
+                ids: vec![1],
+            }),
+            ..Default::default()
+        };
+        cmd.agent.as_mut().unwrap().revision = 1;
+        cmd.agent
+            .as_mut()
+            .unwrap()
+            .set_backend(ChatBackend::DeviceApi);
+        let changed = host
+            .conversation(&cmd, "replace", &[2; 32])
+            .await
+            .unwrap()
+            .conversation
+            .unwrap();
+        let updated = changed.facts.unwrap().recipient.unwrap();
+        assert!(updated.external);
+        let failed = host
+            .conversation(&grant, "stale", &[3; 32])
+            .await
+            .unwrap_err();
+        assert!(failed.contains("接收方"));
+        let mut new = grant;
+        new.fact_selection.as_mut().unwrap().agent_revision = 2;
+        new.fact_selection.as_mut().unwrap().recipient = updated.binding;
+        fs::write(
+            &host.provider_path,
+            r#"{"mode":"openai","api_key":"test","base_url":"http://127.0.0.1:9"}"#,
+        )
+        .unwrap();
+        let failed = host
+            .conversation(&new, "rotated", &[4; 32])
+            .await
+            .unwrap_err();
+        assert!(failed.contains("接收方"));
+        let view = host
+            .chats
+            .as_ref()
+            .unwrap()
+            .view(owner, &cmd.thread, 0)
+            .unwrap();
+        assert!(view.messages.is_empty() && host.running.is_none());
     }
 
     #[tokio::test]
