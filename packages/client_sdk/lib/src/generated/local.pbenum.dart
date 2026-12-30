@@ -576,6 +576,8 @@ class LinkAction extends $pb.ProtobufEnum {
       LinkAction._(5, _omitEnumNames ? '' : 'LINK_SENT');
   static const LinkAction LINK_CLOSE =
       LinkAction._(6, _omitEnumNames ? '' : 'LINK_CLOSE');
+  static const LinkAction LINK_DIRECTORY_PAUSED =
+      LinkAction._(7, _omitEnumNames ? '' : 'LINK_DIRECTORY_PAUSED');
 
   static const $core.List<LinkAction> values = <LinkAction>[
     LINK_UNSPECIFIED,
@@ -585,10 +587,11 @@ class LinkAction extends $pb.ProtobufEnum {
     LINK_TICK,
     LINK_SENT,
     LINK_CLOSE,
+    LINK_DIRECTORY_PAUSED,
   ];
 
   static final $core.List<LinkAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 6);
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
   static LinkAction? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

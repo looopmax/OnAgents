@@ -783,6 +783,32 @@ void main() {
     expect(find.text('private-device-uuid'), findsNothing);
     expect(find.text('another-private-device-uuid'), findsNothing);
 
+    expect(
+      t
+          .widget<Text>(find.byKey(const ValueKey('host-status-$pairedHost')))
+          .data,
+      '在线',
+    );
+    expect(
+      t
+          .widget<Text>(
+            find.byKey(const ValueKey('host-status-$accountOnlyHost')),
+          )
+          .data,
+      '离线',
+    );
+    expect(find.byTooltip('Linux · 同账号在线 · 直连离线'), findsOneWidget);
+    expect(
+      t
+          .widget<Opacity>(
+            find.descendant(
+              of: find.byKey(const ValueKey('p2p-agent-p2p-address')),
+              matching: find.byType(Opacity),
+            ),
+          )
+          .opacity,
+      .55,
+    );
     final offlineAgent = find.byKey(
       const ValueKey('account-agent-cloud-agent-offline'),
     );
@@ -835,6 +861,131 @@ void main() {
     expect(find.text('与同名成员的跨设备消息'), findsOneWidget);
     await _close(t);
   });
+
+  testWidgets('settings and sidebar share account and direct connectivity', (
+    t,
+  ) async {
+    final link = _ChatLink();
+    link.snapshot.hosts = HostDirectory(
+      peers: [
+        LinkedHost(
+          hostId: 'dual',
+          platform: 'Linux',
+          name: '书桌电脑',
+          online: true,
+        ),
+      ],
+    );
+    link.directory = AccountDirectory(
+      ready: true,
+      devices: [
+        AccountDevice(
+          id: 'device-a',
+          hostId: 'dual',
+          name: '重复名称',
+          online: false,
+        ),
+        AccountDevice(
+          id: 'device-b',
+          hostId: 'phone',
+          name: '随身手机',
+          platform: 'Android',
+          lastSeenAt: 1700000000,
+          online: false,
+        ),
+      ],
+    );
+    await _start(t, link);
+    expect(find.byTooltip('Linux · 同账号离线 · 直连在线'), findsOneWidget);
+    await _tap(t, _settings);
+    await _tap(t, find.text('设备与 Harness').first);
+    expect(find.text('书桌电脑'), findsOneWidget);
+    expect(find.text('随身手机'), findsOneWidget);
+    expect(find.text('重复名称'), findsNothing);
+    expect(find.text('Linux · 同账号离线 · 直连在线'), findsOneWidget);
+    expect(find.textContaining('Android · 同账号离线 · 上次在线'), findsOneWidget);
+    expect(find.text('已同步'), findsOneWidget);
+    link.directory
+      ..ready = false
+      ..syncPaused = true;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.text('重连中'), findsOneWidget);
+    expect(find.text('Linux · 同账号待同步 · 直连在线'), findsOneWidget);
+    for (final pair in {'dual': '在线', 'phone': '待同步'}.entries) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('settings-host-${pair.key}')),
+          matching: find.text(pair.value),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.textContaining('device-b'), findsNothing);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets(
+    'a paused account directory retains drafts without sending on recovery',
+    (t) async {
+      final link = _ChatLink();
+      link.directory = AccountDirectory(
+        ready: true,
+        devices: [
+          AccountDevice(
+            id: 'device',
+            hostId: 'computer',
+            name: '笔记本',
+            online: true,
+            agents: [
+              AccountAgent(id: 'editor', deviceId: 'device', name: '云端编辑'),
+            ],
+          ),
+        ],
+      );
+      await _start(t, link);
+      await _tap(t, find.byKey(const ValueKey('account-agent-editor')));
+      // Even if an older Host leaves the heartbeat set, the snapshot is stale.
+      link.directory
+        ..ready = false
+        ..syncPaused = true;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(find.text('设备目录重连中'), findsOneWidget);
+      expect(find.text('笔记本 · 待同步'), findsOneWidget);
+      expect(find.textContaining('草稿会保留，恢复后请手动发送'), findsOneWidget);
+      expect(find.byTooltip('发起群聊'), findsNothing);
+      const text = '未发出的内容';
+      await t.enterText(_input, text);
+      await t.pump(const Duration(seconds: 1));
+      expect(link.drafts['remote/editor'], text);
+      expect(
+        t
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('发送消息'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      link.directory
+        ..ready = true
+        ..syncPaused = false;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(find.text('设备目录重连中'), findsNothing);
+      expect(find.text('笔记本 · 在线'), findsOneWidget);
+      expect(t.widget<TextField>(_input).controller!.text, text);
+      expect(link.sent, isEmpty);
+      await _tap(t, find.byTooltip('发送消息'));
+      expect(link.sent.single.conversation.text, text);
+      expect(link.sent.single.conversation.thread, 'remote/editor');
+      await _close(t);
+    },
+  );
 
   testWidgets('account device rows fit the narrow navigation drawer', (
     t,

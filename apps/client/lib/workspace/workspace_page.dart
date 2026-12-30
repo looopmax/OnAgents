@@ -357,9 +357,9 @@ class _WorkspacePageState extends State<WorkspacePage>
     final caption = state.remoteUnavailable
         ? '已不在同账号目录'
         : state.isRemote
-        ? '${remoteDeviceName.isNotEmpty ? remoteDeviceName : '远端设备'} · ${state.remoteOnline ? '在线' : '离线'}'
+        ? '${remoteDeviceName.isNotEmpty ? remoteDeviceName : '远端设备'} · ${state.memberStatus(state.selected)}'
         : remote != null
-        ? '${peer?.name ?? '远端设备'} · ${peer?.online == true ? '在线' : '离线'}'
+        ? '${peer?.name ?? '远端设备'} · ${state.session.online && peer?.online == true ? '在线' : '离线'}'
         : a != null
         ? '${a.role} · ${state.device}${a.hiddenFromAccount ? ' · 未向其他设备开放' : ''}'
         : g != null
@@ -420,7 +420,10 @@ class _WorkspacePageState extends State<WorkspacePage>
                   onPressed: () => _openDevices(context),
                   icon: const Icon(LucideIcons.monitorSmartphone),
                 )
-              else if (state.isRemote && state.canCreateGroup)
+              else if (state.isRemote &&
+                  state.directoryReady &&
+                  !state.remoteUnavailable &&
+                  state.canCreateGroup)
                 IconButton(
                   tooltip: '发起群聊',
                   onPressed: () =>

@@ -95,6 +95,9 @@ def main():
                 Path(sockets[name]).unlink(missing_ok=True)
                 start(name)
                 result = True
+            elif action == "directory_offline":
+                fx.directory_offline = request["offline"]
+                result = True
             elif action == "inferences":
                 result = ai.count(request.get("host", "B"))
             elif action == "texts":

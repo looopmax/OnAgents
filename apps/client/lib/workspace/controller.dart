@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
+import 'devices.dart';
+
 /// Coordinates the selected chat without coupling it to the task inspector.
 /// Selection, draft and reply callbacks are bound to immutable thread ids.
 class WorkspaceController extends ChangeNotifier {
@@ -33,6 +35,23 @@ class WorkspaceController extends ChangeNotifier {
       session.view?.capabilities.accountLink == true &&
       !session.supportsInference;
   bool get directoryReady => online && _directory?.ready == true;
+  bool get directoryPaused => online && _directory?.syncPaused == true;
+  bool get hasDirectory => _directory != null;
+  List<WorkspaceDevice> get devices => WorkspaceDevice.merge(
+    peers: session.view?.hosts.peers ?? const [],
+    accounts: accountDevices,
+    connected: session.online,
+    directoryReady: directoryReady,
+  );
+  String get localStatus => session.online
+      ? session.working || book.busyThread.startsWith('agent/')
+            ? '忙碌'
+            : '在线'
+      : session.connecting
+      ? '连接中'
+      : session.stopped
+      ? '已停止'
+      : '离线';
   bool get isRemote => selected.startsWith('remote/');
   AccountDevice? get remoteDevice => isRemote
       ? accountDevices
@@ -49,7 +68,7 @@ class WorkspaceController extends ChangeNotifier {
             : null);
   }
 
-  bool get remoteOnline => online && (remoteDevice?.online ?? false);
+  bool get remoteOnline => directoryReady && (remoteDevice?.online ?? false);
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
@@ -77,7 +96,8 @@ class WorkspaceController extends ChangeNotifier {
 
   List<ChatAgent> get groupCandidates => [
     ...book.agents,
-    for (final remote in accountDevices) ...remote.agents.map(_member),
+    if (directoryReady)
+      for (final remote in accountDevices) ...remote.agents.map(_member),
   ];
 
   ChatAgent? findAgent(String id) {
@@ -93,7 +113,7 @@ class WorkspaceController extends ChangeNotifier {
   String memberDeviceLabel(String id) {
     if (!id.startsWith('remote/')) return '本机';
     final source = _source(id);
-    if (source == null) return '已移除的设备';
+    if (source == null) return directoryReady ? '已移除的设备' : '远端设备';
     final duplicate =
         source.name == '本机' ||
         accountDevices.any((d) => d.id != source.id && d.name == source.name);
@@ -104,10 +124,19 @@ class WorkspaceController extends ChangeNotifier {
 
   bool memberOnline(String id) {
     if (!online) return false;
-    if (id.startsWith('remote/')) return _source(id)?.online ?? false;
+    if (id.startsWith('remote/')) {
+      return directoryReady && _source(id)?.online == true;
+    }
     return group?.homeDeviceId.isNotEmpty != true ||
         findAgent(id)?.hiddenFromAccount == false;
   }
+
+  String memberStatus(String id) =>
+      id.startsWith('remote/') && online && !directoryReady
+      ? '待同步'
+      : memberOnline(id)
+      ? '在线'
+      : '离线';
 
   bool get isGroupGuest =>
       group != null &&
@@ -115,7 +144,8 @@ class WorkspaceController extends ChangeNotifier {
       group!.homeDeviceId != localDeviceId;
   bool mayEditGroup(ChatGroup value) =>
       !value.archived &&
-      (value.homeDeviceId.isEmpty || value.homeDeviceId == localDeviceId);
+      (value.homeDeviceId.isEmpty ||
+          (directoryReady && value.homeDeviceId == localDeviceId));
   bool get canEditGroup => group != null && mayEditGroup(group!);
   String groupIcon(ChatGroup value) => const [
     'ideas',
@@ -137,10 +167,12 @@ class WorkspaceController extends ChangeNotifier {
       group != null &&
       !group!.archived &&
       online &&
+      (group!.homeDeviceId.isEmpty || directoryReady) &&
       (!isGroupGuest ||
           accountDevices.any((d) => d.id == group!.homeDeviceId && d.online));
   bool get canCreateGroup =>
-      book.agents.isNotEmpty || accountDevices.any((d) => d.agents.isNotEmpty);
+      book.agents.isNotEmpty ||
+      (directoryReady && accountDevices.any((d) => d.agents.isNotEmpty));
   String get device => session.view?.device.name.isNotEmpty == true
       ? session.view!.device.name
       : '本机';
@@ -299,6 +331,7 @@ class WorkspaceController extends ChangeNotifier {
         _poll?.cancel();
         _directoryTimer?.cancel();
         _directoryTimer = null;
+        _pauseDirectory();
         reading = false;
       }
     }
@@ -343,6 +376,16 @@ class WorkspaceController extends ChangeNotifier {
     );
   }
 
+  void _pauseDirectory() {
+    if (_directory == null || _directory!.syncPaused) return;
+    _directory = _directory!.deepCopy()
+      ..ready = false
+      ..syncPaused = true;
+    for (final device in accountDevices) {
+      device.online = false;
+    }
+  }
+
   // Only read the authenticated Host's local snapshot. Reading the empty
   // thread neither moves the selection nor clears unread messages.
   Future<void> refreshDirectory() async {
@@ -380,11 +423,8 @@ class WorkspaceController extends ChangeNotifier {
     } catch (_) {
       // A stale directory is never proof of connectivity.
       if (_disposed || generation != _generation) return;
-      if (accountDevices.any((device) => device.online)) {
-        _directory = _directory!.deepCopy();
-        for (final device in accountDevices) {
-          device.online = false;
-        }
+      if (hasDirectory && !directoryPaused) {
+        _pauseDirectory();
         _notify();
       }
     } finally {

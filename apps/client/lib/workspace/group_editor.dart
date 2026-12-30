@@ -76,7 +76,7 @@ class _GroupEditorState extends State<_GroupEditor> {
   String _label(String id) {
     final agent = widget.state.findAgent(id);
     if (agent == null) return '成员已不可用';
-    final status = widget.state.memberOnline(id) ? '在线' : '离线';
+    final status = widget.state.memberStatus(id);
     return '${agent.member.name} · ${widget.state.memberDeviceLabel(id)} · $status';
   }
 
@@ -102,6 +102,10 @@ class _GroupEditorState extends State<_GroupEditor> {
   Future<void> _save() async {
     if (name.text.trim().isEmpty || people.isEmpty || lead == null) {
       setState(() => error = '请填写群名并选择至少一位成员。');
+      return;
+    }
+    if (shared && !widget.state.directoryReady) {
+      setState(() => error = '同账号设备目录尚未同步，请稍后再试。');
       return;
     }
     if (shared && hasHiddenMember) {
@@ -199,9 +203,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                           ),
                         ),
                         Text(
-                          widget.state.memberOnline(device.value.first.id)
-                              ? '在线'
-                              : '离线',
+                          widget.state.memberStatus(device.value.first.id),
                           style: type(12, color: subtle),
                         ),
                       ],

@@ -10,6 +10,15 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'fake_auth.dart';
 import 'local_test.dart' show MemoryLink, fixture;
 
+class _OfflineRestore extends FakeAuth {
+  bool offline = true;
+  @override
+  Future<bool> restore() async {
+    if (offline) throw AuthProblem.network;
+    return super.restore();
+  }
+}
+
 class _LogoutFailure extends FakeAuth {
   @override
   Future<void> signOut() async {
@@ -75,6 +84,27 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets(
+    'a cold start waits for identity verification before showing private data',
+    (tester) async {
+      final auth = _OfflineRestore();
+      await tester.pumpWidget(
+        OnAgents(transport: MemoryLink(fixture(null)), auth: auth),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkspacePage), findsNothing);
+      expect(find.textContaining('请检查网络连接'), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      auth.offline = false;
+      await tester.ensureVisible(find.text('重新检查登录状态'));
+      await tester.tap(find.text('重新检查登录状态'));
+      await tester.pumpAndSettle();
+      expect(auth.attempts, 0);
+      expect(find.byType(WorkspacePage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('login errors never render an exception or private screen', (
     tester,

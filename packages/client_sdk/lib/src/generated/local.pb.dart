@@ -5111,11 +5111,13 @@ class AccountDirectory extends $pb.GeneratedMessage {
     $core.String? localDeviceId,
     $core.Iterable<AccountDevice>? devices,
     $core.bool? ready,
+    $core.bool? syncPaused,
   }) {
     final result = create();
     if (localDeviceId != null) result.localDeviceId = localDeviceId;
     if (devices != null) result.devices.addAll(devices);
     if (ready != null) result.ready = ready;
+    if (syncPaused != null) result.syncPaused = syncPaused;
     return result;
   }
 
@@ -5137,6 +5139,7 @@ class AccountDirectory extends $pb.GeneratedMessage {
     ..pPM<AccountDevice>(2, _omitFieldNames ? '' : 'devices',
         subBuilder: AccountDevice.create)
     ..aOB(3, _omitFieldNames ? '' : 'ready')
+    ..aOB(4, _omitFieldNames ? '' : 'syncPaused')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5178,6 +5181,15 @@ class AccountDirectory extends $pb.GeneratedMessage {
   $core.bool hasReady() => $_has(2);
   @$pb.TagNumber(3)
   void clearReady() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get syncPaused => $_getBF(3);
+  @$pb.TagNumber(4)
+  set syncPaused($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSyncPaused() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSyncPaused() => $_clearField(4);
 }
 
 class AccountDevice extends $pb.GeneratedMessage {
@@ -5188,6 +5200,7 @@ class AccountDevice extends $pb.GeneratedMessage {
     $core.String? platform,
     $core.bool? online,
     $core.Iterable<AccountAgent>? agents,
+    $core.int? lastSeenAt,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -5196,6 +5209,7 @@ class AccountDevice extends $pb.GeneratedMessage {
     if (platform != null) result.platform = platform;
     if (online != null) result.online = online;
     if (agents != null) result.agents.addAll(agents);
+    if (lastSeenAt != null) result.lastSeenAt = lastSeenAt;
     return result;
   }
 
@@ -5220,6 +5234,7 @@ class AccountDevice extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'online')
     ..pPM<AccountAgent>(6, _omitFieldNames ? '' : 'agents',
         subBuilder: AccountAgent.create)
+    ..aI(7, _omitFieldNames ? '' : 'lastSeenAt', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5288,6 +5303,15 @@ class AccountDevice extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(6)
   $pb.PbList<AccountAgent> get agents => $_getList(5);
+
+  @$pb.TagNumber(7)
+  $core.int get lastSeenAt => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set lastSeenAt($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasLastSeenAt() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearLastSeenAt() => $_clearField(7);
 }
 
 class AccountAgent extends $pb.GeneratedMessage {

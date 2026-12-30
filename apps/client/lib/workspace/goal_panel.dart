@@ -305,7 +305,7 @@ class _GoalEditorState extends State<_GoalEditor> {
   String _memberLabel(String id) {
     final member = widget.state.findAgent(id);
     if (member == null) return '成员 · ${widget.state.memberDeviceLabel(id)}';
-    final status = widget.state.memberOnline(id) ? '在线' : '离线';
+    final status = widget.state.memberStatus(id);
     return '${member.member.name} · ${widget.state.memberDeviceLabel(id)} · $status';
   }
 }

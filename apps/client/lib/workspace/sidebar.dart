@@ -5,6 +5,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/remote_sessions_page.dart';
 import 'controller.dart';
+import 'devices.dart';
 
 class WorkspaceSidebar extends StatefulWidget {
   const WorkspaceSidebar({
@@ -129,7 +130,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
     );
   }
 
-  Widget _accountAgent(AccountDevice device, AccountAgent agent) => _item(
+  Widget _accountAgent(WorkspaceDevice device, AccountAgent agent) => _item(
     key: ValueKey('account-agent-${agent.id}'),
     label: agent.name,
     icon: Stack(
@@ -154,31 +155,19 @@ class _SidebarState extends State<WorkspaceSidebar> {
       ],
     ),
     selected: state.selected == 'remote/${agent.id}',
-    dim: !device.online,
+    dim: !device.accountOnline,
     onTap: () => widget.select('remote/${agent.id}'),
   );
 
-  Widget _device(
-    LinkedHost? peer,
-    List<AgentCard> cards, {
-    AccountDevice? account,
-    List<AccountAgent> accountAgents = const [],
-  }) {
-    final local = peer == null && account == null;
-    final id = peer?.hostId ?? account?.hostId ?? 'local';
-    final name = peer?.name ?? account?.name ?? state.device;
-    final online = local
-        ? state.session.online
-        : peer != null
-        ? state.session.online && peer.online
-        : state.session.online && (account?.online ?? false);
-    final connection = online
-        ? '在线'
-        : local && state.session.connecting
-        ? '连接中'
-        : local && state.session.stopped
-        ? '已停止'
-        : '离线';
+  Widget _device(WorkspaceDevice? device, List<AgentCard> cards) {
+    final local = device == null;
+    final peer = device?.peer;
+    final account = device?.account;
+    final accountAgents = device?.agents ?? const <AccountAgent>[];
+    final id = device?.id ?? 'local';
+    final name = device?.name ?? state.device;
+    final online = device?.online ?? state.session.online;
+    final connection = device?.status ?? state.localStatus;
     final status = online ? const Color(0xff98dfb5) : const Color(0xffb8c9c6);
     final open = !collapsed.contains(id);
     return Padding(
@@ -220,8 +209,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     child: Row(
                       children: [
                         Icon(
-                          switch (peer?.platform ??
-                              account?.platform ??
+                          switch (device?.platform ??
                               state.session.view?.device.platform) {
                             'Android' ||
                             'iOS' ||
@@ -283,7 +271,14 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   ? Dot(status, size: 7)
                   : Icon(LucideIcons.circle, size: 9, color: status),
               const SizedBox(width: 5),
-              Text(connection, style: type(12, color: status)),
+              Tooltip(
+                message: device?.details ?? '本机 Harness · $connection',
+                child: Text(
+                  connection,
+                  key: ValueKey('host-status-$id'),
+                  style: type(12, color: status),
+                ),
+              ),
               if (local)
                 SizedBox.square(
                   dimension: 28,
@@ -313,7 +308,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final agent in accountAgents)
-                    _accountAgent(account!, agent),
+                    _accountAgent(device!, agent),
                   if (local)
                     for (final agent in state.book.agents)
                       _item(
@@ -333,7 +328,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                         label: card.name,
                         icon: Avatar(card.avatar, size: 28),
                         selected: widget.remote?.address == card.address,
-                        dim: !online,
+                        dim: !device.directOnline,
                         onTap: () => widget.openRemote(card),
                       ),
                   if (local
@@ -364,19 +359,6 @@ class _SidebarState extends State<WorkspaceSidebar> {
   Widget build(BuildContext context) {
     final hosts = state.session.view?.hosts;
     final hub = hosts?.collaboration;
-    final accountsByHost = <String, AccountDevice>{};
-    final agentsByHost = <String, List<AccountAgent>>{};
-    final agentIdsByHost = <String, Set<String>>{};
-    for (final device in state.accountDevices) {
-      if (device.hostId.isEmpty) continue;
-      accountsByHost.putIfAbsent(device.hostId, () => device);
-      final agents = agentsByHost.putIfAbsent(device.hostId, () => []);
-      final ids = agentIdsByHost.putIfAbsent(device.hostId, () => <String>{});
-      for (final agent in device.agents) {
-        if (agent.id.isNotEmpty && ids.add(agent.id)) agents.add(agent);
-      }
-    }
-    final pairedHosts = <String>{};
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -411,27 +393,28 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     state.ready ? widget.createAgent : null,
                   ),
                   _device(null, []),
-                  for (final peer in hosts?.peers ?? <LinkedHost>[])
-                    if (pairedHosts.add(peer.hostId))
-                      _device(
-                        peer,
-                        hub?.peers
-                                .where((a) => a.hostId == peer.hostId)
-                                .toList() ??
-                            const <AgentCard>[],
-                        account: accountsByHost[peer.hostId],
-                        accountAgents:
-                            agentsByHost[peer.hostId] ?? const <AccountAgent>[],
+                  if (state.directoryPaused)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 1, 8, 14),
+                      child: Row(
+                        children: [
+                          Icon(LucideIcons.cloudOff, size: 16, color: gold),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '设备目录重连中',
+                              style: type(13, color: navText),
+                            ),
+                          ),
+                        ],
                       ),
-                  for (final entry in accountsByHost.entries)
-                    if (pairedHosts.add(entry.key))
-                      _device(
-                        null,
-                        const <AgentCard>[],
-                        account: entry.value,
-                        accountAgents:
-                            agentsByHost[entry.key] ?? const <AccountAgent>[],
-                      ),
+                    ),
+                  for (final device in state.devices)
+                    _device(
+                      device,
+                      hub?.peers.where((a) => a.hostId == device.id).toList() ??
+                          const <AgentCard>[],
+                    ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(12, 8, 8, 9),
                     child: Divider(color: Color(0x2bffffff)),

@@ -43,6 +43,7 @@ class AccountFixture:
         self._refresh_tokens: dict[str, tuple[str, str]] = {}  # refresh token -> (owner, access token)
         self._devices: list[dict[str, object]] = []
         self._agents: list[dict[str, object]] = []
+        self.directory_offline = False
         self._relays: list[dict[str, object]] = []
         self._next_relay_id = 1
         self._server: ThreadingHTTPServer | None = None
@@ -148,6 +149,8 @@ class AccountFixture:
                 if len(parts) != 3 or parts[:2] != ["rest", "v1"]:
                     return self._reply({"message": "not found"}, 404)
                 table = parts[2]
+                if method == "GET" and table == "agents" and fixture.directory_offline:
+                    return self._reply({"message": "directory unavailable"}, 503)
                 if table == "relay_envelopes":
                     rows = fixture._relays
                 elif table in ("devices", "agents"):

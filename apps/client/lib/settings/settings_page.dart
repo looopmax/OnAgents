@@ -460,7 +460,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final session = state.session;
     final hosts = session.view?.hosts;
     final device = session.view?.device;
-    final peers = hosts?.peers ?? <LinkedHost>[];
+    final devices = state.devices;
     final logout = SettingsBlock('', [
       SettingsRow(
         '退出登录',
@@ -601,30 +601,41 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsRow(
               '本机 Harness',
               session.embedded ? '随应用进入前台，独立进程运行' : '关闭窗口后服务仍可运行',
-              value: session.online
-                  ? '在线'
-                  : session.stopped
-                  ? '已停止'
-                  : session.connecting
-                  ? '正在连接'
-                  : '离线',
+              value: state.localStatus,
               valueColor: session.online ? teal : amber,
             ),
           ]),
           SettingsBlock('已关联设备', [
-            if (peers.isEmpty)
-              const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
-            for (final peer in peers)
+            if (state.hasDirectory)
               SettingsRow(
-                peer.name,
-                peer.platform,
-                value: peer.online && session.online ? '在线' : '离线',
-                valueColor: peer.online && session.online ? teal : subtle,
+                '同账号设备目录',
+                state.directoryPaused
+                    ? '正在重连。本机对话和草稿仍可用，恢复后需手动发送。'
+                    : '使用同一 GitHub 账号登录后，设备和开放的智能体会自动出现。',
+                value: !state.online
+                    ? '未连接'
+                    : state.directoryReady
+                    ? '已同步'
+                    : state.directoryPaused
+                    ? '重连中'
+                    : '同步中',
+                valueColor: state.directoryReady ? teal : amber,
+              ),
+            if (devices.isEmpty &&
+                (!state.hasDirectory || state.directoryReady))
+              const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
+            for (final other in devices)
+              SettingsRow(
+                other.name,
+                other.details,
+                key: ValueKey('settings-host-${other.id}'),
+                value: other.status,
+                valueColor: other.online ? teal : subtle,
               ),
             if (!session.embedded)
               SettingsRow(
                 '管理设备',
-                '关联、暂停或撤销设备',
+                '管理直连配对、暂停或撤销直连',
                 action: session.online ? () => widget.devices(context) : null,
               ),
           ]),

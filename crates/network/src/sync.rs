@@ -174,6 +174,7 @@ enum MainCmd {
 }
 
 enum BgEvent {
+    DirectoryPaused,
     Directory {
         owner: String,
         local_cert: String,
@@ -357,6 +358,7 @@ impl AccountSync {
     pub fn tick(&mut self, links: &mut Links) {
         while let Ok(event) = self.event_rx.try_recv() {
             match event {
+                BgEvent::DirectoryPaused => self.roster.pause(),
                 BgEvent::Directory {
                     owner,
                     local_cert,
@@ -1038,6 +1040,7 @@ async fn periodic(
         .await
         .is_err()
     {
+        let _ = bg_tx.send(BgEvent::DirectoryPaused);
         return;
     }
     let now = Instant::now();
@@ -1106,6 +1109,8 @@ async fn periodic(
                     }
                 }
             }
+        } else {
+            let _ = bg_tx.send(BgEvent::DirectoryPaused);
         }
     }
     if st

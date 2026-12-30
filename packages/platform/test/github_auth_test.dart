@@ -481,6 +481,57 @@ void main() {
   });
 
   test(
+    'an unavailable token exchange cannot create an offline account',
+    () async {
+      final auth = login();
+      handler = (_) async => http.Response('{}', 503);
+      platform.result.complete(
+        platform.redirect.replace(query: 'code=offline'),
+      );
+      await expectLater(auth.signIn(), throwsA(AuthProblem.network));
+      expect(auth.account, isNull);
+      expect(platform.stored, isNull);
+      expect(platform.pending, isNull);
+      expect(await auth.restore(), isFalse);
+      expect(calls, hasLength(1));
+    },
+  );
+
+  test(
+    'a cold restore needs verification but a valid open session survives an outage',
+    () async {
+      final auth = login();
+      final stored = AuthSession.fromToken(token()).forDisk(project);
+      platform.stored = stored;
+      handler = (_) async => throw const SocketException('offline');
+      await expectLater(auth.restore(), throwsA(AuthProblem.network));
+      expect(auth.account, isNull);
+      expect(platform.stored, stored);
+
+      handler = (_) async =>
+          http.Response.bytes(utf8.encode(jsonEncode(user())), 200);
+      expect(await auth.restore(), isTrue);
+      expect(auth.account!.id, 'one');
+      final checked = Completer<void>();
+      handler = (_) async {
+        checked.complete();
+        return http.Response('{}', 503);
+      };
+      auth.resume();
+      await checked.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(auth.account!.id, 'one');
+      expect(platform.stored, stored);
+      final expired = auth.invalidations.first;
+      handler = (_) async => http.Response('{}', 403);
+      auth.resume();
+      expect(await expired, AuthProblem.expired);
+      expect(auth.account, isNull);
+      expect(calls.map((c) => c.url.path), everyElement('/auth/v1/user'));
+    },
+  );
+
+  test(
     'restore checks account with Auth and rejects legacy, swapped project or user',
     () async {
       final auth = login();

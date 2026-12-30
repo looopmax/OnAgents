@@ -380,7 +380,22 @@ class _Worker {
   Future<void> _sync(int epoch) async {
     await ensureOpen();
     _check(epoch);
-    await _refresh(epoch);
+    try {
+      await _refresh(epoch);
+    } on _Denied {
+      rethrow;
+    } catch (_) {
+      _check(epoch);
+      _directory = 0;
+      await _ipc(
+        epoch,
+        LinkFrame(
+          action: LinkAction.LINK_DIRECTORY_PAUSED,
+          lease: _identity!.lease,
+        ),
+      );
+      rethrow;
+    }
     _check(epoch);
     final local = _mailbox!.localDeviceId;
     final lease = _identity!.lease;
@@ -458,6 +473,8 @@ class _Worker {
       // A transport exception and a remote account denial have different
       // semantics. Remove the old directory immediately on explicit denial.
       if (error is _Denied && _identity != null) {
+        _directory = 0;
+        _mailbox = null;
         try {
           await _rows(epoch, LinkAction.LINK_DIRECTORY, const {
             'devices': [],

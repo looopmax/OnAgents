@@ -232,7 +232,8 @@ impl Host {
         }
         let time = clock_seconds() as u32;
         for item in store.deliveries(owner, time)? {
-            if roster.devices.iter().any(|d| d.id == item.peer)
+            if roster.ready
+                && roster.devices.iter().any(|d| d.id == item.peer)
                 && self.bridge_sync.device_uuid.as_deref() == Some(&roster.local_device_id)
             {
                 let route = onagents_network::links::mail::Route {

@@ -436,7 +436,14 @@ class _ThreadPaneState extends State<ThreadPane> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  state.remoteUnavailable
+                  !state.online
+                      ? '本机 Harness 未连接，草稿会暂存在窗口中'
+                      : state.directoryPaused &&
+                            (state.isRemote ||
+                                (group?.homeDeviceId.isNotEmpty == true &&
+                                    group?.archived == false))
+                      ? '设备目录重连中，草稿会保留，恢复后请手动发送'
+                      : state.remoteUnavailable
                       ? '智能体已不在同账号目录中，历史消息和草稿会保留'
                       : state.isRemote
                       ? !state.remoteOnline
@@ -450,8 +457,6 @@ class _ThreadPaneState extends State<ThreadPane> {
                       ? state.findAgent(target)?.hiddenFromAccount == true
                             ? '该智能体未向同账号设备开放'
                             : '所选成员离线，暂时不能 @'
-                      : !state.online
-                      ? '本机 Harness 未连接，草稿会暂存在窗口中'
                       : !state.session.supportsInference
                       ? '此设备暂不支持本机推理'
                       : modelMissing
@@ -537,7 +542,7 @@ class _ThreadPaneState extends State<ThreadPane> {
                                     PopupMenuItem(
                                       value: id,
                                       child: Text(
-                                        '@${state.findAgent(id)?.member.name} · ${state.memberDeviceLabel(id)} · ${state.memberOnline(id) ? '在线' : '离线'}${id == group.lead ? ' · 负责人' : ''}',
+                                        '@${state.findAgent(id)?.member.name} · ${state.memberDeviceLabel(id)} · ${state.memberStatus(id)}${id == group.lead ? ' · 负责人' : ''}',
                                       ),
                                     ),
                                 ],

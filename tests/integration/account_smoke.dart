@@ -249,6 +249,7 @@ Future<void> main(List<String> args) async {
     );
     log('PASS  Host B recovered earlier turns after SIGKILL and restart');
     await exerciseVisibility(a, b, atB, control);
+    await exerciseDirectoryPause(a, b, atB, control);
     await sharedGroup(a, b, c, atA, atB, control);
     try {
       await exerciseGoalReview(a, b, atB, control);
@@ -390,6 +391,93 @@ Future<void> main(List<String> args) async {
     await stderrPump.cancel();
     check(code == 0, 'cluster exited with $code');
   }
+}
+
+Future<void> exerciseDirectoryPause(
+  ConversationClient a,
+  ConversationClient b,
+  AccountAgent atB,
+  Future<dynamic> Function(Map<String, dynamic>) control,
+) async {
+  final thread = 'remote/${atB.id}';
+  final history = (await a.read(thread)).messages.toList();
+  final before = await control({'action': 'inferences'});
+  const draft = '暂时断网，等我确认后再发';
+  await control({'action': 'directory_offline', 'offline': true});
+  try {
+    await Future.wait([
+      for (final client in [a, b])
+        until<bool>('paused directory', () async {
+          final dir = await roster(client);
+          if (!dir.syncPaused) return null;
+          final device = dir.devices.single;
+          check(
+            !dir.ready &&
+                !device.online &&
+                device.lastSeenAt > 0 &&
+                device.agents.isNotEmpty,
+            'stale online device or missing cached profiles',
+          );
+          return true;
+        }),
+    ]);
+    await a.draft(thread, draft);
+    check(
+      (await a.read(thread)).draft == draft &&
+          (await a.read('')).agents.single.id == 'writer',
+      'local data unavailable',
+    );
+    for (final operation in [
+      () => a.send(thread, draft, id: a.newId()),
+      () => a.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_GROUP,
+          thread: 'group/stale-invite',
+          group: ChatGroup(
+            id: 'stale-invite',
+            name: '待同步的邀请',
+            lead: 'writer',
+            agentIds: ['writer', thread],
+          ),
+        ),
+      ),
+    ]) {
+      var rejected = false;
+      try {
+        await operation();
+      } on ChatFailure {
+        rejected = true;
+      }
+      check(rejected, 'cached directory authorized a new message or invite');
+    }
+  } finally {
+    await control({'action': 'directory_offline', 'offline': false});
+  }
+  await Future.wait([
+    for (final client in [a, b])
+      until<bool>(
+        'directory recovered',
+        () async => (await roster(client)).ready ? true : null,
+      ),
+  ]);
+  final recovered = await findAgent(a, '远端编辑');
+  await findAgent(b, '同名编辑');
+  final saved = await a.read(thread);
+  check(
+    recovered.id == atB.id &&
+        recovered.deviceId == atB.deviceId &&
+        saved.draft == draft &&
+        saved.messages.length == history.length &&
+        history.asMap().entries.every(
+          (e) => saved.messages[e.key] == e.value,
+        ) &&
+        await control({'action': 'inferences'}) == before,
+    'reconnect changed the route, lost history or sent a draft',
+  );
+  await a.draft(thread, '');
+  log(
+    'PASS  unavailable Agent directory retains drafts and history, refuses stale sends and invites, then reconnects without auto-send',
+  );
 }
 
 Future<void> exerciseVisibility(

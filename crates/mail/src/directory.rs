@@ -7,8 +7,10 @@ use onagents_core::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 const HEARTBEAT_TTL: i64 = 50;
+const DIRECTORY_TTL: Duration = Duration::from_secs(60);
 const MAX_DEVICES: usize = 64;
 const MAX_PER_DEVICE: usize = 64;
 const PREFIX: &str = "chat_";
@@ -115,11 +117,26 @@ pub struct Roster {
     peers: Vec<(AccountDevice, i64)>,
     // Cloud row id -> opaque local profile key, never exposed in the UI.
     local_keys: BTreeMap<String, String>,
-    ready: bool,
+    observed: Option<Instant>,
+    unavailable: bool,
 }
 
 impl Roster {
+    /// Keep names and routes for reading existing conversations only.
+    /// No cached membership is sufficient to authorize new work.
+    pub fn pause(&mut self) {
+        self.unavailable = true;
+        self.observed = None;
+    }
+
+    fn fresh(&self) -> bool {
+        self.observed.is_some_and(|t| t.elapsed() < DIRECTORY_TTL)
+    }
+
     pub fn local_id(&self, agent_key: &str) -> Option<&str> {
+        if !self.fresh() {
+            return None;
+        }
         self.local_keys
             .iter()
             .find(|(_, k)| k.as_str() == agent_key)
@@ -127,6 +144,9 @@ impl Roster {
     }
 
     pub fn local_key(&self, agent_id: &str) -> Option<&str> {
+        if !self.fresh() {
+            return None;
+        }
         self.local_keys.get(agent_id).map(String::as_str)
     }
 
@@ -195,6 +215,7 @@ impl Roster {
                     name: row.name.clone(),
                     platform: row.platform.clone(),
                     online: false,
+                    last_seen_at: u32::try_from(row.last_seen_at).unwrap_or_default(),
                     agents: list,
                 },
                 row.last_seen_at,
@@ -205,7 +226,8 @@ impl Roster {
         }
         next.sort_by(|a, b| (&a.0.name, &a.0.id).cmp(&(&b.0.name, &b.0.id)));
         if let Some(rows) = agents {
-            self.ready = true;
+            self.observed = Some(Instant::now());
+            self.unavailable = false;
             self.local_keys = rows
                 .iter()
                 .filter(|r| {
@@ -216,20 +238,25 @@ impl Roster {
                 })
                 .map(|r| (r.id.clone(), r.agent_key.clone()))
                 .collect();
+        } else {
+            self.pause();
         }
         self.peers = next;
     }
 
     pub fn view(&self, now: i64) -> AccountDirectory {
+        let ready = self.fresh();
         AccountDirectory {
             local_device_id: self.local.clone(),
-            ready: self.ready,
+            ready,
+            sync_paused: self.unavailable || (self.observed.is_some() && !ready),
             devices: self
                 .peers
                 .iter()
                 .map(|(d, last_seen)| {
                     let mut device = d.clone();
-                    device.online = *last_seen > 0
+                    device.online = ready
+                        && *last_seen > 0
                         && (-10..=HEARTBEAT_TTL).contains(&now.saturating_sub(*last_seen));
                     device
                 })
@@ -264,6 +291,38 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn stale_or_partial_rosters_are_read_only_until_a_complete_refresh() {
+        let mut roster = Roster::default();
+        let initial = roster.view(110);
+        assert!(!initial.ready && !initial.sync_paused);
+        let devices = [device("a", "one"), device("b", "one")];
+        let rows = [agent("a", "self"), agent("b", "other")];
+        let cert = &devices[0].cert_sha256;
+        roster.observe("one", cert, &devices, Some(&rows));
+        let current = roster.view(110);
+        assert!(current.ready && !current.sync_paused && current.devices[0].online);
+        assert_eq!(current.devices[0].last_seen_at, 100);
+        assert!(!roster.view(151).devices[0].online);
+        assert!(roster.view(151).ready);
+        roster.observed = Some(Instant::now() - DIRECTORY_TTL);
+        for partial in [false, true] {
+            if partial {
+                roster.observe("one", cert, &devices, None);
+            }
+            let stale = roster.view(110);
+            assert!(!stale.ready && stale.sync_paused && !stale.devices[0].online);
+            assert_eq!(stale.devices[0].agents, current.devices[0].agents);
+            assert_eq!(roster.local_id(&chat_key("self")), None);
+            assert_eq!(roster.local_key("self"), None);
+            roster.observe("one", cert, &devices, Some(&rows));
+            assert_eq!(roster.view(110), current);
+            assert_eq!(roster.local_id(&chat_key("self")), Some("self"));
+        }
+        roster.observe("one", cert, &devices[1..], None);
+        assert_eq!(roster.view(110), initial);
+    }
+
     #[test]
     fn join_requires_same_owner_active_device_and_public_chat_profile() {
         let mut roster = Roster::default();

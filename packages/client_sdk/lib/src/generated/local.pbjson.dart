@@ -335,6 +335,7 @@ const LinkAction$json = {
     {'1': 'LINK_TICK', '2': 4},
     {'1': 'LINK_SENT', '2': 5},
     {'1': 'LINK_CLOSE', '2': 6},
+    {'1': 'LINK_DIRECTORY_PAUSED', '2': 7},
   ],
 };
 
@@ -342,7 +343,7 @@ const LinkAction$json = {
 final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
     'CgpMaW5rQWN0aW9uEhQKEExJTktfVU5TUEVDSUZJRUQQABINCglMSU5LX09QRU4QARISCg5MSU'
     '5LX0RJUkVDVE9SWRACEhAKDExJTktfUkVDRUlWRRADEg0KCUxJTktfVElDSxAEEg0KCUxJTktf'
-    'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBg==');
+    'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBw==');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -1867,6 +1868,7 @@ const AccountDirectory$json = {
       '10': 'devices'
     },
     {'1': 'ready', '3': 3, '4': 1, '5': 8, '10': 'ready'},
+    {'1': 'sync_paused', '3': 4, '4': 1, '5': 8, '10': 'syncPaused'},
   ],
 };
 
@@ -1874,7 +1876,8 @@ const AccountDirectory$json = {
 final $typed_data.Uint8List accountDirectoryDescriptor = $convert.base64Decode(
     'ChBBY2NvdW50RGlyZWN0b3J5EiYKD2xvY2FsX2RldmljZV9pZBgBIAEoCVINbG9jYWxEZXZpY2'
     'VJZBI6CgdkZXZpY2VzGAIgAygLMiAub25hZ2VudHMubG9jYWwudjMuQWNjb3VudERldmljZVIH'
-    'ZGV2aWNlcxIUCgVyZWFkeRgDIAEoCFIFcmVhZHk=');
+    'ZGV2aWNlcxIUCgVyZWFkeRgDIAEoCFIFcmVhZHkSHwoLc3luY19wYXVzZWQYBCABKAhSCnN5bm'
+    'NQYXVzZWQ=');
 
 @$core.Deprecated('Use accountDeviceDescriptor instead')
 const AccountDevice$json = {
@@ -1893,6 +1896,7 @@ const AccountDevice$json = {
       '6': '.onagents.local.v3.AccountAgent',
       '10': 'agents'
     },
+    {'1': 'last_seen_at', '3': 7, '4': 1, '5': 13, '10': 'lastSeenAt'},
   ],
 };
 
@@ -1901,7 +1905,7 @@ final $typed_data.Uint8List accountDeviceDescriptor = $convert.base64Decode(
     'Cg1BY2NvdW50RGV2aWNlEg4KAmlkGAEgASgJUgJpZBIXCgdob3N0X2lkGAIgASgJUgZob3N0SW'
     'QSEgoEbmFtZRgDIAEoCVIEbmFtZRIaCghwbGF0Zm9ybRgEIAEoCVIIcGxhdGZvcm0SFgoGb25s'
     'aW5lGAUgASgIUgZvbmxpbmUSNwoGYWdlbnRzGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuQW'
-    'Njb3VudEFnZW50UgZhZ2VudHM=');
+    'Njb3VudEFnZW50UgZhZ2VudHMSIAoMbGFzdF9zZWVuX2F0GAcgASgNUgpsYXN0U2VlbkF0');
 
 @$core.Deprecated('Use accountAgentDescriptor instead')
 const AccountAgent$json = {

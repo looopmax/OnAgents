@@ -544,7 +544,8 @@ message ChatGoal {
 message AccountDirectory {
   string local_device_id = 1;
   repeated AccountDevice devices = 2; // Other devices of this account.
-  bool ready = 3; // Both tables have been read at least once for this account.
+  bool ready = 3; // Both tables were read recently and no refresh failed since.
+  bool sync_paused = 4; // Cached rows are for display only until a full refresh.
 }
 message AccountDevice {
   string id = 1;
@@ -553,6 +554,7 @@ message AccountDevice {
   string platform = 4;
   bool online = 5;
   repeated AccountAgent agents = 6;
+  uint32 last_seen_at = 7; // Last account heartbeat, Unix seconds. Zero means unknown.
 }
 message AccountAgent {
   string id = 1;
@@ -572,6 +574,7 @@ enum LinkAction {
   LINK_TICK = 4;
   LINK_SENT = 5;
   LINK_CLOSE = 6;
+  LINK_DIRECTORY_PAUSED = 7; // Refresh failed, keep only the last display snapshot.
 }
 message LinkFrame {
   LinkAction action = 1;

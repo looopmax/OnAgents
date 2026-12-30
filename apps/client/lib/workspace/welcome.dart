@@ -42,13 +42,17 @@ class WorkspaceWelcome extends StatelessWidget {
     final available = hosts.isNotEmpty;
     final controller = state.controlsOtherHosts;
     final count = hosts.fold(0, (n, d) => n + d.agents.length);
-    final connected = state.online ? hosts.where((d) => d.online).length : 0;
+    final connected = state.directoryReady
+        ? hosts.where((d) => d.online).length
+        : 0;
     final title = available
         ? '选择智能体开始对话'
         : controller
         ? '连接你的智能体'
         : '添加你的第一个智能体';
-    final hint = available
+    final hint = state.directoryPaused
+        ? '设备目录正在重连。已保存的对话和草稿仍可查看。'
+        : available
         ? '$count 位智能体 · $connected / ${hosts.length} 台设备在线'
         : controller
         ? state.directoryReady
@@ -85,7 +89,7 @@ class WorkspaceWelcome extends StatelessWidget {
                   _contact(agent),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: state.ready ? group : null,
+                  onPressed: state.ready && state.directoryReady ? group : null,
                   icon: const Icon(LucideIcons.users, size: 17),
                   label: const Text('发起群聊'),
                 ),
@@ -144,7 +148,7 @@ class WorkspaceWelcome extends StatelessWidget {
           Dot(online ? teal : muted, size: 7),
           const SizedBox(width: 5),
           Text(
-            online ? '在线' : '离线',
+            state.memberStatus(id),
             style: type(12, color: online ? teal : muted),
           ),
           const SizedBox(width: 5),

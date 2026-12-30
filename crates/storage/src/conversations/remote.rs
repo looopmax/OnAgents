@@ -282,6 +282,9 @@ impl ConversationStore {
         });
         match cmd.action() {
             ConversationAction::SendChat => {
+                if !roster.ready {
+                    return Err("设备目录尚未同步，请稍后再试。".into());
+                }
                 let (device, agent) = peer
                     .filter(|(d, _)| d.online)
                     .ok_or("远端设备暂时不在线，请稍后再试。")?;

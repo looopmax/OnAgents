@@ -80,6 +80,33 @@ fn foreground_leases_route_owner_and_partial_frames_are_bound() {
 }
 
 #[test]
+fn paused_mobile_link_keeps_names_but_requires_a_new_snapshot_before_delivery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+    let mut a = Controller::open(tmp.path(), &opening("u")).unwrap();
+    let b = Controller::open(&tmp.path().join("b"), &opening("u")).unwrap();
+    let data = catalog(&a, &b);
+    a.observe(&data).unwrap();
+    assert!(a.view().devices[0].online);
+    let mut pause = frame(&a, LinkAction::LinkDirectoryPaused);
+    pause.block = vec![1];
+    assert!(a.exchange(&mut db, &pause).is_err());
+    assert!(a.view().ready);
+    pause.block.clear();
+    assert!(a.exchange(&mut db, &pause).unwrap().refresh_directory);
+    let state = a
+        .exchange(&mut db, &frame(&a, LinkAction::LinkTick))
+        .unwrap();
+    assert!(state.refresh_directory && state.outgoing.is_empty());
+    let view = a.view();
+    assert!(view.sync_paused && !view.ready && !view.devices[0].online);
+    assert_eq!(view.devices[0].agents[0].name, "阿墨");
+    a.observe(&data).unwrap();
+    assert!(a.view().ready && a.view().devices[0].online);
+    assert!(!a.view().sync_paused);
+}
+
+#[test]
 fn sealed_message_replay_and_unacknowledged_send_preserve_the_journal() {
     let tmp = tempfile::tempdir().unwrap();
     let mut a = Controller::open(tmp.path(), &opening("u")).unwrap();

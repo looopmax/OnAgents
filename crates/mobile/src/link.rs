@@ -17,7 +17,7 @@ use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const INVALID: &str = "无效的账号同步数据。";
@@ -70,7 +70,6 @@ pub(super) struct Controller {
     relay: RelayKeyPair,
     roster: Roster,
     keys: BTreeMap<String, String>,
-    observed: Option<Instant>,
     partial: Option<(LinkAction, Vec<u8>)>,
     sent: BTreeSet<String>,
 }
@@ -103,7 +102,6 @@ impl Controller {
             relay: RelayKeyPair::load_or_create(&folder.join("relay.json"))?,
             roster: Roster::default(),
             keys: BTreeMap::new(),
-            observed: None,
             partial: None,
             sent: BTreeSet::new(),
         })
@@ -124,14 +122,7 @@ impl Controller {
     }
 
     fn view(&self) -> AccountDirectory {
-        let mut view = self.roster.view(now().into());
-        if self.observed.is_none_or(|t| t.elapsed().as_secs() >= 60) {
-            view.ready = false;
-            for peer in &mut view.devices {
-                peer.online = false;
-            }
-        }
-        view
+        self.roster.view(now().into())
     }
 
     pub(super) fn conversation(
@@ -205,7 +196,7 @@ impl Controller {
     }
 
     fn observe(&mut self, bytes: &[u8]) -> Result<(), String> {
-        self.observed = None;
+        self.roster.pause();
         self.keys.clear();
         let catalog: Catalog = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         if catalog.devices.len() > 256 || catalog.agents.len() > 4096 {
@@ -233,7 +224,6 @@ impl Controller {
         }
         keys.retain(|id, _| view.devices.iter().any(|d| d.id == *id));
         self.keys = keys;
-        self.observed = Some(Instant::now());
         Ok(())
     }
 
@@ -378,6 +368,11 @@ impl Controller {
             LinkAction::LinkSent if plain(frame) && self.sent.contains(&frame.delivery_id) => {
                 store.acknowledge_delivery(&self.owner, &frame.delivery_id)?;
                 self.sent.remove(&frame.delivery_id);
+            }
+            LinkAction::LinkDirectoryPaused if plain(frame) => {
+                self.roster.pause();
+                self.partial = None;
+                state.refresh_directory = true;
             }
             LinkAction::LinkTick if plain(frame) => self.tick(store, &mut state)?,
             LinkAction::LinkClose if plain(frame) => {

@@ -13,6 +13,7 @@ class _Harness extends AccountTransport {
   final wire = <Uint8List>[];
   final sent = Completer<void>();
   final directory = Completer<void>();
+  final paused = Completer<void>();
   bool post = true;
   Completer<void>? delaySnapshot;
 
@@ -48,6 +49,10 @@ class _Harness extends AccountTransport {
         !directory.isCompleted) {
       directory.complete();
     }
+    if (frame.action == LinkAction.LINK_DIRECTORY_PAUSED &&
+        !paused.isCompleted) {
+      paused.complete();
+    }
     if (frame.action == LinkAction.LINK_TICK && post) {
       view.outgoing.add(
         LinkDelivery(
@@ -80,6 +85,41 @@ class _Harness extends AccountTransport {
 const wait = Duration(seconds: 5);
 
 void main() {
+  test('directory outage pauses this lease until a complete refresh', () async {
+    final port = _Harness()..post = false;
+    addTearDown(port.unbindAccount);
+    var offline = true;
+    port.attach(
+      MockClient((request) async {
+        if (offline &&
+            request.method == 'GET' &&
+            request.url.path == '/rest/v1/agents') {
+          return http.Response('{}', 503);
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+    await port.request(Command(version: 3));
+    await port.paused.future.timeout(wait);
+    expect(port.frames.last.lease, 'lease-user');
+    expect(port.frames.map((f) => f.action), [
+      LinkAction.LINK_OPEN,
+      LinkAction.LINK_DIRECTORY_PAUSED,
+    ]);
+    offline = false;
+    await port.directory.future.timeout(wait);
+    expect(
+      port.frames.where((f) => f.action == LinkAction.LINK_OPEN),
+      hasLength(1),
+    );
+    expect(
+      port.frames
+          .firstWhere((f) => f.action == LinkAction.LINK_DIRECTORY)
+          .lease,
+      'lease-user',
+    );
+  });
+
   test('a pre-suspension reply cannot reopen account polling', () async {
     final delay = Completer<void>();
     final port = _Harness()..delaySnapshot = delay;
