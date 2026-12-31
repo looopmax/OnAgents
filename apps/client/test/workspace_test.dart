@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data' show ByteData;
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';

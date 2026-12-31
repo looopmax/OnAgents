@@ -223,7 +223,7 @@ class _Unavailable extends StatelessWidget {
                 Text('本机服务不可用', style: type(22, weight: FontWeight.w600)),
                 const SizedBox(height: 10),
                 Text(
-                  '请在 Linux 或 macOS 设备上使用包含相邻 onagents-host 的桌面包，或在 Android 上使用本机工作台。',
+                  '请在 Mac 上使用包含本机服务的完整应用，或用 iPhone、iPad 连接已登录的 Mac。',
                   textAlign: TextAlign.center,
                   style: type(14, color: subtle, height: 1.6),
                 ),
