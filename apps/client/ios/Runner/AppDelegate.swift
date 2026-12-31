@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import Network
+@preconcurrency import UserNotifications
 
 private func workspaceDirectory() throws -> URL {
   let files = FileManager.default
@@ -78,6 +79,7 @@ final class SceneDelegate: FlutterSceneDelegate {
   private var github: GitHubChannel?
   fileprivate var nearby: NearbySession?
   fileprivate static var activeNearby: NearbySession? { owner?.nearby }
+  private var notifications: SystemNotificationBridge?
 
   override func scene(
     _ scene: UIScene, willConnectTo session: UISceneSession,
@@ -87,6 +89,7 @@ final class SceneDelegate: FlutterSceneDelegate {
     guard let root = window?.rootViewController as? FlutterViewController else { return }
     github = GitHubChannel(root)
     nearby = NearbySession(root)
+    notifications = SystemNotificationBridge(messenger: root.binaryMessenger)
     if UIApplication.shared.applicationState != .background { activate() }
     channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/harness.v1", binaryMessenger: root.binaryMessenger)
@@ -151,6 +154,8 @@ final class SceneDelegate: FlutterSceneDelegate {
     github = nil
     nearby?.stop()
     nearby = nil
+    notifications?.detach()
+    notifications = nil
     retire()
     super.sceneDidDisconnect(scene)
   }
@@ -329,5 +334,153 @@ private final class NearbySession {
         }
       }
     }
+  }
+}
+
+@MainActor
+private final class SystemNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
+  private static let enabledKey = "systemNotifications.enabled"
+  private static let mutedKey = "systemNotifications.mutedThreads"
+  private let center = UNUserNotificationCenter.current()
+  private var channel: FlutterMethodChannel?
+
+  init(messenger: FlutterBinaryMessenger) {
+    super.init()
+    center.delegate = self
+    let channel = FlutterMethodChannel(
+      name: "dev.looopmax.onagents/notifications.v1", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, reply in
+      guard let self else {
+        reply(FlutterError(code: "inactive", message: nil, details: nil))
+        return
+      }
+      switch call.method {
+      case "state": self.readState(reply)
+      case "requestPermission": self.requestPermission(reply)
+      case "setEnabled":
+        guard let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool else {
+          reply(FlutterError(code: "invalid", message: "enabled is required", details: nil))
+          return
+        }
+        UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+        if !enabled { self.removeAll() }
+        self.readState(reply)
+      case "setMuted":
+        guard let values = call.arguments as? [String: Any],
+          let thread = values["threadId"] as? String, !thread.isEmpty,
+          let muted = values["muted"] as? Bool
+        else {
+          reply(FlutterError(code: "invalid", message: "threadId and muted are required", details: nil))
+          return
+        }
+        var threads = Set(UserDefaults.standard.stringArray(forKey: Self.mutedKey) ?? [])
+        if muted { threads.insert(thread) } else { threads.remove(thread) }
+        UserDefaults.standard.set(threads.sorted(), forKey: Self.mutedKey)
+        if muted { self.remove(thread: thread) }
+        self.readState(reply)
+      case "showUnread":
+        guard let values = call.arguments as? [String: Any],
+          let thread = values["threadId"] as? String, !thread.isEmpty,
+          let tail = values["tail"] as? Int, tail > 0
+        else {
+          reply(FlutterError(code: "invalid", message: "threadId and tail are required", details: nil))
+          return
+        }
+        self.showUnread(thread: thread, tail: tail)
+        reply(nil)
+      case "openSettings":
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+          reply(FlutterError(code: "settings", message: "Settings URL unavailable", details: nil))
+          return
+        }
+        UIApplication.shared.open(url) { opened in
+          reply(opened ? nil : FlutterError(code: "settings", message: "Unable to open Settings", details: nil))
+        }
+      default: reply(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  func detach() {
+    channel?.setMethodCallHandler(nil)
+    channel = nil
+    if center.delegate === self { center.delegate = nil }
+  }
+
+  private func readState(_ reply: @escaping FlutterResult) {
+    center.getNotificationSettings { settings in
+      Task { @MainActor in
+        let authorization: String
+        switch settings.authorizationStatus {
+        case .notDetermined: authorization = "notDetermined"
+        case .denied: authorization = "denied"
+        case .authorized, .provisional, .ephemeral: authorization = "allowed"
+        @unknown default: authorization = "denied"
+        }
+        reply([
+          "authorization": authorization,
+          "enabled": UserDefaults.standard.bool(forKey: Self.enabledKey),
+          "mutedThreads": UserDefaults.standard.stringArray(forKey: Self.mutedKey) ?? [],
+        ])
+      }
+    }
+  }
+
+  private func requestPermission(_ reply: @escaping FlutterResult) {
+    center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+      Task { @MainActor [weak self] in self?.readState(reply) }
+    }
+  }
+
+  private func showUnread(thread: String, tail: Int) {
+    guard UserDefaults.standard.bool(forKey: Self.enabledKey),
+      !(UserDefaults.standard.stringArray(forKey: Self.mutedKey) ?? []).contains(thread)
+    else { return }
+    center.getNotificationSettings { [weak self] settings in
+      guard settings.authorizationStatus == .authorized ||
+        settings.authorizationStatus == .provisional || settings.authorizationStatus == .ephemeral
+      else { return }
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "有新的群消息"
+        content.body = "打开 OnAgents 查看未读消息"
+        content.sound = .default
+        content.userInfo = ["threadId": thread, "tail": tail]
+        let request = UNNotificationRequest(
+          identifier: "onagents.group.\(thread)", content: content, trigger: nil)
+        try? await self.center.add(request)
+      }
+    }
+  }
+
+  private func remove(thread: String) {
+    let identifier = "onagents.group.\(thread)"
+    center.removePendingNotificationRequests(withIdentifiers: [identifier])
+    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+  }
+
+  private func removeAll() {
+    center.getPendingNotificationRequests { [weak self] requests in
+      let ids = requests.map(\.identifier).filter { $0.hasPrefix("onagents.group.") }
+      Task { @MainActor [weak self] in
+        self?.center.removePendingNotificationRequests(withIdentifiers: ids)
+      }
+    }
+    center.getDeliveredNotifications { [weak self] requests in
+      let ids = requests.map(\.request.identifier).filter { $0.hasPrefix("onagents.group.") }
+      Task { @MainActor [weak self] in
+        self?.center.removeDeliveredNotifications(withIdentifiers: ids)
+      }
+    }
+  }
+
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list, .sound])
   }
 }

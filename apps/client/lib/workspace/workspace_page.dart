@@ -49,11 +49,16 @@ class _WorkspacePageState extends State<WorkspacePage>
   bool showEditor = false;
   bool showMembers = false;
   bool drawerOpen = false;
+  final _observedGroupTails = <String, int>{};
+  bool _notificationBaselineReady = false;
+  SystemNotifications get _notifications => SystemNotifications.instance;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    state.addListener(_considerUnreadNotification);
+    unawaited(_notifications.refresh());
   }
 
   @override
@@ -64,12 +69,45 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (status == AppLifecycleState.inactive ||
         status == AppLifecycleState.hidden) {
       unawaited(state.flushDraft());
+    } else if (status == AppLifecycleState.resumed) {
+      unawaited(_notifications.refresh());
+    }
+  }
+
+  void _considerUnreadNotification() {
+    if (!state.loaded) return;
+    final tails = state.book.groupTails;
+    if (!_notificationBaselineReady) {
+      _observedGroupTails
+        ..clear()
+        ..addAll(tails);
+      _notificationBaselineReady = true;
+      return;
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final readingForeground =
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        (ModalRoute.isCurrentOf(context) ?? false) &&
+        !drawerOpen &&
+        !showEditor &&
+        !showMembers &&
+        remote == null;
+    for (final entry in tails.entries) {
+      final oldTail = _observedGroupTails[entry.key] ?? 0;
+      _observedGroupTails[entry.key] = entry.value;
+      if (entry.value <= oldTail ||
+          (state.book.unread[entry.key] ?? 0) == 0 ||
+          readingForeground && state.selected == entry.key) {
+        continue;
+      }
+      unawaited(_notifications.notifyUnread(entry.key, entry.value));
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    state.removeListener(_considerUnreadNotification);
     state.dispose();
     super.dispose();
   }

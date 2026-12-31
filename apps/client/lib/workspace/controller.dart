@@ -821,12 +821,21 @@ class WorkspaceController extends ChangeNotifier {
           ..clear()
           ..addAll(next.unread);
       }
+      final selectedTailChanged =
+          next.groupTails[selected] != book.groupTails[selected];
+      final tailsChanged = !mapEquals(book.groupTails, next.groupTails);
+      if (tailsChanged) {
+        book.groupTails
+          ..clear()
+          ..addAll(next.groupTails);
+      }
       if (syncChanged ||
           adaptersChanged ||
           modelsChanged ||
           agentsChanged ||
           groupsChanged ||
           unreadChanged ||
+          tailsChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);
         _notify();
@@ -835,7 +844,7 @@ class WorkspaceController extends ChangeNotifier {
           (groupsChanged ||
               transferPending ||
               review != null ||
-              next.groupTails[selected] != book.groupTails[selected] ||
+              selectedTailChanged ||
               (next.unread[selected] ?? 0) > 0 ||
               book.messages.any((m) => m.state == ChatState.PUBLISHING))) {
         await _updateReply();
