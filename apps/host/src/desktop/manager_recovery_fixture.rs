@@ -29,6 +29,9 @@ async fn loopback_worker() {
     {
         return;
     }
+    if let Some(worker) = env::var_os("ONAGENTS_RECOVERY_INFERENCE_BIN") {
+        super::engine::set_test_inference_worker(PathBuf::from(worker)).unwrap();
+    }
     serve(Host::open_loopback_for_test).await.unwrap();
 }
 

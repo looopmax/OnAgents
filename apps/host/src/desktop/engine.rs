@@ -6,6 +6,8 @@ use onagents_models::*;
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
 use std::{path::Path, time::Duration};
+#[cfg(test)]
+use std::{path::PathBuf, sync::OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Serialize, Deserialize)]
@@ -13,6 +15,27 @@ enum Line {
     Piece(String),
     Done { input: u32, output: u32 },
     Error(String),
+}
+
+#[cfg(test)]
+static TEST_INFERENCE_WORKER: OnceLock<PathBuf> = OnceLock::new();
+
+#[cfg(test)]
+pub(super) fn set_test_inference_worker(path: PathBuf) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("本地测试推理程序不存在。".into());
+    }
+    TEST_INFERENCE_WORKER
+        .set(path)
+        .map_err(|_| "本地测试推理程序已经设置。".into())
+}
+
+fn inference_worker() -> Result<std::path::PathBuf, String> {
+    #[cfg(test)]
+    if let Some(path) = TEST_INFERENCE_WORKER.get() {
+        return Ok(path.clone());
+    }
+    std::env::current_exe().map_err(|_| "本地推理进程不可用，请检查内存与安装包。".into())
 }
 
 pub async fn test_model(path: &Path) -> Result<(), String> {
@@ -50,7 +73,7 @@ pub(super) async fn infer(
         return Err("请核对本机模型的输入与输出范围。".into());
     }
     let io_error = |_| "本地推理进程不可用，请检查内存与安装包。".to_owned();
-    let mut child = tokio::process::Command::new(std::env::current_exe().map_err(io_error)?)
+    let mut child = tokio::process::Command::new(inference_worker()?)
         .env_remove("SUPABASE_ACCESS_TOKEN")
         .env_remove("SUPABASE_SERVICE_ROLE_KEY")
         .env_remove("SUPABASE_DB_URL")
