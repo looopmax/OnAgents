@@ -418,7 +418,22 @@ void main() {
         final guestView = await b.read(thread, visibleThrough: 0);
         await openWindow(a);
         await ui.tap(t, find.text(title).first);
-        await ui.visible(t, find.text('查看第 2 版成果'));
+        // Opening A can now restore the reading position from before the
+        // handoff. The result is a lazily built row, so navigate to it as a
+        // reader would. Still require the actual accepted row and its diff.
+        await until<bool>('reopened home displays the accepted goal', () async {
+          await t.pump(const Duration(milliseconds: 180));
+          final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+          return state.selected == thread && state.goal?.accepted == true
+              ? true
+              : null;
+        });
+        await t.pumpAndSettle();
+        final accepted = find.text('查看第 2 版成果');
+        if (accepted.evaluate().isEmpty) {
+          await t.dragUntilVisible(accepted, list, const Offset(0, -360));
+        }
+        await ui.visible(t, accepted);
         final homeView = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
         expect(homeView.goal!.accepted, isTrue);
         expect(
