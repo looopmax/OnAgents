@@ -418,6 +418,40 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a nominee can inspect the synchronized pin before pausing and decline explicitly',
+    (t) async {
+      final link = await _open(
+        t,
+        HostDirectory(
+          change: 'nominee-declines',
+          hostId: second,
+          managerId: owner,
+          role: HostRole.PARTICIPANT,
+          supportsManagerRecovery: true,
+          supportsManagerRetirement: true,
+          recoveryManagerId: second,
+          peers: [peer(owner, online: false)],
+        ),
+        const Size(320, 660),
+      );
+      expect(find.text('接任空间管理'), findsNothing);
+      expect(find.text('放弃接任并停用旧配对'), findsNothing);
+      await tap(t, find.text('本机已被指定为接任设备'));
+      expect(find.text(List.filled(16, 'BBBB').join(' ')), findsOneWidget);
+      await tap(t, find.text('放弃接任并停用旧配对'));
+      expect(find.textContaining('无法再用本机恢复原空间编号'), findsOneWidget);
+      expect(link.edits, isEmpty);
+      await tap(t, find.text('停用旧配对'));
+      final command = link.edits.single.hosts;
+      expect(command.action, HostAction.RETIRE_LOST_MANAGER);
+      expect(command.hostId, owner);
+      expect(command.expectedChange, 'nominee-declines');
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('undesignated member keeps lost-manager retirement', (t) async {
     final link = await _open(
       t,
@@ -435,6 +469,9 @@ void main() {
     );
 
     expect(find.text('接任空间管理'), findsNothing);
+    await tap(t, find.text('接任设备 · 同名电脑'));
+    expect(find.text(List.filled(16, 'CCCC').join(' ')), findsWidgets);
+    expect(find.text('放弃接任并停用旧配对'), findsNothing);
     expect(find.text('管理设备遗失'), findsOneWidget);
     expect(t.takeException(), isNull);
     expect(link.edits, isEmpty);

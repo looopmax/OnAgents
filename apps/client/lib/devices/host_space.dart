@@ -123,10 +123,18 @@ class _HostSpaceState extends State<HostSpace> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _Identity('旧管理设备', lost, full: true),
+            if (_isDesignatedParticipant(d))
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  '这将放弃本机的接任资格，无法再用本机恢复原空间编号。要保留原编号，请返回并在暂停连接后选择「接任空间管理」。',
+                  style: type(14, color: danger, height: 1.5),
+                ),
+              ),
             const SizedBox(height: 12),
             Text(
               '本机将停用旧证书，并清除本机配对目录、配对任务及未发送内容。其他设备须分别确认。'
-              '随后可用新邀请建立或加入新的手动配对空间。遗失设备已保存的内容无法远程擦除。',
+              '之后须重新邀请并核对指纹。遗失设备已保存的内容无法远程擦除。',
               style: type(14, color: body, height: 1.6),
             ),
             const SizedBox(height: 16),
@@ -318,21 +326,45 @@ class _HostSpaceState extends State<HostSpace> {
         ],
       );
     }
-    if (d.role == HostRole.PARTICIPANT &&
-        d.paused &&
-        live &&
-        enabled &&
-        _isDesignatedParticipant(d)) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: TextButton.icon(
-          onPressed: () => _recoverManagement(d),
-          icon: Icon(LucideIcons.shieldCheck, size: 16),
-          label: const Text('接任空间管理'),
-        ),
-      );
+    if (d.role != HostRole.PARTICIPANT || d.recoveryManagerId.isEmpty) {
+      return null;
     }
-    return null;
+    final nominated = _isDesignatedParticipant(d);
+    final peer = _peerById(d, d.recoveryManagerId);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExpansionTile(
+          key: ValueKey((d.managerId, d.recoveryManagerId)),
+          dense: true,
+          tilePadding: EdgeInsets.zero,
+          title: Text(
+            nominated ? '本机已被指定为接任设备' : '接任设备 · ${peer?.name ?? '查看指纹'}',
+            style: type(13, color: body),
+          ),
+          children: [
+            _Identity('已同步的接任设备', d.recoveryManagerId, full: true),
+            Text(
+              nominated
+                  ? '以本机最近同步的名册为准。确认管理设备遗失后，先暂停连接，再接任。'
+                  : '以本机最近同步的名册为准。重新加入原空间前，请核对接任设备的完整指纹。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+            if (nominated && d.supportsManagerRetirement && live && enabled)
+              TextButton(
+                onPressed: () => _retire(d),
+                child: const Text('放弃接任并停用旧配对'),
+              ),
+          ],
+        ),
+        if (nominated && d.paused && live && enabled)
+          TextButton.icon(
+            onPressed: () => _recoverManagement(d),
+            icon: Icon(LucideIcons.shieldCheck, size: 16),
+            label: const Text('接任空间管理'),
+          ),
+      ],
+    );
   }
 
   Future<void> _leave(HostDirectory d) async {
@@ -342,7 +374,8 @@ class _HostSpaceState extends State<HostSpace> {
       manager ? '关闭个人空间？' : '退出个人空间？',
       manager
           ? '关闭后将清除本机的空目录和配对设备的任务记录。再次邀请会创建新空间。'
-          : '本机会断开连接，清除已保存的设备目录和配对设备的任务记录。请在管理设备上同步移除本机，以撤销访问权。',
+          : '${_isDesignatedParticipant(d) ? '退出会清除本机接任资格。' : ''}'
+                '本机会断开连接，清除已保存的设备目录和配对设备的任务记录。请在管理设备上同步移除本机，以撤销访问权。',
       manager ? '确认关闭' : '确认退出',
     );
     if (leave) await _act(d, HostAction.LEAVE_SPACE);
@@ -541,10 +574,7 @@ class _HostSpaceState extends State<HostSpace> {
             ),
           ),
         if (pairing) _pairing(d),
-        if (d.supportsManagerRecovery &&
-            (manager ||
-                _isDesignatedParticipant(d) && d.paused && live && enabled))
-          _recoveryControls(d, live)!,
+        ?_recoveryControls(d, live),
         if (d.supportsManagerRetirement &&
             live &&
             d.change.isNotEmpty &&
