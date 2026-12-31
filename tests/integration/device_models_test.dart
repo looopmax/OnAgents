@@ -94,7 +94,7 @@ void main() {
         await ui.visible(t, find.textContaining('查看或操作本机模型'));
         await grants.perform(allow, scope: read, confirmed: true);
         await ui.tap(t, find.byTooltip('刷新模型'));
-        await ui.visible(t,find.text('撤销模型授权'));
+        await ui.visible(t, find.text('撤销模型授权'));
         expect(t.takeException(), isNull);
         await ui.capture('model-control-desktop');
         stdout.writeln('PASS desktop model access panel');
