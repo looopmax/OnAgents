@@ -248,6 +248,10 @@ class _SettingsPageState extends State<SettingsPage> {
         )
         .toList();
     return ListView(
+      // In a split view the iOS status bar should scroll only the detail pane.
+      primary: !compact && Theme.of(context).platform == TargetPlatform.iOS
+          ? false
+          : null,
       padding: const EdgeInsets.fromLTRB(12, 15, 12, 14),
       children: [
         Align(

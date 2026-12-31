@@ -125,6 +125,68 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('iPad 双栏大字下详情语义翻页和状态栏回顶保持左侧位置', (t) async {
+    t.view.physicalSize = const Size(1024, 768);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(t.view.reset);
+    final session = LocalSession(_Port());
+    addTearDown(session.dispose);
+    final state = _Workspace(session, [
+      for (final pin in ['a', 'b', 'c', 'd', 'e', 'f']) _mac('mac-$pin', pin),
+    ]);
+    addTearDown(state.dispose);
+    session.online = true;
+    session.view = Snapshot(
+      capabilities: HostCapabilities(
+        conversations: true,
+        harnessManagement: true,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        home: SettingsPage(
+          state: state,
+          initial: SettingsSection.devices,
+          onSignOut: () async {},
+          devices: (_) {},
+          manageAgent: (_) {},
+          manageGroup: (_) {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    ScrollPosition position(Finder parent) => t
+        .state<ScrollableState>(
+          find.descendant(of: parent, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    final nav = position(find.byType(ListView));
+    final detail = position(
+      find.byKey(const ValueKey(SettingsSection.devices)),
+    );
+    expect(nav.maxScrollExtent, greaterThan(100));
+    expect(detail.maxScrollExtent, greaterThan(100));
+    await t.drag(find.byType(ListView), const Offset(0, -140));
+    await t.pumpAndSettle();
+    final navOffset = nav.pixels;
+    expect(navOffset, greaterThan(0));
+    expect(detail.pixels, 0);
+    final region = t.getSemantics(find.bySemanticsLabel('设备与 Harness，设置详情'));
+    region.owner!.performAction(region.id, SemanticsAction.scrollUp);
+    await t.pumpAndSettle();
+    expect(detail.pixels, greaterThan(0));
+    expect(nav.pixels, navOffset);
+    t.state<ScaffoldState>(find.byType(Scaffold)).handleStatusBarTap();
+    await t.pumpAndSettle();
+    expect(detail.pixels, 0);
+    expect(nav.pixels, navOffset);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('设备页同名主机的管理与改名可单独聚焦，离线时保留状态', (t) async {
     t.view.physicalSize = const Size(320, 812);
     t.view.devicePixelRatio = 1;
