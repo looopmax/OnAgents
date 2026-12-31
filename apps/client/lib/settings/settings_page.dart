@@ -12,6 +12,7 @@ import 'acp_details.dart';
 import 'device_naming.dart';
 import 'host_inspection.dart';
 import 'model_overview.dart';
+import 'notification_settings.dart';
 import 'rows.dart';
 import 'task_sync.dart';
 
@@ -599,6 +600,7 @@ class _SettingsPageState extends State<SettingsPage> {
               (p, v) => p.hideBadges = !v,
             ),
           ]),
+          NotificationSettings(state: state),
         ];
       case SettingsSection.shortcuts:
         return [

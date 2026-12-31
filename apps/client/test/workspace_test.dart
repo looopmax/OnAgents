@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents/settings/model_settings_page.dart';
@@ -2454,4 +2455,125 @@ void main() {
       await _close(t);
     });
   }
+
+  testWidgets(
+    'notification settings ask explicitly and mute one shared group',
+    (t) async {
+      const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+      var authorization = 'notDetermined';
+      var enabled = false;
+      final muted = <String>{};
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'requestPermission') authorization = 'allowed';
+        if (call.method == 'setEnabled') {
+          enabled = (call.arguments as Map)['enabled'] as bool;
+        }
+        if (call.method == 'setMuted') {
+          final arguments = call.arguments as Map;
+          if (arguments['muted'] as bool) {
+            muted.add(arguments['threadId'] as String);
+          } else {
+            muted.remove(arguments['threadId'] as String);
+          }
+        }
+        return <String, Object>{
+          'authorization': authorization,
+          'enabled': enabled,
+          'mutedThreads': muted.toList(),
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final link = _withSharedGroup();
+      await _start(t, link, size: const Size(320, 640));
+      await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '通知');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('通知').last);
+      await _tap(t, find.byKey(const ValueKey('system-notifications-enabled')));
+      expect(calls, containsAllInOrder(['requestPermission', 'setEnabled']));
+      expect(enabled, isTrue);
+      final groupMute = find.byKey(
+        const ValueKey('notification-mute-toggle-book'),
+      );
+      expect(groupMute, findsOneWidget);
+      await _tap(t, groupMute);
+      expect(muted, {'group/book'});
+      authorization = 'denied';
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.text('前往系统设置'), findsOneWidget);
+      await _tap(t, find.text('前往系统设置'));
+      expect(calls, contains('openSettings'));
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'unread tail notifications are deduplicated and skip the open chat',
+    (t) async {
+      const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+      final notices = <Map<Object?, Object?>>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'showUnread') {
+          notices.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return <String, Object>{
+          'authorization': 'allowed',
+          'enabled': true,
+          'mutedThreads': const <String>[],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final link = _withSharedGroup()..last = 'agent/one';
+      await _start(t, link, size: const Size(390, 790));
+      link.messages[_shared]!.add(_groupRow(2));
+      link.unread[_shared] = 2;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(notices, [
+        {'threadId': 'group/book', 'tail': 2},
+      ]);
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(notices, hasLength(1));
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets('an open shared conversation does not issue a system alert', (
+    t,
+  ) async {
+    const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+    final notices = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'showUnread') notices.add(call);
+      return <String, Object>{
+        'authorization': 'allowed',
+        'enabled': true,
+        'mutedThreads': const <String>[],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final link = _withSharedGroup();
+    await _start(t, link, size: const Size(390, 790));
+    link.messages[_shared]!.add(_groupRow(2));
+    link.unread[_shared] = 1;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(notices, isEmpty);
+    expect(link.confirmed, [1, 2]);
+    expect(link.unread, isEmpty);
+    await _close(t);
+  });
 }
