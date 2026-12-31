@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import ssl
 import subprocess
@@ -32,17 +33,26 @@ class SafariFixtureTests(unittest.TestCase):
         root = Path(self.temp.name)
         self.cert = root / "cert.pem"
         self.key = root / "key.pem"
+        # A runner may point LibreSSL at an incompatible Homebrew profile.
+        # Only this child process needs the disposable loopback certificate.
+        profile = root / "loopback.cnf"
+        profile.write_text(
+            "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=server\n"
+            "[dn]\nCN=127.0.0.1\n[server]\nsubjectAltName=IP:127.0.0.1\n"
+            "basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n",
+            encoding="ascii",
+        )
         subprocess.run([
-            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "openssl", "req", "-config", str(profile), "-x509", "-newkey", "rsa:2048", "-nodes",
             "-keyout", str(self.key), "-out", str(self.cert), "-days", "1",
-            "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ], check=True, env={**os.environ, "OPENSSL_CONF": str(profile)},
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         self.fixture = AccountFixture().__enter__()
         self.addCleanup(self.fixture.__exit__, None, None, None)
         self.owner_session = json.loads(self.fixture.sign_in(root / "seed", "shared").read_text())
         self.owner = self.owner_session["user_id"]
         self.safari = self.fixture.start_safari(self.cert, self.key, "shared")
-        self.context = ssl._create_unverified_context()
+        self.context = ssl.create_default_context(cafile=str(self.cert))
         self.redirects = build_opener(HTTPSHandler(context=self.context), _NoRedirect)
 
     def _authorize(self, verifier: str) -> str:

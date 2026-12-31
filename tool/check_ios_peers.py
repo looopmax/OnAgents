@@ -95,18 +95,28 @@ def simulator(model):
 def temporary_tls(device, root):
     # Only trust this test CA in the new disposable simulator. Do not modify
     # the developer's certificates or relax verification in Safari or the app.
+    # Do not inherit a Homebrew profile in the system LibreSSL binary.
+    profile = root / "loopback.cnf"
+    profile.write_text(
+        "[req]\nprompt=no\ndistinguished_name=dn\n[dn]\nCN=127.0.0.1\n"
+        "[root]\nbasicConstraints=critical,CA:TRUE,pathlen:0\n"
+        "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n",
+        encoding="ascii",
+    )
+
     def openssl(*args):
-        run("openssl", *args, cwd=root, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, timeout=30)
-    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "1",
-            "-subj", "/CN=OnAgents Disposable Test CA", "-out", "ca.pem", "-keyout", "ca.key",
-            "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
-            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
-    openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-sha256",
-            "-subj", "/CN=127.0.0.1", "-out", "tls.csr", "-keyout", "tls.key")
+        run("openssl", *args, cwd=root, env={**os.environ, "OPENSSL_CONF": str(profile)},
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+
+    openssl("req", "-config", profile, "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
+            "-days", "1", "-subj", "/CN=OnAgents Disposable Test CA", "-extensions", "root",
+            "-out", "ca.pem", "-keyout", "ca.key")
+    openssl("req", "-config", profile, "-new", "-newkey", "rsa:2048", "-nodes", "-sha256",
+            "-out", "tls.csr", "-keyout", "tls.key")
     (root / "server.ext").write_text(
         "subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"
-        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n")
+        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+        "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n")
     openssl("x509", "-req", "-in", "tls.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
             "-CAcreateserial", "-out", "tls.pem", "-days", "1", "-sha256", "-extfile", "server.ext")
     openssl("x509", "-in", "ca.pem", "-outform", "DER", "-out", "ca.cer")
