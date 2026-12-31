@@ -12,32 +12,80 @@ void main() {
   setUpAll(() async {
     tmp = await Directory.systemTemp.createTemp('onagents-');
     final pem = '${tmp.path}/cert.pem', key = '${tmp.path}/key.pem';
-    final result = await Process.run('openssl', [
+    // Use a short-lived local CA as the trust anchor and a separate server
+    // certificate with explicit key usage on all platforms.
+    // No fixture is added to the user's Keychain.
+    Future<void> issue(List<String> args) async {
+      final result = await Process.run(
+        'openssl',
+        args,
+        workingDirectory: tmp.path,
+      );
+      if (result.exitCode != 0) fail(result.stderr.toString());
+    }
+
+    await issue([
       'req',
       '-x509',
       '-newkey',
       'rsa:2048',
       '-nodes',
+      '-sha256',
       '-days',
       '1',
       '-subj',
-      '/CN=localhost',
+      '/CN=OnAgents WSS Test CA',
       '-addext',
-      'subjectAltName=IP:127.0.0.1',
+      'basicConstraints=critical,CA:TRUE,pathlen:0',
       '-addext',
-      'extendedKeyUsage=serverAuth',
-      '-addext',
-      'basicConstraints=critical,CA:FALSE',
+      'keyUsage=critical,keyCertSign,cRLSign',
+      '-keyout',
+      'ca.key',
+      '-out',
+      'ca.pem',
+    ]);
+    await issue([
+      'req',
+      '-new',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-sha256',
+      '-subj',
+      '/CN=127.0.0.1',
       '-keyout',
       key,
       '-out',
-      pem,
+      'server.csr',
     ]);
-    if (result.exitCode != 0) fail(result.stderr.toString());
+    await File('${tmp.path}/server.ext').writeAsString(
+      'subjectAltName=IP:127.0.0.1\n'
+      'extendedKeyUsage=serverAuth\n'
+      'basicConstraints=critical,CA:FALSE\n'
+      'keyUsage=critical,digitalSignature,keyEncipherment\n',
+    );
+    await issue([
+      'x509',
+      '-req',
+      '-in',
+      'server.csr',
+      '-CA',
+      'ca.pem',
+      '-CAkey',
+      'ca.key',
+      '-CAcreateserial',
+      '-out',
+      pem,
+      '-days',
+      '1',
+      '-sha256',
+      '-extfile',
+      'server.ext',
+    ]);
     final der = await Process.run('openssl', [
       'x509',
       '-in',
-      pem,
+      '${tmp.path}/ca.pem',
       '-outform',
       'DER',
     ], stdoutEncoding: null);
