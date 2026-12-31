@@ -803,6 +803,60 @@ class _SettingsPageState extends State<SettingsPage> {
       case SettingsSection.models:
         return [ModelOverview(state: state, agentRow: _agent)];
       case SettingsSection.agents:
+        Widget remoteAgents(AccountDevice peer) {
+          // Only a live account route can be managed. A direct pairing
+          // with the same host has a separate permission scope.
+          final route = devices
+              .where((d) => d.account?.id == peer.id && d.id == peer.hostId)
+              .firstOrNull;
+          String suffix(AccountAgent agent) {
+            final others = peer.agents.where(
+              (a) => a.name == agent.name && a.id != agent.id,
+            );
+            if (others.isEmpty) return '';
+            var length = agent.id.length.clamp(0, 8);
+            while (length < agent.id.length &&
+                others.any(
+                  (a) => a.id.startsWith(agent.id.substring(0, length)),
+                )) {
+              length++;
+            }
+            return '#${agent.id.substring(0, length)}';
+          }
+
+          final available =
+              manage && peer.platform != 'iOS' && route?.accountOnline == true;
+          final status = route?.syncPending == true
+              ? '待同步'
+              : route?.sleepReported == true
+              ? '休眠'
+              : '离线';
+          return SettingsBlock(
+            state.accountDeviceLabel(peer),
+            [
+              for (final agent in peer.agents)
+                SettingsRow(
+                  agent.name,
+                  suffix(agent),
+                  compact: true,
+                  icon: Avatar(agent.avatar, size: 34),
+                ),
+            ],
+            action: available
+                ? TextButton(
+                    key: ValueKey('manage-agent-host-${peer.id}'),
+                    onPressed: () => showHarnessManager(context, state, peer),
+                    child: const Text('管理'),
+                  )
+                : Text(
+                    route == null || route.accountOnline
+                        ? '只读'
+                        : '$status · 只读',
+                    style: type(13, color: subtle),
+                  ),
+          );
+        }
+
         return [
           SettingsBlock('本机智能体', [
             if (state.controlsOtherHosts)
@@ -812,22 +866,7 @@ class _SettingsPageState extends State<SettingsPage> {
             for (final agent in state.book.agents) _agent(agent),
           ]),
           for (final device in state.accountDevices)
-            if (device.agents.isNotEmpty)
-              SettingsBlock(
-                state.memberDeviceLabel('remote/${device.agents.first.id}'),
-                [
-                  for (final agent in device.agents)
-                    SettingsRow(
-                      agent.name,
-                      '请在所属设备上修改智能体和模型设置。',
-                      icon: Avatar(agent.avatar, size: 34),
-                      value: state.memberStatus(
-                        'remote/${agent.id}',
-                        showHostBusy: false,
-                      ),
-                    ),
-                ],
-              ),
+            if (device.agents.isNotEmpty) remoteAgents(device),
           SettingsBlock('群组', [
             if (state.book.groups.isEmpty)
               const SettingsRow('暂无群组', '从工作台的 Groups 创建群组。'),
