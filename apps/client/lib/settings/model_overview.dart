@@ -31,8 +31,22 @@ class _ModelOverviewState extends State<ModelOverview> {
 
   Future<void> _load() async {
     if (!state.session.supportsModels) return;
-    final value = await loadModelProviderSettings();
-    if (mounted) setState(() => provider = value);
+    try {
+      final value = await loadModelProviderSettings();
+      if (mounted) {
+        setState(() {
+          provider = value;
+          message = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          provider = null;
+          message = '无法读取系统钥匙串，请解锁后重试。';
+        });
+      }
+    }
   }
 
   Future<void> _api({bool makeDefault = false}) async {
@@ -69,6 +83,7 @@ class _ModelOverviewState extends State<ModelOverview> {
     }
     setState(() => saving = true);
     final next = ModelProviderSettings.fromJson(provider!.toJson())
+      ..apiKey = provider!.apiKey
       ..mode = mode;
     final error = await saveModelProviderSettings(next);
     if (mounted) {

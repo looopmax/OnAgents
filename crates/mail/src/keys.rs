@@ -9,7 +9,24 @@ use zeroize::Zeroizing;
 
 const ERROR: &str = "设备密钥不可用，请检查本机数据目录。";
 
-pub(crate) fn load_or_create(
+pub(crate) fn load_or_create<T>(
+    kind: onagents_credentials::Kind,
+    path: &Path,
+    create: impl FnOnce() -> Result<Zeroizing<Vec<u8>>, String>,
+    decode: impl Fn(&[u8]) -> Result<T, String>,
+) -> Result<T, String> {
+    if onagents_credentials::enabled() {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|_| ERROR)?;
+        }
+        return onagents_credentials::Store::new(kind, &onagents_credentials::System)
+            .read_or_create(path, || create().map(Some), decode)?
+            .ok_or_else(|| ERROR.into());
+    }
+    decode(&legacy(path, create)?)
+}
+
+fn legacy(
     path: &Path,
     create: impl FnOnce() -> Result<Zeroizing<Vec<u8>>, String>,
 ) -> Result<Zeroizing<Vec<u8>>, String> {

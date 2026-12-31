@@ -1,10 +1,10 @@
-//! Local Host model provider configuration. Stored as 0600 JSON in the Host
-//! data dir and hot-reloaded without restarting Host.
+//! Hot-reloadable local provider record. The Apple app stores an opaque
+//! Keychain reference in place of the legacy 0600 JSON file.
 
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct ModelProviderConfig {
     #[serde(default = "default_mode")]
     pub mode: String,
@@ -44,6 +44,14 @@ fn default_timeout_secs() -> u64 {
     180
 }
 
+impl std::fmt::Debug for ModelProviderConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelProviderConfig")
+            .field("api_configured", &self.api_configured())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for ModelProviderConfig {
     fn default() -> Self {
         Self {
@@ -60,7 +68,27 @@ impl Default for ModelProviderConfig {
 }
 
 impl ModelProviderConfig {
+    pub(super) fn protected(
+        path: &Path,
+        vault: &dyn onagents_credentials::Vault,
+    ) -> Result<Option<Self>, String> {
+        use onagents_credentials::{Kind, Store};
+        Store::new(Kind::Provider, vault).read_or_create(
+            path,
+            || Ok(None),
+            |raw| serde_json::from_slice(raw).map_err(|_| "模型配置不可用。".into()),
+        )
+    }
+
     pub fn load(path: &Path) -> Self {
+        if onagents_credentials::enabled() {
+            return Self::protected(path, &onagents_credentials::System)
+                .unwrap_or_else(|_| {
+                    eprintln!("无法读取模型配置，请检查系统钥匙串和存储权限。");
+                    None
+                })
+                .unwrap_or_default();
+        }
         fs::read(path)
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())

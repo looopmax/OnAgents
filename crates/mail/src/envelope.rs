@@ -50,24 +50,30 @@ impl RelayKeyPair {
     }
 
     pub fn load_or_create(path: &Path) -> Result<Self, String> {
-        let raw = crate::keys::load_or_create(path, || {
-            let pair = Self::generate()?;
-            let encoded = Zeroizing::new(B64.encode(pair.private.as_bytes()));
-            Ok(Zeroizing::new(
-                format!(r#"{{"private_b64":"{}"}}"#, encoded.as_str()).into_bytes(),
-            ))
-        })?;
-        #[derive(serde::Deserialize)]
-        struct StoredKey<'a> {
-            private_b64: &'a str,
-        }
-        let stored: StoredKey<'_> =
-            serde_json::from_slice(&raw).map_err(|_| "中继密钥文件格式无效。")?;
-        let bytes = Zeroizing::new(
-            B64.decode(stored.private_b64)
-                .map_err(|_| "中继私钥编码无效。")?,
-        );
-        Self::from_private_bytes(&bytes)
+        crate::keys::load_or_create(
+            onagents_credentials::Kind::Relay,
+            path,
+            || {
+                let pair = Self::generate()?;
+                let encoded = Zeroizing::new(B64.encode(pair.private.as_bytes()));
+                Ok(Zeroizing::new(
+                    format!(r#"{{"private_b64":"{}"}}"#, encoded.as_str()).into_bytes(),
+                ))
+            },
+            |raw| {
+                #[derive(serde::Deserialize)]
+                struct StoredKey<'a> {
+                    private_b64: &'a str,
+                }
+                let stored: StoredKey<'_> =
+                    serde_json::from_slice(raw).map_err(|_| "中继密钥文件格式无效。")?;
+                let bytes = Zeroizing::new(
+                    B64.decode(stored.private_b64)
+                        .map_err(|_| "中继私钥编码无效。")?,
+                );
+                Self::from_private_bytes(&bytes)
+            },
+        )
     }
 
     fn key_for(&self, peer_public: &[u8], ephemeral: bool) -> Result<Aes256Gcm, String> {

@@ -10,6 +10,7 @@ publish.workspace = true
 agent-client-protocol = { version = "=5.10.0", features = ["stdio", "unstable_protocol_v2"] }
 onagents-bridge.workspace = true
 onagents-core.workspace = true
+onagents-credentials.workspace = true
 onagents-models.workspace = true
 onagents-network.workspace = true
 onagents-runtime.workspace = true

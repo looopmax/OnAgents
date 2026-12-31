@@ -12,6 +12,7 @@ void main() {
       model: 'm',
     );
     final j = s.toJson();
+    expect(j.containsKey('api_key'), isFalse);
     expect(j['base_url'], 'https://api.deepseek.com');
     expect(j['max_tokens'], 1024);
     expect(s.chatUrl, 'https://api.deepseek.com/v1/chat/completions');
@@ -49,6 +50,11 @@ void main() {
         expect(loaded.maxTokens, 512);
         expect(loaded.timeoutSecs, 60);
 
+        expect(
+          await removeModelProviderSettings(dataDirOverride: tmp.path),
+          isNull,
+        );
+        expect(file.existsSync(), isFalse);
         final blankKey = ModelProviderSettings(
           baseUrl: 'https://x/v1',
           apiKey: '',

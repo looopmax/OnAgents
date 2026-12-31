@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../private_store.dart';
 import 'supabase.dart';
 
 /// Login lives in the client process. No OAuth code or credential crosses the
@@ -57,6 +58,13 @@ class DesktopAuth extends NativeAuth {
 
   @override
   Future<Json?> read() async {
+    if (Platform.isMacOS && directory == null) {
+      try {
+        return await privateStore('read_session');
+      } catch (_) {
+        throw AuthProblem.storage;
+      }
+    }
     final file = _file;
     final type = await FileSystemEntity.type(file.path, followLinks: false);
     if (type == FileSystemEntityType.notFound) return null;
@@ -90,6 +98,17 @@ class DesktopAuth extends NativeAuth {
     ).open(mode: FileMode.append);
     try {
       await lock.lock(FileLock.blockingExclusive);
+      if (Platform.isMacOS && directory == null) {
+        try {
+          await privateStore(
+            value == null ? 'remove_session' : 'save_session',
+            value,
+          );
+          return;
+        } catch (_) {
+          throw AuthProblem.storage;
+        }
+      }
       if (value == null) {
         if (await _file.exists()) await _file.delete();
         return;
