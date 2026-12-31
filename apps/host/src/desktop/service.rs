@@ -18,7 +18,7 @@ use onagents_core::{
     wire::*,
     PROTOCOL_VERSION,
 };
-use onagents_models::{Call, Completion};
+use onagents_models::Call;
 use onagents_network::{
     account::SessionFile,
     links::Links,
@@ -64,7 +64,7 @@ struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
     usage_id: Option<i64>,
-    handle: JoinHandle<Result<(Completion, Option<(u64, u64)>), String>>,
+    handle: JoinHandle<engine::MeasuredCompletion>,
 }
 
 struct Installation {

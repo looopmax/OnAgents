@@ -404,11 +404,14 @@ pub async fn infer_openai(
         .map(|(reply, _)| reply)
 }
 
+/// Completion plus the provider's input and output token counts, when reported.
+pub(super) type MeasuredCompletion = Result<(Completion, Option<(u64, u64)>), String>;
+
 pub(super) async fn infer_openai_measured(
     cfg: &super::provider::ModelProviderConfig,
     call: Call,
     mut partial: impl FnMut(&str),
-) -> Result<(Completion, Option<(u64, u64)>), String> {
+) -> MeasuredCompletion {
     use serde_json::json;
     let max_out = cfg
         .tuning
