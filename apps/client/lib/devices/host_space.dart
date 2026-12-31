@@ -24,9 +24,11 @@ class HostSpace extends StatefulWidget {
   State<HostSpace> createState() => _HostSpaceState();
 }
 
-String _printId(String id) => RegExp(
-  r'.{1,4}',
-).allMatches(id.toUpperCase()).take(4).map((part) => part.group(0)).join(' ');
+String _printId(String id, {bool full = false}) => RegExp(r'.{1,4}')
+    .allMatches(id.toUpperCase())
+    .take(full ? 16 : 4)
+    .map((part) => part.group(0))
+    .join(' ');
 
 class _HostSpaceState extends State<HostSpace> {
   String? error;
@@ -61,10 +63,20 @@ class _HostSpaceState extends State<HostSpace> {
       update ? '更新管理设备地址' : '加入个人空间',
       _EnterInvitation(update: update),
     );
-    if (code != null) {
+    if (code != null && mounted) {
+      String? pin;
+      if (!update && d.requiresManualPairing) {
+        pin = await panel<String>(
+          context,
+          '核对新管理设备',
+          const _FingerprintEntry(replacement: true),
+        );
+        if (pin == null) return;
+      }
       await _act(
         d,
         update ? HostAction.UPDATE_ROUTE : HostAction.JOIN_SPACE,
+        target: pin,
         code: update ? null : code,
         address: update ? code : null,
       );
@@ -93,6 +105,41 @@ class _HostSpaceState extends State<HostSpace> {
       '确认移除',
     );
     if (remove) await _act(d, HostAction.REVOKE_HOST, target: peer.hostId);
+  }
+
+  Future<void> _retire(HostDirectory d) async {
+    final wasMember = d.role == HostRole.PARTICIPANT;
+    final lost = wasMember
+        ? d.managerId
+        : await panel<String>(context, '管理设备遗失', const _FingerprintEntry());
+    if (!mounted || lost == null) return;
+    final agreed = await panel<bool>(
+      context,
+      '在本机停用旧管理设备？',
+      Builder(
+        builder: (dialog) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Identity('旧管理设备', lost, full: true),
+            const SizedBox(height: 12),
+            Text(
+              '本机将停用旧证书，并清除本机配对目录、配对任务及未发送内容。其他设备须分别确认。'
+              '随后可用新邀请建立或加入新的手动配对空间。遗失设备已保存的内容无法远程擦除。',
+              style: type(14, color: body, height: 1.6),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: danger),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('停用旧配对'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (agreed == true) {
+      await _act(d, HostAction.RETIRE_LOST_MANAGER, target: lost);
+    }
   }
 
   Future<void> _leave(HostDirectory d) async {
@@ -155,8 +202,11 @@ class _HostSpaceState extends State<HostSpace> {
                 : '等待对方证明身份。如果设备不符或长时间未响应，请取消并重新邀请。',
             style: type(13, color: body, height: 1.6),
           ),
-          _Identity('管理设备', d.managerId),
-          if (candidate.isNotEmpty) _Identity('申请设备', candidate),
+          _Identity('管理设备', d.managerId, full: d.requiresManualPairing),
+          if (canCopy && d.retiredManagerId.isNotEmpty)
+            _Identity('已停用的旧管理设备', d.retiredManagerId, full: true),
+          if (candidate.isNotEmpty)
+            _Identity('申请设备', candidate, full: d.requiresManualPairing),
           const SizedBox(height: 10),
           Wrap(
             spacing: 6,
@@ -263,8 +313,18 @@ class _HostSpaceState extends State<HostSpace> {
               : '同账号设备可以直接聊天，无需配对。手动配对默认只同步设备信息和模型就绪状态。',
           style: type(13, color: subtle, height: 1.6),
         ),
+        if (d.requiresManualPairing && !pairing && !member && !manager)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '旧管理证书已在本机停用。用本机管理新空间，选择「邀请设备」；使用另一台管理设备，选择「加入空间」并核对新指纹。',
+              style: type(13, color: body, height: 1.6),
+            ),
+          ),
         if (d.change.isNotEmpty && (manager || member) && !pairing)
-          _Identity('本机', d.hostId),
+          _Identity('本机', d.hostId, full: d.requiresManualPairing),
+        if (member && d.requiresManualPairing && !pairing)
+          _Identity('管理设备', d.managerId, full: true),
         if (live && d.managerAddress.isNotEmpty && !pairing && !d.paused)
           Padding(
             padding: const EdgeInsets.only(top: 5),
@@ -288,6 +348,17 @@ class _HostSpaceState extends State<HostSpace> {
             ),
           ),
         if (pairing) _pairing(d),
+        if (d.supportsManagerRetirement &&
+            live &&
+            d.change.isNotEmpty &&
+            (!manager || d.peers.isEmpty))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: enabled ? () => _retire(d) : null,
+              child: const Text('管理设备遗失'),
+            ),
+          ),
         for (final peer in d.peers)
           _LinkedTile(
             key: ValueKey(peer.hostId),
@@ -353,28 +424,33 @@ class _HostSpaceState extends State<HostSpace> {
 }
 
 class _Identity extends StatelessWidget {
-  const _Identity(this.label, this.id);
+  const _Identity(this.label, this.id, {this.full = false});
+  final bool full;
   final String label;
   final String id;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Wrap(
-      spacing: 10,
-      runSpacing: 2,
-      children: [
-        Text('$label指纹', style: type(12, color: subtle)),
-        Text(
-          _printId(id),
-          style: type(
-            12,
-            color: forest,
-            weight: FontWeight.w600,
-          ).copyWith(fontFamily: 'monospace', letterSpacing: 0.5),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final value = _printId(id, full: full);
+    final style = type(
+      12,
+      color: forest,
+      weight: FontWeight.w600,
+    ).copyWith(fontFamily: 'monospace', letterSpacing: 0.5);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 2,
+        children: [
+          Text('$label指纹', style: type(12, color: subtle)),
+          if (full)
+            SelectableText(value, style: style)
+          else
+            Text(value, style: style),
+        ],
+      ),
+    );
+  }
 }
 
 class _LinkedTile extends StatelessWidget {
@@ -505,6 +581,51 @@ class _EnterInvitationState extends State<_EnterInvitation> {
             ? null
             : () => Navigator.pop(context, code.text.trim()),
         child: Text(widget.update ? '确认更新' : '申请加入'),
+      ),
+    ],
+  );
+}
+
+class _FingerprintEntry extends StatefulWidget {
+  const _FingerprintEntry({this.replacement = false});
+  final bool replacement;
+
+  @override
+  State<_FingerprintEntry> createState() => _FingerprintEntryState();
+}
+
+class _FingerprintEntryState extends State<_FingerprintEntry> {
+  String fingerprint = '';
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        widget.replacement
+            ? '在新管理设备的邀请窗口查看完整指纹，通过独立渠道核对后粘贴。'
+            : '从仍与旧管理设备配对的电脑打开「管理设备遗失」，取得旧管理设备的完整指纹。',
+        style: type(14, color: body, height: 1.6),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        maxLength: 96,
+        decoration: InputDecoration(
+          labelText: widget.replacement ? '新管理设备完整指纹' : '旧管理设备完整指纹',
+        ),
+        onChanged: (value) => setState(
+          () =>
+              fingerprint = value.replaceAll(RegExp(r'\s+'), '').toLowerCase(),
+        ),
+      ),
+      FilledButton(
+        onPressed: RegExp(r'^[a-f0-9]{64}$').hasMatch(fingerprint)
+            ? () => Navigator.pop(context, fingerprint)
+            : null,
+        child: Text(widget.replacement ? '指纹已核对，申请加入' : '核对旧配对'),
       ),
     ],
   );

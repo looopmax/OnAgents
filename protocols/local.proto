@@ -96,11 +96,12 @@ enum HostAction {
   UPDATE_ROUTE = 9;
   COLLABORATE = 10;
   RETRY_LINK = 11; // Local participant only, no new invitation or identity.
+  RETIRE_LOST_MANAGER = 285; // Owner-local only. host_id is the full lost certificate fingerprint.
 }
 message HostControl {
   HostAction action = 1;
   string expected_change = 2; // Guard against stale dialogs, replay and restart.
-  string host_id = 3;        // Full target fingerprint on confirmation/removal.
+  string host_id = 3;        // Full fingerprint on confirmation, removal, retirement or manual recovery join.
   string invitation = 4;     // JOIN_SPACE only.
   string address = 5;        // UPDATE_ROUTE only. A private IPv4 address, never a credential.
   CollaborationControl collaboration = 6; // COLLABORATE only.
@@ -147,6 +148,9 @@ message HostDirectory {
   Collaboration collaboration = 15; // Optional direct messaging adapter.
   HostLinkIssue link_issue = 16;
   bool supports_link_retry = 17;
+  bool supports_manager_retirement = 285;
+  bool requires_manual_pairing = 286; // Locally retired manager. JOIN_SPACE must pin host_id.
+  string retired_manager_id = 287; // Only the latest public pin, for independent owner verification.
 }
 enum CollaborationAction {
   NO_ACTION = 0;

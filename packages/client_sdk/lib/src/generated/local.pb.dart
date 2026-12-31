@@ -1152,6 +1152,9 @@ class HostDirectory extends $pb.GeneratedMessage {
     Collaboration? collaboration,
     HostLinkIssue? linkIssue,
     $core.bool? supportsLinkRetry,
+    $core.bool? supportsManagerRetirement,
+    $core.bool? requiresManualPairing,
+    $core.String? retiredManagerId,
   }) {
     final result = create();
     if (hostId != null) result.hostId = hostId;
@@ -1171,6 +1174,11 @@ class HostDirectory extends $pb.GeneratedMessage {
     if (collaboration != null) result.collaboration = collaboration;
     if (linkIssue != null) result.linkIssue = linkIssue;
     if (supportsLinkRetry != null) result.supportsLinkRetry = supportsLinkRetry;
+    if (supportsManagerRetirement != null)
+      result.supportsManagerRetirement = supportsManagerRetirement;
+    if (requiresManualPairing != null)
+      result.requiresManualPairing = requiresManualPairing;
+    if (retiredManagerId != null) result.retiredManagerId = retiredManagerId;
     return result;
   }
 
@@ -1212,6 +1220,9 @@ class HostDirectory extends $pb.GeneratedMessage {
     ..aE<HostLinkIssue>(16, _omitFieldNames ? '' : 'linkIssue',
         enumValues: HostLinkIssue.values)
     ..aOB(17, _omitFieldNames ? '' : 'supportsLinkRetry')
+    ..aOB(285, _omitFieldNames ? '' : 'supportsManagerRetirement')
+    ..aOB(286, _omitFieldNames ? '' : 'requiresManualPairing')
+    ..aOS(287, _omitFieldNames ? '' : 'retiredManagerId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1383,6 +1394,33 @@ class HostDirectory extends $pb.GeneratedMessage {
   $core.bool hasSupportsLinkRetry() => $_has(16);
   @$pb.TagNumber(17)
   void clearSupportsLinkRetry() => $_clearField(17);
+
+  @$pb.TagNumber(285)
+  $core.bool get supportsManagerRetirement => $_getBF(17);
+  @$pb.TagNumber(285)
+  set supportsManagerRetirement($core.bool value) => $_setBool(17, value);
+  @$pb.TagNumber(285)
+  $core.bool hasSupportsManagerRetirement() => $_has(17);
+  @$pb.TagNumber(285)
+  void clearSupportsManagerRetirement() => $_clearField(285);
+
+  @$pb.TagNumber(286)
+  $core.bool get requiresManualPairing => $_getBF(18);
+  @$pb.TagNumber(286)
+  set requiresManualPairing($core.bool value) => $_setBool(18, value);
+  @$pb.TagNumber(286)
+  $core.bool hasRequiresManualPairing() => $_has(18);
+  @$pb.TagNumber(286)
+  void clearRequiresManualPairing() => $_clearField(286);
+
+  @$pb.TagNumber(287)
+  $core.String get retiredManagerId => $_getSZ(19);
+  @$pb.TagNumber(287)
+  set retiredManagerId($core.String value) => $_setString(19, value);
+  @$pb.TagNumber(287)
+  $core.bool hasRetiredManagerId() => $_has(19);
+  @$pb.TagNumber(287)
+  void clearRetiredManagerId() => $_clearField(287);
 }
 
 class CollaborationControl extends $pb.GeneratedMessage {

@@ -183,7 +183,7 @@ fn data_dir(home: &Path) -> io::Result<PathBuf> {
     private_dir(data.join("onagents"))
 }
 
-async fn serve() -> io::Result<()> {
+async fn serve(open_host: impl FnOnce(PathBuf) -> Result<Host, String>) -> io::Result<()> {
     // All launches from this account rendezvous at one stable address,
     // even if two launchers specify different XDG data roots. Hold the
     // lock for the whole lifetime, including model verification and stop.
@@ -210,7 +210,7 @@ async fn serve() -> io::Result<()> {
     }
     clear_stale_socket(&socket)?;
     clear_stale_socket(&sync_socket)?;
-    let host = Arc::new(Mutex::new(Host::open(dir).map_err(io::Error::other)?));
+    let host = Arc::new(Mutex::new(open_host(dir).map_err(io::Error::other)?));
     let listener = UnixListener::bind(&socket)?;
     let sync_listener = UnixListener::bind(&sync_socket)?;
     let slots = Arc::new(Semaphore::new(16));
@@ -293,7 +293,7 @@ pub(super) fn run() -> io::Result<()> {
         .worker_threads(2)
         .enable_all()
         .build()?
-        .block_on(serve())
+        .block_on(serve(Host::open))
 }
 
 #[cfg(test)]
@@ -337,3 +337,6 @@ mod endpoint_tests {
         assert_eq!(fs::read(&path).unwrap(), b"owned by the user");
     }
 }
+
+#[cfg(test)]
+mod manager_recovery_fixture;

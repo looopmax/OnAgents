@@ -97,6 +97,7 @@ const HostAction$json = {
     {'1': 'UPDATE_ROUTE', '2': 9},
     {'1': 'COLLABORATE', '2': 10},
     {'1': 'RETRY_LINK', '2': 11},
+    {'1': 'RETIRE_LOST_MANAGER', '2': 285},
   ],
 };
 
@@ -106,7 +107,7 @@ final $typed_data.Uint8List hostActionDescriptor = $convert.base64Decode(
     'oKSk9JTl9TUEFDRRACEhAKDENPTkZJUk1fSE9TVBADEhIKDkNBTkNFTF9QQUlSSU5HEAQSDwoL'
     'UkVWT0tFX0hPU1QQBRIPCgtQQVVTRV9MSU5LUxAGEhAKDFJFU1VNRV9MSU5LUxAHEg8KC0xFQV'
     'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAkSDwoLQ09MTEFCT1JBVEUQChIOCgpSRVRSWV9M'
-    'SU5LEAs=');
+    'SU5LEAsSGAoTUkVUSVJFX0xPU1RfTUFOQUdFUhCdAg==');
 
 @$core.Deprecated('Use hostRoleDescriptor instead')
 const HostRole$json = {
@@ -1267,6 +1268,27 @@ const HostDirectory$json = {
       '5': 8,
       '10': 'supportsLinkRetry'
     },
+    {
+      '1': 'supports_manager_retirement',
+      '3': 285,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsManagerRetirement'
+    },
+    {
+      '1': 'requires_manual_pairing',
+      '3': 286,
+      '4': 1,
+      '5': 8,
+      '10': 'requiresManualPairing'
+    },
+    {
+      '1': 'retired_manager_id',
+      '3': 287,
+      '4': 1,
+      '5': 9,
+      '10': 'retiredManagerId'
+    },
   ],
 };
 
@@ -1284,7 +1306,10 @@ final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
     'lSD2NoZWNraW5nQWRkcmVzcxJGCg1jb2xsYWJvcmF0aW9uGA8gASgLMiAub25hZ2VudHMubG9j'
     'YWwudjMuQ29sbGFib3JhdGlvblINY29sbGFib3JhdGlvbhI/CgpsaW5rX2lzc3VlGBAgASgOMi'
     'Aub25hZ2VudHMubG9jYWwudjMuSG9zdExpbmtJc3N1ZVIJbGlua0lzc3VlEi4KE3N1cHBvcnRz'
-    'X2xpbmtfcmV0cnkYESABKAhSEXN1cHBvcnRzTGlua1JldHJ5');
+    'X2xpbmtfcmV0cnkYESABKAhSEXN1cHBvcnRzTGlua1JldHJ5Ej8KG3N1cHBvcnRzX21hbmFnZX'
+    'JfcmV0aXJlbWVudBidAiABKAhSGXN1cHBvcnRzTWFuYWdlclJldGlyZW1lbnQSNwoXcmVxdWly'
+    'ZXNfbWFudWFsX3BhaXJpbmcYngIgASgIUhVyZXF1aXJlc01hbnVhbFBhaXJpbmcSLQoScmV0aX'
+    'JlZF9tYW5hZ2VyX2lkGJ8CIAEoCVIQcmV0aXJlZE1hbmFnZXJJZA==');
 
 @$core.Deprecated('Use collaborationControlDescriptor instead')
 const CollaborationControl$json = {

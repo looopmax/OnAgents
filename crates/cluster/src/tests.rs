@@ -96,3 +96,26 @@ fn admission_is_bounded_even_for_duplicate_names() {
     assert!(a.validate(&a.local_id).is_ok());
     assert!(a.validate("other-installation").is_err());
 }
+
+#[test]
+fn retirement_preserves_legacy_books_and_never_evicts_an_old_pin() {
+    let local = fingerprint(&[0]);
+    let original = Book::standalone(local.clone());
+    let legacy = serde_json::to_value(&original).unwrap();
+    assert!(legacy.get("retired_managers").is_none());
+    let mut book: Book = serde_json::from_value(legacy).unwrap();
+    assert!(book == original);
+    assert!(book.retire_manager(&local).is_err());
+    assert!(book.retire_manager("short").is_err());
+    let first = fingerprint(&[1]);
+    for i in 1..=64 {
+        book = book.retire_manager(&fingerprint(&[i])).unwrap();
+    }
+    assert!(book.retire_manager(&first).is_err());
+    assert!(book.retire_manager(&fingerprint(&[65])).is_err());
+    let mut restored: Book = serde_json::from_slice(&serde_json::to_vec(&book).unwrap()).unwrap();
+    assert!(restored.validate(&local).is_ok() && restored.retired(&first));
+    restored.create("b".repeat(32)).unwrap();
+    assert!(restored.admit(binding(1, 99), &profile("old")).is_err());
+    assert!(restored.disconnected().retired(&first));
+}

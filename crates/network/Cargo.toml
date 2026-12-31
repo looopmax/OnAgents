@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version = "1.88" # rcgen shares time 0.3.47+ with the desktop ACP schema.
 publish.workspace = true
 
+[features]
+# Used only by the desktop integration test binary.
+test-loopback = []
+
 [dependencies]
 onagents-core.workspace = true
 onagents-credentials.workspace = true

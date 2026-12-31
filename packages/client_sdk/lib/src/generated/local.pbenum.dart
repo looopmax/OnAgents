@@ -166,6 +166,8 @@ class HostAction extends $pb.ProtobufEnum {
       HostAction._(10, _omitEnumNames ? '' : 'COLLABORATE');
   static const HostAction RETRY_LINK =
       HostAction._(11, _omitEnumNames ? '' : 'RETRY_LINK');
+  static const HostAction RETIRE_LOST_MANAGER =
+      HostAction._(285, _omitEnumNames ? '' : 'RETIRE_LOST_MANAGER');
 
   static const $core.List<HostAction> values = <HostAction>[
     HOST_UNSPECIFIED,
@@ -180,12 +182,12 @@ class HostAction extends $pb.ProtobufEnum {
     UPDATE_ROUTE,
     COLLABORATE,
     RETRY_LINK,
+    RETIRE_LOST_MANAGER,
   ];
 
-  static final $core.List<HostAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 11);
-  static HostAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, HostAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static HostAction? valueOf($core.int value) => _byValue[value];
 
   const HostAction._(super.value, super.name);
 }
