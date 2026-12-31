@@ -2,6 +2,8 @@
 mod acp;
 mod activity;
 mod bridge_sync;
+#[cfg(target_os = "macos")]
+mod credentials;
 mod engine;
 mod generation;
 mod model;
@@ -267,6 +269,10 @@ pub(super) fn run() -> io::Result<()> {
     // Set the process mask before starting any threads, including SQLite's.
     unsafe {
         libc::umask(0o077);
+    }
+    #[cfg(target_os = "macos")]
+    if credentials::start()? {
+        return Ok(());
     }
     #[cfg(feature = "inference")]
     if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--inference-worker")) {

@@ -3,6 +3,7 @@
 use onagents_cluster::{
     fingerprint, mailbox::Mailbox, Book, Registration, Repository, UNAVAILABLE,
 };
+use onagents_credentials::{enabled, Kind, Store, System, Vault};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{fs::File, path::Path};
 
@@ -51,6 +52,41 @@ impl HostStore {
     }
 }
 
+impl HostStore {
+    fn protected_key(&self, key: Vec<u8>, vault: &dyn Vault) -> Result<Vec<u8>, String> {
+        let store = Store::new(Kind::Device, vault);
+        if let Some(private) = store.resolve(&key)? {
+            return Ok(private.to_vec());
+        }
+        // The app lease excludes other writers throughout conversion. Remove
+        // discarded SQLite data and truncate any legacy WAL after commit.
+        self.conn
+            .execute_batch("PRAGMA secure_delete=ON;")
+            .map_err(failure)?;
+        store.publish(&key, |reference| {
+            let changed = self
+                .conn
+                .execute(
+                    "UPDATE host_registration SET private_key=? WHERE slot=1 AND private_key=?",
+                    params![reference, key],
+                )
+                .map_err(failure)?;
+            if changed != 1 {
+                return Err(UNAVAILABLE.into());
+            }
+            Ok(())
+        })?;
+        let busy: i32 = self
+            .conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |r| r.get(0))
+            .map_err(failure)?;
+        if busy != 0 {
+            return Err(UNAVAILABLE.into());
+        }
+        Ok(key)
+    }
+}
+
 impl Repository for HostStore {
     fn load(&self) -> Result<Option<Registration>, String> {
         let row = self
@@ -77,6 +113,11 @@ impl Repository for HostStore {
         }
         let book: Book = serde_json::from_slice(&raw).map_err(failure)?;
         book.validate(&fingerprint(&certificate))?;
+        let key = if enabled() {
+            self.protected_key(key, &System)?
+        } else {
+            key
+        };
         Ok(Some(Registration {
             certificate,
             key,
@@ -89,13 +130,17 @@ impl Repository for HostStore {
             .book
             .validate(&fingerprint(&registration.certificate))?;
         let encoded = serde_json::to_vec(&registration.book).map_err(failure)?;
-        self.conn
-            .execute(
+        let insert = |key: &[u8]| {
+            self.conn.execute(
                 "INSERT INTO host_registration(slot,certificate,private_key,book) VALUES(1,?,?,?)",
-                params![registration.certificate, registration.key, encoded],
-            )
-            .map(|_| ())
-            .map_err(failure)
+                params![registration.certificate,key,encoded],
+            ).map(|_|()).map_err(failure)
+        };
+        if enabled() {
+            Store::new(Kind::Device, &System).publish(&registration.key, insert)
+        } else {
+            insert(&registration.key)
+        }
     }
 
     fn commit(&mut self, book: &Book) -> Result<(), String> {
@@ -301,5 +346,69 @@ mod tests {
                 .unwrap(),
             1
         );
+    }
+}
+
+#[cfg(test)]
+mod private_key_tests {
+    use super::*;
+    use onagents_credentials::{Secret, LOCKED};
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct Fixture(RefCell<Option<Secret>>);
+    impl Vault for Fixture {
+        fn get(&self, _: &str, _: &str) -> Result<Secret, String> {
+            self.0.borrow().clone().ok_or_else(|| LOCKED.into())
+        }
+        fn insert(&self, _: &str, _: &str, b: &[u8]) -> Result<(), String> {
+            self.0.replace(Some(Secret::new(b.to_vec())));
+            Ok(())
+        }
+        fn remove(&self, _: &str, _: &str) -> Result<(), String> {
+            self.0.replace(None);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn migration_failure_keeps_tls_identity_then_replaces_sqlite_blob_and_truncates_wal() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("test.sqlite3");
+        let db = HostStore::open(&path).unwrap();
+        let synthetic = b"synthetic-immutable-device-key";
+        db.conn.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+        db.conn.execute("INSERT INTO host_registration(slot,certificate,private_key,book) VALUES(1,x'33',?,x'44')",params![synthetic.as_slice()]).unwrap();
+        let key = || {
+            db.conn
+                .query_row(
+                    "SELECT private_key FROM host_registration WHERE slot=1",
+                    [],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .unwrap()
+        };
+        let vault = Fixture::default();
+        db.conn.execute_batch("CREATE TRIGGER refuse_migration BEFORE UPDATE ON host_registration BEGIN SELECT RAISE(ABORT,'synthetic failure');END;").unwrap();
+        assert!(db.protected_key(key(), &vault).is_err());
+        assert!(vault.0.borrow().is_none() && key() == synthetic);
+        db.conn
+            .execute_batch("DROP TRIGGER refuse_migration;")
+            .unwrap();
+        assert!(db.protected_key(key(), &vault).unwrap() == synthetic);
+        let marker = key();
+        assert!(marker.starts_with(br#"{"onagents_keychain_v1":"#));
+        assert!(db.protected_key(marker.clone(), &vault).unwrap() == synthetic);
+        for bytes in [
+            std::fs::read(&path).unwrap(),
+            std::fs::read(path.with_extension("sqlite3-wal")).unwrap_or_default(),
+        ] {
+            assert!(!bytes
+                .windows(synthetic.len())
+                .any(|record| record == synthetic))
+        }
+        vault.0.replace(None);
+        assert!(db.protected_key(marker.clone(), &vault).is_err());
+        assert_eq!(marker, key());
     }
 }

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 onagents-core.workspace = true
+onagents-credentials.workspace = true
 onagents-cluster.workspace = true
 onagents-scheduler.workspace = true
 onagents-memory.workspace = true

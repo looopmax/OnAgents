@@ -15,6 +15,7 @@ rust-version = "1.85"
 publish = false
 
 [workspace.dependencies]
+onagents-credentials = { path = "crates/credentials" }
 onagents-core = { path = "crates/core" }
 onagents-cluster = { path = "crates/cluster" }
 onagents-memory = { path = "crates/memory" }

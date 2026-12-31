@@ -30,7 +30,7 @@ pub enum LoginProvider {
     Github,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionFile {
     pub provider: LoginProvider,
     pub supabase_url: String,
@@ -41,8 +41,49 @@ pub struct SessionFile {
     pub user_id: String,
 }
 
+impl std::fmt::Debug for SessionFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionFile").finish_non_exhaustive()
+    }
+}
+
 impl SessionFile {
+    fn parse(raw: &[u8]) -> Result<Self, String> {
+        let session: Self = serde_json::from_slice(raw).map_err(|_| "会话文件格式无效。")?;
+        if session.supabase_url.trim().is_empty()
+            || session.anon_key.trim().is_empty()
+            || session.refresh_token.trim().is_empty()
+            || session.user_id.trim().is_empty()
+        {
+            return Err("会话文件缺少必要字段。".into());
+        }
+        Ok(session)
+    }
+
+    pub fn protected_read(
+        path: &Path,
+        vault: &dyn onagents_credentials::Vault,
+    ) -> Result<Option<Self>, String> {
+        use onagents_credentials::{Kind, Store};
+        Store::new(Kind::Session, vault).read_or_create(path, || Ok(None), Self::parse)
+    }
+
+    pub fn protected_write(
+        &self,
+        path: &Path,
+        vault: &dyn onagents_credentials::Vault,
+    ) -> Result<(), String> {
+        use onagents_credentials::{Kind, Secret, Store};
+        let raw = Secret::new(serde_json::to_vec(self).map_err(|_| "会话格式无效。")?);
+        Self::parse(&raw)?;
+        Store::new(Kind::Session, vault).write(path, Some(&raw))
+    }
+
     pub fn load(path: &Path) -> Result<Self, String> {
+        if onagents_credentials::enabled() {
+            return Self::protected_read(path, &onagents_credentials::System)?
+                .ok_or_else(|| "尚未登录。".into());
+        }
         let meta =
             fs::symlink_metadata(path).map_err(|_| "无法读取会话文件元数据。".to_string())?;
         if !meta.file_type().is_file() {
@@ -55,16 +96,7 @@ impl SessionFile {
             }
         }
         let raw = fs::read(path).map_err(|_| "读取会话文件失败。".to_string())?;
-        let session: Self =
-            serde_json::from_slice(&raw).map_err(|_| "会话文件格式无效。".to_string())?;
-        if session.supabase_url.trim().is_empty()
-            || session.anon_key.trim().is_empty()
-            || session.refresh_token.trim().is_empty()
-            || session.user_id.trim().is_empty()
-        {
-            return Err("会话文件缺少必要字段。".into());
-        }
-        Ok(session)
+        Self::parse(&raw)
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -89,6 +121,9 @@ impl SessionFile {
         #[cfg(not(unix))]
         fs::create_dir_all(parent).map_err(|_| "创建会话目录失败。".to_string())?;
 
+        if onagents_credentials::enabled() {
+            return self.protected_write(path, &onagents_credentials::System);
+        }
         let mut rand = [0u8; 8];
         getrandom::getrandom(&mut rand).map_err(|_| "生成临时文件名失败。".to_string())?;
         let mut suffix = String::with_capacity(16);
