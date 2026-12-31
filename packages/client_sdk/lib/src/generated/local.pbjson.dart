@@ -1635,6 +1635,8 @@ const InferenceUsageEntry$json = {
     {'1': 'input_tokens', '3': 6, '4': 1, '5': 4, '10': 'inputTokens'},
     {'1': 'output_tokens', '3': 7, '4': 1, '5': 4, '10': 'outputTokens'},
     {'1': 'missing_usage', '3': 8, '4': 1, '5': 13, '10': 'missingUsage'},
+    {'1': 'member_id', '3': 9, '4': 1, '5': 9, '10': 'memberId'},
+    {'1': 'model_id', '3': 10, '4': 1, '5': 9, '10': 'modelId'},
   ],
 };
 
@@ -1644,7 +1646,8 @@ final $typed_data.Uint8List inferenceUsageEntryDescriptor = $convert.base64Decod
     'gJUgZtZW1iZXISFAoFbW9kZWwYAyABKAlSBW1vZGVsEhoKCGV4dGVybmFsGAQgASgIUghleHRl'
     'cm5hbBIUCgVjYWxscxgFIAEoDVIFY2FsbHMSIQoMaW5wdXRfdG9rZW5zGAYgASgEUgtpbnB1dF'
     'Rva2VucxIjCg1vdXRwdXRfdG9rZW5zGAcgASgEUgxvdXRwdXRUb2tlbnMSIwoNbWlzc2luZ191'
-    'c2FnZRgIIAEoDVIMbWlzc2luZ1VzYWdl');
+    'c2FnZRgIIAEoDVIMbWlzc2luZ1VzYWdlEhsKCW1lbWJlcl9pZBgJIAEoCVIIbWVtYmVySWQSGQ'
+    'oIbW9kZWxfaWQYCiABKAlSB21vZGVsSWQ=');
 
 @$core.Deprecated('Use inferenceQueueControlDescriptor instead')
 const InferenceQueueControl$json = {

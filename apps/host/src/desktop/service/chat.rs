@@ -363,6 +363,7 @@ impl Host {
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Incoming {
+                    member_id: agent.id.clone(),
                     name: agent
                         .member
                         .as_ref()

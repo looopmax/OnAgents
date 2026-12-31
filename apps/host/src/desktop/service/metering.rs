@@ -6,22 +6,27 @@ impl Host {
         worker: &Worker,
         provider: &ModelProviderConfig,
     ) -> Result<i64, String> {
-        let (account, task, member) = match worker {
+        let (account, task, member_id, member) = match worker {
             Worker::Workspace(ticket, _) => {
                 let task = self
                     .harness
                     .snapshot(ticket.task_id(), 0, None)?
                     .selected
                     .ok_or("找不到执行任务。")?;
-                let member = match (task.team.as_ref(), task.step()) {
-                    (Some(t), Step::Collect | Step::Answer) => t.researcher.as_ref(),
-                    (Some(t), Step::Question) => t.reviewer.as_ref(),
-                    (Some(t), Step::Write) => t.editor.as_ref(),
-                    _ => task.member.as_ref(),
+                let (member_id, member) = match (task.team.as_ref(), task.step()) {
+                    (Some(t), Step::Collect | Step::Answer) => {
+                        (format!("{}/researcher", t.id), t.researcher.as_ref())
+                    }
+                    (Some(t), Step::Question) => {
+                        (format!("{}/reviewer", t.id), t.reviewer.as_ref())
+                    }
+                    (Some(t), Step::Write) => (format!("{}/editor", t.id), t.editor.as_ref()),
+                    _ => ("primary".to_owned(), task.member.as_ref()),
                 };
                 (
                     None,
                     format!("本机任务 #{}", ticket.task_id()),
+                    member_id,
                     member.map(|m| m.name.clone()).unwrap_or_default(),
                 )
             }
@@ -38,6 +43,7 @@ impl Host {
                 (
                     Some(&job.owner),
                     task,
+                    job.agent.id.clone(),
                     job.agent
                         .member
                         .as_ref()
@@ -48,18 +54,35 @@ impl Host {
             Worker::Design { job, .. } => (
                 Some(&job.owner),
                 format!("目标准备 {}", job.id),
+                job.agent.id.clone(),
                 job.agent
                     .member
                     .as_ref()
                     .map(|m| m.name.clone())
                     .unwrap_or_default(),
             ),
-            Worker::Incoming { job, name, .. } => (
+            Worker::Incoming {
+                job,
+                member_id,
+                name,
+                ..
+            } => (
                 Some(&job.owner),
                 format!("远端委派 {}", job.request),
+                member_id.clone(),
                 name.clone(),
             ),
-            Worker::Isolated { id, name, .. } => (None, format!("设备协作 {id}"), name.clone()),
+            Worker::Isolated {
+                id,
+                member_id,
+                name,
+                ..
+            } => (
+                None,
+                format!("设备协作 {id}"),
+                member_id.clone(),
+                name.clone(),
+            ),
         };
         let scope = match account {
             None => String::new(),
@@ -75,12 +98,28 @@ impl Host {
         } else {
             self.model.name.clone()
         };
+        let options = provider.model_options();
+        let limits = if provider.is_openai() {
+            options.api
+        } else {
+            options.local
+        };
+        let model_id = limits
+            .and_then(|v| v.initial)
+            .map(|v| v.model_id)
+            .unwrap_or_default();
+        let member_id = format!("{:x}", Sha256::digest(format!("{scope}\0{member_id}")));
         self.harness.repository().reserve_usage(
             &scope,
-            &task,
-            &member,
-            &model,
-            provider.is_openai(),
+            &InferenceUsageEntry {
+                task,
+                member,
+                member_id,
+                model,
+                model_id,
+                external: provider.is_openai(),
+                ..Default::default()
+            },
         )
     }
 }

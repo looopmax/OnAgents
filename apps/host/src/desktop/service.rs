@@ -43,6 +43,7 @@ enum Worker {
     },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
+        member_id: String,
         name: String,
         ticket: TextTicket,
     },
@@ -53,6 +54,7 @@ enum Worker {
     },
     Isolated {
         id: String,
+        member_id: String,
         name: String,
         ticket: TextTicket,
     },
@@ -558,6 +560,7 @@ impl Host {
             Ok(run) => self.launch_worker(
                 Worker::Isolated {
                     id: job.id,
+                    member_id: job.member_slot,
                     name: job.member.name.clone(),
                     ticket: run.ticket,
                 },

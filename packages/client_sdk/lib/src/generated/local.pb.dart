@@ -3735,6 +3735,8 @@ class InferenceUsageEntry extends $pb.GeneratedMessage {
     $fixnum.Int64? inputTokens,
     $fixnum.Int64? outputTokens,
     $core.int? missingUsage,
+    $core.String? memberId,
+    $core.String? modelId,
   }) {
     final result = create();
     if (task != null) result.task = task;
@@ -3745,6 +3747,8 @@ class InferenceUsageEntry extends $pb.GeneratedMessage {
     if (inputTokens != null) result.inputTokens = inputTokens;
     if (outputTokens != null) result.outputTokens = outputTokens;
     if (missingUsage != null) result.missingUsage = missingUsage;
+    if (memberId != null) result.memberId = memberId;
+    if (modelId != null) result.modelId = modelId;
     return result;
   }
 
@@ -3775,6 +3779,8 @@ class InferenceUsageEntry extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aI(8, _omitFieldNames ? '' : 'missingUsage',
         fieldType: $pb.PbFieldType.OU3)
+    ..aOS(9, _omitFieldNames ? '' : 'memberId')
+    ..aOS(10, _omitFieldNames ? '' : 'modelId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3867,6 +3873,24 @@ class InferenceUsageEntry extends $pb.GeneratedMessage {
   $core.bool hasMissingUsage() => $_has(7);
   @$pb.TagNumber(8)
   void clearMissingUsage() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get memberId => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set memberId($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasMemberId() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearMemberId() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get modelId => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set modelId($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasModelId() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearModelId() => $_clearField(10);
 }
 
 class InferenceQueueControl extends $pb.GeneratedMessage {

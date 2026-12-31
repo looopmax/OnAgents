@@ -39,4 +39,28 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('任务乙'), findsOneWidget);
   });
+  testWidgets('同名模型和成员使用各自的稳定标识统计', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InferenceUsage([
+            for (final id in ['aaaaaa12', 'bbbbbb34'])
+              InferenceUsageEntry(
+                member: '编辑',
+                memberId: id,
+                model: '同名',
+                modelId: id,
+                calls: 1,
+                missingUsage: 1,
+              ),
+          ]),
+        ),
+      ),
+    );
+    expect(find.text('编辑'), findsNWidgets(2));
+    expect(find.text('aaaaaa12'), findsOneWidget);
+    await t.tap(find.text('模型'));
+    await t.pumpAndSettle();
+    expect(find.text('同名'), findsNWidgets(2));
+  });
 }

@@ -430,6 +430,8 @@ message InferenceUsageEntry {
   uint64 input_tokens = 6;
   uint64 output_tokens = 7;
   uint32 missing_usage = 8;
+  string member_id = 9; // Local, non-secret reporting identity.
+  string model_id = 10; // Distinguishes endpoints offering the same model name.
 }
 message InferenceQueueControl {
   string id = 1;

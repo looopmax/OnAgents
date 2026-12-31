@@ -9,22 +9,31 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
         model TEXT NOT NULL,external INTEGER NOT NULL,input INTEGER,output INTEGER);
         CREATE INDEX IF NOT EXISTS inference_usage_scope ON inference_usage(scope,id);",
     )
-    .map_err(db)
+    .map_err(db)?;
+    for field in ["member_id", "model_id"] {
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('inference_usage') WHERE name=?)",
+                [field],
+                |r| r.get(0),
+            )
+            .map_err(db)?;
+        if !exists {
+            conn.execute_batch(&format!(
+                "ALTER TABLE inference_usage ADD COLUMN {field} TEXT NOT NULL DEFAULT ''"
+            ))
+            .map_err(db)?;
+        }
+    }
+    Ok(())
 }
 
 impl Sqlite {
-    pub fn reserve_usage(
-        &self,
-        scope: &str,
-        task: &str,
-        member: &str,
-        model: &str,
-        external: bool,
-    ) -> Result<i64, String> {
+    pub fn reserve_usage(&self, scope: &str, row: &InferenceUsageEntry) -> Result<i64, String> {
         self.conn
             .execute(
-                "INSERT INTO inference_usage(scope,task,member,model,external) VALUES(?,?,?,?,?)",
-                params![scope, task, member, model, external],
+                "INSERT INTO inference_usage(scope,task,member,model,external,member_id,model_id) VALUES(?,?,?,?,?,?,?)",
+                params![scope, row.task, row.member, row.model, row.external,row.member_id,row.model_id],
             )
             .map_err(db)?;
         Ok(self.conn.last_insert_rowid())
@@ -49,9 +58,9 @@ impl Sqlite {
             .conn
             .prepare(
                 "SELECT task,member,model,external,count(*),
-          coalesce(sum(input),0),coalesce(sum(output),0),count(*)-count(input)
+          coalesce(sum(input),0),coalesce(sum(output),0),count(*)-count(input),member_id,model_id
           FROM (SELECT * FROM inference_usage WHERE scope=? ORDER BY id DESC LIMIT 512)
-          GROUP BY task,member,model,external ORDER BY max(id) DESC",
+          GROUP BY task,member,model,external,member_id,model_id ORDER BY max(id) DESC",
             )
             .map_err(db)?;
         let result = rows
@@ -65,6 +74,8 @@ impl Sqlite {
                     input_tokens: r.get(5)?,
                     output_tokens: r.get(6)?,
                     missing_usage: r.get(7)?,
+                    member_id: r.get(8)?,
+                    model_id: r.get(9)?,
                 })
             })
             .map_err(db)?
@@ -80,15 +91,20 @@ mod tests {
     #[test]
     fn repeated_final_reports_and_missing_usage_remain_distinct_by_owner_and_model() {
         let db = Sqlite::open(Path::new(":memory:")).unwrap();
-        let id = db
-            .reserve_usage("a", "task", "member", "model-a", true)
-            .unwrap();
+        let row = InferenceUsageEntry {
+            task: "task".into(),
+            member: "member".into(),
+            model: "model".into(),
+            member_id: "A".into(),
+            model_id: "endpoint-a".into(),
+            external: true,
+            ..Default::default()
+        };
+        let id = db.reserve_usage("a", &row).unwrap();
         db.complete_usage(id, 51, 7).unwrap();
         db.complete_usage(id, 100, 100).unwrap();
-        db.reserve_usage("a", "task", "member", "model-a", true)
-            .unwrap();
-        db.reserve_usage("b", "other", "member", "other", true)
-            .unwrap();
+        db.reserve_usage("a", &row).unwrap();
+        db.reserve_usage("b", &row).unwrap();
         let rows = db.inference_usage("a").unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(
@@ -100,6 +116,23 @@ mod tests {
             ),
             (2, 51, 7, 1)
         );
+        db.reserve_usage(
+            "a",
+            &InferenceUsageEntry {
+                member_id: "B".into(),
+                ..row.clone()
+            },
+        )
+        .unwrap();
+        db.reserve_usage(
+            "a",
+            &InferenceUsageEntry {
+                model_id: "endpoint-b".into(),
+                ..row
+            },
+        )
+        .unwrap();
+        assert_eq!(db.inference_usage("a").unwrap().len(), 3);
         assert!(db.inference_usage("").unwrap().is_empty());
     }
 }

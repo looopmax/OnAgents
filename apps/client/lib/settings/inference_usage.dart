@@ -14,13 +14,21 @@ class _InferenceUsageState extends State<InferenceUsage> {
   @override
   Widget build(BuildContext context) {
     final groups = <String, List<InferenceUsageEntry>>{};
+    final labels = <String, String>{};
+    final duplicates = <String>{};
+    final seen = <String>{};
     for (final row in widget.entries) {
-      final label = switch (dimension) {
-        '模型' => row.model,
-        '任务' => row.task,
-        _ => row.member,
+      final (id, label) = switch (dimension) {
+        '模型' => (row.modelId, row.model),
+        '任务' => ('', row.task),
+        _ => (row.memberId, row.member),
       };
-      groups.putIfAbsent(label, () => []).add(row);
+      final key = id.isEmpty ? 'name:$label' : id;
+      if (!labels.containsKey(key)) {
+        labels[key] = label;
+        if (!seen.add(label)) duplicates.add(label);
+      }
+      groups.putIfAbsent(key, () => []).add(row);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,7 +58,20 @@ class _InferenceUsageState extends State<InferenceUsage> {
                   : '已报告 Token：输入 $input · 输出 $output';
               return ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(entry.key),
+                title: Text(labels[entry.key]!),
+                leading: duplicates.contains(labels[entry.key])
+                    ? Tooltip(
+                        message: entry.key,
+                        child: Text(
+                          entry.key.startsWith('name:')
+                              ? '历史'
+                              : entry.key.substring(
+                                  0,
+                                  entry.key.length.clamp(0, 8),
+                                ),
+                        ),
+                      )
+                    : null,
                 subtitle: Text(
                   [
                     '$calls 次调用 · $amounts',
