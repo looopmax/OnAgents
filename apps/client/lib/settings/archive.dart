@@ -108,7 +108,7 @@ class _ArchiveState extends State<_Archives> with WidgetsBindingObserver {
   Future<(String, bool)?> prompt({
     required bool generate,
     required String title,
-    bool retire = false,
+    ArchiveResult? source,
   }) async {
     final r = Random.secure();
     final fresh = generate
@@ -148,15 +148,21 @@ class _ArchiveState extends State<_Archives> with WidgetsBindingObserver {
                     decoration: const InputDecoration(labelText: '64 位恢复码'),
                     onChanged: (v) => update(() => value = v.trim()),
                   ),
-                if (retire)
+                if (source?.canRetireOrigin == true)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: lost,
                     title: const Text('原设备已遗失，同时撤销原登录和设备注册'),
                     subtitle: Text(
-                      '来源设备 ${page?.originDevice}。撤销后该登录将失去账号目录和备份访问权，已复制到设备上的内容仍会保留。',
+                      '来源设备 ${source?.originDevice}。撤销仅针对登记的登录和证书。已保存的内容仍会保留，手动配对需逐台处理。',
                     ),
                     onChanged: (b) => update(() => lost = b ?? false),
+                  ),
+                if (source != null && !lost)
+                  Text(
+                    source.canRetireOrigin
+                        ? '未勾选时仅更换恢复码。此档案将登记到本机，之后无法再用它补撤原设备的登录。'
+                        : '此档案当前无法撤销来源设备的登录。本次仅更换恢复码，并将档案登记到本机。',
                   ),
               ],
             ),
@@ -247,7 +253,7 @@ class _ArchiveState extends State<_Archives> with WidgetsBindingObserver {
     final input = await prompt(
       generate: true,
       title: '更换此档案的恢复码',
-      retire: page?.canRetireOrigin == true,
+      source: page,
     );
     if (input == null || !mounted) return;
     await request(
@@ -264,11 +270,15 @@ class _ArchiveState extends State<_Archives> with WidgetsBindingObserver {
         page = null;
         code = '';
       });
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('恢复码已更换。再次查看需使用新码。')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            input.$2
+                ? '恢复码已更换，已撤销原登录和设备注册。再次查看需使用新码。'
+                : '仅更换了恢复码，未执行撤销。再次查看需使用新码。',
+          ),
+        ),
+      );
     }
   });
   @override
