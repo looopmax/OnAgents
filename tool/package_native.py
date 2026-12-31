@@ -114,8 +114,17 @@ def build_app(target, work):
     args = {"ios": ["ios", "--release", "--no-codesign"],
             "ios-simulator": ["ios", "--debug", "--simulator"],
             "windows": ["windows", "--release"]}
-    subprocess.run([flutter, "build", *args[target], "--no-pub", "--target=lib/main.dart"],
-                   check=True, cwd=CLIENT, env=env)
+    cmd = [flutter, "build", *args[target], "--no-pub", "--target=lib/main.dart"]
+    try:
+        subprocess.run(cmd, check=True, cwd=CLIENT, env=env)
+    except subprocess.CalledProcessError:
+        detail = subprocess.run(cmd + ["--verbose"], cwd=CLIENT, env=env, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        lines = (detail.stdout or "").splitlines()
+        hits = [line for line in lines if re.search(
+            r"(?i)(fatal error|error\[|error:|panicked|failed to run custom build|undefined symbol|ld: )", line)]
+        print("\n".join(hits[-120:] if hits else lines[-120:]), file=sys.stderr, flush=True)
+        raise
     if target == "windows":
         subprocess.run(["cargo", "build", "--locked", "--release", "-p", "onagents-updater"],
                        check=True, cwd=ROOT, env={**env, "PATH": str(Path.home() / ".cargo/bin") + os.pathsep + env.get("PATH", "")})

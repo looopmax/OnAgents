@@ -35,8 +35,10 @@ chmod 755 "$host_cc"
 export "CARGO_TARGET_${host_key}_LINKER=$host_cc"
 # A previous ABI-only verification must never suppress the bundled SQLite.
 export LIBSQLITE3_SYS_USE_PKG_CONFIG=0
-compiler=$(xcrun --sdk "$PLATFORM_NAME" --find clang)
-archiver=$(xcrun --sdk "$PLATFORM_NAME" --find ar)
+compiler=$(xcrun --sdk "$PLATFORM_NAME" --find clang | tail -n 1)
+archiver=$(xcrun --sdk "$PLATFORM_NAME" --find ar | tail -n 1)
+sdk_path=$(xcrun --sdk "$PLATFORM_NAME" --show-sdk-path)
+[[ -x "$compiler" ]] || { echo "Invalid clang for $PLATFORM_NAME: $compiler" >&2; exit 1; }
 archives=()
 for arch in $ARCHS; do
   case "$PLATFORM_NAME/$arch" in
@@ -47,7 +49,9 @@ for arch in $ARCHS; do
   esac
   key=${triple//-/_}
   echo "Building OnAgents Harness for $triple ($mode)"
-  env "CC_$key=$compiler" "AR_$key=$archiver" cargo "${args[@]}" --target "$triple"
+  env "CC_$key=$compiler" "AR_$key=$archiver" \
+    "BINDGEN_EXTRA_CLANG_ARGS_$key=-isysroot $sdk_path" \
+    cargo "${args[@]}" --target "$triple"
   archives+=("$CARGO_TARGET_DIR/$triple/$mode/libonagents_mobile.a")
 done
 out="$BUILT_PRODUCTS_DIR/libonagents_mobile.a"

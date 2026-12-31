@@ -26,6 +26,7 @@
 
 namespace onagents {
 namespace {
+using Value = flutter::EncodableValue;
 
 constexpr uintmax_t kMaxJobBytes = 65536;
 
