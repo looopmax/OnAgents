@@ -60,6 +60,7 @@ message Roster {
   uint32 trust_version = 2;
   repeated Entry entries = 3;
   uint32 delivery_version = 4; // Zero on presence-only managers.
+  string recovery_manager_id = 286; // Public pin of one predesignated member. No private keys or membership secrets.
 }
 message Response {
   uint32 version = 1;

@@ -98,6 +98,9 @@ enum HostAction {
   COLLABORATE = 10;
   RETRY_LINK = 11; // Local participant only, no new invitation or identity.
   RETIRE_LOST_MANAGER = 285; // Owner-local only. host_id is the full lost certificate fingerprint.
+  SET_RECOVERY_MANAGER = 286; // Manager selects an existing member's full certificate fingerprint.
+  CLEAR_RECOVERY_MANAGER = 287; // Manager must name the exact prior designation.
+  RECOVER_MANAGEMENT = 288; // Paused, predesignated member only. host_id pins its former manager.
 }
 message HostControl {
   HostAction action = 1;
@@ -152,6 +155,8 @@ message HostDirectory {
   bool supports_manager_retirement = 285;
   bool requires_manual_pairing = 286; // Locally retired manager. JOIN_SPACE must pin host_id.
   string retired_manager_id = 287; // Only the latest public pin, for independent owner verification.
+  bool supports_manager_recovery = 288;
+  string recovery_manager_id = 289; // Designation in the latest authenticated roster, never a login credential.
 }
 enum CollaborationAction {
   NO_ACTION = 0;

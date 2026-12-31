@@ -98,6 +98,9 @@ const HostAction$json = {
     {'1': 'COLLABORATE', '2': 10},
     {'1': 'RETRY_LINK', '2': 11},
     {'1': 'RETIRE_LOST_MANAGER', '2': 285},
+    {'1': 'SET_RECOVERY_MANAGER', '2': 286},
+    {'1': 'CLEAR_RECOVERY_MANAGER', '2': 287},
+    {'1': 'RECOVER_MANAGEMENT', '2': 288},
   ],
 };
 
@@ -107,7 +110,9 @@ final $typed_data.Uint8List hostActionDescriptor = $convert.base64Decode(
     'oKSk9JTl9TUEFDRRACEhAKDENPTkZJUk1fSE9TVBADEhIKDkNBTkNFTF9QQUlSSU5HEAQSDwoL'
     'UkVWT0tFX0hPU1QQBRIPCgtQQVVTRV9MSU5LUxAGEhAKDFJFU1VNRV9MSU5LUxAHEg8KC0xFQV'
     'ZFX1NQQUNFEAgSEAoMVVBEQVRFX1JPVVRFEAkSDwoLQ09MTEFCT1JBVEUQChIOCgpSRVRSWV9M'
-    'SU5LEAsSGAoTUkVUSVJFX0xPU1RfTUFOQUdFUhCdAg==');
+    'SU5LEAsSGAoTUkVUSVJFX0xPU1RfTUFOQUdFUhCdAhIZChRTRVRfUkVDT1ZFUllfTUFOQUdFUh'
+    'CeAhIbChZDTEVBUl9SRUNPVkVSWV9NQU5BR0VSEJ8CEhcKElJFQ09WRVJfTUFOQUdFTUVOVBCg'
+    'Ag==');
 
 @$core.Deprecated('Use hostRoleDescriptor instead')
 const HostRole$json = {
@@ -1291,6 +1296,20 @@ const HostDirectory$json = {
       '5': 9,
       '10': 'retiredManagerId'
     },
+    {
+      '1': 'supports_manager_recovery',
+      '3': 288,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsManagerRecovery'
+    },
+    {
+      '1': 'recovery_manager_id',
+      '3': 289,
+      '4': 1,
+      '5': 9,
+      '10': 'recoveryManagerId'
+    },
   ],
 };
 
@@ -1311,7 +1330,9 @@ final $typed_data.Uint8List hostDirectoryDescriptor = $convert.base64Decode(
     'X2xpbmtfcmV0cnkYESABKAhSEXN1cHBvcnRzTGlua1JldHJ5Ej8KG3N1cHBvcnRzX21hbmFnZX'
     'JfcmV0aXJlbWVudBidAiABKAhSGXN1cHBvcnRzTWFuYWdlclJldGlyZW1lbnQSNwoXcmVxdWly'
     'ZXNfbWFudWFsX3BhaXJpbmcYngIgASgIUhVyZXF1aXJlc01hbnVhbFBhaXJpbmcSLQoScmV0aX'
-    'JlZF9tYW5hZ2VyX2lkGJ8CIAEoCVIQcmV0aXJlZE1hbmFnZXJJZA==');
+    'JlZF9tYW5hZ2VyX2lkGJ8CIAEoCVIQcmV0aXJlZE1hbmFnZXJJZBI7ChlzdXBwb3J0c19tYW5h'
+    'Z2VyX3JlY292ZXJ5GKACIAEoCFIXc3VwcG9ydHNNYW5hZ2VyUmVjb3ZlcnkSLwoTcmVjb3Zlcn'
+    'lfbWFuYWdlcl9pZBihAiABKAlSEXJlY292ZXJ5TWFuYWdlcklk');
 
 @$core.Deprecated('Use collaborationControlDescriptor instead')
 const CollaborationControl$json = {

@@ -1168,6 +1168,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     $core.bool? supportsManagerRetirement,
     $core.bool? requiresManualPairing,
     $core.String? retiredManagerId,
+    $core.bool? supportsManagerRecovery,
+    $core.String? recoveryManagerId,
   }) {
     final result = create();
     if (hostId != null) result.hostId = hostId;
@@ -1192,6 +1194,9 @@ class HostDirectory extends $pb.GeneratedMessage {
     if (requiresManualPairing != null)
       result.requiresManualPairing = requiresManualPairing;
     if (retiredManagerId != null) result.retiredManagerId = retiredManagerId;
+    if (supportsManagerRecovery != null)
+      result.supportsManagerRecovery = supportsManagerRecovery;
+    if (recoveryManagerId != null) result.recoveryManagerId = recoveryManagerId;
     return result;
   }
 
@@ -1236,6 +1241,8 @@ class HostDirectory extends $pb.GeneratedMessage {
     ..aOB(285, _omitFieldNames ? '' : 'supportsManagerRetirement')
     ..aOB(286, _omitFieldNames ? '' : 'requiresManualPairing')
     ..aOS(287, _omitFieldNames ? '' : 'retiredManagerId')
+    ..aOB(288, _omitFieldNames ? '' : 'supportsManagerRecovery')
+    ..aOS(289, _omitFieldNames ? '' : 'recoveryManagerId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1434,6 +1441,24 @@ class HostDirectory extends $pb.GeneratedMessage {
   $core.bool hasRetiredManagerId() => $_has(19);
   @$pb.TagNumber(287)
   void clearRetiredManagerId() => $_clearField(287);
+
+  @$pb.TagNumber(288)
+  $core.bool get supportsManagerRecovery => $_getBF(20);
+  @$pb.TagNumber(288)
+  set supportsManagerRecovery($core.bool value) => $_setBool(20, value);
+  @$pb.TagNumber(288)
+  $core.bool hasSupportsManagerRecovery() => $_has(20);
+  @$pb.TagNumber(288)
+  void clearSupportsManagerRecovery() => $_clearField(288);
+
+  @$pb.TagNumber(289)
+  $core.String get recoveryManagerId => $_getSZ(21);
+  @$pb.TagNumber(289)
+  set recoveryManagerId($core.String value) => $_setString(21, value);
+  @$pb.TagNumber(289)
+  $core.bool hasRecoveryManagerId() => $_has(21);
+  @$pb.TagNumber(289)
+  void clearRecoveryManagerId() => $_clearField(289);
 }
 
 class CollaborationControl extends $pb.GeneratedMessage {

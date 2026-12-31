@@ -168,6 +168,12 @@ class HostAction extends $pb.ProtobufEnum {
       HostAction._(11, _omitEnumNames ? '' : 'RETRY_LINK');
   static const HostAction RETIRE_LOST_MANAGER =
       HostAction._(285, _omitEnumNames ? '' : 'RETIRE_LOST_MANAGER');
+  static const HostAction SET_RECOVERY_MANAGER =
+      HostAction._(286, _omitEnumNames ? '' : 'SET_RECOVERY_MANAGER');
+  static const HostAction CLEAR_RECOVERY_MANAGER =
+      HostAction._(287, _omitEnumNames ? '' : 'CLEAR_RECOVERY_MANAGER');
+  static const HostAction RECOVER_MANAGEMENT =
+      HostAction._(288, _omitEnumNames ? '' : 'RECOVER_MANAGEMENT');
 
   static const $core.List<HostAction> values = <HostAction>[
     HOST_UNSPECIFIED,
@@ -183,6 +189,9 @@ class HostAction extends $pb.ProtobufEnum {
     COLLABORATE,
     RETRY_LINK,
     RETIRE_LOST_MANAGER,
+    SET_RECOVERY_MANAGER,
+    CLEAR_RECOVERY_MANAGER,
+    RECOVER_MANAGEMENT,
   ];
 
   static final $core.Map<$core.int, HostAction> _byValue =
