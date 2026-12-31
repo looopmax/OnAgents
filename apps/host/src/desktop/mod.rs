@@ -133,6 +133,8 @@ fn claim(dir: &Path) -> io::Result<Option<fs::File>> {
     }
 }
 
+const SOCKET_PATH_LIMIT: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+
 // Darwin allows 103 bytes plus a NUL, Linux allows 107. A sandboxed
 // macOS HOME includes Library/Containers/<bundle>/Data. Only shorten the
 // two socket names, keeping the workspace and its exclusive lock stable.
@@ -203,8 +205,7 @@ async fn serve(open_host: impl FnOnce(PathBuf) -> Result<Host, String>) -> io::R
     } else {
         None
     };
-    let limit = if cfg!(target_os = "macos") { 103 } else { 107 };
-    let [socket, sync_socket] = socket_paths(&home, limit)?;
+    let [socket, sync_socket] = socket_paths(&home, SOCKET_PATH_LIMIT)?;
     if let Some(parent) = socket.parent().filter(|path| *path != runtime) {
         private_dir(parent.to_owned())?;
     }
