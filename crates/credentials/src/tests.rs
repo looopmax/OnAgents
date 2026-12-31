@@ -92,6 +92,28 @@ fn migration_rotation_and_deletion_are_separated_by_service() {
 }
 
 #[test]
+fn provider_write_if_preserves_references_on_cancel_or_stale_review() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("provider.json");
+    let vault = MemoryVault::default();
+    let store = Store::new(Kind::Provider, &vault);
+    store.write(&path, Some(b"test-current")).unwrap();
+    let reference = fs::read(&path).unwrap();
+    let no_change = store.write_if(&path, Some(b"test-local"), |_| Err("changed".into()));
+    assert_eq!(no_change, Err("changed".into()));
+    assert_eq!(fs::read(&path).unwrap(), reference);
+    assert_eq!(vault.data.borrow().len(), 1);
+    store
+        .write_if(&path, Some(b"test-next"), |existing| {
+            assert!(existing == Some(b"test-current".as_slice()));
+            Ok(())
+        })
+        .unwrap();
+    assert!(store.resolve(&reference).is_err());
+    assert_eq!(vault.data.borrow().len(), 1);
+}
+
+#[test]
 fn locked_services_failed_validation_and_failed_commits_preserve_prior_data() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("test.json");

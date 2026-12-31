@@ -9,6 +9,7 @@ import '../workspace/controller.dart';
 import '../workspace/devices.dart';
 
 part 'harness_rows.dart';
+part 'device_models.dart';
 part 'harness_actions.dart';
 
 const _builtin = 'onagents';

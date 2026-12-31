@@ -302,3 +302,175 @@ fn disallow_arbitrary_probes_forged_bindings_offline_delivery_and_busy_removal()
         .manage_harnesses(&mount, "mount", &[1; 32], &dir("a", "b"), None)
         .is_err());
 }
+
+mod model_permissions {
+    use super::*;
+    use models::MODEL_KIND;
+    use ModelAction::*;
+    fn op(action: ModelAction, peer: &str) -> ModelCommand {
+        ModelCommand {
+            owner: OWNER.into(),
+            device_id: peer.into(),
+            host_id: peer.repeat(64),
+            action: action.into(),
+            ..Default::default()
+        }
+    }
+    fn grant(b: &mut ConversationStore, scope: ModelAction, id: &str) -> ModelCommand {
+        let mut cmd = op(ModelAllow, "a");
+        cmd.scope = scope.into();
+        cmd.confirmed = true;
+        if scope != ModelRead {
+            cmd.token = "review-42".into()
+        }
+        assert_eq!(
+            b.manage_models(&cmd, id, &[7; 32], &dir("b", "a"), Some(42))
+                .unwrap()
+                .scope(),
+            scope
+        );
+        cmd
+    }
+    fn packet(s: &ConversationStore) -> Vec<u8> {
+        let item = s.deliveries(OWNER, now()).unwrap().pop().unwrap();
+        assert_eq!(item.kind, MODEL_KIND);
+        assert!(crate::account_message(&item.kind));
+        s.acknowledge_delivery(OWNER, &item.id).unwrap();
+        item.body
+    }
+    fn send(a: &mut ConversationStore, cmd: &ModelCommand, id: &str) -> Vec<u8> {
+        assert_eq!(
+            a.manage_models(cmd, id, &[4; 32], &dir("a", "b"), None)
+                .unwrap()
+                .state(),
+            ModelState::ModelPending
+        );
+        packet(a)
+    }
+    fn execute(b: &mut ConversationStore, body: &[u8], rev: i64) -> Option<ModelAction> {
+        let permit = b
+            .receive_models(OWNER, &dir("b", "a"), "a", body, Some(rev))
+            .unwrap()?;
+        let action = permit.authorized();
+        let report = ModelReport {
+            state: if action == Some(ModelRead) {
+                ModelState::ModelAllowed
+            } else {
+                ModelState::ModelApplied
+            }
+            .into(),
+            ..Default::default()
+        };
+        b.answer_models(permit, report).unwrap();
+        action
+    }
+    fn read(a: &mut ConversationStore, b: &mut ConversationStore, id: &str) -> ModelReport {
+        let body = send(a, &op(ModelRead, "b"), id);
+        execute(b, &body, 42);
+        let response = packet(b);
+        a.receive_models(OWNER, &dir("a", "b"), "b", &response, None)
+            .unwrap();
+        let mut cmd = op(ModelPoll, "b");
+        cmd.request_id = id.into();
+        a.manage_models(&cmd, "poll", &[0; 32], &dir("a", "b"), None)
+            .unwrap()
+    }
+    #[test]
+    fn scoped_actions_require_confirmation_and_cannot_be_reused() {
+        let (mut a, mut b) = (db(), db());
+        let mut grant_op = grant(&mut b, ModelRead, "access");
+        assert!(a
+            .manage_models(&grant_op, "phone", &[1; 32], &dir("b", "a"), None)
+            .is_err());
+        grant_op.confirmed = false;
+        assert!(b
+            .manage_models(&grant_op, "missing", &[2; 32], &dir("b", "a"), Some(42))
+            .is_err());
+        let mut cmd = op(ModelInstall, "b");
+        cmd.token = read(&mut a, &mut b, "list").token;
+        assert!(a
+            .manage_models(&cmd, "unconfirmed", &[3; 32], &dir("a", "b"), None)
+            .is_err());
+        cmd.confirmed = true;
+        assert!(execute(&mut b, &send(&mut a, &cmd, "read-only"), 42).is_none());
+        for (index, action) in [ModelInstall, ModelUseLocal, ModelUseApi, ModelStop]
+            .into_iter()
+            .enumerate()
+        {
+            let id = format!("choice-{index}");
+            let grant_op = grant(&mut b, action, &id);
+            let report = read(&mut a, &mut b, &format!("read-{index}"));
+            cmd.token = report.token;
+            cmd.action = if action == ModelStop {
+                ModelInstall
+            } else {
+                ModelStop
+            }
+            .into();
+            assert!(execute(&mut b, &send(&mut a, &cmd, &format!("wrong-{index}")), 42).is_none());
+            cmd.action = action.into();
+            let body = send(&mut a, &cmd, &format!("mutate-{index}"));
+            assert_eq!(execute(&mut b, &body, 42), Some(action));
+            assert!(execute(&mut b, &body, 42).is_none());
+            let replay = b
+                .manage_models(&grant_op, &id, &[7; 32], &dir("b", "a"), Some(42))
+                .unwrap();
+            assert_eq!(replay.scope(), ModelRead);
+        }
+    }
+    #[test]
+    fn changes_reject_wrong_account_certificate_revision_and_expiry() {
+        let (mut a, mut b) = (db(), db());
+        let grant_op = grant(&mut b, ModelStop, "allow");
+        let snapshot = read(&mut a, &mut b, "read");
+        let mut cmd = op(ModelStop, "b");
+        cmd.token = snapshot.token;
+        cmd.confirmed = true;
+        let body = send(&mut a, &cmd, "stop");
+        let mut cert = dir("b", "a");
+        cert.devices[0].host_id = "f".repeat(64);
+        for (owner, roster) in [
+            (OWNER, cert),
+            ("other", dir("b", "a")),
+            (OWNER, dir("c", "a")),
+        ] {
+            let permit = b
+                .receive_models(owner, &roster, "a", &body, Some(42))
+                .unwrap()
+                .unwrap();
+            assert_eq!(permit.authorized(), None);
+        }
+        assert!(b
+            .receive_models(OWNER, &dir("b", "a"), "a", &body, None)
+            .unwrap()
+            .is_none());
+        assert!(execute(&mut b, &body, 43).is_none());
+        assert!(execute(&mut b, &body, 42).is_none());
+        assert_eq!(
+            b.manage_models(
+                &grant_op,
+                "stale_dialog",
+                &[6; 32],
+                &dir("b", "a"),
+                Some(43)
+            )
+            .unwrap()
+            .state(),
+            ModelState::ModelChanged
+        );
+        grant(&mut b, ModelStop, "renew");
+        b.conn
+            .execute("UPDATE model_grants SET expires=0", [])
+            .unwrap();
+        assert_eq!(
+            read(&mut a, &mut b, "expired").state(),
+            ModelState::ModelDenied
+        );
+        grant(&mut b, ModelRead, "clear");
+        models::clear(&b.conn).unwrap();
+        assert_eq!(
+            read(&mut a, &mut b, "cleared").state(),
+            ModelState::ModelDenied
+        );
+    }
+}

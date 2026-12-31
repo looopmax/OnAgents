@@ -4,6 +4,7 @@ mod chat;
 mod harnesses;
 mod inspection;
 mod metering;
+mod models;
 mod peer;
 mod queue;
 mod review;
@@ -102,6 +103,7 @@ pub struct Host {
     provider_stamp: Option<(std::time::SystemTime, u64)>,
     next_provider_check: Instant,
     provider_revision: u64,
+    model_activity: i64,
     provider_epoch: std::time::SystemTime,
     running: Option<Run>,
     workspace_queue: queue::WorkspaceQueue,
@@ -214,6 +216,7 @@ impl Host {
             provider_stamp: file_stamp(&dir.join("model-provider.json")),
             next_provider_check: Instant::now(),
             provider_revision: 0,
+            model_activity: 0,
             provider_epoch: std::time::SystemTime::now(),
             model: model::status(&dir),
             dir,
@@ -352,6 +355,7 @@ impl Host {
                 }
             })?
         });
+        self.model_activity += 1;
         self.running = Some(Run {
             worker,
             usage_id,
@@ -424,6 +428,7 @@ impl Host {
             device_naming: true,
             harness_management: true,
             account_backup: true,
+            model_control: true,
             task_tools: true,
             device_only: true,
         });
@@ -495,8 +500,33 @@ impl Host {
         })
     }
 
+    fn begin_install(&mut self, activity_id: String, source: Option<String>) {
+        self.model_activity += 1;
+        self.model.error.clear();
+        let offline = source.is_some();
+        let initial = if offline {
+            (InstallStage::Copying, 0)
+        } else {
+            (InstallStage::Downloading, model::partial_size(&self.dir))
+        };
+        let (output, progress) = watch::channel(initial);
+        let dir = self.dir.clone();
+        let handle = tokio::spawn(async move {
+            model::install(&dir, source.map(PathBuf::from), |stage, n| {
+                output.send_replace((stage, n));
+            })
+            .await
+        });
+        self.installing = Some(Installation {
+            activity_id,
+            offline,
+            progress,
+            handle,
+        });
+    }
     async fn cancel_install(&mut self) {
         if let Some(job) = self.installing.take() {
+            self.model_activity += 1;
             job.handle.abort();
             let _ = job.handle.await;
             if job.offline {
@@ -510,6 +540,7 @@ impl Host {
 
     async fn cancel_run(&mut self) {
         if let Some(run) = self.running.take() {
+            self.model_activity += 1;
             run.handle.abort();
             let _ = run.handle.await;
             match run.worker {
@@ -632,6 +663,7 @@ impl Host {
         self.provider_stamp = stamp;
         let next = ModelProviderConfig::load(&self.provider_path);
         if next != self.model_provider {
+            self.model_activity += 1;
             self.provider_revision = self.provider_revision.wrapping_add(1);
             self.model_provider = next;
         }
@@ -931,6 +963,7 @@ impl Host {
             .is_some_and(|r| r.handle.is_finished())
         {
             let run = self.running.take().unwrap();
+            self.model_activity += 1;
             let result = run
                 .handle
                 .await
@@ -1007,6 +1040,7 @@ impl Host {
             .is_some_and(|i| i.handle.is_finished())
         {
             let job = self.installing.take().unwrap();
+            self.model_activity += 1;
             let staged = self.dir.join(if job.offline {
                 model::IMPORT
             } else {
@@ -1048,7 +1082,7 @@ impl Host {
             self.harness.repository(),
             self.bridge_sync.device_uuid.as_deref(),
         );
-        if let Err(reason) = self.process_mail() {
+        if let Err(reason) = self.process_mail().await {
             self.bridge_sync.last_error = reason;
         }
         // Each source keeps its own ordering. After admission, the next idle
@@ -1327,6 +1361,9 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some((op, digest)) = request.device_models()? {
+            return self.manage_models(op, &cmd.command_id, digest);
+        }
         if let Some((op, digest)) = request.harness()? {
             return self.manage_harnesses(op, &cmd.command_id, digest).await;
         }
@@ -1408,29 +1445,7 @@ impl Host {
             Action::Install {
                 activity_id,
                 source,
-            } => {
-                self.model.error.clear();
-                let offline = source.is_some();
-                let initial = if offline {
-                    (InstallStage::Copying, 0)
-                } else {
-                    (InstallStage::Downloading, model::partial_size(&self.dir))
-                };
-                let (output, progress) = watch::channel(initial);
-                let dir = self.dir.clone();
-                let handle = tokio::spawn(async move {
-                    model::install(&dir, source.map(PathBuf::from), |stage, n| {
-                        output.send_replace((stage, n));
-                    })
-                    .await
-                });
-                self.installing = Some(Installation {
-                    activity_id,
-                    offline,
-                    progress,
-                    handle,
-                });
-            }
+            } => self.begin_install(activity_id, source),
             Action::CancelInstall => self.cancel_install().await,
             Action::Stop => {
                 self.cancel_run().await;

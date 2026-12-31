@@ -9,6 +9,7 @@ publish.workspace = true
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 agent-client-protocol = { version = "=5.10.0", features = ["stdio", "unstable_protocol_v2"] }
 onagents-bridge.workspace = true
+prost.workspace = true
 onagents-core.workspace = true
 onagents-credentials.workspace = true
 onagents-models.workspace = true
@@ -53,5 +54,4 @@ windows-sys = { version = "0.61.2", features = [
 inference = ["dep:llama-cpp-2"]
 
 [dev-dependencies]
-prost.workspace = true
 tempfile.workspace = true

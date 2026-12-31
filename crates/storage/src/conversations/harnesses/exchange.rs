@@ -16,10 +16,10 @@ struct Packet {
 
 type Params<'a> = (&'a str, &'a str, &'a str, &'a str);
 pub(super) struct Route<'a> {
-    owner: &'a str,
-    local: &'a str,
-    peer: &'a str,
-    cert: &'a str,
+    pub(super) owner: &'a str,
+    pub(super) local: &'a str,
+    pub(super) peer: &'a str,
+    pub(super) cert: &'a str,
 }
 const GRANT_SECONDS: u32 = 300;
 const ANSWER: &str = "harness-reply";
@@ -125,7 +125,7 @@ impl<'a> Route<'a> {
         })
     }
 
-    fn keys(&self) -> Params<'_> {
+    pub(super) fn keys(&self) -> Params<'_> {
         (self.owner, self.local, self.peer, self.cert)
     }
 

@@ -166,6 +166,12 @@ def main():
             elif action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
+            elif action == "fixture-local-default":
+                path = homes["B"] / ".local/share/onagents/model-provider.json"
+                config = json.loads(path.read_text())
+                config["mode"] = "local_gguf"
+                path.write_text(json.dumps(config))
+                result = True
             elif action == "change-fixture-model":
                 path = homes["A"] / ".local/share/onagents/model-provider.json"
                 cfg = json.loads(path.read_text())

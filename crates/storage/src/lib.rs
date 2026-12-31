@@ -3,6 +3,7 @@
 mod conversations;
 pub use conversations::device_name::DEVICE_NAME_KIND;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
+pub use conversations::harnesses::models::{ModelPermit, MODEL_KIND};
 pub use conversations::harnesses::{HarnessContext, HARNESS_KIND};
 pub use conversations::inspection::INSPECTION_KIND;
 pub use conversations::remote::{DispatchItem, IncomingChat, CHAT_KIND};
@@ -18,6 +19,7 @@ pub fn account_message(kind: &str) -> bool {
             | DEVICE_NAME_KIND
             | HARNESS_KIND
             | RESUME_KIND
+            | MODEL_KIND
     )
 }
 mod device;

@@ -496,6 +496,7 @@ class Command extends $pb.GeneratedMessage {
     InferenceRunLimits? executionLimits,
     HarnessCommand? harness,
     ArchiveControl? archive,
+    ModelCommand? deviceModels,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -525,6 +526,7 @@ class Command extends $pb.GeneratedMessage {
     if (executionLimits != null) result.executionLimits = executionLimits;
     if (harness != null) result.harness = harness;
     if (archive != null) result.archive = archive;
+    if (deviceModels != null) result.deviceModels = deviceModels;
     return result;
   }
 
@@ -583,6 +585,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: HarnessCommand.create)
     ..aOM<ArchiveControl>(220, _omitFieldNames ? '' : 'archive',
         subBuilder: ArchiveControl.create)
+    ..aOM<ModelCommand>(240, _omitFieldNames ? '' : 'deviceModels',
+        subBuilder: ModelCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -865,6 +869,17 @@ class Command extends $pb.GeneratedMessage {
   void clearArchive() => $_clearField(220);
   @$pb.TagNumber(220)
   ArchiveControl ensureArchive() => $_ensure(26);
+
+  @$pb.TagNumber(240)
+  ModelCommand get deviceModels => $_getN(27);
+  @$pb.TagNumber(240)
+  set deviceModels(ModelCommand value) => $_setField(240, value);
+  @$pb.TagNumber(240)
+  $core.bool hasDeviceModels() => $_has(27);
+  @$pb.TagNumber(240)
+  void clearDeviceModels() => $_clearField(240);
+  @$pb.TagNumber(240)
+  ModelCommand ensureDeviceModels() => $_ensure(27);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3982,6 +3997,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? deviceNaming,
     $core.bool? harnessManagement,
     $core.bool? accountBackup,
+    $core.bool? modelControl,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3995,6 +4011,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (deviceNaming != null) result.deviceNaming = deviceNaming;
     if (harnessManagement != null) result.harnessManagement = harnessManagement;
     if (accountBackup != null) result.accountBackup = accountBackup;
+    if (modelControl != null) result.modelControl = modelControl;
     return result;
   }
 
@@ -4023,6 +4040,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(9, _omitFieldNames ? '' : 'deviceNaming')
     ..aOB(150, _omitFieldNames ? '' : 'harnessManagement')
     ..aOB(220, _omitFieldNames ? '' : 'accountBackup')
+    ..aOB(240, _omitFieldNames ? '' : 'modelControl')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4142,6 +4160,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasAccountBackup() => $_has(10);
   @$pb.TagNumber(220)
   void clearAccountBackup() => $_clearField(220);
+
+  @$pb.TagNumber(240)
+  $core.bool get modelControl => $_getBF(11);
+  @$pb.TagNumber(240)
+  set modelControl($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(240)
+  $core.bool hasModelControl() => $_has(11);
+  @$pb.TagNumber(240)
+  void clearModelControl() => $_clearField(240);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -5036,6 +5063,7 @@ class Reply extends $pb.GeneratedMessage {
     DeviceNameResult? deviceName,
     HarnessDirectory? harness,
     ArchiveResult? archive,
+    ModelReport? deviceModels,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -5048,6 +5076,7 @@ class Reply extends $pb.GeneratedMessage {
     if (deviceName != null) result.deviceName = deviceName;
     if (harness != null) result.harness = harness;
     if (archive != null) result.archive = archive;
+    if (deviceModels != null) result.deviceModels = deviceModels;
     return result;
   }
 
@@ -5082,6 +5111,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: HarnessDirectory.create)
     ..aOM<ArchiveResult>(220, _omitFieldNames ? '' : 'archive',
         subBuilder: ArchiveResult.create)
+    ..aOM<ModelReport>(240, _omitFieldNames ? '' : 'deviceModels',
+        subBuilder: ModelReport.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5205,6 +5236,17 @@ class Reply extends $pb.GeneratedMessage {
   void clearArchive() => $_clearField(220);
   @$pb.TagNumber(220)
   ArchiveResult ensureArchive() => $_ensure(9);
+
+  @$pb.TagNumber(240)
+  ModelReport get deviceModels => $_getN(10);
+  @$pb.TagNumber(240)
+  set deviceModels(ModelReport value) => $_setField(240, value);
+  @$pb.TagNumber(240)
+  $core.bool hasDeviceModels() => $_has(10);
+  @$pb.TagNumber(240)
+  void clearDeviceModels() => $_clearField(240);
+  @$pb.TagNumber(240)
+  ModelReport ensureDeviceModels() => $_ensure(10);
 }
 
 class DeviceNameCommand extends $pb.GeneratedMessage {
@@ -12480,6 +12522,411 @@ class LinkDelivery extends $pb.GeneratedMessage {
   $core.bool hasNearby() => $_has(5);
   @$pb.TagNumber(160)
   void clearNearby() => $_clearField(160);
+}
+
+class ModelCommand extends $pb.GeneratedMessage {
+  factory ModelCommand({
+    $core.String? owner,
+    $core.String? deviceId,
+    $core.String? hostId,
+    ModelAction? action,
+    ModelAction? scope,
+    $core.String? requestId,
+    $core.String? token,
+    $core.bool? confirmed,
+  }) {
+    final result = create();
+    if (owner != null) result.owner = owner;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (hostId != null) result.hostId = hostId;
+    if (action != null) result.action = action;
+    if (scope != null) result.scope = scope;
+    if (requestId != null) result.requestId = requestId;
+    if (token != null) result.token = token;
+    if (confirmed != null) result.confirmed = confirmed;
+    return result;
+  }
+
+  ModelCommand._();
+
+  factory ModelCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ModelCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ModelCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'owner')
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'hostId')
+    ..aE<ModelAction>(4, _omitFieldNames ? '' : 'action',
+        enumValues: ModelAction.values)
+    ..aE<ModelAction>(5, _omitFieldNames ? '' : 'scope',
+        enumValues: ModelAction.values)
+    ..aOS(6, _omitFieldNames ? '' : 'requestId')
+    ..aOS(7, _omitFieldNames ? '' : 'token')
+    ..aOB(8, _omitFieldNames ? '' : 'confirmed')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ModelCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ModelCommand copyWith(void Function(ModelCommand) updates) =>
+      super.copyWith((message) => updates(message as ModelCommand))
+          as ModelCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ModelCommand create() => ModelCommand._();
+  @$core.override
+  ModelCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ModelCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ModelCommand>(create);
+  static ModelCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get owner => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set owner($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOwner() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOwner() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get hostId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set hostId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHostId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHostId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  ModelAction get action => $_getN(3);
+  @$pb.TagNumber(4)
+  set action(ModelAction value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAction() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  ModelAction get scope => $_getN(4);
+  @$pb.TagNumber(5)
+  set scope(ModelAction value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasScope() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearScope() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get requestId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set requestId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRequestId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRequestId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get token => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set token($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasToken() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearToken() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get confirmed => $_getBF(7);
+  @$pb.TagNumber(8)
+  set confirmed($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasConfirmed() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearConfirmed() => $_clearField(8);
+}
+
+/// Deliberately no provider identifiers, arbitrary labels, paths or errors.
+class ModelReport extends $pb.GeneratedMessage {
+  factory ModelReport({
+    ModelState? state,
+    $core.String? requestId,
+    ModelAction? scope,
+    $core.int? seconds,
+    $core.String? token,
+    $core.bool? apiReady,
+    $core.bool? apiDefault,
+    $core.bool? running,
+    $core.bool? installing,
+    InstallStage? stage,
+    $core.int? received,
+    $core.int? size,
+    $core.int? diskMib,
+    $core.int? memoryMib,
+    $core.int? requiredMemoryMib,
+    $core.bool? canInstall,
+    $core.bool? canStop,
+    $core.bool? engine,
+  }) {
+    final result = create();
+    if (state != null) result.state = state;
+    if (requestId != null) result.requestId = requestId;
+    if (scope != null) result.scope = scope;
+    if (seconds != null) result.seconds = seconds;
+    if (token != null) result.token = token;
+    if (apiReady != null) result.apiReady = apiReady;
+    if (apiDefault != null) result.apiDefault = apiDefault;
+    if (running != null) result.running = running;
+    if (installing != null) result.installing = installing;
+    if (stage != null) result.stage = stage;
+    if (received != null) result.received = received;
+    if (size != null) result.size = size;
+    if (diskMib != null) result.diskMib = diskMib;
+    if (memoryMib != null) result.memoryMib = memoryMib;
+    if (requiredMemoryMib != null) result.requiredMemoryMib = requiredMemoryMib;
+    if (canInstall != null) result.canInstall = canInstall;
+    if (canStop != null) result.canStop = canStop;
+    if (engine != null) result.engine = engine;
+    return result;
+  }
+
+  ModelReport._();
+
+  factory ModelReport.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ModelReport.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ModelReport',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<ModelState>(1, _omitFieldNames ? '' : 'state',
+        enumValues: ModelState.values)
+    ..aOS(2, _omitFieldNames ? '' : 'requestId')
+    ..aE<ModelAction>(3, _omitFieldNames ? '' : 'scope',
+        enumValues: ModelAction.values)
+    ..aI(4, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'token')
+    ..aOB(6, _omitFieldNames ? '' : 'apiReady')
+    ..aOB(7, _omitFieldNames ? '' : 'apiDefault')
+    ..aOB(8, _omitFieldNames ? '' : 'running')
+    ..aOB(9, _omitFieldNames ? '' : 'installing')
+    ..aE<InstallStage>(10, _omitFieldNames ? '' : 'stage',
+        enumValues: InstallStage.values)
+    ..aI(11, _omitFieldNames ? '' : 'received', fieldType: $pb.PbFieldType.OU3)
+    ..aI(12, _omitFieldNames ? '' : 'size', fieldType: $pb.PbFieldType.OU3)
+    ..aI(13, _omitFieldNames ? '' : 'diskMib', fieldType: $pb.PbFieldType.OU3)
+    ..aI(14, _omitFieldNames ? '' : 'memoryMib', fieldType: $pb.PbFieldType.OU3)
+    ..aI(15, _omitFieldNames ? '' : 'requiredMemoryMib',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOB(16, _omitFieldNames ? '' : 'canInstall')
+    ..aOB(17, _omitFieldNames ? '' : 'canStop')
+    ..aOB(18, _omitFieldNames ? '' : 'engine')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ModelReport clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ModelReport copyWith(void Function(ModelReport) updates) =>
+      super.copyWith((message) => updates(message as ModelReport))
+          as ModelReport;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ModelReport create() => ModelReport._();
+  @$core.override
+  ModelReport createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ModelReport getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ModelReport>(create);
+  static ModelReport? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ModelState get state => $_getN(0);
+  @$pb.TagNumber(1)
+  set state(ModelState value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasState() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearState() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get requestId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set requestId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRequestId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRequestId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  ModelAction get scope => $_getN(2);
+  @$pb.TagNumber(3)
+  set scope(ModelAction value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasScope() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearScope() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get seconds => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set seconds($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSeconds() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSeconds() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get token => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set token($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasToken() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearToken() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get apiReady => $_getBF(5);
+  @$pb.TagNumber(6)
+  set apiReady($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasApiReady() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearApiReady() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.bool get apiDefault => $_getBF(6);
+  @$pb.TagNumber(7)
+  set apiDefault($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasApiDefault() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearApiDefault() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get running => $_getBF(7);
+  @$pb.TagNumber(8)
+  set running($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasRunning() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearRunning() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.bool get installing => $_getBF(8);
+  @$pb.TagNumber(9)
+  set installing($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasInstalling() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearInstalling() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  InstallStage get stage => $_getN(9);
+  @$pb.TagNumber(10)
+  set stage(InstallStage value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasStage() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearStage() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get received => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set received($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasReceived() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearReceived() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.int get size => $_getIZ(11);
+  @$pb.TagNumber(12)
+  set size($core.int value) => $_setUnsignedInt32(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasSize() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearSize() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.int get diskMib => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set diskMib($core.int value) => $_setUnsignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasDiskMib() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearDiskMib() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.int get memoryMib => $_getIZ(13);
+  @$pb.TagNumber(14)
+  set memoryMib($core.int value) => $_setUnsignedInt32(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasMemoryMib() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearMemoryMib() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.int get requiredMemoryMib => $_getIZ(14);
+  @$pb.TagNumber(15)
+  set requiredMemoryMib($core.int value) => $_setUnsignedInt32(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasRequiredMemoryMib() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearRequiredMemoryMib() => $_clearField(15);
+
+  @$pb.TagNumber(16)
+  $core.bool get canInstall => $_getBF(15);
+  @$pb.TagNumber(16)
+  set canInstall($core.bool value) => $_setBool(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasCanInstall() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearCanInstall() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.bool get canStop => $_getBF(16);
+  @$pb.TagNumber(17)
+  set canStop($core.bool value) => $_setBool(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasCanStop() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearCanStop() => $_clearField(17);
+
+  @$pb.TagNumber(18)
+  $core.bool get engine => $_getBF(17);
+  @$pb.TagNumber(18)
+  set engine($core.bool value) => $_setBool(17, value);
+  @$pb.TagNumber(18)
+  $core.bool hasEngine() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearEngine() => $_clearField(18);
 }
 
 const $core.bool _omitFieldNames =

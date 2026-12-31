@@ -306,6 +306,7 @@ impl ConversationStore {
         group_memory::initialize(&conn)?;
         remote::initialize(&conn)?;
         harnesses::initialize(&conn)?;
+        harnesses::models::initialize(&conn)?;
         settings::initialize(&conn)?;
         inspection::initialize(&conn)?;
         device_name::initialize(&conn)?;

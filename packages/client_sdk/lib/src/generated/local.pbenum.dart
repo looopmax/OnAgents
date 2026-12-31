@@ -63,6 +63,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(100, _omitEnumNames ? '' : 'INFERENCE_QUEUE');
   static const Operation DEVICE_NAME =
       Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
+  static const Operation DEVICE_MODELS =
+      Operation._(240, _omitEnumNames ? '' : 'DEVICE_MODELS');
   static const Operation MANAGE_HARNESSES =
       Operation._(150, _omitEnumNames ? '' : 'MANAGE_HARNESSES');
 
@@ -92,6 +94,7 @@ class Operation extends $pb.ProtobufEnum {
     INSPECT_HOST,
     INFERENCE_QUEUE,
     DEVICE_NAME,
+    DEVICE_MODELS,
     MANAGE_HARNESSES,
   ];
 
@@ -1183,6 +1186,88 @@ class LinkAction extends $pb.ProtobufEnum {
   static LinkAction? valueOf($core.int value) => _byValue[value];
 
   const LinkAction._(super.value, super.name);
+}
+
+/// Only the execution device may issue one scoped local grant. An authenticated
+/// account channel carries a closed action and a single-use snapshot token.
+class ModelAction extends $pb.ProtobufEnum {
+  static const ModelAction MODEL_NONE =
+      ModelAction._(0, _omitEnumNames ? '' : 'MODEL_NONE');
+  static const ModelAction MODEL_ACCESS =
+      ModelAction._(1, _omitEnumNames ? '' : 'MODEL_ACCESS');
+  static const ModelAction MODEL_ALLOW =
+      ModelAction._(2, _omitEnumNames ? '' : 'MODEL_ALLOW');
+  static const ModelAction MODEL_REVOKE =
+      ModelAction._(3, _omitEnumNames ? '' : 'MODEL_REVOKE');
+  static const ModelAction MODEL_POLL =
+      ModelAction._(4, _omitEnumNames ? '' : 'MODEL_POLL');
+  static const ModelAction MODEL_READ =
+      ModelAction._(5, _omitEnumNames ? '' : 'MODEL_READ');
+  static const ModelAction MODEL_INSTALL =
+      ModelAction._(6, _omitEnumNames ? '' : 'MODEL_INSTALL');
+  static const ModelAction MODEL_USE_LOCAL =
+      ModelAction._(7, _omitEnumNames ? '' : 'MODEL_USE_LOCAL');
+  static const ModelAction MODEL_USE_API =
+      ModelAction._(8, _omitEnumNames ? '' : 'MODEL_USE_API');
+  static const ModelAction MODEL_STOP =
+      ModelAction._(9, _omitEnumNames ? '' : 'MODEL_STOP');
+
+  static const $core.List<ModelAction> values = <ModelAction>[
+    MODEL_NONE,
+    MODEL_ACCESS,
+    MODEL_ALLOW,
+    MODEL_REVOKE,
+    MODEL_POLL,
+    MODEL_READ,
+    MODEL_INSTALL,
+    MODEL_USE_LOCAL,
+    MODEL_USE_API,
+    MODEL_STOP,
+  ];
+
+  static final $core.List<ModelAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
+  static ModelAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ModelAction._(super.value, super.name);
+}
+
+class ModelState extends $pb.ProtobufEnum {
+  static const ModelState MODEL_UNKNOWN =
+      ModelState._(0, _omitEnumNames ? '' : 'MODEL_UNKNOWN');
+  static const ModelState MODEL_PENDING =
+      ModelState._(1, _omitEnumNames ? '' : 'MODEL_PENDING');
+  static const ModelState MODEL_ALLOWED =
+      ModelState._(2, _omitEnumNames ? '' : 'MODEL_ALLOWED');
+  static const ModelState MODEL_DENIED =
+      ModelState._(3, _omitEnumNames ? '' : 'MODEL_DENIED');
+  static const ModelState MODEL_EXPIRED =
+      ModelState._(4, _omitEnumNames ? '' : 'MODEL_EXPIRED');
+  static const ModelState MODEL_CHANGED =
+      ModelState._(5, _omitEnumNames ? '' : 'MODEL_CHANGED');
+  static const ModelState MODEL_APPLIED =
+      ModelState._(6, _omitEnumNames ? '' : 'MODEL_APPLIED');
+  static const ModelState MODEL_FAILED =
+      ModelState._(7, _omitEnumNames ? '' : 'MODEL_FAILED');
+
+  static const $core.List<ModelState> values = <ModelState>[
+    MODEL_UNKNOWN,
+    MODEL_PENDING,
+    MODEL_ALLOWED,
+    MODEL_DENIED,
+    MODEL_EXPIRED,
+    MODEL_CHANGED,
+    MODEL_APPLIED,
+    MODEL_FAILED,
+  ];
+
+  static final $core.List<ModelState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static ModelState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ModelState._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =

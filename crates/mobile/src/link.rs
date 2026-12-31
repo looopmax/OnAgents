@@ -264,6 +264,9 @@ impl Controller {
                     let peer = &msg.from;
                     let body = &msg.body;
                     match msg.kind.as_str() {
+                        onagents_storage::MODEL_KIND => {
+                            store.receive_models(&self.owner, &view, peer, body, None)?;
+                        }
                         onagents_storage::HARNESS_KIND => {
                             store.receive_harnesses(&self.owner, &view, peer, body, None)?;
                         }

@@ -39,6 +39,8 @@ extension _HarnessRows on _ManagerState {
             ),
           ],
         ),
+        if (!local && state.session.view?.capabilities.modelControl == true)
+          _DeviceModels(key: ValueKey('models-${peer!.hostId}'), page: this),
         if (busy) const LinearProgressIndicator(minHeight: 2),
         if (problem != null)
           Padding(
