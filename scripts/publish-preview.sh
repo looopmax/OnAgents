@@ -12,6 +12,13 @@ for target in macos windows ios ios-simulator linux android; do
   dir="$work/$target"
   gh run download "$run" -n "OnAgents-$target-$sha" -D "$dir"
   case "$target" in
+    macos|windows)
+      (cd "$dir" && shasum -a 256 -c SHA256SUMS)
+      if [[ $target == macos ]]; then
+        cp "$dir"/*.dmg "$work/assets/"
+      else
+        cp "$dir"/*.exe "$work/assets/"
+      fi ;;
     linux|android)
       (cd "$dir" && shasum -a 256 -c SHA256SUMS)
       if [[ $target == android ]]; then
@@ -34,5 +41,5 @@ else
     --title "OnAgents Preview · ${sha:0:12}" \
     --notes "Build $run · $sha
 
-macOS (ad hoc), Windows (unsigned), Linux x64, Android preview APKs (three ABIs), iOS simulator and unsigned iOS device archive. Use TestFlight for signed iPhone builds. Verify downloads with SHA256SUMS."
+macOS DMG (ad hoc, not notarized), Windows setup EXE (unsigned), Linux x64, Android preview APKs (three ABIs), iOS simulator and unsigned iOS device archive. Use TestFlight for signed iPhone builds. Verify downloads with SHA256SUMS."
 fi

@@ -60,6 +60,7 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) { choco install protoc -y }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y }
           rustup update stable
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
@@ -109,6 +110,13 @@ jobs:
       - name: Build and verify Apple or Windows candidate
         if: runner.os != 'Linux'
         run: python tool/package_native.py ${{ matrix.target }}
+      - name: Build and verify macOS disk image
+        if: matrix.target == 'macos'
+        run: bash scripts/package-macos.sh dist/native/macos
+      - name: Build and test Windows installer
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Directory dist/native/windows
       - name: Diagnose generated files on a failed build
         if: failure()
         run: git status --porcelain
