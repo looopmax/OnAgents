@@ -8,6 +8,8 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../devices/devices.dart';
 import 'setup.dart';
+import 'inference_limits.dart';
+import 'inference_queue.dart';
 import 'task_tools.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
@@ -32,6 +34,7 @@ class LocalEntry {
   String goal = '';
   bool requestInput = false;
   bool useTools = false;
+  InferenceRunLimits? limits;
   final files = <String>[];
 }
 
@@ -113,6 +116,10 @@ class _NewLocalTaskState extends State<NewLocalTask> {
   Future<void> submit(TaskRecipient? recipient, bool useTools) async {
     if (await widget.session.submit(
           Operation.START,
+          executionLimits: widget.session.view?.hasInferenceQueue() == true
+              ? widget.entry.limits ??
+                    InferenceRunLimits(calls: 12, seconds: 900)
+              : null,
           team: widget.team,
           requestInput: widget.entry.requestInput,
           tools: useTools
@@ -123,7 +130,11 @@ class _NewLocalTaskState extends State<NewLocalTask> {
           paths: List.of(files),
         ) &&
         mounted) {
-      widget.onStarted();
+      if (widget.session.lastStartQueued) {
+        goal.clear();
+      } else {
+        widget.onStarted();
+      }
     }
   }
 
@@ -146,6 +157,30 @@ class _NewLocalTaskState extends State<NewLocalTask> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (session.view?.hasInferenceQueue() == true) ...[
+                InferenceQueueList(session),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('执行预算与优先级'),
+                  subtitle: Text(
+                    limitsSummary(
+                      widget.entry.limits ??
+                          InferenceRunLimits(calls: 12, seconds: 900),
+                    ),
+                  ),
+                  onTap: () async {
+                    final edited = await editInferenceLimits(
+                      context,
+                      widget.entry.limits ??
+                          InferenceRunLimits(calls: 12, seconds: 900),
+                      maxSeconds: 900,
+                    );
+                    if (edited != null && mounted) {
+                      setState(() => widget.entry.limits = edited);
+                    }
+                  },
+                ),
+              ],
               Align(
                 alignment: Alignment.centerLeft,
                 child: team == null
@@ -276,14 +311,22 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                                       (team != null && files.isEmpty) ||
                                       !canVerify ||
                                       session.sending ||
-                                      session.working
+                                      (session.working &&
+                                          session.view?.hasInferenceQueue() !=
+                                              true)
                                   ? null
                                   : () => submit(
                                       recipient,
                                       canUseTools && widget.entry.useTools,
                                     ),
                               icon: const Icon(LucideIcons.arrowUp, size: 18),
-                              label: const Text('发起任务'),
+                              label: Text(
+                                session.working &&
+                                        session.view?.hasInferenceQueue() ==
+                                            true
+                                    ? '加入队列'
+                                    : '发起任务',
+                              ),
                             ),
                           ),
                         ],
@@ -916,6 +959,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      InferenceQueueList(session, taskId: task.row.id),
                       if (!wide)
                         Align(
                           alignment: Alignment.centerLeft,

@@ -7,6 +7,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
 import 'goal_review_smoke.dart';
+import 'workspace_queue_smoke.dart';
 import 'smoke_support.dart';
 import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
@@ -168,6 +169,7 @@ Future<void> main(List<String> args) async {
       });
       await exerciseGoalReview(a, b, atB, control);
       await exerciseGoalReplan(a, b, control);
+      await exerciseWorkspaceQueue(sockets['A']!, control);
       return;
     }
     await Future.wait([save(a, '同名编辑'), save(b, '同名编辑'), save(c, '其他用户')]);

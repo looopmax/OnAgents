@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../local/inference_limits.dart';
 import 'controller.dart';
 import 'goal_step_inputs.dart';
 
@@ -38,6 +39,7 @@ class _AdjustState extends State<_Adjust> {
   String target = '';
   bool confirmed = false;
   bool sending = false;
+  InferenceRunLimits? limits;
   String? error;
 
   @override
@@ -59,6 +61,8 @@ class _AdjustState extends State<_Adjust> {
       widget.goal.id,
       GoalAdjustment(
         generation: widget.goal.generation,
+        executionLimits: limits,
+        confirmLimits: limits != null,
         resume: widget.resume,
         confirmCost: confirmed,
         step: slot,
@@ -181,6 +185,7 @@ class _AdjustState extends State<_Adjust> {
           !sending &&
           (!widget.resume ||
               (confirmed &&
+                  (!goal.error.startsWith("预算暂停") || limits != null) &&
                   state.canPostGroup &&
                   (slot == 0 ||
                       (instruction.text.trim().isNotEmpty &&
@@ -201,9 +206,49 @@ class _AdjustState extends State<_Adjust> {
             )
           else ...[
             Text(
-              '保留已完成的 ${goal.steps.length - remaining} 步。重新执行未完成的部分，最多调用 ${remaining + extra} 次，限时 20 分钟。不会重新读取原始文件。',
+              '保留已完成的 ${goal.steps.length - remaining} 步。本次剩余分工预计需要 ${remaining + extra} 次调用。不会重新读取原始文件。',
               style: type(14, color: body, height: 1.6),
             ),
+            if (widget.state.book.supportsInferenceQueue)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('调整执行预算'),
+                subtitle: Text(
+                  limits != null
+                      ? limitsSummary(limits!)
+                      : goal.hasExecutionLimits()
+                      ? limitsSummary(goal.executionLimits)
+                      : '沿用默认调用和时间上限',
+                ),
+                onTap: sending
+                    ? null
+                    : () async {
+                        final used = goal.steps.fold<int>(
+                          goal.preparationCalls,
+                          (n, s) => n + s.attempts,
+                        );
+                        final changed = await editInferenceLimits(
+                          context,
+                          limits ??
+                              (goal.hasExecutionLimits()
+                                  ? goal.executionLimits
+                                  : InferenceRunLimits(
+                                      calls: (used + remaining + extra).clamp(
+                                        1,
+                                        48,
+                                      ),
+                                      seconds: 1200,
+                                    )),
+                          used: used,
+                        );
+                        if (mounted && changed != null) {
+                          setState(() {
+                            limits = changed;
+                            confirmed = false;
+                          });
+                        }
+                      },
+              ),
             if (changes.isNotEmpty) ...[
               const SizedBox(height: 16),
               DropdownButtonFormField<int>(

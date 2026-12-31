@@ -88,6 +88,12 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
             return Err("客户端和本机服务版本不兼容。".into());
         }
         let op = Operation::try_from(cmd.operation).map_err(|_| "无法识别的操作。")?;
+        if op == Operation::InferenceQueue
+            || cmd.queue_control.is_some()
+            || cmd.execution_limits.is_some()
+        {
+            return Err("该执行预算需要支持队列的本机桌面服务。".into());
+        }
         if op == Operation::DeviceName || cmd.device_name.is_some() {
             return Err("同账号设备改名须由本机账号适配器处理。".into());
         }

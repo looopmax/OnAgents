@@ -134,6 +134,12 @@ def main():
             elif action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
+            elif action == "change-fixture-model":
+                path = homes["A"] / ".local/share/onagents/model-provider.json"
+                cfg = json.loads(path.read_text())
+                cfg["model"] = "fixture-new-model"
+                path.write_text(json.dumps(cfg))
+                result = True
             elif action == "configure":
                 configure(request["host"])
                 result = True

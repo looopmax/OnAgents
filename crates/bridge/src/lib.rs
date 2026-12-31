@@ -37,6 +37,10 @@ impl Request {
         })
     }
 
+    pub fn digest(&self) -> &[u8; 32] {
+        &self.digest
+    }
+
     pub fn command(&self) -> &Command {
         &self.command
     }
@@ -220,6 +224,7 @@ impl Request {
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
             ConversationAction::StartGoal => {
                 expected.allow_consult = op.allow_consult;
+                expected.execution_limits.clone_from(&op.execution_limits);
                 expected.text.clone_from(&op.text);
             }
             ConversationAction::AdjustGoal => {
@@ -243,6 +248,7 @@ impl Request {
                 expected.text.clone_from(&op.text);
                 expected.goal_options.clone_from(&op.goal_options);
                 expected.allow_consult = op.allow_consult;
+                expected.execution_limits.clone_from(&op.execution_limits);
             }
             ConversationAction::ApproveGoal => {
                 expected.goal_id.clone_from(&op.goal_id);

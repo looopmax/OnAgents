@@ -214,6 +214,8 @@ pub(in crate::conversations) fn decide(
         return Err(STALE.into());
     }
     if cmd.action() == ConversationAction::ReviseGoal {
+        admission::admit(conn, &cmd.owner, &cmd.thread)?;
+        admission::bind(conn, &cmd.owner, &cmd.thread, group, dir)?;
         let last = goal.steps.last_mut().ok_or(DB)?;
         if last.member_id.starts_with("remote/") {
             let lead = dir.members.get(&last.member_id).ok_or(UNAVAILABLE)?;
@@ -230,7 +232,11 @@ pub(in crate::conversations) fn decide(
         goal.current = goal.current.checked_sub(1).ok_or(DB)?;
         goal.revision_request = cmd.text.trim().into();
         goal.set_state(GoalState::GoalActive);
-        goal.deadline = now().saturating_add(plan::LIMIT_SECONDS);
+        goal.deadline = now().saturating_add(
+            goal.execution_limits
+                .as_ref()
+                .map_or(plan::LIMIT_SECONDS, |l| l.seconds),
+        );
         goal.generation = goal.generation.checked_add(1).ok_or(DB)?;
     } else {
         goal.accepted = true;

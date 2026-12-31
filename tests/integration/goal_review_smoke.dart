@@ -349,6 +349,31 @@ Future<void> exerciseGoalReview(
       'the dispatched step or the replicated plan lost its input range or completion condition',
     );
   }
+  check(
+    doneA.inferenceUsage.any(
+      (r) =>
+          r.task.contains(approvalId) &&
+          r.model == 'fixture-model' &&
+          r.external &&
+          r.calls == 2 &&
+          r.missingUsage == 0 &&
+          r.inputTokens.toInt() > 0 &&
+          r.outputTokens.toInt() > 0,
+    ),
+    'home did not meter the actual planning and synthesis calls',
+  );
+  if (sameBuild) {
+    check(
+      doneB.inferenceUsage.any(
+        (r) =>
+            r.task.startsWith('远端委派') &&
+            r.model == 'fixture-model' &&
+            r.missingUsage == 0 &&
+            r.calls == 1,
+      ),
+      'remote execution was not metered on the executing Host',
+    );
+  }
   check(!doneB.hasReview(), 'B received the local goal review');
 
   final countsBeforeReplay = <String, int>{
@@ -470,14 +495,59 @@ Future<void> exerciseGoalReplan(
   await control({'action': 'offline', 'host': 'B'});
   late final String id;
   try {
+    final beforeStart =
+        await control({'action': 'inferences', 'host': 'A'}) as int;
     final started = await a.request(
       ConversationCommand(
         action: ConversationAction.START_GOAL,
         thread: thread,
         text: '离线后重新规划本次交付',
+        executionLimits: InferenceRunLimits(
+          calls: 4,
+          seconds: 120,
+          externalUsdCents: 0,
+          urgent: true,
+        ),
       ),
     );
     id = started.goal.id;
+    final held = await _until<ChatGoal>(
+      'unpriced API waits without charging',
+      () async {
+        final g = (await a.read(thread)).goal;
+        return g.id == id && g.paused ? g : null;
+      },
+    );
+    check(
+      held.error.contains('外部费用未知') &&
+          await control({'action': 'inferences', 'host': 'A'}) == beforeStart,
+      'money cap dispatched an unpriced API',
+    );
+    final budget = ConversationCommand(
+      action: ConversationAction.ADJUST_GOAL,
+      thread: thread,
+      goalId: id,
+      adjustment: GoalAdjustment(
+        generation: held.generation,
+        resume: true,
+        confirmCost: true,
+      ),
+    );
+    var deniedPrice = false;
+    try {
+      await a.request(budget);
+    } on ChatFailure {
+      deniedPrice = true;
+    }
+    check(deniedPrice, 'general fee consent replaced the monetary ceiling');
+    budget.adjustment
+      ..confirmLimits = true
+      ..executionLimits = InferenceRunLimits(
+        calls: 4,
+        seconds: 120,
+        urgent: true,
+      );
+    await a.request(budget);
     final pending = await _until<ChatGoal>(
       'queued remote contribution',
       () async {
@@ -548,7 +618,7 @@ Future<void> exerciseGoalReplan(
           done.steps[1].attempts == 2 &&
           done.steps[2].attempts == 1 &&
           done.steps[1].memberId == 'writer' &&
-          done.resumes == 1 &&
+          done.resumes == 2 &&
           prompt.contains('本步完成条件：$completion') &&
           prompt.contains('补充日期') &&
           !prompt.contains(marker) &&
@@ -577,6 +647,6 @@ Future<void> exerciseGoalReplan(
     'reconnected peer lost the accepted plan',
   );
   log(
-    'PASS  two desktop Hosts, offline reservation, explicit replan approval, narrowed model input and durable remote step contract',
+    'PASS  two desktop Hosts, enforced monetary ceiling, explicit unpriced budget, offline reservation, explicit replan approval, narrowed model input and durable remote step contract',
   );
 }

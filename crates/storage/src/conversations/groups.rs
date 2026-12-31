@@ -17,6 +17,9 @@ const GONE: &str = "这台设备已退出群组，之前的记录仍可查看。
 #[derive(Default)]
 pub struct GroupDirectory {
     pub local: String,
+    pub free_local_agents: BTreeSet<String>,
+    pub memory_waiting: BTreeSet<String>,
+    pub model_bindings: BTreeMap<String, String>,
     pub members: BTreeMap<String, AccountAgent>,
     pub online: BTreeSet<String>,
     pub devices: BTreeSet<String>,
@@ -444,6 +447,8 @@ pub(super) fn share_goal(
     }
     let mut progress = goal.clone();
     progress.objective_seq = 0;
+    progress.execution_limits = None;
+    progress.preparation_calls = None;
     if let Some(help) = &mut progress.consultation {
         help.helper_id = public_id(&group, &help.helper_id)?.into();
     }

@@ -1,7 +1,9 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
 mod inspection;
+mod metering;
 mod peer;
+mod queue;
 mod review;
 mod task_copies;
 use super::{
@@ -41,6 +43,8 @@ enum Worker {
     },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
+        member_id: String,
+        name: String,
         ticket: TextTicket,
     },
     Workspace(Ticket, Box<ModelProviderConfig>),
@@ -50,6 +54,8 @@ enum Worker {
     },
     Isolated {
         id: String,
+        member_id: String,
+        name: String,
         ticket: TextTicket,
     },
 }
@@ -57,7 +63,8 @@ enum Worker {
 struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
-    handle: JoinHandle<Result<Completion, String>>,
+    usage_id: Option<i64>,
+    handle: JoinHandle<Result<(Completion, Option<(u64, u64)>), String>>,
 }
 
 struct Installation {
@@ -79,6 +86,9 @@ pub struct Host {
     provider_revision: u64,
     provider_epoch: std::time::SystemTime,
     running: Option<Run>,
+    workspace_queue: queue::WorkspaceQueue,
+    next_work_source: usize,
+    next_account_source: usize,
     discovery: Option<Discovery>,
     links: Result<Links, String>,
     supabase: Option<AccountSync>,
@@ -189,6 +199,9 @@ impl Host {
             model: model::status(&dir),
             dir,
             running: None,
+            workspace_queue: Default::default(),
+            next_work_source: 0,
+            next_account_source: 0,
             discovery: None,
             installing: None,
             checkpoint: Instant::now(),
@@ -260,7 +273,22 @@ impl Host {
         let preview = matches!(worker, Worker::Workspace(..) | Worker::Conversation { .. });
         let model = self.dir.join(model::ACTIVE);
         let (output, partial) = watch::channel(String::new());
+        let allowance = match &worker {
+            Worker::Workspace(t, _) => {
+                self.workspace_allowance(t.task_id(), provider_cfg.is_openai(), true)
+            }
+            _ => Ok(None),
+        };
+        let limited = allowance
+            .as_ref()
+            .ok()
+            .and_then(|v| *v)
+            .map(|s| Duration::from_secs(s.into()));
+        let remaining = limited.map_or(remaining, |cap| remaining.min(cap));
+        let reservation = allowance.and_then(|_| self.reserve_usage(&worker, &provider_cfg));
+        let usage_id = reservation.as_ref().ok().copied();
         let handle = tokio::spawn(async move {
+            reservation?;
             let fut = async move {
                 let mut send_part = |text: &str| {
                     if preview {
@@ -268,17 +296,30 @@ impl Host {
                     }
                 };
                 if provider_cfg.is_openai() {
-                    engine::infer_openai(&provider_cfg, call, &mut send_part).await
+                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part).await
                 } else {
-                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part).await
+                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part)
+                        .await
+                        .map(|reply| {
+                            let usage = (
+                                u64::from(reply.input_tokens),
+                                u64::from(reply.output_tokens),
+                            );
+                            (reply, Some(usage))
+                        })
                 }
             };
-            tokio::time::timeout(remaining, fut)
-                .await
-                .map_err(|_| "已达到任务的 15 分钟执行上限。")?
+            tokio::time::timeout(remaining, fut).await.map_err(|_| {
+                if limited.is_some() {
+                    "预算暂停 · 本轮执行时限已到。"
+                } else {
+                    "已达到任务的 15 分钟执行上限。"
+                }
+            })?
         });
         self.running = Some(Run {
             worker,
+            usage_id,
             partial,
             handle,
         });
@@ -357,6 +398,8 @@ impl Host {
         ));
         view.local_model = Some(model.clone());
         view.task_recipient = Some(self.task_recipient());
+        view.inference_queue = Some(self.workspace_queue_view(id)?);
+        view.inference_usage = self.harness.repository().inference_usage("")?;
         view.api_default = self.model_provider.is_openai();
         view.api_ready = self.model_provider.api_configured();
         if self.model_provider.is_openai() {
@@ -439,7 +482,7 @@ impl Host {
                         store.finish_design(&job, failure);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
+                Worker::Incoming { job, ticket, .. } => {
                     let _ = self
                         .harness
                         .end_text(ticket, Err("已停止远端回复。".into()));
@@ -450,7 +493,7 @@ impl Host {
                     }
                     self.next_chat_check = Instant::now();
                 }
-                Worker::Isolated { id, ticket } => {
+                Worker::Isolated { id, ticket, .. } => {
                     let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
                     self.finish_isolated(&id, None);
                 }
@@ -517,6 +560,8 @@ impl Host {
             Ok(run) => self.launch_worker(
                 Worker::Isolated {
                     id: job.id,
+                    member_id: job.member_slot,
+                    name: job.member.name.clone(),
                     ticket: run.ticket,
                 },
                 run.call,
@@ -851,7 +896,15 @@ impl Host {
             let result = run
                 .handle
                 .await
-                .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
+                .unwrap_or_else(|_| Err("推理进程意外退出。".into()))
+                .and_then(|(reply, usage)| {
+                    if let (Some(id), Some((input, output))) = (run.usage_id, usage) {
+                        self.harness
+                            .repository()
+                            .complete_usage(id, input, output)?;
+                    }
+                    Ok(reply)
+                });
             match run.worker {
                 Worker::Design { job, ticket } => {
                     let result = self.harness.end_text(ticket, result);
@@ -859,7 +912,7 @@ impl Host {
                         store.finish_design(&job, result);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
+                Worker::Incoming { job, ticket, .. } => {
                     let result = self.harness.end_text(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
@@ -877,6 +930,14 @@ impl Host {
                     }
                 }
                 Worker::Workspace(ticket, provider) => {
+                    if result
+                        .as_ref()
+                        .is_err_and(|e| e == "预算暂停 · 本轮执行时限已到。")
+                    {
+                        self.harness
+                            .repository()
+                            .pause_workspace_timeout(ticket.task_id())?;
+                    }
                     if let Some(inv) = self.harness.advance(ticket, result)? {
                         // A hot reload applies only to the next generation. An
                         // active grant must never cross provider boundaries.
@@ -889,7 +950,7 @@ impl Host {
                         );
                     }
                 }
-                Worker::Isolated { id, ticket } => {
+                Worker::Isolated { id, ticket, .. } => {
                     let text = self.harness.end_text(ticket, result).ok();
                     self.finish_isolated(&id, text.as_deref());
                 }
@@ -948,11 +1009,32 @@ impl Host {
         if let Err(reason) = self.process_mail() {
             self.bridge_sync.last_error = reason;
         }
-        if let Err(reason) = self.pump_account_chat().await {
-            self.bridge_sync.last_error = reason;
+        // Each source keeps its own ordering. After admission, the next idle
+        // slot starts at the following source, even when new jobs keep arriving.
+        let first = self.next_work_source;
+        for offset in 0..4 {
+            let source = (first + offset) % 4;
+            let free = self.running.is_none() && self.installing.is_none();
+            match source {
+                0 => {
+                    self.pump_workspace_queue()?;
+                }
+                1 => {
+                    if free && !self.workspace_queue.is_empty() {
+                        self.next_chat_check = Instant::now();
+                    }
+                    if let Err(reason) = self.pump_account_chat().await {
+                        self.bridge_sync.last_error = reason;
+                    }
+                }
+                2 if free => self.pump_continuations(),
+                3 if free => self.schedule_isolated(),
+                _ => {}
+            }
+            if free && self.running.is_some() {
+                self.next_work_source = (source + 1) % 4;
+            }
         }
-        self.pump_continuations();
-        self.schedule_isolated();
         Ok(())
     }
 
@@ -1135,6 +1217,18 @@ impl Host {
             }
         }
         view.model_options = Some(self.model_provider.model_options());
+        view.supports_inference_queue = true;
+        view.group_queue = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .group_inference_queue(&op.owner)?;
+        if let Some(key) = &self.account_user_key {
+            view.inference_usage = self
+                .harness
+                .repository()
+                .inference_usage(&sync_scope(key))?;
+        }
         view.device_only = true;
         view.supports_search = true;
         view.supports_goal_review = true;
@@ -1161,6 +1255,20 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if cmd.operation() == Operation::InferenceQueue || cmd.queue_control.is_some() {
+            return self.control_workspace_queue(request);
+        }
+        if cmd.execution_limits.is_some() {
+            return self.enqueue_workspace(request);
+        }
+        if !cmd.command_id.is_empty() && self.harness.repository().is_queued_id(&cmd.command_id)? {
+            return Err("该命令编号已用于执行队列。".into());
+        }
+        if cmd.task_id > 0 && cmd.operation().may_run_task() {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            self.workspace_allowance(cmd.task_id, self.model_provider.is_openai(), false)?;
+        }
+
         if let Some((op, digest)) = request.device_name()? {
             let session = SessionFile::load(&self.account_path).map_err(|_| "请先登录。")?;
             if self.stopping()

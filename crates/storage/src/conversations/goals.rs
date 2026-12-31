@@ -3,6 +3,7 @@
 //! step cursor. Other participants receive display-only progress.
 use super::*;
 mod adjustments;
+pub(super) mod admission;
 pub(super) mod editions;
 pub(super) use adjustments::adjust;
 use onagents_scheduler::goals as plan;
@@ -13,6 +14,7 @@ const STOPPED: &str = "协作已停止，已完成的内容保留在群中。";
 const TIMEOUT: &str = "目标执行已达到 20 分钟上限。";
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
+    admission::initialize(conn)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS chat_goals(
         owner TEXT NOT NULL,thread TEXT NOT NULL,authority INTEGER NOT NULL,active INTEGER NOT NULL,
@@ -99,6 +101,8 @@ pub(super) fn replica(
     if !key(&goal.id)
         || !editions::valid(&goal, group)
         || goal.objective_seq != 0
+        || goal.execution_limits.is_some()
+        || goal.preparation_calls.is_some()
         || goal.resumes > 3
         || (goal.paused && goal.state() != GoalState::GoalActive)
         || goal.consultation.as_ref().is_some_and(|h| {
@@ -192,6 +196,17 @@ pub(super) fn begin(
     dir: &GroupDirectory,
     group: &ChatGroup,
 ) -> Result<(), String> {
+    begin_with_preparation(conn, cmd, id, dir, group, 0)
+}
+
+pub(super) fn begin_with_preparation(
+    conn: &Connection,
+    cmd: &ConversationCommand,
+    id: &str,
+    dir: &GroupDirectory,
+    group: &ChatGroup,
+    preparation_calls: u32,
+) -> Result<(), String> {
     if !key(id)
         || !cmd.target.is_empty()
         || group.archived
@@ -204,6 +219,14 @@ pub(super) fn begin(
     }
     let members = team(conn, &cmd.owner, group, dir)?;
     let mut goal = plan::start(id, &cmd.text, &group.lead, &members, now())?;
+    admission::admit(conn, &cmd.owner, &cmd.thread)?;
+    admission::bind(conn, &cmd.owner, &cmd.thread, group, dir)?;
+    goal.preparation_calls = (preparation_calls != 0).then_some(preparation_calls);
+    goal.execution_limits = cmd.execution_limits.clone();
+    if let Some(limits) = &goal.execution_limits {
+        admission::validate(limits)?;
+        goal.deadline = goal.started.saturating_add(limits.seconds);
+    }
     goal.group_revision = group.revision;
     goal.generation = 1;
     goal.allow_consult = cmd.allow_consult;
@@ -397,6 +420,10 @@ fn advance(
         return Ok(None);
     }
     if now() >= goal.deadline {
+        if goal.execution_limits.is_some() {
+            admission::pause(conn, owner, thread, &mut goal, "已达到执行时间上限。")?;
+            return Ok(None);
+        }
         halt(conn, owner, thread, &mut goal, TIMEOUT)?;
         return Ok(None);
     }
@@ -431,7 +458,39 @@ fn advance(
         }
         let target = plan::actor(&goal, i).ok_or(DB)?.to_string();
         let remote = target.starts_with("remote/");
-        if !remote && (!can_infer || local.is_some()) {
+        if let Some(limits) = &goal.execution_limits {
+            let calls = admission::calls(&goal);
+            let reason = if calls >= limits.calls {
+                Some("已达到模型调用次数上限。")
+            } else if limits.external_usd_cents.is_some()
+                && !dir.free_local_agents.contains(&target)
+            {
+                Some("该执行端的外部费用未知，无法保证金额上限。")
+            } else {
+                None
+            };
+            if let Some(reason) = reason {
+                if occupied == 0 {
+                    admission::pause(conn, owner, thread, &mut goal, reason)?;
+                    return Ok(None);
+                }
+                continue;
+            }
+        }
+        if !remote && (!can_infer || local.is_some() || dir.memory_waiting.contains(&target)) {
+            continue;
+        }
+        if !admission::still_bound(conn, owner, thread, &target, dir)? {
+            if occupied == 0 {
+                admission::pause(
+                    conn,
+                    owner,
+                    thread,
+                    &mut goal,
+                    "成员或模型接收方已变化，请核对后再执行。",
+                )?;
+                return Ok(None);
+            }
             continue;
         }
         if !group.agent_ids.contains(&target) {
@@ -522,6 +581,30 @@ fn advance(
 }
 
 impl ConversationStore {
+    pub fn group_inference_queue(&self, owner: &str) -> Result<Vec<GroupInferenceSlot>, String> {
+        Ok(admission::ordered(&self.conn, owner)?
+            .into_iter()
+            .map(|(thread, g)| GroupInferenceSlot {
+                goal_id: g.id,
+                generation: g.generation,
+                thread,
+                objective: g.objective,
+                urgent: g.execution_limits.is_some_and(|l| l.urgent),
+                running: g.steps.iter().any(|s| s.pending_seq > 0),
+                paused: g.paused,
+            })
+            .collect())
+    }
+
+    pub fn active_goal_for_job(&self, job: &ChatJob) -> Result<Option<String>, String> {
+        if !job.thread.starts_with("group/") {
+            return Ok(None);
+        }
+        Ok(get(&self.conn, &job.owner, &job.thread)?
+            .filter(|g| g.steps.iter().any(|s| s.pending_seq == job.sequence))
+            .map(|g| g.id))
+    }
+
     /// A different login must never resume previously scheduled model calls.
     /// Leave a read-only terminal record and enqueue any remote cancellation
     /// under the original account.
@@ -554,21 +637,23 @@ impl ConversationStore {
     ) -> Result<Option<ChatJob>, String> {
         self.retire_expired_reviews();
         let tx = self.conn.transaction().map_err(db)?;
-        let work = tx
-            .prepare(
-                "SELECT thread FROM chat_goals
-                 WHERE owner=? AND authority=1 AND active=1 ORDER BY rowid",
-            )
-            .map_err(db)?
-            .query_map([owner], |r| r.get::<_, String>(0))
-            .map_err(db)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(db)?;
+        let work = admission::ordered(&tx, owner)?;
         let mut next = None;
-        for thread in work {
+        for (thread, goal) in work {
+            let before: u32 = goal.steps.iter().map(|s| s.attempts).sum();
             if let Some(job) = advance(&tx, owner, &thread, dir, can_infer)? {
                 next = Some(job);
                 can_infer = false;
+            }
+            if get(&tx, owner, &thread)?
+                .is_some_and(|g| g.steps.iter().map(|s| s.attempts).sum::<u32>() > before)
+            {
+                admission::served(
+                    &tx,
+                    owner,
+                    &thread,
+                    goal.execution_limits.is_some_and(|l| l.urgent),
+                )?;
             }
         }
         tx.commit().map_err(db)?;
