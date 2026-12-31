@@ -51,26 +51,35 @@ TextStyle type(
   height: height,
 );
 
-ThemeData buildTheme() {
+ThemeData buildTheme({bool dark = false}) {
+  final foreground = dark ? const Color(0xffe6eee9) : ink;
+  final secondaryText = dark ? const Color(0xffb5c4bd) : subtle;
+  final background = dark ? const Color(0xff101815) : Colors.white;
+  final panel = dark ? const Color(0xff18221e) : Colors.white;
+  final outline = dark ? const Color(0xff3b4a43) : line;
+  final primary = dark ? const Color(0xff70c19c) : accent;
+  final primaryText = dark ? const Color(0xff10251b) : Colors.white;
   final base = ThemeData(
     useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: accent,
-      primary: accent,
-      secondary: forest,
-      secondaryContainer: tint,
-      onSecondaryContainer: forest,
+      seedColor: primary,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: primary,
+      secondary: dark ? const Color(0xff83c9a9) : forest,
+      secondaryContainer: dark ? const Color(0xff23392e) : tint,
+      onSecondaryContainer: dark ? const Color(0xffd0eadb) : forest,
       surfaceTint: Colors.transparent,
-      outline: const Color(0xffc8d4cd),
-      outlineVariant: line,
-      onPrimary: Colors.white,
-      surface: Colors.white,
-      onSurface: ink,
+      outline: dark ? const Color(0xff65776d) : const Color(0xffc8d4cd),
+      outlineVariant: outline,
+      onPrimary: primaryText,
+      surface: panel,
+      onSurface: foreground,
     ),
     fontFamily: _primaryFont,
     fontFamilyFallback: _fallback,
-    scaffoldBackgroundColor: Colors.white,
-    dividerColor: line,
+    scaffoldBackgroundColor: background,
+    dividerColor: outline,
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   return base.copyWith(
@@ -82,50 +91,53 @@ ThemeData buildTheme() {
       selectionHandleColor: accent,
     ),
     chipTheme: base.chipTheme.copyWith(
-      side: const BorderSide(color: line),
-      selectedColor: tint,
+      side: BorderSide(color: outline),
+      selectedColor: dark ? const Color(0xff23392e) : tint,
       shape: const StadiumBorder(),
       labelStyle: type(13, weight: FontWeight.w600),
     ),
-    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
-    dividerTheme: const DividerThemeData(color: line, space: 1, thickness: 1),
-    iconTheme: const IconThemeData(size: 20, color: subtle),
+    textTheme: base.textTheme.apply(
+      bodyColor: foreground,
+      displayColor: foreground,
+    ),
+    dividerTheme: DividerThemeData(color: outline, space: 1, thickness: 1),
+    iconTheme: IconThemeData(size: 20, color: secondaryText),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: subtle,
+        foregroundColor: secondaryText,
         shape: shape,
         minimumSize: const Size(36, 36),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      hintStyle: type(14, color: muted),
-      labelStyle: type(14, color: subtle),
+      hintStyle: type(14, color: secondaryText),
+      labelStyle: type(14, color: secondaryText),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: accent, width: 1.4),
+        borderSide: BorderSide(color: primary, width: 1.6),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: Colors.white,
+      color: panel,
       surfaceTintColor: Colors.transparent,
       shape: shape,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: shape,
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
+        backgroundColor: primary,
+        foregroundColor: primaryText,
         textStyle: type(14, weight: FontWeight.w600),
         minimumSize: const Size(60, 42),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
@@ -151,7 +163,7 @@ ThemeData buildTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: shape,
-      backgroundColor: ink,
+      backgroundColor: dark ? const Color(0xffdce9e0) : ink,
     ),
   );
 }

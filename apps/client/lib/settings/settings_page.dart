@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../appearance.dart';
 import '../collaboration/agents.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
@@ -135,7 +136,7 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
           child: Scaffold(
-            backgroundColor: const Color(0xfff7f8f7),
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: SafeArea(
               child: Row(
                 children: [
@@ -150,8 +151,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     Expanded(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: const Color(0xffe9ebe9)),
+                          color: Theme.of(context).colorScheme.surface,
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                          ),
                           borderRadius: compact
                               ? null
                               : const BorderRadius.horizontal(
@@ -552,6 +555,27 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.appearance:
         return [
+          SettingsBlock('外观模式', [
+            ListenableBuilder(
+              listenable: appAppearance,
+              builder: (context, _) => SettingsRow(
+                '颜色主题',
+                '跟随系统外观，或固定使用浅色、深色',
+                control: SegmentedButton<ThemeMode>(
+                  key: const ValueKey('appearance-theme-mode'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
+                  ],
+                  selected: {appAppearance.mode},
+                  onSelectionChanged: (values) =>
+                      appAppearance.setMode(values.first),
+                ),
+              ),
+            ),
+          ]),
           SettingsBlock('聊天和导航', [
             _toggle(
               '紧凑模式',

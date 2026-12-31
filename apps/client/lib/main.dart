@@ -6,10 +6,15 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import 'appearance.dart';
 import 'auth/login_page.dart';
 import 'workspace/workspace_page.dart';
 
-void main() => runApp(OnAgents(transport: applicationTransport()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await appAppearance.load();
+  runApp(OnAgents(transport: applicationTransport()));
+}
 
 class OnAgents extends StatelessWidget {
   const OnAgents({super.key, required this.transport, this.auth});
@@ -27,15 +32,20 @@ class OnAgents extends StatelessWidget {
 }
 
 // A logout also discards the entire authenticated Navigator and its dialogs.
-Widget _app(Widget home, {bool signedIn = false}) => MaterialApp(
-  key: ValueKey(signedIn),
-  debugShowCheckedModeBanner: false,
-  title: 'OnAgents',
-  theme: buildTheme(),
-  locale: const Locale('zh', 'CN'),
-  supportedLocales: const [Locale('zh', 'CN')],
-  localizationsDelegates: GlobalMaterialLocalizations.delegates,
-  home: home,
+Widget _app(Widget home, {bool signedIn = false}) => ListenableBuilder(
+  listenable: appAppearance,
+  builder: (context, _) => MaterialApp(
+    key: ValueKey(signedIn),
+    debugShowCheckedModeBanner: false,
+    title: 'OnAgents',
+    theme: buildTheme(),
+    darkTheme: buildTheme(dark: true),
+    themeMode: appAppearance.mode,
+    locale: const Locale('zh', 'CN'),
+    supportedLocales: const [Locale('zh', 'CN')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    home: home,
+  ),
 );
 
 class _Client extends StatefulWidget {
