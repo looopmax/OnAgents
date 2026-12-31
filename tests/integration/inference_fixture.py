@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import secrets
 import threading
+
+from loopback_server import LoopbackServer
 
 
 class InferenceFixture:
@@ -30,7 +32,7 @@ class InferenceFixture:
         self._last_texts: dict[str, list[str]] = {}
         self._history: dict[str, list[list[str]]] = {}
         self._parameters: dict[str, list[tuple[str, float, int]]] = {}
-        self._server: ThreadingHTTPServer | None = None
+        self._server: LoopbackServer | None = None
         self._thread: threading.Thread | None = None
 
     def __enter__(self) -> "InferenceFixture":
@@ -161,7 +163,7 @@ class InferenceFixture:
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = LoopbackServer(Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name="inference-fixture", daemon=True)

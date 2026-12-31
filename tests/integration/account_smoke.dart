@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
+import 'cluster_driver.dart';
 import 'goal_review_smoke.dart';
 import 'workspace_queue_smoke.dart';
 import 'smoke_support.dart';
@@ -144,27 +145,9 @@ Future<void> main(List<String> args) async {
         ? {'ONAGENTS_TEST_GROUP_MEMBERS': '1'}
         : null,
   );
-  final stderrPump = process.stderr
-      .transform(utf8.decoder)
-      .listen(stderr.write);
-  final input = StreamIterator(
-    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
-  );
-  Future<dynamic> response() async {
-    check(
-      await input.moveNext().timeout(const Duration(seconds: 30)),
-      'fixture stopped',
-    );
-    return jsonDecode(input.current);
-  }
-
-  Future<dynamic> control(Map<String, dynamic> request) async {
-    process.stdin.writeln(jsonEncode(request));
-    return response();
-  }
-
-  try {
-    final config = await response() as Map;
+  final cluster = ClusterDriver(process);
+  final control = cluster.request;
+  await cluster.run((config) async {
     final sockets = (config['sockets'] as Map).cast<String, String>();
     final owners = (config['owners'] as Map).cast<String, String>();
     ConversationClient client(String n, {String? owner}) => ConversationClient(
@@ -543,13 +526,7 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  account requests contain public profile updates and sealed chat envelopes without local-only markers',
     );
-  } finally {
-    await process.stdin.close();
-    await input.cancel();
-    final code = await process.exitCode.timeout(const Duration(seconds: 20));
-    await stderrPump.cancel();
-    check(code == 0, 'cluster exited with $code');
-  }
+  });
 }
 
 Future<void> exerciseDirectoryPause(

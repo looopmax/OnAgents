@@ -12,6 +12,7 @@ import 'package:onagents_platform/account_link.dart';
 import 'package:onagents_platform/native.dart';
 
 import 'account_smoke.dart' show save, until;
+import 'cluster_driver.dart';
 import 'smoke_support.dart' show check, log;
 import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
@@ -364,20 +365,18 @@ Future<void> main(List<String> args) async {
     },
   );
   final port = _Port(await Process.start(args.last, [dir.path]));
-  final stderrPump = process.stderr
-      .transform(utf8.decoder)
-      .listen(stderr.write);
-  final input = StreamIterator(
-    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+  final cluster = ClusterDriver(
+    process,
+    commandTimeout: const Duration(seconds: 35),
+    tearDown: () async {
+      try {
+        await port.dispose();
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    },
   );
-  Future<dynamic> response([Map<String, dynamic>? request]) async {
-    if (request != null) process.stdin.writeln(jsonEncode(request));
-    check(
-      await input.moveNext().timeout(const Duration(seconds: 35)),
-      'fixture stopped',
-    );
-    return jsonDecode(input.current);
-  }
+  final response = cluster.request;
 
   Future<ConversationClient> login({bool other = false}) async {
     final path =
@@ -394,8 +393,7 @@ Future<void> main(List<String> args) async {
     return ConversationClient(port, user);
   }
 
-  try {
-    final config = await response() as Map;
+  await cluster.run((config) async {
     final sockets = (config['sockets'] as Map).cast<String, String>();
     final owners = (config['owners'] as Map).cast<String, String>();
     ConversationClient desktop(String n) =>
@@ -1075,13 +1073,5 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  foreground account requests exclude draft, credential, prompt and message markers',
     );
-  } finally {
-    await port.dispose();
-    await process.stdin.close();
-    await input.cancel();
-    final code = await process.exitCode.timeout(const Duration(seconds: 20));
-    await stderrPump.cancel();
-    await dir.delete(recursive: true);
-    check(code == 0, 'fixture failure');
-  }
+  });
 }

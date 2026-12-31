@@ -24,5 +24,5 @@ python3 -m unittest discover -s tool -p test_macos_build.py
   python3 check_task_tools.py "$OA_TEST_HOST"
   dart --packages=.dart_tool/package_config.json account_smoke.dart --scoped-tools "$OA_TEST_HOST"
   dart --packages=.dart_tool/package_config.json account_smoke.dart --attachments "$OA_TEST_HOST"
-  flutter test --no-pub --reporter expanded attachments_ui_test.dart
+  flutter test --no-pub --reporter expanded cluster_driver_test.dart attachments_ui_test.dart
 )

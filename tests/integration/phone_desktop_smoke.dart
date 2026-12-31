@@ -6,7 +6,7 @@ Future<void> _exercisePhoneDesktop(
   ConversationClient phone,
   ConversationClient desktop,
   _Port port,
-  Future<dynamic> Function([Map<String, dynamic>?]) control,
+  Future<dynamic> Function(Map<String, dynamic>) control,
 ) async {
   final real = Platform.environment['ONAGENTS_TEST_GGUF']?.isNotEmpty ?? false;
   await save(desktop, '联测助手');
@@ -308,7 +308,7 @@ Future<void> _exercisePhoneDesktop(
 Future<void> _exercisePhoneResume(
   ConversationClient phone,
   ConversationClient desktop,
-  Future<dynamic> Function([Map<String, dynamic>?]) control,
+  Future<dynamic> Function(Map<String, dynamic>) control,
 ) async {
   await save(desktop, '接续编辑');
   final catalog = await until<AccountDirectory>(

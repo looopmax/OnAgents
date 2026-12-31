@@ -14,7 +14,7 @@ import hashlib
 import hmac
 import os
 import re
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import secrets
 import ssl
@@ -24,6 +24,7 @@ import uuid
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from loopback_server import LoopbackServer
 from realtime_fixture import LiveHub
 
 if TYPE_CHECKING:
@@ -56,9 +57,9 @@ class AccountFixture:
         self._agents: list[dict[str, object]] = []
         self.directory_offline = False
         self.revocation_observed = threading.Event()
-        self._server: ThreadingHTTPServer | None = None
+        self._server: LoopbackServer | None = None
         self._thread: threading.Thread | None = None
-        self._safari_server: ThreadingHTTPServer | None = None
+        self._safari_server: LoopbackServer | None = None
         self._safari_thread: threading.Thread | None = None
         self._safari_owner: str | None = None
         self._safari_codes: dict[str, str] = {}
@@ -367,7 +368,7 @@ class AccountFixture:
             def do_DELETE(self) -> None:
                 self._rest("DELETE")
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = LoopbackServer(Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name="account-fixture", daemon=True)
@@ -497,7 +498,7 @@ class AccountFixture:
             def do_DELETE(self) -> None:
                 return self._reply(405)
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), SafariHandler)
+        server = LoopbackServer(SafariHandler)
         server.daemon_threads = True
         server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, name="safari-auth-fixture", daemon=True)

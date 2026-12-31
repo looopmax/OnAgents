@@ -63,6 +63,7 @@ def main():
         ("private task instructions", "只在本机生效的任务指令"),
     ):
         audit.protect(category, marker)
+    setup_started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \
             fixture(audit) as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
         single = os.environ.get("ONAGENTS_TEST_SINGLE_DESKTOP") == "1"
@@ -112,6 +113,7 @@ def main():
                 configure(name)
 
         def start(name):
+            started = time.monotonic()
             home = homes[name]
             if name not in sessions:
                 account = "other" if name == "C" else "shared"
@@ -135,6 +137,12 @@ def main():
                     raise RuntimeError("Failed to start Host " + name)
                 time.sleep(.05)
             sockets[name] = str(socket)
+            if os.environ.get("CI"):
+                elapsed = time.monotonic() - started
+                print(f"[cluster] Host {name} ready in {elapsed:.2f}s", file=sys.stderr, flush=True)
+        if os.environ.get("CI"):
+            elapsed = time.monotonic() - setup_started
+            print(f"[cluster] fixtures ready in {elapsed:.2f}s", file=sys.stderr, flush=True)
         for name in homes:
             start(name)
         owners = {name: s["user_id"] for name, s in sessions.items()}

@@ -15,7 +15,13 @@ esac
 cargo build -p onagents-mobile -p onagents-host --locked
 target=$(cargo metadata --locked --no-deps --format-version 1 |
     python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
-tmp=$(mktemp -d)
+# Keep fixture sockets under Darwin's 103-byte Unix socket path limit.
+if [[ $(uname -s) == Darwin ]]; then
+  tmp=$(mktemp -d /private/tmp/oa-ctrl.XXXXXXXX)
+  export TMPDIR="$tmp"
+else
+  tmp=$(mktemp -d)
+fi
 trap 'rm -rf "$tmp"' EXIT
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -pthread -Icrates/mobile/include \
   tests/integration/foreground.c "$target/debug/libonagents_mobile.a" "${libs[@]}" -o "$tmp/foreground"

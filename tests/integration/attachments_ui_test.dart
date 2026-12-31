@@ -1,6 +1,5 @@
 // Real independent Host processes plus the production Flutter attachment panel.
 // Run from tests/integration with OA_TEST_HOST pointing at onagents-host.
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +12,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
 import 'account_smoke.dart' show findAgent, roster, save, until;
+import 'cluster_driver.dart';
 import 'hosts_ui_test.dart' as ui;
 
 void main() {
@@ -26,16 +26,18 @@ void main() {
         'account_cluster.py',
         File(ui.env['OA_TEST_HOST']!).absolute.path,
       ]);
-      final errors = process.stderr.listen(stderr.add);
-      final output = StreamIterator(
-        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+      final cluster = ClusterDriver(
+        process,
+        // Bringing a receiver back online waits for its 12 s socket deadline.
+        commandTimeout: const Duration(seconds: 15),
+        tearDown: () async {
+          await t.pumpWidget(const SizedBox.shrink());
+          await t.pumpAndSettle();
+          debugDefaultTargetPlatformOverride = null;
+          await binding.setSurfaceSize(null);
+        },
       );
-      try {
-        expect(
-          await output.moveNext().timeout(const Duration(seconds: 30)),
-          isTrue,
-        );
-        final info = jsonDecode(output.current) as Map;
+      await cluster.run((info) async {
         final sockets = (info['sockets'] as Map).cast<String, String>();
         final owners = (info['owners'] as Map).cast<String, String>();
         ConversationClient client(String n) =>
@@ -139,15 +141,11 @@ void main() {
         await t.pumpWidget(const SizedBox.shrink());
         await t.pumpAndSettle();
         Future<AccountDevice> setReceiver(bool online) async {
-          process.stdin.writeln(
-            jsonEncode({'action': online ? 'online' : 'offline', 'host': 'B'}),
-          );
-          await process.stdin.flush();
-          expect(
-            await output.moveNext().timeout(const Duration(seconds: 10)),
-            isTrue,
-          );
-          expect(jsonDecode(output.current), isTrue);
+          final result = await cluster.request({
+            'action': online ? 'online' : 'offline',
+            'host': 'B',
+          });
+          expect(result, isTrue);
           return until<AccountDevice>(
             'paired receiver online=$online',
             () async {
@@ -204,23 +202,7 @@ void main() {
         stdout.writeln(
           'PASS  Mac IPC, Flutter text and image review, offline withdrawal and reconnect',
         );
-      } finally {
-        await t.pumpWidget(const SizedBox.shrink());
-        await t.pumpAndSettle();
-        debugDefaultTargetPlatformOverride = null;
-        await binding.setSurfaceSize(null);
-        await process.stdin.close();
-        await output.cancel();
-        final code = await process.exitCode.timeout(
-          const Duration(seconds: 20),
-          onTimeout: () {
-            process.kill();
-            return -1;
-          },
-        );
-        await errors.cancel();
-        expect(code, 0);
-      }
+      });
     },
     timeout: const Timeout(Duration(minutes: 5)),
     skip: !ui.env.containsKey('OA_TEST_HOST'),
