@@ -29,6 +29,7 @@ Future<void> offerAttachmentReceipt(
       ].contains(receipt.kind)) {
     return;
   }
+  final owner = state.account.id;
   final targets = state.accountDevices
       .where((d) => d.id != state.localDeviceId && d.reachable())
       .toList();
@@ -57,14 +58,14 @@ Future<void> offerAttachmentReceipt(
       ],
     ),
   );
-  if (peer == null || !context.mounted) return;
+  if (peer == null || !context.mounted || owner != state.account.id) return;
   final confirmed = await confirm(
     context,
     '共享给 ${peer.name}？',
     '身份指纹：${peer.hostId}\n\n通过同账号加密连接，只发送「${receipt.target}」的只读预览，最多 64 KiB。来源会按显示期限保留。接收端查看或复制后无法收回。',
     '共享只读附件',
   );
-  if (!confirmed || !context.mounted) return;
+  if (!confirmed || !context.mounted || owner != state.account.id) return;
   final current = state.accountDevices
       .where((d) => d.id == peer.id && d.hostId == peer.hostId)
       .firstOrNull;
@@ -89,24 +90,55 @@ Future<void> offerAttachmentReceipt(
   }
 }
 
+enum AttachmentAvailability {
+  online,
+  offline,
+  directoryUnavailable,
+  identityChanged,
+}
+
 void showDeviceAttachments(
   BuildContext context,
   WorkspaceController state,
   AccountDevice peer,
 ) {
+  final owner = state.account.id;
+  final pinned = peer.deepCopy();
+  final localId = state.localDeviceId;
+  AttachmentAvailability connection() {
+    if (state.account.id != owner ||
+        (localId.isNotEmpty &&
+            state.localDeviceId.isNotEmpty &&
+            localId != state.localDeviceId)) {
+      return AttachmentAvailability.identityChanged;
+    }
+    final current = state.accountDevices
+        .where((d) => d.id == pinned.id)
+        .firstOrNull;
+    if ((current != null && current.hostId != pinned.hostId) ||
+        (state.directoryReady && current == null)) {
+      return AttachmentAvailability.identityChanged;
+    }
+    if (!state.online ||
+        !state.directoryReady ||
+        state.directoryPaused ||
+        current == null) {
+      return AttachmentAvailability.directoryUnavailable;
+    }
+    return current.reachable()
+        ? AttachmentAvailability.online
+        : AttachmentAvailability.offline;
+  }
+
   panel<void>(
     context,
-    '来自 ${peer.name} 的附件',
+    '设备附件',
     DeviceAttachmentsPanel(
       transport: state.session.transport,
-      owner: state.account.id,
-      peer: peer.deepCopy(),
-      active: () =>
-          state.online &&
-          state.directoryReady &&
-          state.accountDevices.any(
-            (d) => d.id == peer.id && d.hostId == peer.hostId && d.reachable(),
-          ),
+      owner: owner,
+      peer: pinned,
+      availability: connection,
+      canShare: state.session.supportsInference,
       ownerState: state,
     ),
     width: 532,
@@ -126,6 +158,8 @@ class DeviceAttachmentsPanel extends StatefulWidget {
     required this.owner,
     required this.peer,
     this.active,
+    this.availability,
+    this.canShare = true,
     this.ownerState,
   });
 
@@ -133,6 +167,8 @@ class DeviceAttachmentsPanel extends StatefulWidget {
   final String owner;
   final AccountDevice peer;
   final bool Function()? active;
+  final AttachmentAvailability Function()? availability;
+  final bool canShare;
   final Listenable? ownerState;
 
   @override
@@ -151,6 +187,38 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
   String _mediaType = '';
   Timer? _refresh, _expiry;
 
+  late AttachmentAvailability _connection;
+
+  AttachmentAvailability get _current => widget.active?.call() == false
+      ? AttachmentAvailability.identityChanged
+      : widget.availability?.call() ?? AttachmentAvailability.online;
+  bool get _remote => _connection == AttachmentAvailability.online;
+  bool get _local =>
+      widget.canShare &&
+      (_remote || _connection == AttachmentAvailability.offline);
+  bool get _enabled => _foreground && (_outbox ? _local : _remote);
+
+  // Invalidate the in-flight operation before dropping UI state. Its finally
+  // belongs to the old generation and must never settle a newer request.
+  ModalRoute<dynamic>? _confirmation;
+
+  // A confirmation is a separate route. Clearing the list alone would leave
+  // the previous account's file name and peer fingerprint visible above it.
+  void _invalidate() {
+    final dialog = _confirmation;
+    _confirmation = null;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+    ++_generation;
+    _busy = false;
+    _problem = '';
+    _cards = [];
+    _clearPreview();
+  }
+
   void _cancelCurrent() {
     ++_generation;
     setState(() {
@@ -164,63 +232,58 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.ownerState?.addListener(_ownerChanged);
+    _bind();
+  }
+
+  void _bind() {
     _client = DeviceAttachments(widget.transport, widget.owner, widget.peer);
-    unawaited(_load());
+    _outbox = false;
+    _reset();
+  }
+
+  void _reset() {
+    _invalidate();
+    _connection = _current;
+    // Local receipts remain withdrawable without contacting an offline peer.
+    _outbox = _local && (_outbox || !_remote);
+    if (_enabled) unawaited(_load());
   }
 
   @override
   void didUpdateWidget(covariant DeviceAttachmentsPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.owner != widget.owner ||
-        oldWidget.peer.id != widget.peer.id ||
-        oldWidget.peer.hostId != widget.peer.hostId) {
-      _clearPreview();
-      _cards = [];
-      _outbox = false;
-      ++_generation;
-      _client = DeviceAttachments(widget.transport, widget.owner, widget.peer);
-      unawaited(_load());
-    }
     if (oldWidget.ownerState != widget.ownerState) {
       oldWidget.ownerState?.removeListener(_ownerChanged);
       widget.ownerState?.addListener(_ownerChanged);
     }
+    if (oldWidget.owner != widget.owner ||
+        oldWidget.transport != widget.transport ||
+        oldWidget.peer.id != widget.peer.id ||
+        oldWidget.peer.hostId != widget.peer.hostId ||
+        oldWidget.canShare != widget.canShare) {
+      _bind();
+    } else if (_connection != _current) {
+      _reset();
+    }
   }
 
   void _ownerChanged() {
-    if (!mounted || (widget.active?.call() ?? true)) return;
-    ++_generation;
-    setState(() {
-      _clearPreview();
-      _cards = [];
-      _problem = '设备身份或连接已变化。';
-    });
+    if (!mounted || _connection == _current) return;
+    setState(_reset);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _foreground = true;
-      unawaited(_load());
-    } else {
-      _foreground = false;
-      ++_generation;
-      if (mounted) {
-        setState(() {
-          _clearPreview();
-          _cards = [];
-        });
-      } else {
-        _clearPreview();
-      }
-    }
+    final foreground = state == AppLifecycleState.resumed;
+    if (!mounted || _foreground == foreground) return;
+    setState(() {
+      _foreground = foreground;
+      _reset();
+    });
   }
 
   bool _active(int token) =>
-      mounted &&
-      token == _generation &&
-      _foreground &&
-      (widget.active?.call() ?? true);
+      mounted && token == _generation && _enabled && _current == _connection;
 
   void _clearPreview() {
     _refresh?.cancel();
@@ -241,7 +304,7 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
   }
 
   Future<void> _load() async {
-    if (_busy || !_foreground || !(widget.active?.call() ?? true)) return;
+    if (_busy || _confirmation != null || !_active(_generation)) return;
     final token = ++_generation;
     setState(() {
       _busy = true;
@@ -277,10 +340,48 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
     }
   }
 
-  Future<void> _open(AttachmentCard card) async {
-    if (_busy || _outbox) return;
-    final agreed = await confirm(
+  Future<bool> _review(String title, String hint, String label) async {
+    final token = _generation;
+    final accepted = await panel<bool>(
       context,
+      title,
+      Builder(
+        builder: (dialogContext) {
+          final route = ModalRoute.of(dialogContext);
+          if (!_active(token)) {
+            // A directory update can race the dialog's very first build.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (route != null && route.isActive) {
+                route.navigator?.removeRoute(route);
+              }
+            });
+            return const SizedBox.shrink();
+          }
+          _confirmation = route;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(hint, style: type(14, color: body, height: 1.7)),
+              const SizedBox(height: 22),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: danger),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(label),
+              ),
+            ],
+          );
+        },
+      ),
+      width: 385,
+    );
+    if (!_active(token)) return false;
+    _confirmation = null;
+    return accepted == true;
+  }
+
+  Future<void> _open(AttachmentCard card) async {
+    if (_busy || _outbox || !_active(_generation)) return;
+    final agreed = await _review(
       '打开只读预览？',
       '「${card.name}」来自 ${widget.peer.name}，身份指纹 ${widget.peer.hostId}。文本不会执行，图片只读显示。你查看或复制后无法收回。',
       '打开预览',
@@ -327,27 +428,28 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
   String _metadata(AttachmentCard card) {
     final type = switch (card.mediaType) {
       'text/plain' => '文本',
-      'image/png' => 'PNG 图片',
-      'image/jpeg' => 'JPEG 图片',
+      'image/png' => 'PNG',
+      'image/jpeg' => 'JPEG',
       _ => '附件',
     };
-    final bytes = card.bytes < 1024
-        ? '${card.bytes} B'
-        : '${(card.bytes / 1024).toStringAsFixed(1)} KiB';
+    final kib = (card.bytes / 1024)
+        .toStringAsFixed(1)
+        .replaceFirst(RegExp(r'\.0$'), '');
+    final bytes = card.bytes < 1024 ? '${card.bytes} B' : '$kib KiB';
     final until = DateTime.fromMillisecondsSinceEpoch(card.expires * 1000);
     final hh = until.hour.toString().padLeft(2, '0');
     final mm = until.minute.toString().padLeft(2, '0');
-    return '$type · $bytes · $hh:$mm 前有效';
+    return '$type · $bytes · $hh:$mm 到期';
   }
 
   Future<void> _withdraw(AttachmentCard card) async {
-    final agreed = await confirm(
-      context,
-      '撤回「${card.name}」？',
-      '尚未读取的接收端会失去访问权限。已经查看或复制的内容无法收回。',
+    if (_busy || !_outbox || !_active(_generation)) return;
+    final agreed = await _review(
+      '撤回附件？',
+      '撤回「${card.name}」后，尚未读取的接收端会失去访问权限。已经查看或复制的内容无法收回。',
       '撤回附件',
     );
-    if (!agreed || !mounted || _busy) return;
+    if (!agreed || !mounted) return;
     final token = ++_generation;
     setState(() {
       _busy = true;
@@ -365,112 +467,138 @@ class _DeviceAttachmentsPanelState extends State<DeviceAttachmentsPanel>
     }
   }
 
+  void _select(bool sent) {
+    setState(() {
+      _invalidate();
+      _outbox = sent;
+    });
+    unawaited(_load());
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(widget.peer.name, style: Theme.of(context).textTheme.titleSmall),
-      Text('同账号加密传输 · 只读列表', style: Theme.of(context).textTheme.bodySmall),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () {
-                    setState(() {
-                      _outbox = false;
-                      _clearPreview();
-                    });
-                    unawaited(_load());
-                  },
-            child: const Text('附件'),
-          ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () {
-                    setState(() {
-                      _outbox = true;
-                      _clearPreview();
-                    });
-                    unawaited(_load());
-                  },
-            child: const Text('已发出'),
-          ),
-          const Spacer(),
-          IconButton(
-            tooltip: '刷新附件',
-            onPressed: _busy ? null : _load,
-            icon: const Icon(LucideIcons.refreshCw, size: 17),
-          ),
-        ],
-      ),
-      if (_busy) ...[
-        const LinearProgressIndicator(minHeight: 2),
-        if (!_outbox)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _cancelCurrent,
-              child: const Text('取消'),
-            ),
-          ),
-      ],
-      if (_problem.isNotEmpty)
-        Text(
-          '操作失败：$_problem',
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      if (_cards.isEmpty && !_busy) const Text('没有可用附件。'),
-      for (final card in _cards)
-        ListTile(
-          dense: true,
-          title: Text(card.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(_metadata(card)),
-          trailing: _outbox
-              ? TextButton(
-                  onPressed: _busy ? null : () => _withdraw(card),
-                  child: const Text('撤回'),
-                )
-              : TextButton(
-                  onPressed: _busy ? null : () => _open(card),
-                  child: const Text('打开预览'),
-                ),
-        ),
-      if (_foreground && _opened.isNotEmpty) ...[
-        const Divider(),
-        Row(
+  Widget build(BuildContext context) {
+    if (!_foreground) return const SizedBox.shrink();
+    if (_connection == AttachmentAvailability.identityChanged) {
+      return const Text('账号或设备身份已变化，请重新打开附件。');
+    }
+    if (_connection == AttachmentAvailability.directoryUnavailable) {
+      return const Text('设备目录暂不可用，请恢复同步后重试。');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Text(
-                '只读预览 · $_mediaType',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
+            Text(
+              widget.peer.name,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
-            TextButton(
-              onPressed: () => setState(_clearPreview),
-              child: const Text('关闭'),
+            Text(
+              _remote
+                  ? '同账号加密传输 · 只读列表'
+                  : _local
+                  ? '对方离线，仅可管理本机已发出的附件。'
+                  : '对方离线，请在设备上线后刷新。',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
-        if (_mediaType == 'text/plain')
-          _content.isEmpty
-              ? const Text('空文本文件。')
-              : SelectableText(
-                  utf8.decode(_content, allowMalformed: true),
-                  maxLines: 16,
-                ),
-        if (_mediaType == 'image/png' || _mediaType == 'image/jpeg')
-          Image.memory(
-            Uint8List.fromList(_content),
-            height: 220,
-            width: 520,
-            fit: BoxFit.contain,
-            cacheWidth: 768,
-            cacheHeight: 768,
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            TextButton(
+              onPressed: _busy || !_remote ? null : () => _select(false),
+              child: const Text('附件'),
+            ),
+            if (widget.canShare)
+              TextButton(
+                onPressed: _busy || !_local ? null : () => _select(true),
+                child: const Text('已发出'),
+              ),
+            const Spacer(),
+            IconButton(
+              tooltip: '刷新附件',
+              onPressed: _busy || !_enabled ? null : _load,
+              icon: const Icon(LucideIcons.refreshCw, size: 17),
+            ),
+          ],
+        ),
+        if (_busy) ...[
+          const LinearProgressIndicator(minHeight: 2),
+          if (!_outbox)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: _cancelCurrent,
+                child: const Text('取消'),
+              ),
+            ),
+        ],
+        if (_problem.isNotEmpty)
+          Text(
+            '操作失败：$_problem',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
+        if (_cards.isEmpty && !_busy && _enabled && _problem.isEmpty)
+          const Text('没有可用附件。'),
+        for (final card in _cards)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            horizontalTitleGap: 8,
+            title: Text(
+              card.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(_metadata(card)),
+            trailing: _outbox
+                ? TextButton(
+                    onPressed: _busy ? null : () => _withdraw(card),
+                    child: const Text('撤回'),
+                  )
+                : TextButton(
+                    onPressed: _busy ? null : () => _open(card),
+                    child: const Text('打开预览'),
+                  ),
+          ),
+        if (_foreground && _opened.isNotEmpty) ...[
+          const Divider(),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '只读预览 · $_mediaType',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(_clearPreview),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
+          if (_mediaType == 'text/plain')
+            _content.isEmpty
+                ? const Text('空文本文件。')
+                : SelectableText(
+                    utf8.decode(_content, allowMalformed: true),
+                    maxLines: 16,
+                  ),
+          if (_mediaType == 'image/png' || _mediaType == 'image/jpeg')
+            Image.memory(
+              Uint8List.fromList(_content),
+              height: 220,
+              width: 520,
+              fit: BoxFit.contain,
+              cacheWidth: 768,
+              cacheHeight: 768,
+            ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
