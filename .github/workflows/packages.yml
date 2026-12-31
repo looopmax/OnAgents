@@ -18,9 +18,9 @@ jobs:
           - target: macos
             runner: macos-15
           - target: ios
-            runner: macos-15
+            runner: macos-26
           - target: ios-simulator
-            runner: macos-15
+            runner: macos-26
           - target: windows
             runner: windows-2025
           - target: linux
