@@ -537,7 +537,9 @@ void main() {
       const tools = MethodChannel('dev.looopmax.onagents/scoped-tools.v1');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final link = MemoryLink(fixture(null)..model.stage = InstallStage.MISSING);
+      final link = MemoryLink(
+        fixture(null)..model.stage = InstallStage.MISSING,
+      );
       await show(t, link);
       await tap(t, find.text('选择模型'));
       const path = '/tmp/synthetic/model.gguf';

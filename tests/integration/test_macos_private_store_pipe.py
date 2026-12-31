@@ -75,8 +75,14 @@ print("FIXTURE_PRIVATE" if n == 3 else "null", end="")
 class PrivateStorePipe(unittest.TestCase):
     def test_two_absent_reads_and_closed_failure_paths(self):
         vm = os.environ.get("DART_VM") or shutil.which("dartvm")
-        if not vm and shutil.which("dart"):
-            vm = Path(shutil.which("dart")).resolve().with_name("dartvm")
+        dart = shutil.which("dart")
+        if not vm and dart:
+            # Flutter exposes a bin/dart launcher, whereas a standalone SDK
+            # keeps dartvm beside the real Dart executable.
+            binary = Path(dart).resolve()
+            candidates = (binary.with_name("dartvm"),
+                          binary.parent / "cache/dart-sdk/bin/dartvm")
+            vm = next((item for item in candidates if item.is_file()), None)
         if not vm or Path(vm).name != "dartvm" or not Path(vm).is_file():
             self.skipTest("SDK bin/dartvm required")
         root = Path(__file__).resolve().parents[2]
