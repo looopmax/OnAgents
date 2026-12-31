@@ -19,8 +19,9 @@ macOS 客户端保持原版本机工作台界面（`LocalPage`）与组件体系
   ```
 
 - 客户端只连本地 Harness Unix socket（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
-- 左侧菜单在原「本地模型」下方新增「模型接口设置」项，打开本机 Host 的模型提供方设置页（OpenAI `/chat/completions` SSE 流式接口或本地 GGUF），保存到数据目录 `model-provider.json`（0600 原子写入），本机 Host 每秒热加载，无需重启进程。
-- 若要让本机 Host 后台与线上协调器服务端同步和自动领任务执行，用 `tool/supabase_login.py` 在每台机器独立生成 0600 的 `supabase-account.json` 放入本机 Host 数据目录（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
+- 左侧菜单新增「设置」入口。设置作为主工作区视图打开：保留主侧栏与顶部状态栏，内容区顶部提供「账户登录」「模型接口」「本机服务」「关于」四个标签页，离开后再次打开会保留上次分区与未提交输入。
+- 「模型接口」分区保存本机 Host 的模型提供方设置（OpenAI `/chat/completions` SSE 流式接口或本地 GGUF），写入数据目录 `model-provider.json`（0600 原子写入），本机 Host 每秒热加载，无需重启进程。
+- 「账户登录」分区可直接填写 Supabase URL、Publishable Key 与邮箱密码（或 Refresh Token）登录，支持查看已登录账号和退出登录；表单默认预填已部署的 OnAgents Supabase 项目地址与 Publishable Key（可改成其他项目），会话以 0600 原子写入本机 Host 数据目录的 `supabase-account.json`（macOS 沙盒 App 为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`），Host 每秒热重载 `AccountSync` 并上线配对、打洞和认领执行协调器服务端下发的任务。无界面环境仍可使用 `tool/supabase_login.py` 生成同一格式的会话文件。原工作台的「我的设备」与空间列表直接显示本机所在空间的在线成员数。
 
 ## Android 内测
 

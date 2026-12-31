@@ -72,7 +72,7 @@ Supabase Free 套餐面向个人/原型场景免费（常见额度包括约 500 
 ## 4. 配置 Auth 并登录生成会话文件
 
 1. Dashboard → **Authentication → Sign In / Providers → Email**，开启 Email provider 和邮箱密码登录（本机自用可将 Confirm email 关闭，省去验证邮件）。
-2. 在每台 Linux Host 上执行（纯 Python 标准库脚本，不依赖第三方包）：
+2. 可在桌面客户端「设置 → 账户登录」填写 Supabase URL、Publishable Key 与邮箱密码（或 Refresh Token）登录（表单默认预填已部署的 OnAgents 项目地址与 Publishable Key，可直接输入账号密码），也可在无界面环境使用脚本（纯 Python 标准库，不依赖第三方包）。两者都会生成本机 Host 数据目录下的 `supabase-account.json`：
 
 ```bash
 python3 tool/supabase_login.py \
@@ -128,7 +128,7 @@ python3 tool/supabase_login.py \
 
 启动桌面 Host 即可（Linux 或 macOS 桌面进程适配器均已支持，macOS 客户端打包后也会自动拉起相邻 Host；无需额外开关）：数据目录存在 `supabase-account.json` 时，`Host::open` 自动加载 `AccountSync`（`crates/network/src/sync.rs`），不存在时保持原有纯局域网行为、零变化。
 
-**Host 会话热重载（客户端界面不含协调器页面）**：协调器只是服务端应用（Supabase Edge Function + Postgres），Flutter 客户端保持原版本机工作台 `LocalPage`，不内置协调器面板。本机 Host 通过数据目录中的 `supabase-account.json` 连接线上协调器服务端：可在每台设备上用 `tool/supabase_login.py` 独立登录生成 0600 会话写入该文件（不同设备各自登录，不要互拷同一文件以免 refresh token 轮换互顶）。Host 在 `tick()` 中每秒检查该文件变更并热重载 `AccountSync`（`apps/host/src/desktop/service.rs` 的 `reload_account_if_changed`），不重启进程、不打断推理；`refresh_token` 未变的自身写回不会触发重载，文件删除则卸载账号同步。上线后 Host 自动心跳、空间配对打洞、认领并执行服务端协调器下发的任务。
+**Host 会话热重载（客户端界面不含协调器页面）**：协调器只是服务端应用（Supabase Edge Function + Postgres），Flutter 客户端保持原版本机工作台 `LocalPage`，不内置协调器面板；「设置 → 账户登录」只负责登录并生成/清理本机会话文件。本机 Host 通过数据目录中的 `supabase-account.json` 连接线上协调器服务端：可在每台设备上用客户端「设置 → 账户登录」或 `tool/supabase_login.py` 独立登录生成 0600 会话写入该文件（不同设备各自登录，不要互拷同一文件以免 refresh token 轮换互顶）。Host 在 `tick()` 中每秒检查该文件变更并热重载 `AccountSync`（`apps/host/src/desktop/service.rs` 的 `reload_account_if_changed`），不重启进程、不打断推理；`refresh_token` 未变的自身写回不会触发重载，文件删除则卸载账号同步。上线后 Host 自动心跳、空间配对打洞、认领并执行服务端协调器下发的任务。
 
 注意两处已实测修复的实现细节：Host 的 Supabase REST 写入统一只用 `Prefer: return=minimal` 请求头（早期代码把 `return=minimal` 拼进 URL 查询参数会被真实 PostgREST 当过滤器解析返回 400）；自动选 Manager / 确认成员只在 `devices` 中带非空 `endpoints` 的 P2P 设备间进行（纯客户端登记的无候选地址行不会抢占自动配对的最小证书位置）。
 

@@ -3,7 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../settings/model_settings_page.dart';
+import '../settings/settings_workspace.dart';
 import '../devices/devices.dart';
 import '../collaboration/desk.dart';
 import '../collaboration/status.dart' show collaborationCaption;
@@ -24,6 +24,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   late final LocalSession session;
   bool drafting = false;
   String? activeSpace;
+  bool settingsOpen = false;
+  Widget? settingsWorkspace;
   bool get collaborating =>
       session.online &&
       activeSpace != null &&
@@ -31,7 +33,19 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       activeSpace == session.view?.hosts.spaceId;
   void openSpace() {
     closeMenu();
-    setState(() => activeSpace = session.view?.hosts.spaceId);
+    setState(() {
+      activeSpace = session.view?.hosts.spaceId;
+      settingsOpen = false;
+    });
+  }
+
+  void openSettings() {
+    closeMenu();
+    settingsWorkspace ??= SettingsWorkspace(
+      key: const ValueKey('settings'),
+      session: session,
+    );
+    setState(() => settingsOpen = true);
   }
 
   int? composingFor;
@@ -117,6 +131,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       setState(() {
         drafting = false;
         activeSpace = null;
+        settingsOpen = false;
       });
     }
   }
@@ -132,6 +147,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       activeSpace = null;
       drafting = true;
       composingFor = team?.id;
+      settingsOpen = false;
     });
   }
 
@@ -160,7 +176,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   Widget _sidebar() {
     final view = session.online ? session.view : null;
     final member = view?.hasMember() == true ? view!.member : null;
-    final current = drafting || collaborating ? null : session.task?.row.id;
+    final current = drafting || collaborating || settingsOpen
+        ? null
+        : session.task?.row.id;
     return Material(
       color: sidebar,
       child: SafeArea(
@@ -249,7 +267,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         ),
                         title: '跨设备协作',
                         caption: collaborationCaption(view.hosts),
-                        selected: collaborating,
+                        selected: collaborating && !settingsOpen,
                         onTap: openSpace,
                       ),
                     if (session.supportsModels)
@@ -265,19 +283,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         },
                       ),
                     _Nav(
-                      key: const ValueKey('model-provider'),
+                      key: const ValueKey('settings'),
                       leading: const Icon(LucideIcons.settings, color: navText),
-                      title: '模型接口设置',
-                      caption: 'OpenAI 接口 / 本地 GGUF',
+                      title: '设置',
+                      caption: '账户登录 · 模型接口',
+                      selected: settingsOpen,
                       trailing: LucideIcons.chevronRight,
-                      onTap: () {
-                        closeMenu();
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ModelSettingsPage(),
-                          ),
-                        );
-                      },
+                      onTap: openSettings,
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(
@@ -328,6 +340,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           leading: TeamPortrait(team),
                           title: team.name,
                           selected:
+                              !settingsOpen &&
                               !collaborating &&
                               (drafting
                                   ? composingFor == team.id
@@ -463,7 +476,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               icon: const Icon(LucideIcons.menu),
               tooltip: '打开导航',
             ),
-          if (collaborating)
+          if (settingsOpen)
+            IconButton(
+              onPressed: () => setState(() => settingsOpen = false),
+              tooltip: '返回工作台',
+              icon: const Icon(LucideIcons.arrowLeft),
+            )
+          else if (collaborating)
             IconButton(
               onPressed: () => setState(() => activeSpace = null),
               tooltip: '返回本机工作台',
@@ -482,7 +501,9 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  collaborating
+                  settingsOpen
+                      ? '设置'
+                      : collaborating
                       ? '跨设备协作'
                       : group?.name ?? task?.member.name ?? '本机工作台',
                   maxLines: 1,
@@ -524,6 +545,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                 icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
               ),
             if (compact &&
+                !settingsOpen &&
                 !collaborating &&
                 session.ready &&
                 session.view!.hasMember())
@@ -606,33 +628,52 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     ),
                   Expanded(
-                    child: collaborating
-                        ? CollaborationDesk(
-                            session,
-                            key: ValueKey(activeSpace),
-                            create: () => editMember(context, session),
-                          )
-                        : task != null
-                        ? LocalTaskPage(
-                            session,
-                            task,
-                            key: ValueKey(task.row.id),
-                          )
-                        : setup
-                        ? LocalSetup(session)
-                        : NewLocalTask(
-                            session,
-                            key: ValueKey('compose-${group?.id ?? 0}'),
-                            team: group,
-                            entry: entries.putIfAbsent(
-                              group?.id ?? 0,
-                              LocalEntry.new,
-                            ),
-                            onStarted: () => setState(() {
-                              entries.remove(group?.id ?? 0);
-                              drafting = false;
-                            }),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Offstage(
+                          offstage: settingsOpen,
+                          child: TickerMode(
+                            enabled: !settingsOpen,
+                            child: collaborating
+                                ? CollaborationDesk(
+                                    session,
+                                    key: ValueKey(activeSpace),
+                                    create: () => editMember(context, session),
+                                  )
+                                : task != null
+                                ? LocalTaskPage(
+                                    session,
+                                    task,
+                                    key: ValueKey(task.row.id),
+                                  )
+                                : setup
+                                ? LocalSetup(session)
+                                : NewLocalTask(
+                                    session,
+                                    key: ValueKey('compose-${group?.id ?? 0}'),
+                                    team: group,
+                                    entry: entries.putIfAbsent(
+                                      group?.id ?? 0,
+                                      LocalEntry.new,
+                                    ),
+                                    onStarted: () => setState(() {
+                                      entries.remove(group?.id ?? 0);
+                                      drafting = false;
+                                    }),
+                                  ),
                           ),
+                        ),
+                        if (settingsWorkspace != null)
+                          Offstage(
+                            offstage: !settingsOpen,
+                            child: TickerMode(
+                              enabled: settingsOpen,
+                              child: settingsWorkspace!,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
