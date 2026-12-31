@@ -133,7 +133,7 @@ jobs:
           PUBKEY_HEX: ${{ secrets.ONAGENTS_UPDATE_PUBLIC_KEY_HEX }}
         run: |
           set -euo pipefail
-          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
