@@ -3,6 +3,14 @@ import 'dart:math';
 import 'generated/local.pb.dart';
 import 'transport.dart';
 
+/// A path-free Host rejection. Preserve the original FormatException contract.
+class ScopedToolFailure extends FormatException {
+  const ScopedToolFailure(super.message);
+
+  @override
+  String toString() => message;
+}
+
 /// A receipt-scoped client. Follow-up decisions carry no PREPARE input.
 class ScopedToolClient {
   ScopedToolClient._(
@@ -49,7 +57,24 @@ class ScopedToolClient {
     String text = '',
     int seconds = 0,
     List<int> directoryBookmark = const [],
+    List<int> fileBookmark = const [],
   }) async {
+    if (fileBookmark.isNotEmpty &&
+        (directoryBookmark.isNotEmpty ||
+            !const {
+              AccessKind.ACCESS_READ,
+              AccessKind.ACCESS_COUNT,
+              AccessKind.ACCESS_SORT,
+            }.contains(kind))) {
+      throw ArgumentError('单文件授权仅用于读取、统计或排序。');
+    }
+    if ((fileBookmark.isNotEmpty || directoryBookmark.isNotEmpty) &&
+        (directory.isEmpty ||
+            kind == AccessKind.ACCESS_WEB ||
+            directoryBookmark.length > 16384 ||
+            fileBookmark.length > 16384)) {
+      throw ArgumentError('文件授权参数无效。');
+    }
     if (kind == AccessKind.ACCESS_UNSPECIFIED ||
         target.trim().isEmpty ||
         ![0, 300].contains(seconds) ||
@@ -67,6 +92,7 @@ class ScopedToolClient {
         text: text,
         seconds: seconds,
         directoryBookmark: directoryBookmark,
+        fileBookmark: fileBookmark,
       ),
     );
     _scope(command.toolAccess);
@@ -123,6 +149,26 @@ class ScopedToolClient {
       ).join();
     }
     final reply = await transport.request(command);
+    if (reply.error.isNotEmpty) {
+      // The Host may return platform errors. Only surface known, path-free
+      // messages, including the one used by earlier directory-only Hosts.
+      const safe = {
+        '所选目录的访问权限已失效，请通过系统窗口重新选择。',
+        '所选文件或目录的访问权限已失效，请通过系统窗口重新选择。',
+        '无法访问所选目录或文件。请检查权限、文件类型和符号链接。',
+        '目录或文件已变化，请重新选择并批准。',
+        '找不到待操作的文件。',
+        '目标名称已被占用，请检查目录及保留的副本。',
+        '文本超过 32 KiB，无法在本次授权中使用。',
+        '请先处理此成员或任务正在进行的操作。',
+        '请先完成或撤销已有审批。',
+        '成员、任务或账号已变化，请刷新后重新选择。',
+        '此授权已结束，请重新申请。',
+      };
+      throw ScopedToolFailure(
+        safe.contains(reply.error) ? reply.error : '操作未完成，请核对授权和目标后重试。',
+      );
+    }
     if (!reply.hasToolAccess()) throw const FormatException('工具回执缺失。');
     return reply.toolAccess;
   }

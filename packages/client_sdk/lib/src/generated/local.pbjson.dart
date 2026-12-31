@@ -2602,6 +2602,7 @@ const ToolAccessCommand$json = {
       '5': 12,
       '10': 'directoryBookmark'
     },
+    {'1': 'file_bookmark', '3': 13, '4': 1, '5': 12, '10': 'fileBookmark'},
   ],
 };
 
@@ -2614,7 +2615,7 @@ final $typed_data.Uint8List toolAccessCommandDescriptor = $convert.base64Decode(
     'bmFnZW50cy5sb2NhbC52My5BY2Nlc3NLaW5kUgRraW5kEhwKCWRpcmVjdG9yeRgIIAEoCVIJZG'
     'lyZWN0b3J5EhYKBnRhcmdldBgJIAEoCVIGdGFyZ2V0EhIKBHRleHQYCiABKAlSBHRleHQSGAoH'
     'c2Vjb25kcxgLIAEoDVIHc2Vjb25kcxItChJkaXJlY3RvcnlfYm9va21hcmsYDCABKAxSEWRpcm'
-    'VjdG9yeUJvb2ttYXJr');
+    'VjdG9yeUJvb2ttYXJrEiMKDWZpbGVfYm9va21hcmsYDSABKAxSDGZpbGVCb29rbWFyaw==');
 
 @$core.Deprecated('Use accessReceiptDescriptor instead')
 const AccessReceipt$json = {

@@ -623,6 +623,7 @@ message ToolAccessCommand {
   string text = 10; // User-edited content for a text write.
   uint32 seconds = 11; // 0 for a single preview, 300 for temporary read-only access.
   bytes directory_bookmark = 12; // Ephemeral macOS directory grant; PREPARE only.
+  bytes file_bookmark = 13; // Exclusive with directory_bookmark. Exact file for READ/COUNT/SORT only.
 }
 message AccessReceipt {
   string id = 1;
