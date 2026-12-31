@@ -198,8 +198,14 @@ fn authenticated_designation_is_versioned_and_never_inferred_from_cached_peers()
         |book: &mut Book, roster: &Roster| book.receive(&binding(0, 8), &space, "endpoint", roster);
     let mut peer = enrolled(&a, 2, 0);
     // Persisted old format has cached peers but no succession instruction.
-    let legacy = serde_json::to_value(&peer).unwrap();
-    assert!(legacy.get("recovery_manager_id").is_none());
+    let mut legacy = serde_json::to_value(&peer).unwrap();
+    assert_eq!(
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("recovery_manager_id"),
+        Some(serde_json::json!(""))
+    );
     assert!(legacy.get("retired_spaces").is_none());
     let mut old: Book = serde_json::from_value(legacy).unwrap();
     old.paused = true;
@@ -305,7 +311,7 @@ fn absent_designation_closes_the_lost_space_and_bad_persisted_pins_fail_validati
     assert!(locked.create(a.space_id.clone()).is_err());
     for pin in ["bad".to_owned(), a.local_id.clone(), other.clone()] {
         let mut invalid = peer.clone();
-        invalid.recovery_manager_id = pin;
+        invalid.recovery_manager_id = Some(pin);
         assert!(invalid.validate(&peer.local_id).is_err());
     }
     let mut invalid = locked.clone();
@@ -371,4 +377,65 @@ fn a_retired_pin_in_an_otherwise_valid_roster_never_becomes_a_successor() {
     assert!(candidate.recovery_manager_id().is_empty());
     candidate.paused = true;
     assert!(candidate.recover_management(&a.local_id).is_err());
+}
+
+#[test]
+fn rolling_upgrade_backfills_once_from_the_same_authenticated_directory() {
+    let mut a = manager();
+    let b = binding(1, 7);
+    let c = binding(2, 8);
+    a.admit(b.clone(), &profile("B")).unwrap();
+    a.admit(c.clone(), &profile("C")).unwrap();
+    a.set_recovery_manager(&b.id()).unwrap();
+    let space = a.space_id.clone();
+    let roster = a.roster(&profile("A"), |_| Some(profile("peer")));
+    let receive =
+        |book: &mut Book, roster: &Roster| book.receive(&binding(0, 7), &space, "endpoint", roster);
+    // The old decoder recorded the new trust version but dropped field 286.
+    let mut legacy = serde_json::to_value(enrolled(&a, 1, 0)).unwrap();
+    legacy
+        .as_object_mut()
+        .unwrap()
+        .remove("recovery_manager_id");
+    let mut candidate = restored(&serde_json::from_value(legacy.clone()).unwrap());
+    assert_eq!(candidate.trust_version, roster.trust_version);
+    candidate.paused = true;
+    assert!(candidate.recover_management(&a.local_id).is_err());
+    candidate.paused = false;
+    let before = candidate.clone();
+    assert!(candidate
+        .receive(&binding(0, 55), &space, "peer", &roster)
+        .is_err());
+    let mut altered = roster.clone();
+    altered.entries.retain(|r| r.host_id != c.id());
+    assert!(receive(&mut candidate, &altered).is_err());
+    assert!(candidate == before);
+    receive(&mut candidate, &roster).unwrap();
+    let mut candidate = restored(&candidate);
+    assert_eq!(candidate.recovery_manager_id(), b.id());
+    let mut revoked = roster.clone();
+    revoked.recovery_manager_id.clear();
+    assert!(receive(&mut candidate, &revoked).is_err());
+    candidate.paused = true;
+    assert!(candidate.recover_management(&a.local_id).is_ok());
+    candidate.paused = false;
+    a.clear_recovery_manager(&b.id()).unwrap();
+    receive(
+        &mut candidate,
+        &a.roster(&profile("A"), |_| Some(profile("peer"))),
+    )
+    .unwrap();
+    let mut candidate = restored(&candidate);
+    let mut replay = roster.clone();
+    replay.trust_version = candidate.trust_version;
+    assert!(receive(&mut candidate, &replay).is_err());
+    candidate.paused = true;
+    assert!(candidate.recover_management(&a.local_id).is_err());
+
+    // A first empty roster is also authoritative, including across restart.
+    let mut unknown: Book = serde_json::from_value(legacy.clone()).unwrap();
+    receive(&mut unknown, &revoked).unwrap();
+    assert!(receive(&mut restored(&unknown), &roster).is_err());
+    legacy["recovery_manager_id"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Book>(legacy).is_err());
 }

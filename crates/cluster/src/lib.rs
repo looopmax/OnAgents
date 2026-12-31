@@ -79,13 +79,24 @@ pub struct Book {
     pub endpoint: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     retired_managers: Vec<String>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    recovery_manager_id: String,
+    // A legacy participant may have cached the current version while its
+    // decoder ignored the designation. A known empty pin is an explicit choice.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_designation"
+    )]
+    recovery_manager_id: Option<String>,
     // Local-only gate on future pairing. An empty pin closes that space.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     retired_spaces: BTreeMap<String, String>,
     bindings: BTreeMap<String, Binding>,
     cached: BTreeMap<String, LinkedHost>,
+}
+
+// Only an absent field denotes the legacy format. Reject a present null.
+fn read_designation<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 impl Book {
@@ -98,7 +109,7 @@ impl Book {
             paused: false,
             endpoint: String::new(),
             retired_managers: Vec::new(),
-            recovery_manager_id: String::new(),
+            recovery_manager_id: None,
             retired_spaces: BTreeMap::new(),
             bindings: BTreeMap::new(),
             cached: BTreeMap::new(),
@@ -151,7 +162,7 @@ impl Book {
         next.retired_managers.push(id.to_owned());
         if self.role() == HostRole::Participant {
             next.retired_spaces
-                .insert(self.space_id.clone(), self.recovery_manager_id.clone());
+                .insert(self.space_id.clone(), self.recovery_manager_id().to_owned());
         }
         Ok(next)
     }
@@ -166,13 +177,13 @@ impl Book {
     }
 
     pub fn recovery_manager_id(&self) -> &str {
-        &self.recovery_manager_id
+        self.recovery_manager_id.as_deref().unwrap_or_default()
     }
 
     pub fn set_recovery_manager(&mut self, id: &str) -> Result<(), String> {
         if self.role() != HostRole::Manager
             || self.paused
-            || !self.recovery_manager_id.is_empty()
+            || !self.recovery_manager_id().is_empty()
             || id == self.local_id
             || self.retired(id)
             || !self.contains(id)
@@ -181,16 +192,16 @@ impl Book {
             return Err(INVALID.into());
         }
         self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
-        self.recovery_manager_id = id.to_owned();
+        self.recovery_manager_id = Some(id.to_owned());
         Ok(())
     }
 
     pub fn clear_recovery_manager(&mut self, id: &str) -> Result<(), String> {
-        if self.role() != HostRole::Manager || id.is_empty() || self.recovery_manager_id != id {
+        if self.role() != HostRole::Manager || id.is_empty() || self.recovery_manager_id() != id {
             return Err(INVALID.into());
         }
         self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
-        self.recovery_manager_id.clear();
+        self.recovery_manager_id = None;
         Ok(())
     }
 
@@ -199,7 +210,7 @@ impl Book {
     pub fn recover_management(&self, lost: &str) -> Result<Self, String> {
         if self.role() != HostRole::Participant
             || !self.paused
-            || self.recovery_manager_id != self.local_id
+            || self.recovery_manager_id() != self.local_id
             || self.manager_id != lost
         {
             return Err(INVALID.into());
@@ -268,8 +279,8 @@ impl Book {
             return Err(INVALID.into());
         }
         self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
-        if self.recovery_manager_id == id {
-            self.recovery_manager_id.clear();
+        if self.recovery_manager_id() == id {
+            self.recovery_manager_id = None;
         }
         self.bindings.remove(id);
         self.cached.remove(id);
@@ -323,7 +334,7 @@ impl Book {
         Roster {
             manager_id: self.manager_id.clone(),
             trust_version: self.trust_version,
-            recovery_manager_id: self.recovery_manager_id.clone(),
+            recovery_manager_id: self.recovery_manager_id().to_owned(),
             entries,
             ..Default::default()
         }
@@ -386,15 +397,17 @@ impl Book {
                     || !seen.contains(roster.recovery_manager_id.as_str())))
             || (self.trust_version == roster.trust_version
                 && (self.cached.keys().ne(cache.keys())
-                    || self.recovery_manager_id != roster.recovery_manager_id))
+                    || self
+                        .recovery_manager_id
+                        .as_ref()
+                        .is_some_and(|pin| pin != &roster.recovery_manager_id)))
         {
             return Err(INVALID.into());
         }
         self.space_id = space.to_owned();
         self.manager_id.clone_from(&owner);
         self.trust_version = roster.trust_version;
-        self.recovery_manager_id
-            .clone_from(&roster.recovery_manager_id);
+        self.recovery_manager_id = Some(roster.recovery_manager_id.clone());
         self.endpoint = endpoint.to_owned();
         self.bindings.insert(owner, manager.clone());
         self.cached = cache;
@@ -410,10 +423,10 @@ impl Book {
                 .retired_spaces
                 .iter()
                 .any(|(space, pin)| !valid_space(space) || !pin.is_empty() && !hex(pin, 64))
-            || !self.recovery_manager_id.is_empty()
-                && (self.recovery_manager_id == self.manager_id
-                    || self.recovery_manager_id != local
-                        && !self.contains(&self.recovery_manager_id))
+            || !self.recovery_manager_id().is_empty()
+                && (self.recovery_manager_id() == self.manager_id
+                    || self.recovery_manager_id() != local
+                        && !self.contains(self.recovery_manager_id()))
             || self.retired_managers.iter().collect::<BTreeSet<_>>().len()
                 != self.retired_managers.len()
             || self.retired_managers.iter().any(|id| {
