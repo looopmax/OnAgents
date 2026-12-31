@@ -129,7 +129,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
         (state.book.pending == 0 &&
             state.session.supportsInference &&
             !state.session.working &&
-            state.modelReady(_assigned?.backend));
+            state.agentReady(_assigned));
   }
 
   ChatAgent? get _assigned => state.agent ?? state.findAgent(target);
@@ -619,7 +619,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     final remote = state.remoteAgent;
     final group = state.group;
     final modelMissing =
-        !state.isRemote && _inference && !state.modelReady(_assigned?.backend);
+        !state.isRemote && _inference && !state.agentReady(_assigned);
     final busyElsewhere =
         !state.isRemote &&
         _inference &&
@@ -700,6 +700,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                             : '所选成员离线，暂时不能 @'
                       : !state.session.supportsInference
                       ? '此设备暂不支持本机推理'
+                      : modelMissing && _assigned?.harnessId.isNotEmpty == true
+                      ? '此 Harness 已停用或不可用，可在设备设置中检查'
                       : modelMissing
                       ? '配置所选模型后即可回复'
                       : '本机正在处理其他请求，请稍候',
@@ -708,6 +710,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
               ),
               if (!state.isRemote &&
                   modelMissing &&
+                  _assigned?.harnessId.isNotEmpty != true &&
                   state.online &&
                   state.session.supportsModels)
                 TextButton(onPressed: widget.models, child: const Text('设置模型')),

@@ -10,6 +10,7 @@ import '../workspace/controller.dart';
 import 'acp_details.dart';
 import 'device_naming.dart';
 import 'host_inspection.dart';
+import 'harness_manager.dart';
 import 'model_overview.dart';
 import 'rows.dart';
 import 'task_sync.dart';
@@ -38,7 +39,7 @@ enum SettingsSection {
     '设备与 Harness',
     LucideIcons.monitor,
     '查看运行状态与已关联的设备',
-    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权',
+    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权 挂接 ACP Agents 智能体',
   ),
   models(
     '设备与智能体',
@@ -466,7 +467,9 @@ class _SettingsPageState extends State<SettingsPage> {
     agent.member.name,
     agent.role,
     icon: Avatar(agent.member.avatar, size: 34),
-    value: backendLabel(agent.backend),
+    value: agent.harnessId.isEmpty
+        ? backendLabel(agent.backend)
+        : '${agent.harnessId} · ACP',
     action: () {
       Navigator.pop(context);
       widget.manageAgent(agent);
@@ -478,6 +481,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final hosts = session.view?.hosts;
     final device = session.view?.device;
     final devices = state.devices;
+    final manage =
+        session.online && session.view?.capabilities.harnessManagement == true;
     final logout = SettingsBlock('', [
       SettingsRow(
         '退出登录',
@@ -617,7 +622,15 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SettingsRow(
               '本机 Harness',
-              session.embedded ? '随应用进入前台，独立进程运行' : '关闭窗口后服务仍可运行',
+              manage && session.supportsInference
+                  ? '${state.book.harnessCount == 0 ? 1 : state.book.harnessCount} 个服务 · ${state.book.agents.length} 个智能体'
+                  : session.embedded
+                  ? '随应用进入前台，独立进程运行'
+                  : '关闭窗口后服务仍可运行',
+              key: const ValueKey('local-harnesses'),
+              action: manage && session.supportsInference
+                  ? () => showHarnessManager(context, state)
+                  : null,
               value: state.localStatus,
               valueColor: session.online ? teal : amber,
             ),
@@ -652,26 +665,48 @@ class _SettingsPageState extends State<SettingsPage> {
             for (final other in devices)
               SettingsRow(
                 other.name,
-                other.details,
+                manage && other.account != null
+                    ? '${other.platform} · ${other.agents.length} 个智能体'
+                    : other.details,
                 key: ValueKey('settings-host-${other.id}'),
                 control:
                     other.account != null &&
-                        canNameDevice(state, other.account!)
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
+                        (manage || canNameDevice(state, other.account!))
+                    ? Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              other.status,
-                              style: type(14, color: other.busy ? amber : teal),
+                          Text(
+                            other.status,
+                            style: type(
+                              14,
+                              color: other.busy
+                                  ? amber
+                                  : other.online
+                                  ? teal
+                                  : subtle,
                             ),
                           ),
-                          IconButton(
-                            tooltip: '修改设备名称',
-                            onPressed: () =>
-                                editDeviceName(context, state, other.account!),
-                            icon: const Icon(LucideIcons.pencil, size: 16),
-                          ),
+                          if (manage)
+                            IconButton(
+                              key: ValueKey('manage-host-${other.id}'),
+                              tooltip: 'Harness 与智能体',
+                              onPressed: () => showHarnessManager(
+                                context,
+                                state,
+                                other.account!,
+                              ),
+                              icon: const Icon(LucideIcons.serverCog, size: 17),
+                            ),
+                          if (canNameDevice(state, other.account!))
+                            IconButton(
+                              tooltip: '修改设备名称',
+                              onPressed: () => editDeviceName(
+                                context,
+                                state,
+                                other.account!,
+                              ),
+                              icon: const Icon(LucideIcons.pencil, size: 16),
+                            ),
                         ],
                       )
                     : null,

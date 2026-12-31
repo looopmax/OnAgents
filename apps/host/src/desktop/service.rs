@@ -1,5 +1,6 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
+mod harnesses;
 mod inspection;
 mod metering;
 mod peer;
@@ -43,6 +44,8 @@ enum Worker {
     },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
+        harness_id: String,
+        revision: u32,
         member_id: String,
         name: String,
         ticket: TextTicket,
@@ -60,11 +63,25 @@ enum Worker {
     },
 }
 
+enum Delivered {
+    Inference(onagents_models::Completion),
+    Adapter(String),
+}
+
+impl Delivered {
+    fn native(result: Result<Self, String>) -> Result<onagents_models::Completion, String> {
+        match result? {
+            Self::Inference(v) => Ok(v),
+            Self::Adapter(_) => Err("该任务不能使用外部适配器。".into()),
+        }
+    }
+}
+type Delivery = Result<(Delivered, Option<(u64, u64)>), String>;
 struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
     usage_id: Option<i64>,
-    handle: JoinHandle<engine::MeasuredCompletion>,
+    handle: JoinHandle<Delivery>,
 }
 
 struct Installation {
@@ -102,6 +119,7 @@ pub struct Host {
     next_account_check: Instant,
     next_chat_check: Instant,
     installing: Option<Installation>,
+    probe: Option<harnesses::Probe>,
     checkpoint: Instant,
 }
 
@@ -204,6 +222,7 @@ impl Host {
             next_account_source: 0,
             discovery: None,
             installing: None,
+            probe: None,
             checkpoint: Instant::now(),
         };
         host.reload_account_if_changed()?;
@@ -287,6 +306,7 @@ impl Host {
         let remaining = limited.map_or(remaining, |cap| remaining.min(cap));
         let reservation = allowance.and_then(|_| self.reserve_usage(&worker, &provider_cfg));
         let usage_id = reservation.as_ref().ok().copied();
+        let adapter = worker.adapter_turn();
         let handle = tokio::spawn(async move {
             reservation?;
             let fut = async move {
@@ -295,8 +315,22 @@ impl Host {
                         output.send_replace(text.to_owned());
                     }
                 };
+                if let Some((id, owner, agent, thread)) = adapter {
+                    let result = super::connectors::prompt(
+                        &id,
+                        &owner,
+                        &agent,
+                        &thread,
+                        &call.prompt,
+                        Default::default(),
+                    )
+                    .await?;
+                    return Ok((Delivered::Adapter(result), None));
+                }
                 if provider_cfg.is_openai() {
-                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part).await
+                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part)
+                        .await
+                        .map(|(reply, usage)| (Delivered::Inference(reply), usage))
                 } else {
                     engine::infer(&model, call, provider_cfg.tuning, &mut send_part)
                         .await
@@ -305,7 +339,7 @@ impl Host {
                                 u64::from(reply.input_tokens),
                                 u64::from(reply.output_tokens),
                             );
-                            (reply, Some(usage))
+                            (Delivered::Inference(reply), Some(usage))
                         })
                 }
             };
@@ -387,6 +421,7 @@ impl Host {
             account_link: false,
             host_inspection: true,
             device_naming: true,
+            harness_management: true,
             task_tools: true,
             device_only: true,
         });
@@ -694,6 +729,7 @@ impl Host {
         }
 
         // Tear down A *before* opening B, including when B's setup fails.
+        self.clear_adapters();
         self.supabase = None;
         self.account_user_key = None;
         self.bridge_sync.reset_account();
@@ -907,13 +943,13 @@ impl Host {
                 });
             match run.worker {
                 Worker::Design { job, ticket } => {
-                    let result = self.harness.end_text(ticket, result);
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         store.finish_design(&job, result);
                     }
                 }
                 Worker::Incoming { job, ticket, .. } => {
-                    let result = self.harness.end_text(ticket, result);
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
                             self.chats = Err(error);
@@ -922,7 +958,7 @@ impl Host {
                     self.next_chat_check = Instant::now();
                 }
                 Worker::Conversation { job, ticket } => {
-                    let result = self.harness.end_text(ticket, result);
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish(&job, result) {
                             self.chats = Err(error);
@@ -930,6 +966,7 @@ impl Host {
                     }
                 }
                 Worker::Workspace(ticket, provider) => {
+                    let result = Delivered::native(result);
                     if result
                         .as_ref()
                         .is_err_and(|e| e == "预算暂停 · 本轮执行时限已到。")
@@ -951,7 +988,10 @@ impl Host {
                     }
                 }
                 Worker::Isolated { id, ticket, .. } => {
-                    let text = self.harness.end_text(ticket, result).ok();
+                    let text = self
+                        .harness
+                        .end_text(ticket, Delivered::native(result))
+                        .ok();
                     self.finish_isolated(&id, text.as_deref());
                 }
             }
@@ -1086,7 +1126,7 @@ impl Host {
                 .as_ref()
                 .map_err(Clone::clone)?
                 .private_agent(&op.owner, &op.thread)?;
-            if self.recipient_for(&self.chat_provider(&agent)).binding != selection.recipient {
+            if self.agent_recipient(&agent).binding != selection.recipient {
                 return Err("模型接收方已变更，请重新预览引用。".into());
             }
         }
@@ -1097,7 +1137,7 @@ impl Host {
                 .as_ref()
                 .map_err(Clone::clone)?
                 .private_agent(&op.owner, &op.thread)?;
-            let shown = self.recipient_for(&self.chat_provider(&agent));
+            let shown = self.agent_recipient(&agent);
             if op.action() != ConversationAction::SendChat
                 || agent.revision != selection.agent_revision
                 || shown.binding != selection.recipient
@@ -1204,7 +1244,7 @@ impl Host {
                 .iter()
                 .find(|a| op.thread.strip_prefix("agent/") == Some(a.id.as_str()))
                 .ok_or("无法核对记忆所属的智能体。")?;
-            facts.recipient = Some(self.recipient_for(&self.chat_provider(agent)));
+            facts.recipient = Some(self.agent_recipient(agent));
         }
         if let Some(Run {
             worker: Worker::Conversation { job, .. },
@@ -1215,6 +1255,19 @@ impl Host {
             if job.owner == op.owner && job.thread == op.thread && job.sequence == view.pending {
                 view.partial = partial.borrow().clone();
             }
+        }
+        let mounts = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .mounted_harnesses(&op.owner)?;
+        view.harness_count = 1 + mounts.len() as u32;
+        if !mounts.is_empty() {
+            let installed = super::connectors::installed();
+            view.available_harnesses = mounts
+                .into_iter()
+                .filter_map(|(id, enabled)| (enabled && installed.contains(&id)).then_some(id))
+                .collect();
         }
         view.model_options = Some(self.model_provider.model_options());
         view.supports_inference_queue = true;
@@ -1255,6 +1308,9 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some((op, digest)) = request.harness()? {
+            return self.manage_harnesses(op, &cmd.command_id, digest).await;
+        }
         if cmd.operation() == Operation::InferenceQueue || cmd.queue_control.is_some() {
             return self.control_workspace_queue(request);
         }

@@ -245,7 +245,8 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             "interrupt": ["authorizing"],
             "fresh": ["stale-callback", "denied", "directory", "private"],
             "restore": ["restored", "mention", "goal", "revision", "accepted",
-                        "devices", "acp", "renamed", "both-names"],
+                        "devices", "acp", "manager-denied", "manager-created", "manager-revoked",
+                        "renamed", "both-names"],
             "rename-restored": ["hold-reply", "pending-reply", "resumed", "before-cancel",
                                 "generating", "cancelled", "before-resend", "lost-receipt"],
             "delivered": ["redelivered", "persisted", "logout"],
@@ -423,8 +424,10 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                     if stage == "restored" and previous:
                         require(request("safari_status")["exchanged"] == 1, "unexpected reauthentication")
                         print("PASS  in-place upgrade preserved identity, Keychain, history and draft")
-                    if stage == "renamed":
-                        desktop("renamed")
+                    if stage in ("manager-denied", "manager-created", "renamed"):
+                        desktop(stage)
+                    if stage == "manager-revoked":
+                        print("PASS  iOS management directory cleared on revocation")
                     (documents / f"ack-{stage}").touch()
             except Exception:
                 print("Fixture counts", request("safari_status"), flush=True)

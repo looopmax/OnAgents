@@ -42,6 +42,7 @@ const Operation$json = {
     {'1': 'INSPECT_HOST', '2': 21},
     {'1': 'INFERENCE_QUEUE', '2': 100},
     {'1': 'DEVICE_NAME', '2': 22},
+    {'1': 'MANAGE_HARNESSES', '2': 150},
   ],
 };
 
@@ -54,7 +55,7 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
     'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
     'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORkVSRU5DRV9RVUVVRRBkEg8KC0RFVk'
-    'lDRV9OQU1FEBY=');
+    'lDRV9OQU1FEBYSFQoQTUFOQUdFX0hBUk5FU1NFUxCWAQ==');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -331,6 +332,58 @@ final $typed_data.Uint8List deviceNameStateDescriptor = $convert.base64Decode(
     'Cg9EZXZpY2VOYW1lU3RhdGUSEAoMTkFNRV9VTktOT1dOEAASEAoMTkFNRV9QRU5ESU5HEAESDg'
     'oKTkFNRV9SRUFEWRACEhEKDU5BTUVfQ09ORkxJQ1QQAxIUChBOQU1FX1VOQVZBSUxBQkxFEAQS'
     'EAoMTkFNRV9FWFBJUkVEEAU=');
+
+@$core.Deprecated('Use harnessActionDescriptor instead')
+const HarnessAction$json = {
+  '1': 'HarnessAction',
+  '2': [
+    {'1': 'HARNESS_UNSPECIFIED', '2': 0},
+    {'1': 'HARNESS_LIST', '2': 1},
+    {'1': 'HARNESS_MOUNT', '2': 2},
+    {'1': 'HARNESS_PROBE', '2': 3},
+    {'1': 'HARNESS_PAUSE', '2': 4},
+    {'1': 'HARNESS_ENABLE', '2': 5},
+    {'1': 'HARNESS_REMOVE', '2': 6},
+    {'1': 'HARNESS_ASSIGN', '2': 7},
+    {'1': 'HARNESS_CREATE_AGENT', '2': 8},
+    {'1': 'HARNESS_RENAME_AGENT', '2': 9},
+    {'1': 'HARNESS_GRANT', '2': 10},
+    {'1': 'HARNESS_REVOKE', '2': 11},
+    {'1': 'HARNESS_POLL', '2': 12},
+    {'1': 'HARNESS_ACCESS', '2': 13},
+  ],
+};
+
+/// Descriptor for `HarnessAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List harnessActionDescriptor = $convert.base64Decode(
+    'Cg1IYXJuZXNzQWN0aW9uEhcKE0hBUk5FU1NfVU5TUEVDSUZJRUQQABIQCgxIQVJORVNTX0xJU1'
+    'QQARIRCg1IQVJORVNTX01PVU5UEAISEQoNSEFSTkVTU19QUk9CRRADEhEKDUhBUk5FU1NfUEFV'
+    'U0UQBBISCg5IQVJORVNTX0VOQUJMRRAFEhIKDkhBUk5FU1NfUkVNT1ZFEAYSEgoOSEFSTkVTU1'
+    '9BU1NJR04QBxIYChRIQVJORVNTX0NSRUFURV9BR0VOVBAIEhgKFEhBUk5FU1NfUkVOQU1FX0FH'
+    'RU5UEAkSEQoNSEFSTkVTU19HUkFOVBAKEhIKDkhBUk5FU1NfUkVWT0tFEAsSEAoMSEFSTkVTU1'
+    '9QT0xMEAwSEgoOSEFSTkVTU19BQ0NFU1MQDQ==');
+
+@$core.Deprecated('Use harnessStateDescriptor instead')
+const HarnessState$json = {
+  '1': 'HarnessState',
+  '2': [
+    {'1': 'HARNESS_UNKNOWN', '2': 0},
+    {'1': 'HARNESS_READY', '2': 1},
+    {'1': 'HARNESS_PENDING', '2': 2},
+    {'1': 'HARNESS_DENIED', '2': 3},
+    {'1': 'HARNESS_STALE', '2': 4},
+    {'1': 'HARNESS_BUSY', '2': 5},
+    {'1': 'HARNESS_EXPIRED', '2': 6},
+    {'1': 'HARNESS_UNAVAILABLE', '2': 7},
+  ],
+};
+
+/// Descriptor for `HarnessState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List harnessStateDescriptor = $convert.base64Decode(
+    'CgxIYXJuZXNzU3RhdGUSEwoPSEFSTkVTU19VTktOT1dOEAASEQoNSEFSTkVTU19SRUFEWRABEh'
+    'MKD0hBUk5FU1NfUEVORElORxACEhIKDkhBUk5FU1NfREVOSUVEEAMSEQoNSEFSTkVTU19TVEFM'
+    'RRAEEhAKDEhBUk5FU1NfQlVTWRAFEhMKD0hBUk5FU1NfRVhQSVJFRBAGEhcKE0hBUk5FU1NfVU'
+    '5BVkFJTEFCTEUQBw==');
 
 @$core.Deprecated('Use inspectionActionDescriptor instead')
 const InspectionAction$json = {
@@ -614,7 +667,7 @@ const Command$json = {
   '2': [
     {
       '1': 'execution_limits',
-      '3': 100,
+      '3': 102,
       '4': 1,
       '5': 11,
       '6': '.onagents.local.v3.InferenceRunLimits',
@@ -733,12 +786,23 @@ const Command$json = {
       '6': '.onagents.local.v3.DeviceNameCommand',
       '10': 'deviceName'
     },
+    {
+      '1': 'harness',
+      '3': 150,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HarnessCommand',
+      '10': 'harness'
+    },
+  ],
+  '9': [
+    {'1': 100, '2': 101},
   ],
 };
 
 /// Descriptor for `Command`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
-    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZCABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
+    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZiABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
     '5JbmZlcmVuY2VSdW5MaW1pdHNSD2V4ZWN1dGlvbkxpbWl0cxJNCg1xdWV1ZV9jb250cm9sGGUg'
     'ASgLMigub25hZ2VudHMubG9jYWwudjMuSW5mZXJlbmNlUXVldWVDb250cm9sUgxxdWV1ZUNvbn'
     'Ryb2wSGAoHdmVyc2lvbhgBIAEoDVIHdmVyc2lvbhIdCgpjb21tYW5kX2lkGAIgASgJUgljb21t'
@@ -759,7 +823,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'Y3Rpb24SMgoFdG9vbHMYFSABKAsyHC5vbmFnZW50cy5sb2NhbC52My5UYXNrVG9vbHNSBXRvb2'
     'xzEi0KEmV4cGVjdGVkX3JlY2lwaWVudBgWIAEoCVIRZXhwZWN0ZWRSZWNpcGllbnQSRQoLZGV2'
     'aWNlX25hbWUYFyABKAsyJC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VOYW1lQ29tbWFuZFIKZG'
-    'V2aWNlTmFtZQ==');
+    'V2aWNlTmFtZRI8CgdoYXJuZXNzGJYBIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLkhhcm5lc3ND'
+    'b21tYW5kUgdoYXJuZXNzSgQIZBBl');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1614,6 +1679,13 @@ const HostCapabilities$json = {
     {'1': 'task_tools', '3': 7, '4': 1, '5': 8, '10': 'taskTools'},
     {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
     {'1': 'device_naming', '3': 9, '4': 1, '5': 8, '10': 'deviceNaming'},
+    {
+      '1': 'harness_management',
+      '3': 150,
+      '4': 1,
+      '5': 8,
+      '10': 'harnessManagement'
+    },
   ],
 };
 
@@ -1625,7 +1697,8 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
     'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
     'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5EiMKDWRldmljZV9uYW1pbmcYCSAB'
-    'KAhSDGRldmljZU5hbWluZw==');
+    'KAhSDGRldmljZU5hbWluZxIuChJoYXJuZXNzX21hbmFnZW1lbnQYlgEgASgIUhFoYXJuZXNzTW'
+    'FuYWdlbWVudA==');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -1969,6 +2042,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.DeviceNameResult',
       '10': 'deviceName'
     },
+    {
+      '1': 'harness',
+      '3': 150,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.HarnessDirectory',
+      '10': 'harness'
+    },
   ],
 };
 
@@ -1981,7 +2062,8 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'bnRfbGluaxgGIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtTdGF0ZVILYWNjb3VudExpbm'
     'sSQwoKaW5zcGVjdGlvbhgHIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25SZXN1'
     'bHRSCmluc3BlY3Rpb24SRAoLZGV2aWNlX25hbWUYCCABKAsyIy5vbmFnZW50cy5sb2NhbC52My'
-    '5EZXZpY2VOYW1lUmVzdWx0UgpkZXZpY2VOYW1l');
+    '5EZXZpY2VOYW1lUmVzdWx0UgpkZXZpY2VOYW1lEj4KB2hhcm5lc3MYlgEgASgLMiMub25hZ2Vu'
+    'dHMubG9jYWwudjMuSGFybmVzc0RpcmVjdG9yeVIHaGFybmVzcw==');
 
 @$core.Deprecated('Use deviceNameCommandDescriptor instead')
 const DeviceNameCommand$json = {
@@ -2037,6 +2119,132 @@ final $typed_data.Uint8List deviceNameResultDescriptor = $convert.base64Decode(
     'VzdF9pZBgCIAEoCVIJcmVxdWVzdElkEjgKBXN0YXRlGAMgASgOMiIub25hZ2VudHMubG9jYWwu'
     'djMuRGV2aWNlTmFtZVN0YXRlUgVzdGF0ZRIaCghyZXZpc2lvbhgEIAEoDVIIcmV2aXNpb24SEg'
     'oEbmFtZRgFIAEoCVIEbmFtZQ==');
+
+@$core.Deprecated('Use harnessCommandDescriptor instead')
+const HarnessCommand$json = {
+  '1': 'HarnessCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'action',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HarnessAction',
+      '10': 'action'
+    },
+    {'1': 'revision', '3': 5, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'harness_id', '3': 6, '4': 1, '5': 9, '10': 'harnessId'},
+    {'1': 'agent_id', '3': 7, '4': 1, '5': 9, '10': 'agentId'},
+    {'1': 'name', '3': 8, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'request_id', '3': 9, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'grant', '3': 10, '4': 1, '5': 9, '10': 'grant'},
+  ],
+};
+
+/// Descriptor for `HarnessCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List harnessCommandDescriptor = $convert.base64Decode(
+    'Cg5IYXJuZXNzQ29tbWFuZBIUCgVvd25lchgBIAEoCVIFb3duZXISGwoJZGV2aWNlX2lkGAIgAS'
+    'gJUghkZXZpY2VJZBIXCgdob3N0X2lkGAMgASgJUgZob3N0SWQSOAoGYWN0aW9uGAQgASgOMiAu'
+    'b25hZ2VudHMubG9jYWwudjMuSGFybmVzc0FjdGlvblIGYWN0aW9uEhoKCHJldmlzaW9uGAUgAS'
+    'gNUghyZXZpc2lvbhIdCgpoYXJuZXNzX2lkGAYgASgJUgloYXJuZXNzSWQSGQoIYWdlbnRfaWQY'
+    'ByABKAlSB2FnZW50SWQSEgoEbmFtZRgIIAEoCVIEbmFtZRIdCgpyZXF1ZXN0X2lkGAkgASgJUg'
+    'lyZXF1ZXN0SWQSFAoFZ3JhbnQYCiABKAlSBWdyYW50');
+
+@$core.Deprecated('Use harnessEntryDescriptor instead')
+const HarnessEntry$json = {
+  '1': 'HarnessEntry',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'enabled', '3': 2, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'available', '3': 3, '4': 1, '5': 8, '10': 'available'},
+    {
+      '1': 'service',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AcpService',
+      '10': 'service'
+    },
+    {'1': 'checked_at', '3': 5, '4': 1, '5': 13, '10': 'checkedAt'},
+    {'1': 'busy', '3': 6, '4': 1, '5': 8, '10': 'busy'},
+    {'1': 'connected', '3': 7, '4': 1, '5': 8, '10': 'connected'},
+  ],
+};
+
+/// Descriptor for `HarnessEntry`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List harnessEntryDescriptor = $convert.base64Decode(
+    'CgxIYXJuZXNzRW50cnkSDgoCaWQYASABKAlSAmlkEhgKB2VuYWJsZWQYAiABKAhSB2VuYWJsZW'
+    'QSHAoJYXZhaWxhYmxlGAMgASgIUglhdmFpbGFibGUSNwoHc2VydmljZRgEIAEoCzIdLm9uYWdl'
+    'bnRzLmxvY2FsLnYzLkFjcFNlcnZpY2VSB3NlcnZpY2USHQoKY2hlY2tlZF9hdBgFIAEoDVIJY2'
+    'hlY2tlZEF0EhIKBGJ1c3kYBiABKAhSBGJ1c3kSHAoJY29ubmVjdGVkGAcgASgIUgljb25uZWN0'
+    'ZWQ=');
+
+@$core.Deprecated('Use managedAgentDescriptor instead')
+const ManagedAgent$json = {
+  '1': 'ManagedAgent',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'avatar', '3': 3, '4': 1, '5': 13, '10': 'avatar'},
+    {'1': 'harness_id', '3': 4, '4': 1, '5': 9, '10': 'harnessId'},
+    {'1': 'editable', '3': 5, '4': 1, '5': 8, '10': 'editable'},
+    {'1': 'listed', '3': 6, '4': 1, '5': 8, '10': 'listed'},
+  ],
+};
+
+/// Descriptor for `ManagedAgent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List managedAgentDescriptor = $convert.base64Decode(
+    'CgxNYW5hZ2VkQWdlbnQSDgoCaWQYASABKAlSAmlkEhIKBG5hbWUYAiABKAlSBG5hbWUSFgoGYX'
+    'ZhdGFyGAMgASgNUgZhdmF0YXISHQoKaGFybmVzc19pZBgEIAEoCVIJaGFybmVzc0lkEhoKCGVk'
+    'aXRhYmxlGAUgASgIUghlZGl0YWJsZRIWCgZsaXN0ZWQYBiABKAhSBmxpc3RlZA==');
+
+@$core.Deprecated('Use harnessDirectoryDescriptor instead')
+const HarnessDirectory$json = {
+  '1': 'HarnessDirectory',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.HarnessState',
+      '10': 'state'
+    },
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {
+      '1': 'entries',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.HarnessEntry',
+      '10': 'entries'
+    },
+    {
+      '1': 'agents',
+      '3': 4,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ManagedAgent',
+      '10': 'agents'
+    },
+    {'1': 'installable', '3': 5, '4': 3, '5': 9, '10': 'installable'},
+    {'1': 'seconds', '3': 6, '4': 1, '5': 13, '10': 'seconds'},
+    {'1': 'request_id', '3': 7, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'grant', '3': 8, '4': 1, '5': 9, '10': 'grant'},
+  ],
+};
+
+/// Descriptor for `HarnessDirectory`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List harnessDirectoryDescriptor = $convert.base64Decode(
+    'ChBIYXJuZXNzRGlyZWN0b3J5EjUKBXN0YXRlGAEgASgOMh8ub25hZ2VudHMubG9jYWwudjMuSG'
+    'FybmVzc1N0YXRlUgVzdGF0ZRIaCghyZXZpc2lvbhgCIAEoDVIIcmV2aXNpb24SOQoHZW50cmll'
+    'cxgDIAMoCzIfLm9uYWdlbnRzLmxvY2FsLnYzLkhhcm5lc3NFbnRyeVIHZW50cmllcxI3CgZhZ2'
+    'VudHMYBCADKAsyHy5vbmFnZW50cy5sb2NhbC52My5NYW5hZ2VkQWdlbnRSBmFnZW50cxIgCgtp'
+    'bnN0YWxsYWJsZRgFIAMoCVILaW5zdGFsbGFibGUSGAoHc2Vjb25kcxgGIAEoDVIHc2Vjb25kcx'
+    'IdCgpyZXF1ZXN0X2lkGAcgASgJUglyZXF1ZXN0SWQSFAoFZ3JhbnQYCCABKAlSBWdyYW50');
 
 @$core.Deprecated('Use inspectionCommandDescriptor instead')
 const InspectionCommand$json = {
@@ -2215,6 +2423,7 @@ const ChatAgent$json = {
       '6': '.onagents.local.v3.AgentTuning',
       '10': 'tuning'
     },
+    {'1': 'harness_id', '3': 150, '4': 1, '5': 9, '10': 'harnessId'},
   ],
   '8': [
     {'1': '_hidden_from_account'},
@@ -2230,8 +2439,9 @@ final $typed_data.Uint8List chatAgentDescriptor = $convert.base64Decode(
     'F0QmFja2VuZFIHYmFja2VuZBIUCgVzdHlsZRgGIAEoCVIFc3R5bGUSMwoTaGlkZGVuX2Zyb21f'
     'YWNjb3VudBgHIAEoCEgAUhFoaWRkZW5Gcm9tQWNjb3VudIgBARI3ChVhbGxvd19yZW1vdGVfc2'
     'V0dGluZ3MYCCABKAhIAVITYWxsb3dSZW1vdGVTZXR0aW5nc4gBARI2CgZ0dW5pbmcYCSABKAsy'
-    'Hi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFR1bmluZ1IGdHVuaW5nQhYKFF9oaWRkZW5fZnJvbV'
-    '9hY2NvdW50QhgKFl9hbGxvd19yZW1vdGVfc2V0dGluZ3M=');
+    'Hi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFR1bmluZ1IGdHVuaW5nEh4KCmhhcm5lc3NfaWQYlg'
+    'EgASgJUgloYXJuZXNzSWRCFgoUX2hpZGRlbl9mcm9tX2FjY291bnRCGAoWX2FsbG93X3JlbW90'
+    'ZV9zZXR0aW5ncw==');
 
 @$core.Deprecated('Use agentTuningDescriptor instead')
 const AgentTuning$json = {
@@ -3138,6 +3348,14 @@ const ConversationView$json = {
       '6': '.onagents.local.v3.GroupMemory',
       '10': 'groupMemory'
     },
+    {
+      '1': 'available_harnesses',
+      '3': 150,
+      '4': 3,
+      '5': 9,
+      '10': 'availableHarnesses'
+    },
+    {'1': 'harness_count', '3': 151, '4': 1, '5': 13, '10': 'harnessCount'},
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -3204,9 +3422,11 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'YWdlbnRzLmxvY2FsLnYzLkNoYXRNb2RlbE9wdGlvbnNSDG1vZGVsT3B0aW9ucxIfCgtkZXZpY2'
     'Vfb25seRggIAEoCFIKZGV2aWNlT25seRInCg9xdWV1ZWRfbWVzc2FnZXMYISADKA1SDnF1ZXVl'
     'ZE1lc3NhZ2VzEkIKDGdyb3VwX21lbW9yeRiMASABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Hcm'
-    '91cE1lbW9yeVILZ3JvdXBNZW1vcnkaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkS'
-    'FAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgAS'
-    'gJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    '91cE1lbW9yeVILZ3JvdXBNZW1vcnkSMAoTYXZhaWxhYmxlX2hhcm5lc3NlcxiWASADKAlSEmF2'
+    'YWlsYWJsZUhhcm5lc3NlcxIkCg1oYXJuZXNzX2NvdW50GJcBIAEoDVIMaGFybmVzc0NvdW50Gj'
+    'kKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUgV2YWx1ZToC'
+    'OAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgNUg'
+    'V2YWx1ZToCOAE=');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {

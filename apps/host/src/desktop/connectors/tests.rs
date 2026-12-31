@@ -71,6 +71,14 @@ async fn text_sessions_scope_callbacks_cancellation_and_output_bounds() {
     ] {
         assert_eq!(start(k, p.clone(), input, on()).await.unwrap(), output);
     }
+    assert!(connected("one").iter().any(|id| id == "test-connector"));
+    for _ in 0..2 {
+        let turn = key("one", "member", "agent/member/turn/9");
+        assert_eq!(
+            start(turn, p.clone(), "fact", on()).await.unwrap(),
+            "1:fact"
+        );
+    }
     let cancel = on();
     let hold = tokio::spawn(start(a.clone(), p.clone(), "hold", cancel.clone()));
     tokio::time::sleep(Duration::from_millis(100)).await;

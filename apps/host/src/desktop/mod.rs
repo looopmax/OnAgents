@@ -2,9 +2,9 @@
 mod acp;
 mod activity;
 mod bridge_sync;
+mod connectors;
 #[cfg(target_os = "macos")]
 mod credentials;
-mod connectors;
 mod engine;
 mod generation;
 mod model;

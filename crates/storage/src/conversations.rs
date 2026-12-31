@@ -11,6 +11,7 @@ mod citations;
 pub mod device_name;
 mod facts;
 mod group_memory;
+pub mod harnesses;
 pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
@@ -122,10 +123,14 @@ fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String
         return Err(INVALID.into());
     }
     let before = agent.revision;
+    if before == 0 && !agent.harness_id.is_empty() {
+        return Err("请从所属设备选择 Harness。".into());
+    }
     if before != 0 {
         // An old editor or remote projection can change a name without
         // implicitly changing privacy settings or model-specific limits.
         let previous = record::<ChatAgent>(conn, owner, &cmd.thread)?;
+        agent.harness_id = previous.harness_id;
         if !cmd.edit_tuning {
             agent.tuning = if previous.backend == agent.backend {
                 previous.tuning
@@ -298,6 +303,7 @@ impl ConversationStore {
         facts::initialize(&conn)?;
         group_memory::initialize(&conn)?;
         remote::initialize(&conn)?;
+        harnesses::initialize(&conn)?;
         settings::initialize(&conn)?;
         inspection::initialize(&conn)?;
         device_name::initialize(&conn)?;

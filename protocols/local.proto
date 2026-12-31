@@ -28,9 +28,11 @@ enum Operation {
   INSPECT_HOST = 21; // Local owner only. No remote control or task dispatch.
   INFERENCE_QUEUE = 100; // Owner-local queue control only.
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
+  MANAGE_HARNESSES = 150; // Local IPC. Peers receive only typed, scoped management requests.
 }
 message Command {
-  InferenceRunLimits execution_limits = 100; // A new local START may wait for capacity.
+  reserved 100; // Existing v3 interoperability fixtures send an unknown varint here.
+  InferenceRunLimits execution_limits = 102; // A new local START may wait for capacity.
   InferenceQueueControl queue_control = 101;
   uint32 version = 1;
   string command_id = 2;
@@ -55,6 +57,7 @@ message Command {
   TaskTools tools = 21; // START only, local single-member task. Omitted means no tools.
   string expected_recipient = 22; // Model shown for START, APPROVE, REVISE, RETRY or SUBMIT_INPUT.
   DeviceNameCommand device_name = 23;
+  HarnessCommand harness = 150;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -414,6 +417,7 @@ message HostCapabilities {
   bool task_tools = 7; // Bounded calculation and lookup on approved documents.
   bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
   bool device_naming = 9; // This local adapter supports same-account name requests.
+  bool harness_management = 150; // Mobile controllers can manage a consenting desktop.
 }
 message TaskRecipient {
   string binding = 1; // Opaque local revision, never a provider key.
@@ -487,6 +491,7 @@ message Reply {
   LinkState account_link = 6;
   InspectionResult inspection = 7;
   DeviceNameResult device_name = 8;
+  HarnessDirectory harness = 150;
 }
 
 // Edits use the revision read from the owner, never a mutable display name.
@@ -519,6 +524,74 @@ message DeviceNameResult {
   DeviceNameState state = 3;
   uint32 revision = 4;
   string name = 5;
+}
+
+// No executable, command arguments, path, credentials or arbitrary settings
+// are ever accepted. Unavailable adapters are never replaced with a fallback.
+enum HarnessAction {
+  HARNESS_UNSPECIFIED = 0;
+  HARNESS_LIST = 1;
+  HARNESS_MOUNT = 2; // Only on the owning Mac after a successful handshake.
+  HARNESS_PROBE = 3; // Only on the owning Mac.
+  HARNESS_PAUSE = 4;
+  HARNESS_ENABLE = 5;
+  HARNESS_REMOVE = 6; // Refuses if there are bound agents.
+  HARNESS_ASSIGN = 7;
+  HARNESS_CREATE_AGENT = 8;
+  HARNESS_RENAME_AGENT = 9;
+  HARNESS_GRANT = 10; // A separate five-minute, revocable grant.
+  HARNESS_REVOKE = 11;
+  HARNESS_POLL = 12;
+  HARNESS_ACCESS = 13; // Local read of the grant to a specific peer.
+}
+message HarnessCommand {
+  string owner = 1;
+  string device_id = 2; // Empty for this Host. Otherwise requires its certificate.
+  string host_id = 3;
+  HarnessAction action = 4;
+  uint32 revision = 5;
+  string harness_id = 6; // "onagents" or an installed, allowlisted adapter.
+  string agent_id = 7;
+  string name = 8;
+  string request_id = 9; // Poll only.
+  string grant = 10; // Remote writes are bound to the displayed authorization.
+}
+message HarnessEntry {
+  string id = 1;
+  bool enabled = 2;
+  bool available = 3; // Installed. Does not imply authentication or a running session.
+  AcpService service = 4; // Last successful handshake for external adapters.
+  uint32 checked_at = 5;
+  bool busy = 6;
+  bool connected = 7; // Live ACP session after session/new, distinct from a past probe.
+}
+message ManagedAgent {
+  string id = 1;
+  string name = 2;
+  uint32 avatar = 3;
+  string harness_id = 4;
+  bool editable = 5;
+  bool listed = 6;
+}
+enum HarnessState {
+  HARNESS_UNKNOWN = 0;
+  HARNESS_READY = 1;
+  HARNESS_PENDING = 2;
+  HARNESS_DENIED = 3;
+  HARNESS_STALE = 4;
+  HARNESS_BUSY = 5;
+  HARNESS_EXPIRED = 6;
+  HARNESS_UNAVAILABLE = 7;
+}
+message HarnessDirectory {
+  HarnessState state = 1;
+  uint32 revision = 2;
+  repeated HarnessEntry entries = 3;
+  repeated ManagedAgent agents = 4;
+  repeated string installable = 5; // Local choices, never sent to another device.
+  uint32 seconds = 6;
+  string request_id = 7;
+  string grant = 8;
 }
 
 // An inspection never selects a chat. The inspector names a device and
@@ -631,6 +704,7 @@ message ChatAgent {
   // Off unless enabled here. Hiding this profile also revokes editing.
   optional bool allow_remote_settings = 8;
   AgentTuning tuning = 9; // Local profile only. Never part of the published settings.
+  string harness_id = 150; // Empty means built-in. Changed only by MANAGE_HARNESSES.
 }
 // All limits originate on the executing Host. An API input limit is in
 // Unicode scalar values. A GGUF input limit is in model tokens.
@@ -884,6 +958,8 @@ message ConversationView {
   bool device_only = 32; // No server-side tasks, mailbox or coordinator jobs.
   repeated uint32 queued_messages = 33; // Sender-local pending reply sequences without a receipt.
   GroupMemory group_memory = 140; // Local group settings, never a relay payload.
+  repeated string available_harnesses = 150; // Local external adapters that are mounted, enabled and installed.
+  uint32 harness_count = 151; // Includes the built-in Host.
 }
 message GroupTransfer {
   string device_id = 1;

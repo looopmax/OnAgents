@@ -68,6 +68,7 @@ abstract class BinaryTransport implements LocalTransport {
               reply.hasAccountLink(),
               reply.hasInspection(),
               reply.hasDeviceName(),
+              reply.hasHarness(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
@@ -76,6 +77,9 @@ abstract class BinaryTransport implements LocalTransport {
         (reply.error.isEmpty &&
             reply.hasAccountLink() !=
                 (command.operation == Operation.ACCOUNT_LINK)) ||
+        (reply.error.isEmpty &&
+            reply.hasHarness() !=
+                (command.operation == Operation.MANAGE_HARNESSES)) ||
         (reply.error.isEmpty &&
             reply.hasDeviceName() !=
                 (command.operation == Operation.DEVICE_NAME)) ||

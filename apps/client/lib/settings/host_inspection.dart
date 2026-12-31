@@ -8,6 +8,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../workspace/controller.dart';
 import '../workspace/devices.dart';
 import 'acp_details.dart';
+import 'harness_manager.dart';
 
 /// An account route is independent of direct pairing. Opening the sheet only
 /// checks the local Harness. Asking the peer is always a separate action.
@@ -250,7 +251,17 @@ class _HostInspectionState extends State<_HostInspection> {
             ),
           ],
         ),
-        const SizedBox(height: 23),
+        if (widget.state.session.view?.capabilities.harnessManagement == true)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => showHarnessManager(context, widget.state, peer),
+              icon: const Icon(LucideIcons.serverCog, size: 16),
+              label: const Text('Harness 与智能体'),
+            ),
+          )
+        else
+          const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 6),
         Row(

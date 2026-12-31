@@ -7,4 +7,5 @@ export 'src/session.dart';
 export 'src/transport.dart';
 export 'src/conversations.dart';
 export 'src/inspection.dart';
+export 'src/harness_manager.dart';
 export 'src/device_naming.dart';

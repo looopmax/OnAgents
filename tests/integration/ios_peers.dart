@@ -45,6 +45,39 @@ Future<void> main(List<String> args) async {
   }
 
   final device = config['phone'] as String;
+  if (args.single == 'manager-denied' || args.single == 'manager-created') {
+    final view = await a.read('');
+    final phone = view.accountDirectory.devices.singleWhere(
+      (d) => d.id == device && d.online && d.agents.isEmpty,
+    );
+    final manager = HarnessManager(a.transport, a.owner, peer: phone);
+    final allow = args.single == 'manager-denied';
+    if (!allow) {
+      final agent = view.agents.singleWhere((a) => a.member.name == '校对助手');
+      check(
+        view.agents.length == 2 &&
+            agent.id != 'writer' &&
+            agent.harnessId.isEmpty &&
+            agent.allowRemoteSettings,
+        'wrong remote edit',
+      );
+      check((await b.read('')).agents.length == 1, 'changed the wrong Mac');
+    }
+    final result = await manager.perform(
+      allow ? HarnessAction.HARNESS_GRANT : HarnessAction.HARNESS_REVOKE,
+    );
+    check(
+      result.state == HarnessState.HARNESS_READY &&
+          (result.seconds > 0) == allow,
+      'invalid administration grant',
+    );
+    log(
+      allow
+          ? 'PASS  iOS read-only inspection conferred no management authority; issued explicit grant'
+          : 'PASS  iOS created and renamed a second agent on Mac A, B unchanged; management revoked',
+    );
+    return;
+  }
   if (args.single == 'away' || args.single == 'back') {
     final online = args.single == 'back';
     for (final client in [a, b]) {

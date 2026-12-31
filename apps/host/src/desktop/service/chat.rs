@@ -38,16 +38,23 @@ impl Host {
             .and_then(|m| m.initial)
             .map(|t| t.model_id)
             .unwrap_or_default();
+            let native = a.harness_id.is_empty();
+            let identity = if native {
+                identity
+            } else {
+                format!("acp/{}", a.harness_id)
+            };
             directory
                 .model_bindings
                 .insert(a.id.clone(), format!("{}:{}", a.revision, identity));
-            if !provider.is_openai()
+            if native
+                && !provider.is_openai()
                 && local_model.engine
                 && local_model.memory_mib < local_model.required_memory_mib
             {
                 directory.memory_waiting.insert(a.id.clone());
             }
-            if !provider.is_openai() {
+            if native && !provider.is_openai() {
                 directory.free_local_agents.insert(a.id.clone());
             }
             if !roster.ready || !a.account_visible() {
@@ -70,14 +77,19 @@ impl Host {
 
     pub(super) fn launch_workbench_chat(&mut self, job: ChatJob) -> Result<(), String> {
         let provider = self.chat_provider(&job.agent);
-        let env = self.provider_conditions(&Command::default(), &provider);
+        let env = self.chat_conditions(&job.owner, &job.agent, &provider);
         let activity = format!("chat-{}", job.sequence);
+        let direct = if job.agent.harness_id.is_empty() {
+            job.history.as_slice()
+        } else {
+            &[]
+        };
         let history = if job.thread.starts_with("group/") {
             ChatHistory::Group(&job.history)
         } else if !job.facts.is_empty() {
-            ChatHistory::DirectWithFacts(&job.history, &job.facts)
+            ChatHistory::DirectWithFacts(direct, &job.facts)
         } else {
-            ChatHistory::Direct(&job.history)
+            ChatHistory::Direct(direct)
         };
         match self
             .harness
@@ -143,6 +155,26 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::HARNESS_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            let ctx = self.harness_context();
+            let stopped = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_harnesses(owner, &roster, &from.id, body, Some(&ctx))?;
+            if let Some(id) = stopped {
+                super::super::connectors::stop(&id, owner);
+            }
+            self.refresh_catalog();
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
         if msg.kind == onagents_storage::DEVICE_NAME_KIND {
             if self.stopping()
                 || !SessionFile::load(&self.account_path)
@@ -350,12 +382,16 @@ impl Host {
 
     fn launch_incoming(&mut self, job: IncomingChat, agent: ChatAgent) -> Result<(), String> {
         let provider = self.chat_provider(&agent);
-        let env = self.provider_conditions(&Command::default(), &provider);
+        let env = self.chat_conditions(&job.owner, &agent, &provider);
         let activity = format!("inbox-{}", job.request);
         let history = if job.group.is_some() {
             ChatHistory::Group(&job.history)
         } else {
-            ChatHistory::Direct(&job.history)
+            ChatHistory::Direct(if agent.harness_id.is_empty() {
+                &job.history
+            } else {
+                &[]
+            })
         };
         match self
             .harness
@@ -363,6 +399,8 @@ impl Host {
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Incoming {
+                    harness_id: agent.harness_id.clone(),
+                    revision: agent.revision,
                     member_id: agent.id.clone(),
                     name: agent
                         .member

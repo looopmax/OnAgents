@@ -73,8 +73,12 @@ type Key = (String, String, String, String);
 struct Handle {
     sender: mpsc::Sender<Job>,
     abort: AbortHandle,
+    connected: Arc<AtomicBool>,
+    lease: Arc<()>,
+    used: std::time::Instant,
 }
 struct Job {
+    _lease: Arc<()>,
     text: String,
     cancel: Arc<AtomicBool>,
     answer: oneshot::Sender<Result<String, String>>,
@@ -82,6 +86,27 @@ struct Job {
 fn sessions() -> &'static Mutex<BTreeMap<Key, Handle>> {
     static SESSIONS: OnceLock<Mutex<BTreeMap<Key, Handle>>> = OnceLock::new();
     SESSIONS.get_or_init(Mutex::default)
+}
+pub(super) fn connected(owner: &str) -> Vec<String> {
+    sessions()
+        .lock()
+        .map(|table| {
+            table
+                .iter()
+                .filter(|((_, account, _, _), handle)| {
+                    account == owner
+                        && !handle.sender.is_closed()
+                        && handle.connected.load(Ordering::Acquire)
+                })
+                .map(|((id, _, _, _), _)| id.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+pub(super) fn stop_all(owner: &str) {
+    for id in launch::IDS {
+        stop(id, owner);
+    }
 }
 pub(super) fn stop(id: &str, owner: &str) {
     if let Ok(mut sessions) = sessions().lock() {
@@ -134,16 +159,37 @@ async fn start(
         let mut sessions = sessions().lock().map_err(|_| "ACP 会话不可用。")?;
         sessions.retain(|_, h| !h.sender.is_closed());
         if !sessions.contains_key(&key) && sessions.len() >= 8 {
-            return Err("ACP 会话已满，请结束一项会话。".into());
+            let oldest = sessions
+                .iter()
+                .filter(|(_, h)| Arc::strong_count(&h.lease) == 1)
+                .min_by_key(|(_, h)| h.used)
+                .map(|(k, _)| k.clone())
+                .ok_or("其他 ACP 会话正在使用中，请稍后再试。")?;
+            if let Some(idle) = sessions.remove(&oldest) {
+                idle.abort.abort();
+            }
         }
+        // Never retain group context, a one-shot fact grant or plan inputs in a reusable process.
+        let ephemeral =
+            key.3.starts_with("group/") || key.3.starts_with("design/") || key.3.contains("/turn/");
         let handle = sessions.entry(key).or_insert_with(|| {
             let (sender, rx) = mpsc::channel(1);
-            let abort = tokio::spawn(worker(program, rx)).abort_handle();
-            Handle { sender, abort }
+            let connected = Arc::new(AtomicBool::new(false));
+            let abort =
+                tokio::spawn(worker(program, rx, ephemeral, connected.clone())).abort_handle();
+            Handle {
+                sender,
+                abort,
+                connected,
+                lease: Arc::new(()),
+                used: std::time::Instant::now(),
+            }
         });
+        handle.used = std::time::Instant::now();
         handle
             .sender
             .try_send(Job {
+                _lease: handle.lease.clone(),
                 text: text.into(),
                 cancel,
                 answer,
@@ -152,7 +198,12 @@ async fn start(
     }
     result.await.map_err(|_| "ACP 会话已停止。")?
 }
-async fn worker(program: launch::Program, mut jobs: mpsc::Receiver<Job>) {
+async fn worker(
+    program: launch::Program,
+    mut jobs: mpsc::Receiver<Job>,
+    ephemeral: bool,
+    connected: Arc<AtomicBool>,
+) {
     let mut link = None;
     while let Ok(Some(mut job)) = tokio::time::timeout(Duration::from_secs(180), jobs.recv()).await
     {
@@ -167,6 +218,7 @@ async fn worker(program: launch::Program, mut jobs: mpsc::Receiver<Job>) {
                 };
                 opened.new_session().await?;
                 link = Some(opened);
+                connected.store(true, Ordering::Release);
             }
             link.as_mut()
                 .ok_or("ACP 会话不可用。")?
@@ -187,14 +239,16 @@ async fn worker(program: launch::Program, mut jobs: mpsc::Receiver<Job>) {
             _=job.answer.closed()=>Err("ACP 调用已取消。".into()),
         };
         let failed = result.is_err();
-        if failed {
+        if failed || ephemeral {
             jobs.close();
+        }
+        if failed {
             if let Some(child) = link.as_mut() {
                 child.cancel().await;
             }
         }
         let _ = job.answer.send(result);
-        if failed {
+        if failed || ephemeral {
             break;
         }
     }

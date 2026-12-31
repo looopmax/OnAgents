@@ -93,7 +93,10 @@ impl Host {
                     .ok_or("账户已切换。")?,
             ),
         };
-        let model = if provider.is_openai() {
+        let adapter = worker.adapter_id();
+        let model = if let Some(id) = adapter {
+            format!("ACP · {id}")
+        } else if provider.is_openai() {
             provider.model.chars().take(128).collect()
         } else {
             self.model.name.clone()
@@ -108,6 +111,11 @@ impl Host {
             .and_then(|v| v.initial)
             .map(|v| v.model_id)
             .unwrap_or_default();
+        let model_id = if let Some(id) = adapter {
+            format!("{:x}", Sha256::digest(format!("acp/{id}")))
+        } else {
+            model_id
+        };
         let member_id = format!("{:x}", Sha256::digest(format!("{scope}\0{member_id}")));
         self.harness.repository().reserve_usage(
             &scope,
@@ -117,7 +125,7 @@ impl Host {
                 member_id,
                 model,
                 model_id,
-                external: provider.is_openai(),
+                external: adapter.is_some() || provider.is_openai(),
                 ..Default::default()
             },
         )

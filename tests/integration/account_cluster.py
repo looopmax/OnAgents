@@ -63,6 +63,15 @@ def main():
         single = os.environ.get("ONAGENTS_TEST_SINGLE_DESKTOP") == "1"
         homes = {name: Path(tmp) / name for name in (("B",) if single else ("A", "B", "C"))}
         sessions, sockets, processes = {}, {}, {}
+        # Only isolated test installations, never the desktop's real HOME.
+        for device, variable in (("B", "ONAGENTS_TEST_ACP_FIXTURE"), ("A", "ONAGENTS_TEST_KIMI")):
+            exe = os.environ.get(variable)
+            if exe and device in homes:
+                link = homes[device] / ".kimi-code/bin/kimi"
+                link.parent.mkdir(parents=True, mode=0o700)
+                link.symlink_to(Path(exe).resolve(strict=True))
+        if os.environ.get("ONAGENTS_TEST_ACP_FIXTURE"):
+            audit.protect("adapter prompt", "private-marker")
         audit.protect("local path", tmp)
         audit.protect("provider endpoint", ai.url)
 

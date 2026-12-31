@@ -251,6 +251,9 @@ impl Controller {
                     let peer = &msg.from;
                     let body = &msg.body;
                     match msg.kind.as_str() {
+                        onagents_storage::HARNESS_KIND => {
+                            store.receive_harnesses(&self.owner, &view, peer, body, None)?;
+                        }
                         onagents_storage::DEVICE_NAME_KIND => {
                             state.renamed_device = store.receive_device_name(
                                 &self.owner,

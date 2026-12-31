@@ -45,6 +45,31 @@ impl Request {
         &self.command
     }
 
+    /// Do not admit mixed task, credential, inspection or peer operations.
+    pub fn harness(
+        &self,
+    ) -> Result<Option<(&onagents_core::wire::HarnessCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::ManageHarnesses as i32 && cmd.harness.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.harness.as_ref().ok_or("缺少设备管理操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || cmd
+                != &(Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ManageHarnesses as i32,
+                    harness: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("设备管理操作不可混用。".into());
+        }
+        Ok(Some((op, &self.digest)))
+    }
+
     // Peer display names have a separate route. Reject every mixed command
     // before it can be treated as a grant, task, pairing or chat action.
     pub fn device_name(&self) -> Result<Option<(&DeviceNameCommand, &[u8; 32])>, String> {

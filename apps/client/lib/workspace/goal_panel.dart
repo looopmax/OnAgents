@@ -59,7 +59,7 @@ class _GoalEditorState extends State<_GoalEditor> {
     final designer = localDesigner;
     return widget.state.canPrepareGoal &&
         designer != null &&
-        widget.state.modelReady(designer.backend);
+        widget.state.agentReady(designer);
   }
 
   bool get validObjective {

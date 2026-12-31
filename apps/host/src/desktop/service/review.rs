@@ -21,7 +21,7 @@ impl Host {
                 )?;
                 if let Some(job) = design {
                     let provider = self.chat_provider(&job.agent);
-                    let env = self.provider_conditions(&Command::default(), &provider);
+                    let env = self.chat_conditions(&job.owner, &job.agent, &provider);
                     let member = job.agent.member.as_ref().ok_or("无法使用这位本机成员。")?;
                     let design = self.harness.begin_goal_design(
                         &format!("review-{}", job.id),

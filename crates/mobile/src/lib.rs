@@ -153,6 +153,24 @@ impl Mobile {
                     ..Default::default()
                 });
             }
+            if let Some((op, digest)) = request.harness()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() || op.device_id.is_empty() {
+                    return Err("请选择同账号的执行设备。".into());
+                }
+                let db = self.chats.as_mut().ok_or("无法访问设备状态。")?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    harness: Some(db.manage_harnesses(
+                        op,
+                        &request.command().command_id,
+                        digest,
+                        &link.view(),
+                        None,
+                    )?),
+                    ..Default::default()
+                });
+            }
             if let Some((op, digest)) = request.device_name()? {
                 let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
                 if op.owner != link.owner() {
@@ -267,6 +285,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
                 device_only: true,
                 host_inspection: true,
                 device_naming: true,
+                harness_management: true,
                 conversations: true,
                 ..Default::default()
             });

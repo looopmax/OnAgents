@@ -58,6 +58,7 @@ class AgentEditorState extends State<AgentEditor> {
   ChatAgent _value() => ChatAgent(
     id: id,
     revision: widget.source?.revision ?? 0,
+    harnessId: widget.source?.harnessId,
     member: Member(
       name: name.text.trim(),
       instructions: instructions.text.trim(),
@@ -101,7 +102,9 @@ class AgentEditorState extends State<AgentEditor> {
       return;
     }
     final profile = limitsFor(widget.state.book.modelOptions, backend);
-    if (tuning != null && tuning!.modelId != profile?.initial.modelId) {
+    if (widget.source?.harnessId.isNotEmpty != true &&
+        tuning != null &&
+        tuning!.modelId != profile?.initial.modelId) {
       setState(() => validation = '请重新开启独立推理参数或清除旧设置。');
       return;
     }
@@ -281,79 +284,86 @@ class AgentEditorState extends State<AgentEditor> {
                       limit: 700,
                       hint: '希望它如何与你协作？',
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '使用模型',
-                            style: type(13, weight: FontWeight.w600),
+                    if (widget.source?.harnessId.isNotEmpty == true)
+                      Text(
+                        'Harness · ${widget.source!.harnessId} · ACP\n在「设备与 Harness」中更换服务。',
+                        style: type(13, color: subtle),
+                      )
+                    else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '使用模型',
+                              style: type(13, weight: FontWeight.w600),
+                            ),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: widget.models,
-                          child: const Text('管理模型 ↗'),
-                        ),
-                      ],
-                    ),
-                    DropdownButtonFormField<ChatBackend>(
-                      initialValue: backend,
-                      isExpanded: true,
-                      style: type(14),
-                      items: [
-                        for (final option in ChatBackend.values)
-                          DropdownMenuItem(
-                            value: option,
-                            child: Text(backendLabel(option)),
+                          TextButton(
+                            onPressed: widget.models,
+                            child: const Text('管理模型 ↗'),
                           ),
-                      ],
-                      onChanged: !available
-                          ? null
-                          : (value) => setState(() {
-                              if (value == null || value == backend) return;
-                              backend = value;
-                              if (tuning?.modelId !=
-                                  limitsFor(
-                                    state.book.modelOptions,
-                                    value,
-                                  )?.initial.modelId) {
-                                tuning = null;
-                              }
-                              validation = null;
-                            }),
-                    ),
-                    const SizedBox(height: 9),
-                    Row(
-                      children: [
-                        const Icon(LucideIcons.cpu, size: 16),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            !available
-                                ? '本机未接入推理'
-                                : !ready
-                                ? (api ? '请先配置模型接口' : '请先安装本地模型')
-                                : api
-                                ? '所选接口将收到消息和近期对话'
-                                : backend == ChatBackend.DEVICE_GGUF
-                                ? state.session.view!.localModel.name
-                                : m!.name,
-                            style: type(12, color: subtle),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (available && state.book.hasModelOptions()) ...[
-                      const SizedBox(height: 14),
-                      const Divider(),
-                      AgentInferenceControls(
-                        profile: limitsFor(state.book.modelOptions, backend),
-                        selection: tuning,
-                        enabled: state.ready && !changed,
-                        changed: (value) => setState(() {
-                          tuning = value;
-                          validation = null;
-                        }),
+                        ],
                       ),
+                      DropdownButtonFormField<ChatBackend>(
+                        initialValue: backend,
+                        isExpanded: true,
+                        style: type(14),
+                        items: [
+                          for (final option in ChatBackend.values)
+                            DropdownMenuItem(
+                              value: option,
+                              child: Text(backendLabel(option)),
+                            ),
+                        ],
+                        onChanged: !available
+                            ? null
+                            : (value) => setState(() {
+                                if (value == null || value == backend) return;
+                                backend = value;
+                                if (tuning?.modelId !=
+                                    limitsFor(
+                                      state.book.modelOptions,
+                                      value,
+                                    )?.initial.modelId) {
+                                  tuning = null;
+                                }
+                                validation = null;
+                              }),
+                      ),
+                      const SizedBox(height: 9),
+                      Row(
+                        children: [
+                          const Icon(LucideIcons.cpu, size: 16),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              !available
+                                  ? '本机未接入推理'
+                                  : !ready
+                                  ? (api ? '请先配置模型接口' : '请先安装本地模型')
+                                  : api
+                                  ? '所选接口将收到消息和近期对话'
+                                  : backend == ChatBackend.DEVICE_GGUF
+                                  ? state.session.view!.localModel.name
+                                  : m!.name,
+                              style: type(12, color: subtle),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (available && state.book.hasModelOptions()) ...[
+                        const SizedBox(height: 14),
+                        const Divider(),
+                        AgentInferenceControls(
+                          profile: limitsFor(state.book.modelOptions, backend),
+                          selection: tuning,
+                          enabled: state.ready && !changed,
+                          changed: (value) => setState(() {
+                            tuning = value;
+                            validation = null;
+                          }),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 20),
                     const Divider(),

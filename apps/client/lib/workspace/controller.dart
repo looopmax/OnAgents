@@ -149,6 +149,10 @@ class WorkspaceController extends ChangeNotifier {
     if (id.startsWith('remote/')) {
       return directoryReady && _source(id)?.reachable() == true;
     }
+    final agent = findAgent(id);
+    if (agent != null && agent.harnessId.isNotEmpty && !agentReady(agent)) {
+      return false;
+    }
     return group?.homeDeviceId.isNotEmpty != true ||
         findAgent(id)?.hiddenFromAccount == false;
   }
@@ -310,6 +314,13 @@ class WorkspaceController extends ChangeNotifier {
       session.online && session.view?.capabilities.conversations == true;
   bool get generating => selected.isNotEmpty && selected == book.busyThread;
   bool get ready => loaded && online && !reading && !saving;
+  bool agentReady(ChatAgent? value) =>
+      value != null && value.harnessId.isNotEmpty
+      ? session.supportsInference &&
+            online &&
+            book.availableHarnesses.contains(value.harnessId)
+      : modelReady(value?.backend);
+
   bool modelReady(ChatBackend? backend) {
     if (!session.supportsInference || !online) return false;
     return switch (backend) {
@@ -757,6 +768,15 @@ class WorkspaceController extends ChangeNotifier {
           book.clearModelOptions();
         }
       }
+      final adaptersChanged =
+          book.harnessCount != next.harnessCount ||
+          !listEquals(book.availableHarnesses, next.availableHarnesses);
+      if (adaptersChanged) {
+        book.harnessCount = next.harnessCount;
+        book.availableHarnesses
+          ..clear()
+          ..addAll(next.availableHarnesses);
+      }
       final agentsChanged = !listEquals(book.agents, next.agents);
       if (agentsChanged) {
         book.agents
@@ -779,6 +799,7 @@ class WorkspaceController extends ChangeNotifier {
           ..addAll(next.unread);
       }
       if (syncChanged ||
+          adaptersChanged ||
           modelsChanged ||
           agentsChanged ||
           groupsChanged ||
@@ -1132,7 +1153,7 @@ class WorkspaceController extends ChangeNotifier {
       () => client.request(
         ConversationCommand(
           action: ConversationAction.SAVE_AGENT,
-          editTuning: book.hasModelOptions(),
+          editTuning: value.harnessId.isEmpty && book.hasModelOptions(),
           agent: value,
           thread: thread,
         ),

@@ -61,6 +61,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(100, _omitEnumNames ? '' : 'INFERENCE_QUEUE');
   static const Operation DEVICE_NAME =
       Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
+  static const Operation MANAGE_HARNESSES =
+      Operation._(150, _omitEnumNames ? '' : 'MANAGE_HARNESSES');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
@@ -87,6 +89,7 @@ class Operation extends $pb.ProtobufEnum {
     INSPECT_HOST,
     INFERENCE_QUEUE,
     DEVICE_NAME,
+    MANAGE_HARNESSES,
   ];
 
   static final $core.Map<$core.int, Operation> _byValue =
@@ -569,6 +572,100 @@ class DeviceNameState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const DeviceNameState._(super.value, super.name);
+}
+
+/// No executable, command arguments, path, credentials or arbitrary settings
+/// are ever accepted. Unavailable adapters are never replaced with a fallback.
+class HarnessAction extends $pb.ProtobufEnum {
+  static const HarnessAction HARNESS_UNSPECIFIED =
+      HarnessAction._(0, _omitEnumNames ? '' : 'HARNESS_UNSPECIFIED');
+  static const HarnessAction HARNESS_LIST =
+      HarnessAction._(1, _omitEnumNames ? '' : 'HARNESS_LIST');
+  static const HarnessAction HARNESS_MOUNT =
+      HarnessAction._(2, _omitEnumNames ? '' : 'HARNESS_MOUNT');
+  static const HarnessAction HARNESS_PROBE =
+      HarnessAction._(3, _omitEnumNames ? '' : 'HARNESS_PROBE');
+  static const HarnessAction HARNESS_PAUSE =
+      HarnessAction._(4, _omitEnumNames ? '' : 'HARNESS_PAUSE');
+  static const HarnessAction HARNESS_ENABLE =
+      HarnessAction._(5, _omitEnumNames ? '' : 'HARNESS_ENABLE');
+  static const HarnessAction HARNESS_REMOVE =
+      HarnessAction._(6, _omitEnumNames ? '' : 'HARNESS_REMOVE');
+  static const HarnessAction HARNESS_ASSIGN =
+      HarnessAction._(7, _omitEnumNames ? '' : 'HARNESS_ASSIGN');
+  static const HarnessAction HARNESS_CREATE_AGENT =
+      HarnessAction._(8, _omitEnumNames ? '' : 'HARNESS_CREATE_AGENT');
+  static const HarnessAction HARNESS_RENAME_AGENT =
+      HarnessAction._(9, _omitEnumNames ? '' : 'HARNESS_RENAME_AGENT');
+  static const HarnessAction HARNESS_GRANT =
+      HarnessAction._(10, _omitEnumNames ? '' : 'HARNESS_GRANT');
+  static const HarnessAction HARNESS_REVOKE =
+      HarnessAction._(11, _omitEnumNames ? '' : 'HARNESS_REVOKE');
+  static const HarnessAction HARNESS_POLL =
+      HarnessAction._(12, _omitEnumNames ? '' : 'HARNESS_POLL');
+  static const HarnessAction HARNESS_ACCESS =
+      HarnessAction._(13, _omitEnumNames ? '' : 'HARNESS_ACCESS');
+
+  static const $core.List<HarnessAction> values = <HarnessAction>[
+    HARNESS_UNSPECIFIED,
+    HARNESS_LIST,
+    HARNESS_MOUNT,
+    HARNESS_PROBE,
+    HARNESS_PAUSE,
+    HARNESS_ENABLE,
+    HARNESS_REMOVE,
+    HARNESS_ASSIGN,
+    HARNESS_CREATE_AGENT,
+    HARNESS_RENAME_AGENT,
+    HARNESS_GRANT,
+    HARNESS_REVOKE,
+    HARNESS_POLL,
+    HARNESS_ACCESS,
+  ];
+
+  static final $core.List<HarnessAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 13);
+  static HarnessAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HarnessAction._(super.value, super.name);
+}
+
+class HarnessState extends $pb.ProtobufEnum {
+  static const HarnessState HARNESS_UNKNOWN =
+      HarnessState._(0, _omitEnumNames ? '' : 'HARNESS_UNKNOWN');
+  static const HarnessState HARNESS_READY =
+      HarnessState._(1, _omitEnumNames ? '' : 'HARNESS_READY');
+  static const HarnessState HARNESS_PENDING =
+      HarnessState._(2, _omitEnumNames ? '' : 'HARNESS_PENDING');
+  static const HarnessState HARNESS_DENIED =
+      HarnessState._(3, _omitEnumNames ? '' : 'HARNESS_DENIED');
+  static const HarnessState HARNESS_STALE =
+      HarnessState._(4, _omitEnumNames ? '' : 'HARNESS_STALE');
+  static const HarnessState HARNESS_BUSY =
+      HarnessState._(5, _omitEnumNames ? '' : 'HARNESS_BUSY');
+  static const HarnessState HARNESS_EXPIRED =
+      HarnessState._(6, _omitEnumNames ? '' : 'HARNESS_EXPIRED');
+  static const HarnessState HARNESS_UNAVAILABLE =
+      HarnessState._(7, _omitEnumNames ? '' : 'HARNESS_UNAVAILABLE');
+
+  static const $core.List<HarnessState> values = <HarnessState>[
+    HARNESS_UNKNOWN,
+    HARNESS_READY,
+    HARNESS_PENDING,
+    HARNESS_DENIED,
+    HARNESS_STALE,
+    HARNESS_BUSY,
+    HARNESS_EXPIRED,
+    HARNESS_UNAVAILABLE,
+  ];
+
+  static final $core.List<HarnessState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static HarnessState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HarnessState._(super.value, super.name);
 }
 
 /// An inspection never selects a chat. The inspector names a device and

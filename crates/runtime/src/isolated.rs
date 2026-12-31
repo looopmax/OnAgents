@@ -212,6 +212,28 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
 
     /// Consume the matching ticket exactly once. The returned text remains
     /// private until separately released by the owner. Cancellation passes Err.
+    /// ACP text providers may not report token counts. Do not fabricate a
+    /// usage record or bypass the ticket, elapsed time and byte limits.
+    pub fn end_adapter_text(
+        &mut self,
+        ticket: TextTicket,
+        result: Result<String, String>,
+    ) -> Result<String, String> {
+        let slot = self
+            .isolated
+            .as_ref()
+            .filter(|s| s.ticket == ticket)
+            .ok_or("这次推理已经结束。")?;
+        let elapsed = slot.started.elapsed();
+        self.isolated = None;
+        let text = result?;
+        if elapsed > LIMIT || text.trim().is_empty() || text.len() > MAX_TEXT || text.contains('\0')
+        {
+            return Err(BAD_REPLY.into());
+        }
+        Ok(text)
+    }
+
     pub fn end_text(
         &mut self,
         ticket: TextTicket,

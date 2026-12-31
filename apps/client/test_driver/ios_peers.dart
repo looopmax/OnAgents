@@ -311,11 +311,17 @@ Future<void> _scenario(
   await portReleased();
   final api = ConversationClient(transport, auth.account!.id);
   late AccountDirectory directory;
-  await wait('two desktop Agents', () async {
+  final managed = phase == 'rename-restored' || phase == 'delivered';
+  await wait('desktop directory and managed profiles', () async {
     directory = (await api.read('')).accountDirectory;
     return directory.ready &&
         directory.devices.length == 2 &&
-        directory.devices.every((d) => d.online && d.agents.length == 1);
+        directory.devices.every((d) => d.online && d.agents.isNotEmpty) &&
+        directory.devices.expand((d) => d.agents).length == (managed ? 3 : 2) &&
+        (!managed ||
+            directory.devices
+                .expand((d) => d.agents)
+                .any((a) => a.name == '校对助手'));
   }, seconds: 85);
   String agent(String name) => directory.devices
       .expand((d) => d.agents)
@@ -722,6 +728,27 @@ Future<void> _scenario(
   await see(find.textContaining('ACP v2（预览）'));
   await see(find.text('默认模型已配置'));
   await checkpoint('acp');
+  await tap(find.byTooltip('关闭'));
+  await tap(key('manage-host-${desktop.hostId}'));
+  await see(find.textContaining('无管理权限'));
+  check(!shown(key('harness-onagents')), 'inspection became management');
+  await checkpoint('manager-denied');
+  await tap(key('refresh-harnesses'));
+  await see(key('harness-onagents'));
+  await tap(key('create-agent-onagents'));
+  await enter(key('managed-agent-name'), '校对');
+  await tap(key('save-managed-agent'));
+  await see(find.text('校对'));
+  await tap(find.byTooltip('管理 校对'));
+  await tap(find.text('重命名'));
+  await enter(key('managed-agent-name'), '校对助手');
+  await tap(key('save-managed-agent'));
+  await see(find.text('校对助手'));
+  await checkpoint('manager-created');
+  await tap(key('refresh-harnesses'));
+  await see(find.textContaining('无管理权限'));
+  check(!shown(key('harness-onagents')), 'revoked directory still visible');
+  await checkpoint('manager-revoked');
   await tap(find.byTooltip('关闭'));
   await tap(find.descendant(of: row, matching: find.byTooltip('修改设备名称')));
   final editorField = find.descendant(

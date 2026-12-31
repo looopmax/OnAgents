@@ -208,6 +208,7 @@ pub(super) fn enqueue(
                 settings::SETTINGS_KIND => settings::REQUEST_TTL,
                 inspection::INSPECTION_KIND => inspection::REQUEST_TTL,
                 device_name::DEVICE_NAME_KIND => device_name::REQUEST_TTL,
+                harnesses::HARNESS_KIND => harnesses::REQUEST_TTL,
                 _ => DEADLINE,
             })
         ],
