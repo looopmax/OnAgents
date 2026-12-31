@@ -3,7 +3,7 @@
 import AppKit
 import ApplicationServices
 
-guard CommandLine.arguments.count == 6, ["file", "directory"].contains(CommandLine.arguments[5]),
+guard CommandLine.arguments.count == 6, ["file", "model", "directory"].contains(CommandLine.arguments[5]),
       let pid = Int32(CommandLine.arguments[1]),
       let sheet = CGWindowID(CommandLine.arguments[3]),
       let parent = CGWindowID(CommandLine.arguments[4]) else { exit(1) }
@@ -47,7 +47,7 @@ func selectFile(_ bounds: CGRect) -> Bool {
                 "com.apple.appkit.xpc.openAndSavePanelService" else { continue }
       let matches = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains {
         guard let label = attribute(hit, $0) as? String else { return false }
-        return label == name || label == name + ".txt"
+        return label == name || label == name + (CommandLine.arguments[5] == "model" ? ".gguf" : ".txt")
       }
       guard matches else { continue }
       var current = hit
@@ -67,7 +67,7 @@ func selectFile(_ bounds: CGRect) -> Bool {
   return false
 }
 
-var needsFile = CommandLine.arguments[5] == "file"
+var needsFile = CommandLine.arguments[5] != "directory"
 let deadline = Date().addingTimeInterval(10)
 var appHits = 0
 var serviceHits = 0

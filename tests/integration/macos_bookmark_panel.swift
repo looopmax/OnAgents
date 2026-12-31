@@ -12,7 +12,8 @@ func emit(_ values: [String: Any]) {
 final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   let directory: URL
   let token: String
-  let fileOnly = CommandLine.arguments[3] == "file"
+  let fileOnly = CommandLine.arguments[3] != "directory"
+  var fileName: String { "A-" + token + (CommandLine.arguments[3] == "model" ? ".gguf" : ".txt") }
   var child: Process?
   var activePanel: NSOpenPanel?
   var parentWindow: NSWindow?
@@ -29,7 +30,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
 
   func isSelection(_ url: URL) -> Bool {
     if !fileOnly { return isFixture(url) }
-    return isFixture(url.deletingLastPathComponent()) && url.lastPathComponent == "A-" + token + ".txt"
+    return isFixture(url.deletingLastPathComponent()) && url.lastPathComponent == fileName
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -70,7 +71,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
         NSApp.setActivationPolicy(.regular)
         let panel = NSOpenPanel()
         panel.title = "OnAgents directory grant " + token
-        panel.message = fileOnly ? "Select A-" + token + ".txt" : "Select the synthetic folder " + directory.lastPathComponent
+        panel.message = fileOnly ? "Select " + fileName : "Select the synthetic folder " + directory.lastPathComponent
         panel.prompt = "Approve fixture " + token
         panel.canChooseDirectories = !fileOnly
         panel.canChooseFiles = fileOnly
@@ -135,7 +136,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   }
 }
 
-guard CommandLine.arguments.count == 4, ["file", "directory"].contains(CommandLine.arguments[3]) else { exit(1) }
+guard CommandLine.arguments.count == 4, ["file", "model", "directory"].contains(CommandLine.arguments[3]) else { exit(1) }
 let path = CommandLine.arguments[1]
 let token = CommandLine.arguments[2]
 guard token.range(of: "^[a-f0-9]{16}$", options: .regularExpression) != nil,
