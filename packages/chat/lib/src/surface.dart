@@ -194,7 +194,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
     }
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         border: Border.all(color: const Color(0xffd9e4da)),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -205,7 +205,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Label('成员提问', dot: true),
               ),
@@ -228,7 +228,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
                   child: _field(field),
                 ),
               const SizedBox(height: 18),
-              const Divider(),
+              Divider(),
               const SizedBox(height: 12),
               Text('只提交回答，不授予权限。请勿填写密码或密钥。', style: type(12, color: subtle)),
               if (_error != null) ...[

@@ -309,7 +309,7 @@ class _HostSpaceState extends State<HostSpace> {
                   onPressed: enabled
                       ? () => _act(d, HostAction.RETRY_LINK)
                       : null,
-                  icon: const Icon(LucideIcons.rotateCw, size: 15),
+                  icon: Icon(LucideIcons.rotateCw, size: 15),
                   label: const Text('重试连接'),
                 ),
               if (!member && !d.paused)
@@ -317,7 +317,7 @@ class _HostSpaceState extends State<HostSpace> {
                   onPressed: enabled
                       ? () => _act(d, HostAction.CREATE_INVITE)
                       : null,
-                  icon: const Icon(LucideIcons.plus, size: 16),
+                  icon: Icon(LucideIcons.plus, size: 16),
                   label: const Text('邀请设备'),
                 ),
               if (!manager && !d.paused)
@@ -451,7 +451,7 @@ class _LinkedTile extends StatelessWidget {
             IconButton(
               onPressed: remove,
               tooltip: '移除设备',
-              icon: const Icon(LucideIcons.unlink, size: 17, color: subtle),
+              icon: Icon(LucideIcons.unlink, size: 17, color: subtle),
             ),
         ],
       ),

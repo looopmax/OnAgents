@@ -161,10 +161,10 @@ class _FactsState extends State<_Facts> {
                   '${row.author.isEmpty ? '我' : row.name} · ${timeLabel(row.created, date: true)}',
                   style: type(12, color: subtle),
                 ),
-                trailing: const Icon(LucideIcons.chevronRight, size: 16),
+                trailing: Icon(LucideIcons.chevronRight, size: 16),
                 onTap: () => Navigator.pop(context, row),
               ),
-              const Divider(),
+              Divider(),
             ],
           ],
         ),
@@ -263,12 +263,12 @@ class _FactsState extends State<_Facts> {
               IconButton(
                 tooltip: '移除记忆',
                 onPressed: enabled ? () => _remove(fact) : null,
-                icon: const Icon(LucideIcons.trash2, size: 16, color: subtle),
+                icon: Icon(LucideIcons.trash2, size: 16, color: subtle),
               ),
             ],
           ],
         ),
-        const Divider(),
+        Divider(),
       ],
     );
   }
@@ -344,12 +344,12 @@ class _FactsState extends State<_Facts> {
                 onPressed: enabled && state.book.messages.isNotEmpty
                     ? _pickSource
                     : null,
-                icon: const Icon(LucideIcons.plus, size: 16),
+                icon: Icon(LucideIcons.plus, size: 16),
                 label: const Text('从消息保存'),
               ),
             ],
           ),
-          const Divider(),
+          Divider(),
           if (book.entries.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 15),
@@ -526,7 +526,7 @@ class FactButton extends StatelessWidget {
     icon: Badge(
       isLabelVisible: state.privateFacts?.suggestions.isNotEmpty == true,
       backgroundColor: accent,
-      child: const Icon(LucideIcons.bookmark, size: 18, color: forest),
+      child: Icon(LucideIcons.bookmark, size: 18, color: forest),
     ),
     onPressed: state.ready ? () => privateFactsPanel(context, state) : null,
   );
@@ -563,7 +563,7 @@ class FactSummary extends StatelessWidget {
         IconButton(
           tooltip: '清空本次记忆',
           onPressed: state.ready ? state.clearFacts : null,
-          icon: const Icon(LucideIcons.x, size: 16),
+          icon: Icon(LucideIcons.x, size: 16),
         ),
       ],
     );

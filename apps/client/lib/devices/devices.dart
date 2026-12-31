@@ -89,7 +89,7 @@ class _DevicesState extends State<_Devices> {
                       runSpacing: 5,
                       children: [
                         Text(d.name, style: type(18, weight: FontWeight.w700)),
-                        const Label('本机', bg: Colors.white),
+                        Label('本机', bg: Colors.white),
                       ],
                     ),
                     const SizedBox(height: 5),
@@ -103,7 +103,7 @@ class _DevicesState extends State<_Devices> {
               if (editing == null && live && !view.hasDiscovery())
                 IconButton(
                   tooltip: '修改设备名称',
-                  icon: const Icon(LucideIcons.pencil, size: 16),
+                  icon: Icon(LucideIcons.pencil, size: 16),
                   onPressed: session.sending
                       ? null
                       : () {
@@ -159,7 +159,7 @@ class _DevicesState extends State<_Devices> {
             ),
           ],
           const SizedBox(height: 15),
-          const Divider(color: Color(0xffd6e4d9)),
+          Divider(color: Color(0xffd6e4d9)),
           const SizedBox(height: 13),
           Wrap(
             spacing: 16,
@@ -235,7 +235,7 @@ class _DevicesState extends State<_Devices> {
             padding: const EdgeInsets.only(top: 16, bottom: 4),
             child: Row(
               children: [
-                const Icon(LucideIcons.radio, size: 19, color: teal),
+                Icon(LucideIcons.radio, size: 19, color: teal),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('正在寻找其他开启发现的设备…', style: type(14, color: body)),
@@ -268,7 +268,7 @@ class _DevicesState extends State<_Devices> {
                         activity: state.activityId,
                       )
                     : null,
-                icon: const Icon(LucideIcons.radio, size: 17),
+                icon: Icon(LucideIcons.radio, size: 17),
                 label: const Text('关闭发现'),
               )
             else
@@ -279,13 +279,13 @@ class _DevicesState extends State<_Devices> {
                         device: view.device,
                       )
                     : null,
-                icon: const Icon(LucideIcons.radioTower, size: 17),
+                icon: Icon(LucideIcons.radioTower, size: 17),
                 label: const Text('开启 2 分钟发现'),
               ),
             if (!view.hasHosts())
               TextButton.icon(
                 onPressed: () => previewDevices(context),
-                icon: const Icon(LucideIcons.monitorSmartphone, size: 17),
+                icon: Icon(LucideIcons.monitorSmartphone, size: 17),
                 label: const Text('查看多设备示例'),
               ),
           ],
@@ -314,7 +314,7 @@ class _DevicesState extends State<_Devices> {
               enabled: session.online && !session.sending && editing == null,
             ),
             const SizedBox(height: 20),
-            const Divider(),
+            Divider(),
           ],
           if (session.supportsDiscovery) ...[
             const SizedBox(height: 23),
@@ -362,7 +362,7 @@ class _PeerTile extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        const Label('未配对', fg: amber, bg: Color(0xfffff1de)),
+        Label('未配对', fg: amber, bg: Color(0xfffff1de)),
       ],
     ),
   );
@@ -383,7 +383,7 @@ class ExecutionDevice extends StatelessWidget {
       padding: const EdgeInsets.only(top: 13),
       child: Row(
         children: [
-          const Icon(LucideIcons.monitor, size: 18, color: accent),
+          Icon(LucideIcons.monitor, size: 18, color: accent),
           const SizedBox(width: 9),
           Expanded(
             child: Column(
@@ -403,7 +403,7 @@ class ExecutionDevice extends StatelessWidget {
             IconButton(
               onPressed: () => showDevices(context, session),
               tooltip: '查看设备',
-              icon: const Icon(LucideIcons.chevronRight, size: 17),
+              icon: Icon(LucideIcons.chevronRight, size: 17),
             ),
         ],
       ),

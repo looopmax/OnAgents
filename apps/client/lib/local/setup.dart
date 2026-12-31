@@ -291,7 +291,7 @@ class _ModelSettings extends StatelessWidget {
               ),
               FilledButton.icon(
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(LucideIcons.check, size: 18),
+                icon: Icon(LucideIcons.check, size: 18),
                 label: const Text('完成'),
               ),
             ],
@@ -304,14 +304,14 @@ class _ModelSettings extends StatelessWidget {
             children: [
               OutlinedButton.icon(
                 onPressed: canInstall ? () => _import(context) : null,
-                icon: const Icon(LucideIcons.folderOpen, size: 17),
+                icon: Icon(LucideIcons.folderOpen, size: 17),
                 label: const Text('导入 GGUF'),
               ),
               FilledButton.icon(
                 onPressed: canInstall
                     ? () => session.submit(Operation.DOWNLOAD_MODEL)
                     : null,
-                icon: const Icon(LucideIcons.download, size: 17),
+                icon: Icon(LucideIcons.download, size: 17),
                 label: Text(resume ? '继续下载' : '下载模型'),
               ),
             ],
@@ -408,7 +408,7 @@ class LocalSetup extends StatelessWidget {
               Text(_description(), style: type(15, color: subtle)),
               const SizedBox(height: 24),
               if (!on) _connection(context),
-              if (!on && !session.embedded) const Divider(),
+              if (!on && !session.embedded) Divider(),
               // A newly attached engine cannot inspect a stopped workspace.
               if (on || !session.embedded) ...[
                 _Step(
@@ -425,7 +425,7 @@ class LocalSetup extends StatelessWidget {
                       ? () => editMember(context, session)
                       : null,
                 ),
-                const Divider(),
+                Divider(),
               ],
               if (!session.supportsInference && on)
                 Padding(
@@ -498,11 +498,11 @@ class _Step extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         if (done)
-          const Icon(LucideIcons.checkCircle2, color: teal)
+          Icon(LucideIcons.checkCircle2, color: teal)
         else if (tap != null)
           FilledButton(onPressed: tap, child: Text(action))
         else
-          const Icon(LucideIcons.lock, size: 16, color: muted),
+          Icon(LucideIcons.lock, size: 16, color: muted),
       ],
     ),
   );

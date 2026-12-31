@@ -245,7 +245,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                       onPressed: !busy && widget.state.canPrepareGoal
                           ? _chooseFiles
                           : null,
-                      icon: const Icon(LucideIcons.fileText, size: 15),
+                      icon: Icon(LucideIcons.fileText, size: 15),
                       label: Text(
                         paths.isEmpty
                             ? '选择本机资料（最多 3 个）'
@@ -260,7 +260,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                       onPressed: busy
                           ? null
                           : () => setState(() => paths = const []),
-                      icon: const Icon(LucideIcons.x, size: 16),
+                      icon: Icon(LucideIcons.x, size: 16),
                     ),
                 ],
               ),
@@ -320,7 +320,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                     dimension: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(LucideIcons.play, size: 16),
+                : Icon(LucideIcons.play, size: 16),
             label: Text(
               askLocal || recall || paths.isNotEmpty ? '准备并审核' : '开始协作',
             ),
@@ -587,8 +587,8 @@ class GoalProgress extends StatelessWidget {
     return Container(
       key: const ValueKey('goal-progress'),
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xfff2f7f1),
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(bottom: BorderSide(color: line)),
       ),
       child: Row(
@@ -645,7 +645,7 @@ class GoalProgress extends StatelessWidget {
               onPressed: () async {
                 await state.stopGoal();
               },
-              icon: const Icon(LucideIcons.square, size: 15),
+              icon: Icon(LucideIcons.square, size: 15),
               constraints: const BoxConstraints.tightFor(width: 32, height: 32),
               padding: EdgeInsets.zero,
             ),

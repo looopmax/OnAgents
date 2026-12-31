@@ -217,8 +217,8 @@ class _ModelOverviewState extends State<ModelOverview> {
                 configured ? '接口 · $endpoint' : '设置服务地址、模型和密钥',
                 icon: _icon(
                   LucideIcons.cloud,
-                  const Color(0xff456582),
-                  const Color(0xffe9f1fa),
+                  Theme.of(context).colorScheme.primary,
+                  Theme.of(context).colorScheme.secondaryContainer,
                 ),
                 value: configured ? '已配置' : '未配置',
                 valueColor: configured ? teal : muted,

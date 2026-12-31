@@ -44,7 +44,7 @@ class GroupTransferControl extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 30, color: line),
+        Divider(height: 30, color: line),
         if (current?.expired == true)
           Text(
             '设备确认超时，仍由本机调度。请确保所有设备已更新并保持在线。',
@@ -64,7 +64,7 @@ class GroupTransferControl extends StatelessWidget {
                   ),
                   width: 480,
                 ),
-          icon: const Icon(LucideIcons.arrowRightLeft, size: 16),
+          icon: Icon(LucideIcons.arrowRightLeft, size: 16),
           label: const Text('转交群调度'),
         ),
         if (reason.isNotEmpty)

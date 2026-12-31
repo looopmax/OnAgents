@@ -44,6 +44,10 @@ Widget _app(Widget home, {bool signedIn = false}) => ListenableBuilder(
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: (context, child) {
+      setDesignDarkMode(Theme.of(context).brightness == Brightness.dark);
+      return child!;
+    },
     home: home,
   ),
 );
