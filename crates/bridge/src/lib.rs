@@ -156,6 +156,33 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::SendCitation => {
+                let c = op.citation.as_ref().ok_or("请重新预览引用。")?;
+                let src = c.source.as_ref().ok_or("请选择原文。")?;
+                let bound = if op.thread.starts_with("agent/") {
+                    c.remote.is_none()
+                        && c.revision > 0
+                        && c.recipient.len() == 64
+                        && c.recipient.bytes().all(|b| b.is_ascii_hexdigit())
+                } else if op.thread.starts_with("group/") {
+                    c.remote.is_none() && c.revision > 0 && c.recipient.is_empty()
+                } else {
+                    c.revision == 0
+                        && c.recipient.is_empty()
+                        && c.remote.as_ref().is_some_and(|a| {
+                            !a.device_id.is_empty() && op.thread == format!("remote/{}", a.id)
+                        })
+                };
+                if !bound
+                    || !src.is_valid()
+                    || src.source == 0
+                    || src.thread == op.thread
+                    || c.stamp.len() != 32
+                {
+                    return Err("引用内容或接收方有变化，请重新预览。".into());
+                }
+                expected.citation.clone_from(&op.citation);
+            }
             ConversationAction::SetGroupMemory => {
                 expected.group_memory.clone_from(&op.group_memory);
                 if op.group_memory.is_none() || !op.thread.starts_with("group/") {
@@ -448,6 +475,63 @@ mod tests {
         cmd.conversation = None;
         cmd.set_operation(Operation::Start);
         assert!(parse(&cmd).inspection().is_err());
+    }
+
+    #[test]
+    fn citation_binds_a_source_and_one_destination_and_refuses_a_mixed_send() {
+        let accepts = |op: &ConversationCommand| {
+            let request = Command {
+                version: PROTOCOL_VERSION,
+                command_id: "citation".into(),
+                operation: Operation::Conversation.into(),
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            matches!(
+                Request::decode(&request.encode_to_vec())
+                    .unwrap()
+                    .conversation(),
+                Ok(Some(_))
+            )
+        };
+        let mut op = ConversationCommand {
+            action: ConversationAction::SendCitation.into(),
+            owner: "owner".into(),
+            thread: "agent/one".into(),
+            citation: Some(onagents_core::wire::CitationSelection {
+                source: Some(ChatSearch {
+                    text: "核对".into(),
+                    thread: "group/g".into(),
+                    source: 7,
+                    ..Default::default()
+                }),
+                stamp: vec![2; 32],
+                revision: 1,
+                recipient: "a".repeat(64),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(accepts(&op));
+        op.text = "替换".into();
+        assert!(!accepts(&op));
+        op.text.clear();
+        op.set_action(ConversationAction::SendChat);
+        assert!(!accepts(&op));
+        op.set_action(ConversationAction::SendCitation);
+        op.thread = "group/g".into();
+        op.citation.as_mut().unwrap().recipient.clear();
+        assert!(!accepts(&op));
+        op.thread = "group/other".into();
+        assert!(accepts(&op));
+        op.citation
+            .as_mut()
+            .unwrap()
+            .source
+            .as_mut()
+            .unwrap()
+            .before = 9;
+        assert!(!accepts(&op));
     }
 
     #[test]

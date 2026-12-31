@@ -572,6 +572,7 @@ enum ConversationAction {
   REMOVE_FACT = 23;
   SEARCH_CHAT = 24; // Local read only. Never advances selection, badges or prompts.
   SET_GROUP_MEMORY = 140; // Explicit, ordering-device only. Empty text revokes.
+  SEND_CITATION = 141; // Revalidate a source, then send exactly the reviewed excerpt.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -682,6 +683,7 @@ message ConversationCommand {
   ChatSearch search = 27;
   bool edit_tuning = 28; // SAVE_AGENT only. Presence distinguishes reset from older editors.
   GroupMemory group_memory = 140; // SET_GROUP_MEMORY. Both revisions must match.
+  CitationSelection citation = 141; // SEND_CITATION. Never forwarded to a peer or model.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -759,6 +761,20 @@ message ChatMessage {
   string target = 8;
   string result_goal_id = 9; // Local-only link to an edition in this group.
   uint32 result_version = 10;
+  CitationState citation_state = 141; // View-only marker on the originating device.
+}
+enum CitationState {
+  NOT_CITED = 0;
+  CITED_SNAPSHOT = 1;
+  CITED_CHANGED = 2;
+  CITED_DELETED = 3;
+}
+message CitationSelection {
+  ChatSearch source = 1; // The exact source read that produced this preview.
+  bytes stamp = 2; // Content binding. Current visibility is checked again on send.
+  uint32 revision = 3; // Local agent or ordering group's reviewed revision.
+  string recipient = 4; // Model binding when addressing a local agent.
+  AccountAgent remote = 5; // Published recipient pinned to a specific device.
 }
 // All filters are evaluated against the active account on this device.
 // A source read re-applies the same filters and current membership.
@@ -780,6 +796,8 @@ message ChatSearchHit {
   ChatMessage message = 4; // Bounded excerpt, or the full message for a source read.
   bool related = 5;
   bool truncated = 6;
+  bytes citation_stamp = 141; // Only a full, authorized source read can offer a citation.
+  string citation_text = 142; // Exact bounded snapshot, without the source title or id.
 }
 message ChatSearchResults {
   repeated ChatSearchHit hits = 1;

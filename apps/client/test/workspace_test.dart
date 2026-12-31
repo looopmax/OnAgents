@@ -259,6 +259,19 @@ class _ChatLink extends MemoryLink {
         drafts[thread] = cmd.text;
       case ConversationAction.SAVE_PREFERENCES:
         prefs = cmd.preferences.deepCopy();
+      case ConversationAction.SEND_CITATION:
+        sent.add(c.deepCopy());
+        expect(cmd.hasCitation(), isTrue);
+        expect(cmd.text, isEmpty);
+        expect(cmd.hasFactSelection(), isFalse);
+        if (failSend) throw const HarnessUnavailable();
+        messages[thread] = [
+          ChatMessage(
+            sequence: 64,
+            text: '「引用 · 发送时摘录」\n检查撤销后是否还能使用群记忆',
+            citationState: CitationState.CITED_CHANGED,
+          ),
+        ];
       case ConversationAction.SEND_CHAT:
         sent.add(c.deepCopy());
         if (failSend) throw const HarnessUnavailable();
@@ -479,6 +492,77 @@ void main() {
         expect(link.sent, isEmpty);
         await _tap(t, find.text('打开对话'));
         expect(link.last, 'agent/two');
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+    testWidgets(
+      'citation preview binds source and recipient and keeps the draft on $size',
+      (t) async {
+        final link = _ChatLink()
+          ..last = 'agent/one'
+          ..facts = FactBook(
+            revision: 1,
+            recipient: TaskRecipient(
+              binding: 'f' * 64,
+              label: '已配置的模型',
+              external: true,
+            ),
+          )
+          ..search = (q) async => ChatSearchResults(
+            hits: [
+              ChatSearchHit(
+                thread: 'agent/two',
+                title: '小芽',
+                deviceId: 'local',
+                message: ChatMessage(
+                  sequence: 8,
+                  author: 'two',
+                  name: '小芽',
+                  text: '检查撤销后是否还能使用群记忆',
+                ),
+                citationText: q.source == 0
+                    ? ''
+                    : '「引用 · 发送时摘录」\n检查撤销后是否还能使用群记忆',
+                citationStamp: q.source == 0 ? null : List.filled(32, 6),
+              ),
+            ],
+          );
+        link.drafts[link.last] = '未写完的本地草稿';
+        await _start(t, link, size: size);
+        if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+        await _tap(t, find.byKey(const ValueKey('open-chat-search')));
+        await t.enterText(
+          find.byKey(const ValueKey('chat-search-input')),
+          '群记忆',
+        );
+        await _tap(t, find.byTooltip('查找消息'));
+        await _tap(t, find.byKey(const ValueKey('search-hit-8')));
+        await _tap(t, find.byKey(const ValueKey('review-citation')));
+        expect(find.textContaining('引用到「阿墨'), findsOneWidget);
+        expect(find.textContaining('外部模型接口'), findsOneWidget);
+        expect(
+          find.textContaining('发送时摘录', findRichText: true),
+          findsOneWidget,
+        );
+        await _tap(t, find.text('返回原文'));
+        expect(link.sent, isEmpty);
+        await _tap(t, find.byKey(const ValueKey('review-citation')));
+        link.failSend = true;
+        await _tap(t, find.byKey(const ValueKey('send-citation')));
+        expect(find.textContaining('服务未确认发送结果'), findsOneWidget);
+        expect(
+          link.sent.single.conversation.citation.source,
+          link.searches.last,
+        );
+        expect(link.sent.single.conversation.citation.recipient, 'f' * 64);
+        expect(link.sent.single.conversation.thread, 'agent/one');
+        link.failSend = false;
+        await _tap(t, find.byKey(const ValueKey('send-citation')));
+        expect(link.sent.length, 2);
+        expect(link.sent.first.commandId, link.sent.last.commandId);
+        expect(link.drafts[link.last], '未写完的本地草稿');
+        expect(find.textContaining('原文已修改'), findsOneWidget);
         expect(t.takeException(), isNull);
         await _close(t);
       },

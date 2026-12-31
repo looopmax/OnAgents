@@ -523,6 +523,15 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                           ),
                         ),
                 ),
+                if (m.citationState != CitationState.NOT_CITED)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(switch (m.citationState) {
+                      CitationState.CITED_CHANGED => '原文已修改 · 保留发送时的摘录',
+                      CitationState.CITED_DELETED => '原文已删除 · 保留发送时的摘录',
+                      _ => '已引用 · 原文变动不会改写这条消息',
+                    }, style: type(12, color: subtle)),
+                  ),
                 if (group != null &&
                     m.resultGoalId.isNotEmpty &&
                     m.resultVersion > 0)

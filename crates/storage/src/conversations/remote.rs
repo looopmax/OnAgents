@@ -353,6 +353,8 @@ impl ConversationStore {
                 )?;
                 Ok(true)
             }
+            // The transaction rechecks both the original and the pinned peer.
+            ConversationAction::SendCitation => Ok(false),
             ConversationAction::SendChat => {
                 if !roster.ready {
                     return Err("设备目录尚未同步，请稍后再试。".into());

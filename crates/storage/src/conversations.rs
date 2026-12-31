@@ -7,6 +7,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
 mod briefs;
+mod citations;
 pub mod device_name;
 mod facts;
 mod group_memory;
@@ -293,6 +294,7 @@ impl ConversationStore {
              CREATE TABLE IF NOT EXISTS chat_receipts(
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
+        citations::initialize(&conn)?;
         facts::initialize(&conn)?;
         group_memory::initialize(&conn)?;
         remote::initialize(&conn)?;
@@ -335,7 +337,9 @@ impl ConversationStore {
         directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
-        if cmd.search.is_some() {
+        if cmd.search.is_some()
+            || (cmd.citation.is_some() != (action == ConversationAction::SendCitation))
+        {
             return Err(INVALID.into());
         }
         if cmd.fact_selection.is_some()
@@ -399,6 +403,9 @@ impl ConversationStore {
         }
         match action {
             ConversationAction::SearchChat => return Err(INVALID.into()),
+            ConversationAction::SendCitation => {
+                job = citations::send(&tx, cmd, id, inference, directory)?
+            }
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {
@@ -667,6 +674,7 @@ impl ConversationStore {
                     .collect::<rusqlite::Result<_>>()
                     .map_err(db)?;
             }
+            citations::mark(&self.conn, owner, &mut view.messages)?;
             if thread.starts_with("agent/") && before == 0 {
                 view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
             }

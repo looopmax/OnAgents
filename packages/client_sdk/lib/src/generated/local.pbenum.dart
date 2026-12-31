@@ -710,6 +710,8 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(24, _omitEnumNames ? '' : 'SEARCH_CHAT');
   static const ConversationAction SET_GROUP_MEMORY =
       ConversationAction._(140, _omitEnumNames ? '' : 'SET_GROUP_MEMORY');
+  static const ConversationAction SEND_CITATION =
+      ConversationAction._(141, _omitEnumNames ? '' : 'SEND_CITATION');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -738,6 +740,7 @@ class ConversationAction extends $pb.ProtobufEnum {
     REMOVE_FACT,
     SEARCH_CHAT,
     SET_GROUP_MEMORY,
+    SEND_CITATION,
   ];
 
   static final $core.Map<$core.int, ConversationAction> _byValue =
@@ -856,6 +859,31 @@ class FactKind extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const FactKind._(super.value, super.name);
+}
+
+class CitationState extends $pb.ProtobufEnum {
+  static const CitationState NOT_CITED =
+      CitationState._(0, _omitEnumNames ? '' : 'NOT_CITED');
+  static const CitationState CITED_SNAPSHOT =
+      CitationState._(1, _omitEnumNames ? '' : 'CITED_SNAPSHOT');
+  static const CitationState CITED_CHANGED =
+      CitationState._(2, _omitEnumNames ? '' : 'CITED_CHANGED');
+  static const CitationState CITED_DELETED =
+      CitationState._(3, _omitEnumNames ? '' : 'CITED_DELETED');
+
+  static const $core.List<CitationState> values = <CitationState>[
+    NOT_CITED,
+    CITED_SNAPSHOT,
+    CITED_CHANGED,
+    CITED_DELETED,
+  ];
+
+  static final $core.List<CitationState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static CitationState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const CitationState._(super.value, super.name);
 }
 
 /// A group goal is one explicitly requested, bounded execution. Step order

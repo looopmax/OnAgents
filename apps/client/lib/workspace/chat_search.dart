@@ -23,6 +23,7 @@ Future<String?> chatSearchPanel(
       final scope = [
         state.account.id,
         state.localDeviceId,
+        state.selected,
         for (final a in state.book.agents) 'a/${a.id}/${a.revision}',
         for (final g in state.book.groups)
           'g/${g.id}/${g.revision}/${g.archived}',
@@ -57,6 +58,8 @@ class _SearchState extends State<_Search> {
   ChatSearch? executed;
   ChatSearchResults? page;
   ChatSearchHit? source;
+  CitationSelection? review;
+  String receipt = '';
   int get active => [
     thread.isNotEmpty,
     device.isNotEmpty,
@@ -308,6 +311,123 @@ class _SearchState extends State<_Search> {
     ),
   );
 
+  CitationSelection? _selection(ChatSearchHit hit) {
+    final q = executed!.deepCopy()
+      ..thread = hit.thread
+      ..source = hit.message.sequence
+      ..clearBefore();
+    return state.citationFor(q, hit);
+  }
+
+  Future<void> _send(ChatSearchHit hit, CitationSelection chosen) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    Object? failure;
+    final ok = await state.sendCitation(
+      state.selected,
+      hit,
+      chosen,
+      receipt,
+      (e) => failure = e,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      busy = false;
+      if (failure case ChatFailure(:final message)) {
+        error = message;
+        source = null;
+        review = null;
+        page = null;
+      } else {
+        error = '服务未确认发送结果。可重试，重复请求只生效一次。';
+      }
+    });
+  }
+
+  String get _audience {
+    final group = state.group;
+    if (group != null) {
+      final people = group.agentIds
+          .map((id) => state.findAgent(id)?.member.name ?? '未连接成员')
+          .join('、');
+      final guests = group.controllers.isEmpty
+          ? ''
+          : '，另有 ${group.controllers.length} 台获准查看的设备';
+      return '群成员 · $people$guests。\n只发布到群里，不立即唤起模型。群成员今后可在讨论时使用这条消息。';
+    }
+    if (state.isRemote) {
+      return '将发送给「${state.accountDeviceLabel(state.remoteDevice)}」上的智能体，由该设备配置的模型处理，可能使用外部接口。';
+    }
+    final who = state.privateFacts?.recipient;
+    if (who == null) return '暂时无法确认接收方。';
+    return who.external ? '由外部模型接口 ${who.label} 处理。' : '由本机模型 ${who.label} 处理。';
+  }
+
+  Widget _preview(ChatSearchHit hit, CitationSelection chosen) {
+    final valid = _selection(hit) == chosen;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '引用到「${chats[state.selected] ?? '当前对话'}」',
+          style: type(17, weight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        Text(_audience, style: type(14, height: 1.5)),
+        const Divider(height: 28),
+        _heading(hit),
+        const SizedBox(height: 5),
+        Text(_detail(hit), style: type(13, color: subtle)),
+        const SizedBox(height: 16),
+        Text('将发送以下摘录', style: type(14, weight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        SelectableText(hit.citationText, style: type(15, height: 1.6)),
+        const SizedBox(height: 12),
+        Text(
+          '最多 600 字。来源标题、作者和查询条件不会随摘录发送。原文改动或删除后，已发送的摘录仍会保留。',
+          style: type(13, color: subtle, height: 1.5),
+        ),
+        if (error.isNotEmpty || (!valid && !busy))
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error.isNotEmpty ? error : '接收范围已变化，请返回重新核对。',
+              style: type(14, color: danger),
+            ),
+          ),
+        const SizedBox(height: 18),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      review = null;
+                      error = '';
+                    }),
+              child: const Text('返回原文'),
+            ),
+            FilledButton(
+              key: const ValueKey('send-citation'),
+              onPressed: busy || !valid ? null : () => _send(hit, chosen),
+              child: Text(busy ? '发送中…' : '确认发送摘录'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _source(ChatSearchHit hit) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -330,12 +450,25 @@ class _SearchState extends State<_Search> {
         onPressed: () => Navigator.pop(context, hit.thread),
         child: const Text('打开对话'),
       ),
+      if (_selection(hit) case final target?)
+        OutlinedButton.icon(
+          key: const ValueKey('review-citation'),
+          onPressed: () => setState(() {
+            review = target;
+            receipt = state.client.newId();
+          }),
+          icon: const Icon(LucideIcons.quote, size: 16),
+          label: const Text('引用到当前对话'),
+        ),
     ],
   );
 
   @override
   Widget build(BuildContext context) {
-    if (source case final hit?) return _source(hit);
+    if (source case final hit?) {
+      if (review case final shown?) return _preview(hit, shown);
+      return _source(hit);
+    }
     final term = input.text.trim().toLowerCase();
     final names = term.isEmpty || active != 0
         ? const <MapEntry<String, String>>[]

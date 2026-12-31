@@ -5736,6 +5736,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ChatSearch? search,
     $core.bool? editTuning,
     GroupMemory? groupMemory,
+    CitationSelection? citation,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -5767,6 +5768,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (search != null) result.search = search;
     if (editTuning != null) result.editTuning = editTuning;
     if (groupMemory != null) result.groupMemory = groupMemory;
+    if (citation != null) result.citation = citation;
     return result;
   }
 
@@ -5829,6 +5831,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOB(28, _omitFieldNames ? '' : 'editTuning')
     ..aOM<GroupMemory>(140, _omitFieldNames ? '' : 'groupMemory',
         subBuilder: GroupMemory.create)
+    ..aOM<CitationSelection>(141, _omitFieldNames ? '' : 'citation',
+        subBuilder: CitationSelection.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6137,6 +6141,17 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearGroupMemory() => $_clearField(140);
   @$pb.TagNumber(140)
   GroupMemory ensureGroupMemory() => $_ensure(28);
+
+  @$pb.TagNumber(141)
+  CitationSelection get citation => $_getN(29);
+  @$pb.TagNumber(141)
+  set citation(CitationSelection value) => $_setField(141, value);
+  @$pb.TagNumber(141)
+  $core.bool hasCitation() => $_has(29);
+  @$pb.TagNumber(141)
+  void clearCitation() => $_clearField(141);
+  @$pb.TagNumber(141)
+  CitationSelection ensureCitation() => $_ensure(29);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -6821,6 +6836,7 @@ class ChatMessage extends $pb.GeneratedMessage {
     $core.String? target,
     $core.String? resultGoalId,
     $core.int? resultVersion,
+    CitationState? citationState,
   }) {
     final result = create();
     if (sequence != null) result.sequence = sequence;
@@ -6833,6 +6849,7 @@ class ChatMessage extends $pb.GeneratedMessage {
     if (target != null) result.target = target;
     if (resultGoalId != null) result.resultGoalId = resultGoalId;
     if (resultVersion != null) result.resultVersion = resultVersion;
+    if (citationState != null) result.citationState = citationState;
     return result;
   }
 
@@ -6862,6 +6879,8 @@ class ChatMessage extends $pb.GeneratedMessage {
     ..aOS(9, _omitFieldNames ? '' : 'resultGoalId')
     ..aI(10, _omitFieldNames ? '' : 'resultVersion',
         fieldType: $pb.PbFieldType.OU3)
+    ..aE<CitationState>(141, _omitFieldNames ? '' : 'citationState',
+        enumValues: CitationState.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6972,6 +6991,125 @@ class ChatMessage extends $pb.GeneratedMessage {
   $core.bool hasResultVersion() => $_has(9);
   @$pb.TagNumber(10)
   void clearResultVersion() => $_clearField(10);
+
+  @$pb.TagNumber(141)
+  CitationState get citationState => $_getN(10);
+  @$pb.TagNumber(141)
+  set citationState(CitationState value) => $_setField(141, value);
+  @$pb.TagNumber(141)
+  $core.bool hasCitationState() => $_has(10);
+  @$pb.TagNumber(141)
+  void clearCitationState() => $_clearField(141);
+}
+
+class CitationSelection extends $pb.GeneratedMessage {
+  factory CitationSelection({
+    ChatSearch? source,
+    $core.List<$core.int>? stamp,
+    $core.int? revision,
+    $core.String? recipient,
+    AccountAgent? remote,
+  }) {
+    final result = create();
+    if (source != null) result.source = source;
+    if (stamp != null) result.stamp = stamp;
+    if (revision != null) result.revision = revision;
+    if (recipient != null) result.recipient = recipient;
+    if (remote != null) result.remote = remote;
+    return result;
+  }
+
+  CitationSelection._();
+
+  factory CitationSelection.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory CitationSelection.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CitationSelection',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOM<ChatSearch>(1, _omitFieldNames ? '' : 'source',
+        subBuilder: ChatSearch.create)
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'stamp', $pb.PbFieldType.OY)
+    ..aI(3, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'recipient')
+    ..aOM<AccountAgent>(5, _omitFieldNames ? '' : 'remote',
+        subBuilder: AccountAgent.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CitationSelection clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CitationSelection copyWith(void Function(CitationSelection) updates) =>
+      super.copyWith((message) => updates(message as CitationSelection))
+          as CitationSelection;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static CitationSelection create() => CitationSelection._();
+  @$core.override
+  CitationSelection createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static CitationSelection getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CitationSelection>(create);
+  static CitationSelection? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChatSearch get source => $_getN(0);
+  @$pb.TagNumber(1)
+  set source(ChatSearch value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSource() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSource() => $_clearField(1);
+  @$pb.TagNumber(1)
+  ChatSearch ensureSource() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get stamp => $_getN(1);
+  @$pb.TagNumber(2)
+  set stamp($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStamp() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStamp() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get revision => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set revision($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRevision() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRevision() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get recipient => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set recipient($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRecipient() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRecipient() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  AccountAgent get remote => $_getN(4);
+  @$pb.TagNumber(5)
+  set remote(AccountAgent value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRemote() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRemote() => $_clearField(5);
+  @$pb.TagNumber(5)
+  AccountAgent ensureRemote() => $_ensure(4);
 }
 
 /// All filters are evaluated against the active account on this device.
@@ -7134,6 +7272,8 @@ class ChatSearchHit extends $pb.GeneratedMessage {
     ChatMessage? message,
     $core.bool? related,
     $core.bool? truncated,
+    $core.List<$core.int>? citationStamp,
+    $core.String? citationText,
   }) {
     final result = create();
     if (thread != null) result.thread = thread;
@@ -7142,6 +7282,8 @@ class ChatSearchHit extends $pb.GeneratedMessage {
     if (message != null) result.message = message;
     if (related != null) result.related = related;
     if (truncated != null) result.truncated = truncated;
+    if (citationStamp != null) result.citationStamp = citationStamp;
+    if (citationText != null) result.citationText = citationText;
     return result;
   }
 
@@ -7166,6 +7308,9 @@ class ChatSearchHit extends $pb.GeneratedMessage {
         subBuilder: ChatMessage.create)
     ..aOB(5, _omitFieldNames ? '' : 'related')
     ..aOB(6, _omitFieldNames ? '' : 'truncated')
+    ..a<$core.List<$core.int>>(
+        141, _omitFieldNames ? '' : 'citationStamp', $pb.PbFieldType.OY)
+    ..aOS(142, _omitFieldNames ? '' : 'citationText')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7242,6 +7387,24 @@ class ChatSearchHit extends $pb.GeneratedMessage {
   $core.bool hasTruncated() => $_has(5);
   @$pb.TagNumber(6)
   void clearTruncated() => $_clearField(6);
+
+  @$pb.TagNumber(141)
+  $core.List<$core.int> get citationStamp => $_getN(6);
+  @$pb.TagNumber(141)
+  set citationStamp($core.List<$core.int> value) => $_setBytes(6, value);
+  @$pb.TagNumber(141)
+  $core.bool hasCitationStamp() => $_has(6);
+  @$pb.TagNumber(141)
+  void clearCitationStamp() => $_clearField(141);
+
+  @$pb.TagNumber(142)
+  $core.String get citationText => $_getSZ(7);
+  @$pb.TagNumber(142)
+  set citationText($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(142)
+  $core.bool hasCitationText() => $_has(7);
+  @$pb.TagNumber(142)
+  void clearCitationText() => $_clearField(142);
 }
 
 class ChatSearchResults extends $pb.GeneratedMessage {

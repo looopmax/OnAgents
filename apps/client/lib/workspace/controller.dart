@@ -929,6 +929,7 @@ class WorkspaceController extends ChangeNotifier {
   Future<bool> _change(
     Future<ConversationView> Function() action, {
     String? after,
+    void Function(Object)? onFailure,
   }) async {
     if (!ready) return false;
     final generation = ++_generation;
@@ -947,7 +948,13 @@ class WorkspaceController extends ChangeNotifier {
       _accept(next);
       return true;
     } catch (e) {
-      if (generation == _generation) error = _message(e);
+      if (generation == _generation) {
+        if (onFailure == null) {
+          error = _message(e);
+        } else {
+          onFailure(e);
+        }
+      }
       if ((book.pending != 0 ||
               (goalActive && !goal!.paused) ||
               review != null) &&
@@ -1217,6 +1224,64 @@ class WorkspaceController extends ChangeNotifier {
       fact: edit,
     );
     return _change(() => client.request(cmd));
+  }
+
+  /// A citation is a separate user action. Keep the unfinished draft and any
+  /// facts preselected for the ordinary composer out of the outgoing snapshot.
+  CitationSelection? citationFor(ChatSearch query, ChatSearchHit hit) {
+    if (!ready ||
+        selected == query.thread ||
+        selected != book.thread ||
+        !book.supportsSearch ||
+        query.thread != hit.thread ||
+        query.source == 0 ||
+        hit.message.sequence != query.source ||
+        hit.citationStamp.length != 32 ||
+        hit.citationText.isEmpty ||
+        goalActive ||
+        review != null ||
+        generating) {
+      return null;
+    }
+    final selection = CitationSelection(
+      source: query.deepCopy(),
+      stamp: hit.citationStamp,
+    );
+    if (group != null && canEditGroup && canPostGroup) {
+      selection.revision = group!.revision;
+    } else if (isRemote && remoteQueueable && remoteAgent != null) {
+      selection.remote = remoteAgent!.deepCopy();
+    } else if (agent != null && privateFacts != null) {
+      selection.revision = agent!.revision;
+      selection.recipient = privateFacts!.recipient.binding;
+    } else {
+      return null;
+    }
+    return selection;
+  }
+
+  Future<bool> sendCitation(
+    String thread,
+    ChatSearchHit hit,
+    CitationSelection displayed,
+    String id,
+    void Function(Object) onFailure,
+  ) async {
+    if (selected != thread || citationFor(displayed.source, hit) != displayed) {
+      onFailure(const ChatFailure('接收范围已变化，请重新预览。'));
+      return false;
+    }
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SEND_CITATION,
+          thread: thread,
+          citation: displayed,
+        ),
+        id: id,
+      ),
+      onFailure: onFailure,
+    );
   }
 
   Future<bool> send(String text, {String target = ''}) async {

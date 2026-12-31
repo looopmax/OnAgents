@@ -61,6 +61,11 @@ class ConversationClient {
               !seen.add(m.sequence) ||
               m.state != ChatState.POSTED ||
               m.text.isEmpty ||
+              ((hit.citationStamp.isNotEmpty || hit.citationText.isNotEmpty) &&
+                  (!original ||
+                      hit.citationStamp.length != 32 ||
+                      hit.citationText.isEmpty ||
+                      hit.citationText.runes.length > 640)) ||
               !RegExp(
                 r'^(agent|remote|group)/[A-Za-z0-9_-]{1,64}$',
               ).hasMatch(hit.thread) ||

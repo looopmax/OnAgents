@@ -996,6 +996,18 @@ impl Host {
                 return Err("当前模型或参数范围已更改，请重新选择推理参数。".into());
             }
         }
+        if op.action() == ConversationAction::SendCitation && op.thread.starts_with("agent/") {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            let selection = op.citation.as_ref().ok_or("请先核对引用内容。")?;
+            let agent = self
+                .chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .private_agent(&op.owner, &op.thread)?;
+            if self.recipient_for(&self.chat_provider(&agent)).binding != selection.recipient {
+                return Err("模型接收方已变更，请重新预览引用。".into());
+            }
+        }
         if let Some(selection) = &op.fact_selection {
             self.refresh_provider(file_stamp(&self.provider_path));
             let agent = self
@@ -1065,19 +1077,20 @@ impl Host {
             self.cancel_run().await;
         } else if !handled {
             let available = self.running.is_none() && self.installing.is_none();
-            let directory = if op.thread.starts_with("group/")
-                && matches!(
-                    op.action(),
-                    ConversationAction::SaveGroup
-                        | ConversationAction::SetGroupMemory
-                        | ConversationAction::TransferGroup
-                        | ConversationAction::SendChat
-                        | ConversationAction::StartGoal
-                        | ConversationAction::ReviseGoal
-                        | ConversationAction::AcceptGoal
-                        | ConversationAction::StopGoal
-                        | ConversationAction::AdjustGoal
-                ) {
+            let directory = if op.action() == ConversationAction::SendCitation
+                || op.thread.starts_with("group/")
+                    && matches!(
+                        op.action(),
+                        ConversationAction::SaveGroup
+                            | ConversationAction::SetGroupMemory
+                            | ConversationAction::TransferGroup
+                            | ConversationAction::SendChat
+                            | ConversationAction::StartGoal
+                            | ConversationAction::ReviseGoal
+                            | ConversationAction::AcceptGoal
+                            | ConversationAction::StopGoal
+                            | ConversationAction::AdjustGoal
+                    ) {
                 self.next_chat_check = Instant::now();
                 self.group_directory()?
             } else {

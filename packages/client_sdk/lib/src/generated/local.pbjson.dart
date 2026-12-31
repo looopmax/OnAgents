@@ -414,6 +414,7 @@ const ConversationAction$json = {
     {'1': 'REMOVE_FACT', '2': 23},
     {'1': 'SEARCH_CHAT', '2': 24},
     {'1': 'SET_GROUP_MEMORY', '2': 140},
+    {'1': 'SEND_CITATION', '2': 141},
   ],
 };
 
@@ -428,7 +429,7 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxASEhUKEUNIRUNLX1RBU0tfQ09QSUVTEB'
     'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQSDwoLU09VUkNFX0ZBQ1QQFRINCglTQVZFX0ZBQ1QQ'
     'FhIPCgtSRU1PVkVfRkFDVBAXEg8KC1NFQVJDSF9DSEFUEBgSFQoQU0VUX0dST1VQX01FTU9SWR'
-    'CMAQ==');
+    'CMARISCg1TRU5EX0NJVEFUSU9OEI0B');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -498,6 +499,22 @@ const FactKind$json = {
 final $typed_data.Uint8List factKindDescriptor = $convert.base64Decode(
     'CghGYWN0S2luZBINCglGQUNUX05PVEUQABITCg9GQUNUX1BSRUZFUkVOQ0UQARIRCg1GQUNUX0'
     'RFQ0lTSU9OEAISDQoJRkFDVF9UT0RPEAM=');
+
+@$core.Deprecated('Use citationStateDescriptor instead')
+const CitationState$json = {
+  '1': 'CitationState',
+  '2': [
+    {'1': 'NOT_CITED', '2': 0},
+    {'1': 'CITED_SNAPSHOT', '2': 1},
+    {'1': 'CITED_CHANGED', '2': 2},
+    {'1': 'CITED_DELETED', '2': 3},
+  ],
+};
+
+/// Descriptor for `CitationState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List citationStateDescriptor = $convert.base64Decode(
+    'Cg1DaXRhdGlvblN0YXRlEg0KCU5PVF9DSVRFRBAAEhIKDkNJVEVEX1NOQVBTSE9UEAESEQoNQ0'
+    'lURURfQ0hBTkdFRBACEhEKDUNJVEVEX0RFTEVURUQQAw==');
 
 @$core.Deprecated('Use goalStateDescriptor instead')
 const GoalState$json = {
@@ -2386,6 +2403,14 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.GroupMemory',
       '10': 'groupMemory'
     },
+    {
+      '1': 'citation',
+      '3': 141,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.CitationSelection',
+      '10': 'citation'
+    },
   ],
   '8': [
     {'1': '_visible_through'},
@@ -2417,8 +2442,9 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'dGlvbhgaIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RTZWxlY3Rpb25SDWZhY3RTZWxlY3'
     'Rpb24SNQoGc2VhcmNoGBsgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFIGc2Vh'
     'cmNoEh8KC2VkaXRfdHVuaW5nGBwgASgIUgplZGl0VHVuaW5nEkIKDGdyb3VwX21lbW9yeRiMAS'
-    'ABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Hcm91cE1lbW9yeVILZ3JvdXBNZW1vcnlCEgoQX3Zp'
-    'c2libGVfdGhyb3VnaA==');
+    'ABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Hcm91cE1lbW9yeVILZ3JvdXBNZW1vcnkSQQoIY2l0'
+    'YXRpb24YjQEgASgLMiQub25hZ2VudHMubG9jYWwudjMuQ2l0YXRpb25TZWxlY3Rpb25SCGNpdG'
+    'F0aW9uQhIKEF92aXNpYmxlX3Rocm91Z2g=');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -2603,6 +2629,14 @@ const ChatMessage$json = {
     {'1': 'target', '3': 8, '4': 1, '5': 9, '10': 'target'},
     {'1': 'result_goal_id', '3': 9, '4': 1, '5': 9, '10': 'resultGoalId'},
     {'1': 'result_version', '3': 10, '4': 1, '5': 13, '10': 'resultVersion'},
+    {
+      '1': 'citation_state',
+      '3': 141,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.CitationState',
+      '10': 'citationState'
+    },
   ],
 };
 
@@ -2613,7 +2647,41 @@ final $typed_data.Uint8List chatMessageDescriptor = $convert.base64Decode(
     'EhYKBmF2YXRhchgFIAEoDVIGYXZhdGFyEhIKBHRleHQYBiABKAlSBHRleHQSMgoFc3RhdGUYBy'
     'ABKA4yHC5vbmFnZW50cy5sb2NhbC52My5DaGF0U3RhdGVSBXN0YXRlEhYKBnRhcmdldBgIIAEo'
     'CVIGdGFyZ2V0EiQKDnJlc3VsdF9nb2FsX2lkGAkgASgJUgxyZXN1bHRHb2FsSWQSJQoOcmVzdW'
-    'x0X3ZlcnNpb24YCiABKA1SDXJlc3VsdFZlcnNpb24=');
+    'x0X3ZlcnNpb24YCiABKA1SDXJlc3VsdFZlcnNpb24SSAoOY2l0YXRpb25fc3RhdGUYjQEgASgO'
+    'MiAub25hZ2VudHMubG9jYWwudjMuQ2l0YXRpb25TdGF0ZVINY2l0YXRpb25TdGF0ZQ==');
+
+@$core.Deprecated('Use citationSelectionDescriptor instead')
+const CitationSelection$json = {
+  '1': 'CitationSelection',
+  '2': [
+    {
+      '1': 'source',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ChatSearch',
+      '10': 'source'
+    },
+    {'1': 'stamp', '3': 2, '4': 1, '5': 12, '10': 'stamp'},
+    {'1': 'revision', '3': 3, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'recipient', '3': 4, '4': 1, '5': 9, '10': 'recipient'},
+    {
+      '1': 'remote',
+      '3': 5,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountAgent',
+      '10': 'remote'
+    },
+  ],
+};
+
+/// Descriptor for `CitationSelection`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List citationSelectionDescriptor = $convert.base64Decode(
+    'ChFDaXRhdGlvblNlbGVjdGlvbhI1CgZzb3VyY2UYASABKAsyHS5vbmFnZW50cy5sb2NhbC52My'
+    '5DaGF0U2VhcmNoUgZzb3VyY2USFAoFc3RhbXAYAiABKAxSBXN0YW1wEhoKCHJldmlzaW9uGAMg'
+    'ASgNUghyZXZpc2lvbhIcCglyZWNpcGllbnQYBCABKAlSCXJlY2lwaWVudBI3CgZyZW1vdGUYBS'
+    'ABKAsyHy5vbmFnZW50cy5sb2NhbC52My5BY2NvdW50QWdlbnRSBnJlbW90ZQ==');
 
 @$core.Deprecated('Use chatSearchDescriptor instead')
 const ChatSearch$json = {
@@ -2659,6 +2727,8 @@ const ChatSearchHit$json = {
     },
     {'1': 'related', '3': 5, '4': 1, '5': 8, '10': 'related'},
     {'1': 'truncated', '3': 6, '4': 1, '5': 8, '10': 'truncated'},
+    {'1': 'citation_stamp', '3': 141, '4': 1, '5': 12, '10': 'citationStamp'},
+    {'1': 'citation_text', '3': 142, '4': 1, '5': 9, '10': 'citationText'},
   ],
 };
 
@@ -2667,7 +2737,9 @@ final $typed_data.Uint8List chatSearchHitDescriptor = $convert.base64Decode(
     'Cg1DaGF0U2VhcmNoSGl0EhYKBnRocmVhZBgBIAEoCVIGdGhyZWFkEhQKBXRpdGxlGAIgASgJUg'
     'V0aXRsZRIbCglkZXZpY2VfaWQYAyABKAlSCGRldmljZUlkEjgKB21lc3NhZ2UYBCABKAsyHi5v'
     'bmFnZW50cy5sb2NhbC52My5DaGF0TWVzc2FnZVIHbWVzc2FnZRIYCgdyZWxhdGVkGAUgASgIUg'
-    'dyZWxhdGVkEhwKCXRydW5jYXRlZBgGIAEoCFIJdHJ1bmNhdGVk');
+    'dyZWxhdGVkEhwKCXRydW5jYXRlZBgGIAEoCFIJdHJ1bmNhdGVkEiYKDmNpdGF0aW9uX3N0YW1w'
+    'GI0BIAEoDFINY2l0YXRpb25TdGFtcBIkCg1jaXRhdGlvbl90ZXh0GI4BIAEoCVIMY2l0YXRpb2'
+    '5UZXh0');
 
 @$core.Deprecated('Use chatSearchResultsDescriptor instead')
 const ChatSearchResults$json = {
