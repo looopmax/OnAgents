@@ -5,23 +5,44 @@ import 'package:lucide_icons/lucide_icons.dart';
 export 'art.dart';
 export 'landscape.dart';
 
-const ink = Color(0xff1b2926);
-const body = Color(0xff33423e);
-const subtle = Color(0xff61716b);
-const muted = Color(0xff687872);
-const line = Color(0xffe5e9e5);
-const surface = Color(0xfff5f7f3);
-const paper = Color(0xfffcfcf9);
-const sidebar = Color(0xff163a33);
-const navText = Color(0xffe5f2eb);
-const navSecondary = Color(0xffa6c4b8);
+bool _darkDesign = false;
+void setDesignDarkMode(bool value) => _darkDesign = value;
+
+const _lightInk = Color(0xff1b2926);
+const _lightBody = Color(0xff33423e);
+const _lightSubtle = Color(0xff61716b);
+const _lightMuted = Color(0xff687872);
+const _lightLine = Color(0xffe5e9e5);
+const _lightSurface = Color(0xfff5f7f3);
+const _lightPaper = Color(0xfffcfcf9);
+const _lightSidebar = Color(0xff163a33);
+const _lightNavText = Color(0xffe5f2eb);
+const _lightNavSecondary = Color(0xffa6c4b8);
 const gold = Color(0xffffbc67);
-const accent = Color(0xff17614c);
-const forest = Color(0xff124f40);
-const tint = Color(0xffe4f1e8);
-const teal = Color(0xff1a805f);
-const amber = Color(0xffa04c0e);
-const danger = Color(0xffb63a39);
+const _lightAccent = Color(0xff17614c);
+const _lightForest = Color(0xff124f40);
+const _lightTint = Color(0xffe4f1e8);
+const _lightTeal = Color(0xff1a805f);
+const _lightAmber = Color(0xffa04c0e);
+const _lightDanger = Color(0xffb63a39);
+
+Color get ink => _darkDesign ? const Color(0xffe6eee9) : _lightInk;
+Color get body => _darkDesign ? const Color(0xffc7d4cd) : _lightBody;
+Color get subtle => _darkDesign ? const Color(0xffb0c1b8) : _lightSubtle;
+Color get muted => _darkDesign ? const Color(0xffadbbb4) : _lightMuted;
+Color get line => _darkDesign ? const Color(0xff3b4b42) : _lightLine;
+Color get surface => _darkDesign ? const Color(0xff1b2821) : _lightSurface;
+Color get paper => _darkDesign ? const Color(0xff141d18) : _lightPaper;
+Color get sidebar => _darkDesign ? const Color(0xff102d23) : _lightSidebar;
+Color get navText => _darkDesign ? const Color(0xffe3f1e7) : _lightNavText;
+Color get navSecondary =>
+    _darkDesign ? const Color(0xffabd0ba) : _lightNavSecondary;
+Color get accent => _darkDesign ? const Color(0xff75cba0) : _lightAccent;
+Color get forest => _darkDesign ? const Color(0xffa5d4b9) : _lightForest;
+Color get tint => _darkDesign ? const Color(0xff263b2e) : _lightTint;
+Color get teal => _darkDesign ? const Color(0xff83d5ae) : _lightTeal;
+Color get amber => _darkDesign ? const Color(0xffffc279) : _lightAmber;
+Color get danger => _darkDesign ? const Color(0xffff8b82) : _lightDanger;
 // Prefer the bundled web font and its system counterpart on Linux.
 String? get _primaryFont =>
     kIsWeb || defaultTargetPlatform == TargetPlatform.linux
@@ -39,7 +60,7 @@ const _fallback = [
 
 TextStyle type(
   double size, {
-  Color color = ink,
+  Color? color,
   FontWeight weight = FontWeight.w400,
   double height = 1.45,
 }) => TextStyle(
@@ -47,86 +68,112 @@ TextStyle type(
   fontFamilyFallback: _fallback,
   fontSize: size,
   fontWeight: weight,
-  color: color,
+  color: _adaptTextColor(color ?? _lightInk),
   height: height,
 );
 
-ThemeData buildTheme() {
+Color _adaptTextColor(Color color) {
+  if (!_darkDesign) return color;
+  if (color == _lightInk) return ink;
+  if (color == _lightBody) return body;
+  if (color == _lightSubtle) return subtle;
+  if (color == _lightMuted) return muted;
+  if (color == _lightForest) return forest;
+  if (color == _lightAccent) return accent;
+  if (color == _lightTeal) return teal;
+  if (color == _lightAmber) return amber;
+  if (color == _lightDanger) return danger;
+  return color;
+}
+
+ThemeData buildTheme({bool dark = false}) {
+  final foreground = dark ? const Color(0xffe6eee9) : _lightInk;
+  final secondaryText = dark ? const Color(0xffb5c4bd) : _lightSubtle;
+  final background = dark ? const Color(0xff101815) : Colors.white;
+  final panel = dark ? const Color(0xff18221e) : Colors.white;
+  final outline = dark ? const Color(0xff3b4a43) : _lightLine;
+  final primary = dark ? const Color(0xff70c19c) : _lightAccent;
+  final primaryText = dark ? const Color(0xff10251b) : Colors.white;
   final base = ThemeData(
     useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: accent,
-      primary: accent,
-      secondary: forest,
-      secondaryContainer: tint,
-      onSecondaryContainer: forest,
+      seedColor: primary,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      primary: primary,
+      secondary: dark ? const Color(0xff83c9a9) : _lightForest,
+      secondaryContainer: dark ? const Color(0xff23392e) : _lightTint,
+      onSecondaryContainer: dark ? const Color(0xffd0eadb) : _lightForest,
       surfaceTint: Colors.transparent,
-      outline: const Color(0xffc8d4cd),
-      outlineVariant: line,
-      onPrimary: Colors.white,
-      surface: Colors.white,
-      onSurface: ink,
+      outline: dark ? const Color(0xff65776d) : const Color(0xffc8d4cd),
+      outlineVariant: outline,
+      onPrimary: primaryText,
+      surface: panel,
+      onSurface: foreground,
     ),
     fontFamily: _primaryFont,
     fontFamilyFallback: _fallback,
-    scaffoldBackgroundColor: Colors.white,
-    dividerColor: line,
+    scaffoldBackgroundColor: background,
+    dividerColor: outline,
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   return base.copyWith(
     visualDensity: VisualDensity.standard,
     splashFactory: InkRipple.splashFactory,
-    textSelectionTheme: const TextSelectionThemeData(
+    textSelectionTheme: TextSelectionThemeData(
       selectionColor: Color(0x403c8e67),
-      cursorColor: accent,
-      selectionHandleColor: accent,
+      cursorColor: primary,
+      selectionHandleColor: primary,
     ),
     chipTheme: base.chipTheme.copyWith(
-      side: const BorderSide(color: line),
-      selectedColor: tint,
+      side: BorderSide(color: outline),
+      selectedColor: dark ? const Color(0xff23392e) : _lightTint,
       shape: const StadiumBorder(),
-      labelStyle: type(13, weight: FontWeight.w600),
+      labelStyle: type(13, color: foreground, weight: FontWeight.w600),
     ),
-    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
-    dividerTheme: const DividerThemeData(color: line, space: 1, thickness: 1),
-    iconTheme: const IconThemeData(size: 20, color: subtle),
+    textTheme: base.textTheme.apply(
+      bodyColor: foreground,
+      displayColor: foreground,
+    ),
+    dividerTheme: DividerThemeData(color: outline, space: 1, thickness: 1),
+    iconTheme: IconThemeData(size: 20, color: secondaryText),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: subtle,
+        foregroundColor: secondaryText,
         shape: shape,
         minimumSize: const Size(36, 36),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      hintStyle: type(14, color: muted),
-      labelStyle: type(14, color: subtle),
+      hintStyle: type(14, color: secondaryText),
+      labelStyle: type(14, color: secondaryText),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: accent, width: 1.4),
+        borderSide: BorderSide(color: primary, width: 1.6),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: Colors.white,
+      color: panel,
       surfaceTintColor: Colors.transparent,
       shape: shape,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: shape,
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        textStyle: type(14, weight: FontWeight.w600),
+        backgroundColor: primary,
+        foregroundColor: primaryText,
+        textStyle: type(14, color: primaryText, weight: FontWeight.w600),
         minimumSize: const Size(60, 42),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
       ),
@@ -134,8 +181,8 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: shape,
-        foregroundColor: body,
-        side: const BorderSide(color: Color(0xffd9e1db)),
+        foregroundColor: dark ? const Color(0xffc7d4cd) : _lightBody,
+        side: BorderSide(color: Color(0xffd9e1db)),
         textStyle: type(14, weight: FontWeight.w500),
         minimumSize: const Size(60, 42),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
@@ -144,26 +191,26 @@ ThemeData buildTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         shape: shape,
-        foregroundColor: forest,
-        textStyle: type(14, weight: FontWeight.w600),
+        foregroundColor: dark ? const Color(0xffa5d4b9) : _lightForest,
+        textStyle: type(
+          14,
+          color: dark ? const Color(0xffa5d4b9) : _lightForest,
+          weight: FontWeight.w600,
+        ),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: shape,
-      backgroundColor: ink,
+      backgroundColor: dark ? const Color(0xffdce9e0) : _lightInk,
     ),
   );
 }
 
 class Label extends StatelessWidget {
-  const Label(
-    this.text, {
-    super.key,
-    this.fg = forest,
-    this.bg = tint,
-    this.dot = false,
-  });
+  Label(this.text, {super.key, Color? fg, Color? bg, this.dot = false})
+    : fg = fg ?? forest,
+      bg = bg ?? tint;
   final String text;
   final Color fg, bg;
   final bool dot;

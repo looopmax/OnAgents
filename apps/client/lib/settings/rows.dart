@@ -9,13 +9,13 @@ class SettingsBlock extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 33),
+    padding: const EdgeInsets.only(top: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 13),
+            padding: const EdgeInsets.only(bottom: 9),
             child: Row(
               children: [
                 Expanded(
@@ -25,10 +25,10 @@ class SettingsBlock extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(),
+          Divider(),
         ],
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(),
+          if (i > 0) Divider(),
           children[i],
         ],
       ],
@@ -45,11 +45,11 @@ class SettingsRow extends StatelessWidget {
     this.action,
     this.icon,
     this.control,
-    this.valueColor = subtle,
+    this.valueColor,
   });
   final String title, caption;
   final String? value;
-  final Color valueColor;
+  final Color? valueColor;
   final VoidCallback? action;
   final Widget? icon, control;
 
@@ -60,7 +60,7 @@ class SettingsRow extends StatelessWidget {
       children: [
         Text(title, style: type(15, weight: FontWeight.w600)),
         if (caption.isNotEmpty) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(caption, style: type(13, color: subtle, height: 1.6)),
         ],
       ],
@@ -74,14 +74,14 @@ class SettingsRow extends StatelessWidget {
               Flexible(
                 child: Text(
                   value!,
-                  style: type(14, color: valueColor),
+                  style: type(14, color: valueColor ?? subtle),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 2,
                 ),
               ),
             if (action != null) ...[
               const SizedBox(width: 9),
-              const Icon(LucideIcons.chevronRight, size: 16, color: muted),
+              Icon(LucideIcons.chevronRight, size: 16, color: muted),
             ],
           ],
         );
@@ -89,7 +89,7 @@ class SettingsRow extends StatelessWidget {
       onTap: action,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: LayoutBuilder(
           builder: (context, limits) {
             final stack =

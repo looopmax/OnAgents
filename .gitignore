@@ -20,3 +20,7 @@ target/
 
 # Python build tools
 __pycache__/
+
+# Local offline copies generated from docs/todo.html and docs/progress.html
+/OnAgents-Next.html
+/OnAgents-Progress.html

@@ -238,7 +238,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 padding,
                                 16,
                                 padding,
-                                20,
+                                16,
                               ),
                               itemCount: rows.length + 1,
                               itemBuilder: (context, i) {
@@ -281,7 +281,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                         if (showDate)
                                           Padding(
                                             padding: const EdgeInsets.only(
-                                              bottom: 18,
+                                              bottom: 12,
                                             ),
                                             child: Text(
                                               DateUtils.isSameDay(
@@ -318,7 +318,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                           backgroundColor: forest,
                                           foregroundColor: Colors.white,
                                         ),
-                                        icon: const Icon(
+                                        icon: Icon(
                                           LucideIcons.arrowDown,
                                           size: 16,
                                         ),
@@ -343,7 +343,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     padding,
                     4,
                     padding,
-                    tight ? 6 : 23,
+                    tight ? 6 : 16,
                   ),
                   child: _composer(compact, tight),
                 ),
@@ -361,24 +361,24 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     final group = state.group;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (a != null)
-              Avatar(a.member.avatar, size: 73)
+              Avatar(a.member.avatar, size: 64)
             else if (remote != null)
-              Avatar(remote.avatar, size: 73)
+              Avatar(remote.avatar, size: 64)
             else if (group != null)
               AvatarStack([
                 for (final id in group.agentIds.take(3))
                   state.findAgent(id)?.member.avatar ?? 0,
               ], size: 52),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               a?.member.name ?? remote?.name ?? group?.name ?? '',
               textAlign: TextAlign.center,
-              style: type(22, weight: FontWeight.w700),
+              style: type(20, weight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
             Text(
@@ -437,7 +437,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
         ? m.avatar
         : author?.member.avatar ?? m.avatar;
     return Padding(
-      padding: EdgeInsets.only(bottom: state.prefs.compact ? 12 : 23),
+      padding: EdgeInsets.only(bottom: state.prefs.compact ? 10 : 18),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
@@ -476,8 +476,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                       ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
                       : EdgeInsets.zero,
                   decoration: me
-                      ? const BoxDecoration(
-                          color: Color(0xffe7f3e9),
+                      ? BoxDecoration(
+                          color: tint,
                           borderRadius: BorderRadius.only(
                             topLeft: Radius.circular(16),
                             topRight: Radius.circular(4),
@@ -503,7 +503,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                     if (to != null)
                                       TextSpan(
                                         text: '@${to.member.name}  ',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color: forest,
                                         ),
@@ -536,7 +536,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     m.resultGoalId.isNotEmpty &&
                     m.resultVersion > 0)
                   TextButton.icon(
-                    icon: const Icon(LucideIcons.fileText, size: 15),
+                    icon: Icon(LucideIcons.fileText, size: 15),
                     onPressed: () => _openResult(m),
                     label: Text('查看第 ${m.resultVersion} 版成果'),
                   ),
@@ -560,7 +560,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     !m.author.startsWith('remote/'))
                   TextButton.icon(
                     onPressed: widget.models,
-                    icon: const Icon(LucideIcons.cpu, size: 15),
+                    icon: Icon(LucideIcons.cpu, size: 15),
                     label: const Text('检查模型'),
                   ),
               ],
@@ -587,7 +587,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
       spans.add(
         TextSpan(
           text: match.group(1),
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       );
       start = match.end;
@@ -718,7 +718,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
           ),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(17),
             border: Border.all(color: const Color(0xffccdad0)),
             boxShadow: const [
@@ -827,7 +827,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                             if (compact)
                               IconButton(
                                 tooltip: '提交目标',
-                                icon: const Icon(LucideIcons.flag, size: 17),
+                                icon: Icon(LucideIcons.flag, size: 17),
                                 onPressed: state.canStartGoal
                                     ? () => editGoal(context, state)
                                     : null,
@@ -837,7 +837,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 onPressed: state.canStartGoal
                                     ? () => editGoal(context, state)
                                     : null,
-                                icon: const Icon(LucideIcons.flag, size: 15),
+                                icon: Icon(LucideIcons.flag, size: 15),
                                 label: const Text('提交目标'),
                               ),
                           ],
@@ -859,19 +859,19 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                         !state.isGroupGuest &&
                         !state.goalActive)
                       IconButton.filled(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         onPressed: state.ready ? state.cancel : null,
                         tooltip: '停止生成',
-                        icon: const Icon(LucideIcons.square, size: 16),
+                        icon: Icon(LucideIcons.square, size: 16),
                       )
                     else
                       IconButton.filled(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         onPressed: draft.text.trim().isEmpty || !_canSend
                             ? null
                             : _send,
                         tooltip: '发送消息',
-                        icon: const Icon(LucideIcons.arrowUp, size: 21),
+                        icon: Icon(LucideIcons.arrowUp, size: 21),
                       ),
                   ],
                 ),

@@ -33,7 +33,7 @@ class LoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     body: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
@@ -176,7 +176,7 @@ class LoginPage extends StatelessWidget {
                 _ => '正在恢复登录',
               },
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -211,7 +211,7 @@ class LoginPage extends StatelessWidget {
             child: const Text('查看诊断报告'),
           ),
         const SizedBox(height: 35),
-        const Divider(),
+        Divider(),
         const SizedBox(height: 18),
         Builder(
           builder: (context) {

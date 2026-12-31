@@ -52,7 +52,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         IconButton(
           tooltip: action,
           onPressed: add,
-          icon: const Icon(LucideIcons.plus, color: navText, size: 18),
+          icon: Icon(LucideIcons.plus, color: navText, size: 18),
         ),
       ],
     ),
@@ -71,7 +71,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
-        color: selected ? const Color(0xffe0f2de) : Colors.transparent,
+        color: selected ? tint : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: key,
@@ -139,10 +139,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
           child: Tooltip(
             message: '同账号目录',
             child: Container(
-              decoration: const BoxDecoration(
-                color: sidebar,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: sidebar, shape: BoxShape.circle),
               padding: const EdgeInsets.all(2),
               child: Icon(LucideIcons.cloud, size: 11, color: navSecondary),
             ),
@@ -171,7 +168,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         : const Color(0xffb8c9c6);
     final open = !collapsed.contains(id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         children: [
           Row(
@@ -288,11 +285,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     padding: EdgeInsets.zero,
                     tooltip: '在本机添加智能体',
                     onPressed: state.ready ? widget.createAgent : null,
-                    icon: const Icon(
-                      LucideIcons.plus,
-                      size: 15,
-                      color: navSecondary,
-                    ),
+                    icon: Icon(LucideIcons.plus, size: 15, color: navSecondary),
                   ),
                 )
               else
@@ -303,7 +296,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
             Container(
               margin: const EdgeInsets.only(left: 13),
               padding: const EdgeInsets.only(left: 12),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(left: BorderSide(color: Color(0x30ffffff))),
               ),
               child: Column(
@@ -366,7 +359,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 18, 21),
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
               child: Row(
                 children: [
                   const Brand(size: 32, onDark: true),
@@ -375,7 +368,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     child: Text(
                       'OnAgents',
                       style: type(
-                        22,
+                        20,
                         color: Colors.white,
                         weight: FontWeight.w700,
                       ).copyWith(letterSpacing: -.7),
@@ -387,11 +380,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     IconButton(
                       key: const ValueKey('open-chat-search'),
                       tooltip: '搜索聊天记录',
-                      icon: const Icon(
-                        LucideIcons.search,
-                        size: 19,
-                        color: navText,
-                      ),
+                      icon: Icon(LucideIcons.search, size: 19, color: navText),
                       onPressed: !state.online
                           ? null
                           : () async {
@@ -475,7 +464,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
               child: Divider(color: Color(0x33ffffff)),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 11, 12, 12),
+              padding: const EdgeInsets.fromLTRB(12, 7, 10, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -512,11 +501,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     key: const ValueKey('settings'),
                     onPressed: widget.openSettings,
                     style: TextButton.styleFrom(foregroundColor: navText),
-                    icon: const Icon(
-                      LucideIcons.settings,
-                      size: 18,
-                      color: navText,
-                    ),
+                    icon: Icon(LucideIcons.settings, size: 18, color: navText),
                     label: const Text('设置'),
                   ),
                 ],

@@ -164,10 +164,10 @@ class TeamTimeline extends StatelessWidget {
     final heading = isDraft ? '小组交流 · v${draft!.version}' : '小组交流';
     return Card(
       margin: EdgeInsets.zero,
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: line),
+        side: BorderSide(color: line),
         borderRadius: BorderRadius.circular(15),
       ),
       clipBehavior: Clip.antiAlias,

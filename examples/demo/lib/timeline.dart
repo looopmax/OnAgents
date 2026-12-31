@@ -411,7 +411,7 @@ class _ReportTile extends StatelessWidget {
         container: true,
         child: Material(
           color: paper,
-          shape: const RoundedRectangleBorder(
+          shape: RoundedRectangleBorder(
             borderRadius: radius,
             side: BorderSide(color: line),
           ),
@@ -431,11 +431,7 @@ class _ReportTile extends StatelessWidget {
                       color: tint,
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: const Icon(
-                      LucideIcons.fileText,
-                      color: forest,
-                      size: 23,
-                    ),
+                    child: Icon(LucideIcons.fileText, color: forest, size: 23),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -457,7 +453,7 @@ class _ReportTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(LucideIcons.arrowUpRight, size: 19, color: accent),
+                  Icon(LucideIcons.arrowUpRight, size: 19, color: accent),
                 ],
               ),
             ),
@@ -620,7 +616,7 @@ class _ComposerState extends State<Composer> {
                               IconButton(
                                 tooltip: '发起任务',
                                 onPressed: start,
-                                icon: const Icon(
+                                icon: Icon(
                                   LucideIcons.listPlus,
                                   size: 20,
                                   color: accent,

@@ -3,6 +3,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../appearance.dart';
 import '../collaboration/agents.dart';
 import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
@@ -143,7 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
           child: Scaffold(
-            backgroundColor: const Color(0xfff7f8f7),
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: SafeArea(
               child: Row(
                 children: [
@@ -158,8 +159,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     Expanded(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: const Color(0xffe9ebe9)),
+                          color: Theme.of(context).colorScheme.surface,
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                          ),
                           borderRadius: compact
                               ? null
                               : const BorderRadius.horizontal(
@@ -175,10 +178,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 child: TextButton.icon(
                                   onPressed: () =>
                                       setState(() => showDetail = false),
-                                  icon: const Icon(
-                                    LucideIcons.arrowLeft,
-                                    size: 17,
-                                  ),
+                                  icon: Icon(LucideIcons.arrowLeft, size: 17),
                                   label: const Text('设置'),
                                 ),
                               ),
@@ -186,10 +186,10 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: SingleChildScrollView(
                                 key: ValueKey(section),
                                 padding: EdgeInsets.fromLTRB(
-                                  compact ? 21 : 50,
-                                  compact ? 16 : 68,
-                                  compact ? 21 : 50,
-                                  50,
+                                  compact ? 18 : 44,
+                                  compact ? 12 : 48,
+                                  compact ? 18 : 44,
+                                  28,
                                 ),
                                 child: Center(
                                   child: ConstrainedBox(
@@ -203,11 +203,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                         Text(
                                           section.title,
                                           style: type(
-                                            26,
+                                            24,
                                             weight: FontWeight.w700,
                                           ),
                                         ),
-                                        const SizedBox(height: 6),
+                                        const SizedBox(height: 4),
                                         Text(
                                           section.caption,
                                           style: type(14, color: subtle),
@@ -242,19 +242,19 @@ class _SettingsPageState extends State<SettingsPage> {
         )
         .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 21, 12, 20),
+      padding: const EdgeInsets.fromLTRB(12, 15, 12, 14),
       children: [
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             key: const ValueKey('settings-back'),
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(LucideIcons.arrowLeft, size: 17),
+            icon: Icon(LucideIcons.arrowLeft, size: 17),
             style: TextButton.styleFrom(foregroundColor: ink),
             label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
           ),
         ),
-        const SizedBox(height: 13),
+        const SizedBox(height: 8),
         TextField(
           controller: search,
           onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
@@ -264,7 +264,7 @@ class _SettingsPageState extends State<SettingsPage> {
           style: type(14),
           decoration: InputDecoration(
             hintText: '搜索设置',
-            prefixIcon: const Icon(LucideIcons.search, size: 16),
+            prefixIcon: Icon(LucideIcons.search, size: 16),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 10,
@@ -278,7 +278,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? null
                 : IconButton(
                     tooltip: '清空搜索',
-                    icon: const Icon(LucideIcons.x, size: 16),
+                    icon: Icon(LucideIcons.x, size: 16),
                     onPressed: () {
                       search.clear();
                       setState(() => query = '');
@@ -286,11 +286,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: Color(0xffdcdfdc)),
+              borderSide: BorderSide(color: Color(0xffdcdfdc)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: subtle),
+              borderSide: BorderSide(color: subtle),
             ),
           ),
         ),
@@ -322,7 +322,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _label(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(11, 20, 7, 7),
+    padding: const EdgeInsets.fromLTRB(11, 14, 7, 6),
     child: Text(
       label,
       style: type(13, color: muted, weight: FontWeight.w500),
@@ -336,7 +336,7 @@ class _SettingsPageState extends State<SettingsPage> {
     VoidCallback tap, {
     IconData? end,
   }) => Material(
-    color: active ? const Color(0xffe9ebe9) : Colors.transparent,
+    color: active ? tint : Colors.transparent,
     borderRadius: BorderRadius.circular(9),
     child: InkWell(
       borderRadius: BorderRadius.circular(9),
@@ -492,7 +492,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: _logout,
           style: TextButton.styleFrom(
             foregroundColor: danger,
-            backgroundColor: const Color(0xffffe9e6),
+            backgroundColor: Theme.of(context).colorScheme.errorContainer,
           ),
           child: const Text('退出'),
         ),
@@ -533,7 +533,7 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsRow(
               state.device,
               device?.platform ?? '本机',
-              icon: const Icon(LucideIcons.laptop),
+              icon: Icon(LucideIcons.laptop),
               value: '已登录',
               valueColor: teal,
             ),
@@ -564,6 +564,21 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.appearance:
         return [
+          SettingsBlock('外观模式', [
+            ListenableBuilder(
+              listenable: appAppearance,
+              builder: (context, _) => SettingsRow(
+                '颜色主题',
+                appAppearance.saved
+                    ? '跟随系统外观，或固定使用浅色、深色'
+                    : '已切换，本次设置暂未保存。请检查设备存储。',
+                control: ThemeModeSelector(
+                  value: appAppearance.mode,
+                  onChanged: appAppearance.setMode,
+                ),
+              ),
+            ),
+          ]),
           SettingsBlock('聊天和导航', [
             _toggle(
               '紧凑模式',
@@ -737,7 +752,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 '正在执行的工作会中断',
                 control: TextButton(
                   onPressed: session.sending ? null : _stop,
-                  child: const Text('停止', style: TextStyle(color: danger)),
+                  child: Text('停止', style: TextStyle(color: danger)),
                 ),
               )
             else

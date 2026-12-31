@@ -281,7 +281,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                               _header(phone),
                               if (state.error.isNotEmpty)
                                 Material(
-                                  color: const Color(0xfffff4e6),
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.errorContainer,
                                   child: Padding(
                                     padding: const EdgeInsets.only(left: 14),
                                     child: Row(
@@ -295,10 +297,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                                         IconButton(
                                           tooltip: '关闭提示',
                                           onPressed: state.clearError,
-                                          icon: const Icon(
-                                            LucideIcons.x,
-                                            size: 16,
-                                          ),
+                                          icon: Icon(LucideIcons.x, size: 16),
                                         ),
                                       ],
                                     ),
@@ -372,10 +371,13 @@ class _WorkspacePageState extends State<WorkspacePage>
     return LayoutBuilder(
       builder: (context, limits) {
         final compact = limits.maxWidth < 570;
+        final scaledHeader = 48 * MediaQuery.textScalerOf(context).scale(1) + 8;
         return Container(
-          height: phone ? 66 : 76,
+          height: (phone ? 60.0 : 68.0) > scaledHeader
+              ? (phone ? 60.0 : 68.0)
+              : scaledHeader,
           padding: EdgeInsets.symmetric(horizontal: phone ? 7 : 22),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: line)),
           ),
           child: Row(
@@ -383,7 +385,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               if (phone)
                 IconButton(
                   tooltip: '打开导航',
-                  icon: const Icon(LucideIcons.menu),
+                  icon: Icon(LucideIcons.menu),
                   onPressed: () => scaffold.currentState?.openDrawer(),
                 ),
               if (avatar != null)
@@ -418,7 +420,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 IconButton(
                   tooltip: '设备详情',
                   onPressed: () => _openDevices(context),
-                  icon: const Icon(LucideIcons.monitorSmartphone),
+                  icon: Icon(LucideIcons.monitorSmartphone),
                 )
               else if (state.isRemote) ...[
                 if (state.directoryReady &&
@@ -428,7 +430,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     tooltip: '发起群聊',
                     onPressed: () =>
                         groupPanel(initial: state.findAgent(state.selected)),
-                    icon: const Icon(LucideIcons.users),
+                    icon: Icon(LucideIcons.users),
                   ),
                 IconButton(
                   tooltip: '智能体设置',
@@ -446,12 +448,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                   IconButton(
                     tooltip: '发起群聊',
                     onPressed: () => groupPanel(initial: a),
-                    icon: const Icon(LucideIcons.users),
+                    icon: Icon(LucideIcons.users),
                   )
                 else
                   OutlinedButton.icon(
                     onPressed: () => groupPanel(initial: a),
-                    icon: const Icon(LucideIcons.users, size: 17),
+                    icon: Icon(LucideIcons.users, size: 17),
                     label: const Text('发起群聊'),
                   ),
                 const SizedBox(width: 6),
@@ -485,13 +487,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                   IconButton(
                     tooltip: '群组设置',
                     onPressed: () => groupPanel(group: g),
-                    icon: const Icon(LucideIcons.settings),
+                    icon: Icon(LucideIcons.settings),
                   ),
               ] else
                 IconButton(
                   tooltip: '设置',
                   onPressed: settings,
-                  icon: const Icon(LucideIcons.settings),
+                  icon: Icon(LucideIcons.settings),
                 ),
             ],
           ),
@@ -578,7 +580,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   },
                 ),
         ),
-        const Divider(),
+        Divider(),
         Padding(
           padding: const EdgeInsets.all(18),
           child: Wrap(

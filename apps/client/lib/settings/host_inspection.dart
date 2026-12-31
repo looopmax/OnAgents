@@ -225,7 +225,7 @@ class _HostInspectionState extends State<_HostInspection> {
       children: [
         Row(
           children: [
-            const Icon(LucideIcons.monitorSmartphone, size: 24, color: teal),
+            Icon(LucideIcons.monitorSmartphone, size: 24, color: teal),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -274,7 +274,7 @@ class _HostInspectionState extends State<_HostInspection> {
               onPressed: !connected || waiting || busy
                   ? null
                   : () => perform(InspectionAction.REQUEST_HOST_STATUS),
-              icon: const Icon(LucideIcons.refreshCw, size: 15),
+              icon: Icon(LucideIcons.refreshCw, size: 15),
               label: Text(
                 waiting
                     ? '查询中'
@@ -312,7 +312,7 @@ class _HostInspectionState extends State<_HostInspection> {
         ),
         if (canShare) ...[
           const SizedBox(height: 21),
-          const Divider(),
+          Divider(),
           const SizedBox(height: 16),
           Text('允许对方查看本机', style: type(14, weight: FontWeight.w700)),
           const SizedBox(height: 7),

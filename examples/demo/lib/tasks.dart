@@ -102,11 +102,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                 padding: EdgeInsets.fromLTRB(18, short ? 10 : 18, 18, 0),
                 child: Row(
                   children: [
-                    const Icon(
-                      LucideIcons.shieldCheck,
-                      color: accent,
-                      size: 21,
-                    ),
+                    Icon(LucideIcons.shieldCheck, color: accent, size: 21),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -114,7 +110,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                         style: type(16, weight: FontWeight.bold),
                       ),
                     ),
-                    const Label('只读'),
+                    Label('只读'),
                   ],
                 ),
               ),
@@ -353,7 +349,7 @@ class _ReportViewerState extends ConsumerState<ReportViewer> {
               if (latest)
                 TaskBadge(task)
               else
-                const Label('历史版本', fg: subtle, bg: surface),
+                Label('历史版本', fg: subtle, bg: surface),
             ],
           ),
           SizedBox(height: short ? 8 : 16),
@@ -776,7 +772,7 @@ class TaskPane extends ConsumerWidget {
                         ),
                         const SizedBox(width: 6),
                         if (a.id == lead.id)
-                          const Tooltip(
+                          Tooltip(
                             message: '负责人',
                             child: Icon(
                               LucideIcons.crown,
@@ -841,11 +837,7 @@ class _StepRow extends StatelessWidget {
                 height: 22,
                 child: Center(
                   child: complete
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: teal,
-                          size: 20,
-                        )
+                      ? Icon(Icons.check_circle_rounded, color: teal, size: 20)
                       : Container(
                           alignment: Alignment.center,
                           width: active ? 17 : 14,
@@ -857,7 +849,7 @@ class _StepRow extends StatelessWidget {
                               width: active ? 2 : 1.5,
                             ),
                           ),
-                          child: active ? const Dot(accent, size: 7) : null,
+                          child: active ? Dot(accent, size: 7) : null,
                         ),
                 ),
               ),

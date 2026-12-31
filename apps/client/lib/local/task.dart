@@ -282,7 +282,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                                       path.split('/').last,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    avatar: const Icon(
+                                    avatar: Icon(
                                       LucideIcons.fileText,
                                       size: 16,
                                     ),
@@ -300,7 +300,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                         children: [
                           TextButton.icon(
                             onPressed: files.length == 3 ? null : attach,
-                            icon: const Icon(LucideIcons.paperclip, size: 18),
+                            icon: Icon(LucideIcons.paperclip, size: 18),
                             label: Text(files.isEmpty ? '选择资料' : '继续添加'),
                           ),
                           ValueListenableBuilder(
@@ -496,7 +496,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 2),
                 child: Icon(LucideIcons.fileText, size: 17, color: accent),
               ),
@@ -537,7 +537,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           children: [
             Row(
               children: [
-                const Icon(LucideIcons.shieldCheck, color: accent),
+                Icon(LucideIcons.shieldCheck, color: accent),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
@@ -545,7 +545,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                     style: type(17, weight: FontWeight.w700),
                   ),
                 ),
-                const Label('只读'),
+                Label('只读'),
               ],
             ),
             const SizedBox(height: 10),
@@ -602,7 +602,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           expectedRecipient: recipient?.binding,
                         )
                       : null,
-                  icon: const Icon(LucideIcons.check, size: 17),
+                  icon: Icon(LucideIcons.check, size: 17),
                   label: const Text('允许本次'),
                 ),
               ],
@@ -667,7 +667,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           task.drafts[draft.version - 2],
                           draft,
                         ),
-                        icon: const Icon(LucideIcons.columns, size: 16),
+                        icon: Icon(LucideIcons.columns, size: 16),
                         label: const Text('对比上一版'),
                       ),
                     IconButton(
@@ -678,12 +678,12 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                         if (mounted) _notice(context, '已复制 v${draft.version}。');
                       },
                       tooltip: '复制正文',
-                      icon: const Icon(LucideIcons.copy, size: 18),
+                      icon: Icon(LucideIcons.copy, size: 18),
                     ),
                     IconButton(
                       onPressed: () => export(draft),
                       tooltip: '导出 Markdown',
-                      icon: const Icon(LucideIcons.download, size: 19),
+                      icon: Icon(LucideIcons.download, size: 19),
                     ),
                   ],
                 ),
@@ -705,7 +705,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             const SizedBox(height: 14),
             AgentReply(draft.text, style: type(16, color: body, height: 1.78)),
             const SizedBox(height: 22),
-            const Divider(),
+            Divider(),
             const SizedBox(height: 14),
             Text(
               '${dateLabel(draft.created)}  ·  输入 ${draft.inputTokens} / 输出 ${draft.outputTokens} token',
@@ -740,7 +740,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                     onPressed: enabled
                         ? () => session.submit(Operation.ACCEPT, target: task)
                         : null,
-                    icon: const Icon(LucideIcons.check, size: 17),
+                    icon: Icon(LucideIcons.check, size: 17),
                     label: Text('验收 v${draft.version}'),
                   ),
                 ],
@@ -874,7 +874,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       ExecutionDevice(task: task, session: session),
       ToolHistory(task, session.view?.session, time: dateLabel),
       const SizedBox(height: 18),
-      const Divider(),
+      Divider(),
       const SizedBox(height: 18),
       Text(
         '任务资料 · ${task.sources.length} 份',
@@ -898,7 +898,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           ),
         ),
       const SizedBox(height: 18),
-      const Divider(),
+      Divider(),
       const SizedBox(height: 18),
       Text('执行成员', style: type(14, weight: FontWeight.w600)),
       const SizedBox(height: 10),
@@ -966,7 +966,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           child: TextButton.icon(
                             onPressed: () =>
                                 panel<void>(context, '本机记录', _details()),
-                            icon: const Icon(LucideIcons.listChecks, size: 17),
+                            icon: Icon(LucideIcons.listChecks, size: 17),
                             label: Text('任务详情 · ${phaseLabel(stage)}'),
                           ),
                         ),
@@ -978,7 +978,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                             vertical: 14,
                             horizontal: 18,
                           ),
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: tint,
                             borderRadius: BorderRadius.only(
                               topLeft: Radius.circular(15),
@@ -1014,7 +1014,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           if (showCancel)
                             TextButton.icon(
                               onPressed: enabled ? cancel : null,
-                              icon: const Icon(LucideIcons.ban, size: 15),
+                              icon: Icon(LucideIcons.ban, size: 15),
                               label: const Text('取消任务'),
                             ),
                         ],
@@ -1091,7 +1091,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           if (wide)
             Container(
               width: 292,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: paper,
                 border: Border(left: BorderSide(color: line)),
               ),
