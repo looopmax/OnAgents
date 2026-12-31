@@ -269,6 +269,9 @@ impl ConversationStore {
         id: &str,
         kind: &str,
     ) -> Result<bool, String> {
+        if kind == attachments::ATTACHMENT_KIND {
+            return Ok(self.attachments.borrow_mut().acknowledge(owner, peer, id));
+        }
         self.conn
             .execute(
                 "DELETE FROM chat_outbox WHERE owner=? AND peer=? AND id=? AND kind=?",
@@ -279,6 +282,7 @@ impl ConversationStore {
     }
 
     pub fn wake_peer(&self, owner: &str, peer: &str) -> Result<(), String> {
+        self.attachments.borrow_mut().wake(owner, peer);
         self.conn
             .execute(
                 "UPDATE chat_outbox SET retry_at=0 WHERE owner=? AND peer=?",

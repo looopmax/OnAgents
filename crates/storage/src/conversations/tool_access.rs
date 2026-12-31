@@ -9,6 +9,9 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
            seq INTEGER PRIMARY KEY, scope TEXT NOT NULL, id TEXT NOT NULL UNIQUE,
            phase INTEGER NOT NULL, expires INTEGER NOT NULL, metadata BLOB NOT NULL);
         CREATE INDEX IF NOT EXISTS tool_scope ON tool_access(scope, seq);
+        CREATE TABLE IF NOT EXISTS tool_shares(
+           id TEXT PRIMARY KEY,receipt TEXT NOT NULL,peer TEXT NOT NULL,pin TEXT NOT NULL,
+           created INTEGER NOT NULL,expires INTEGER NOT NULL,withdrawn INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS tool_decisions(
            seq INTEGER PRIMARY KEY, id TEXT NOT NULL, phase INTEGER NOT NULL, created INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS tool_history ON tool_decisions(id,seq);"

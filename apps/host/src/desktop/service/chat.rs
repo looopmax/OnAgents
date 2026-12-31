@@ -155,6 +155,21 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::ATTACHMENT_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            self.prune_attachments();
+            self.chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .receive_attachment(owner, &roster, &from.id, body, true)?;
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
         if msg.kind == onagents_storage::HARNESS_KIND {
             if self.stopping()
                 || !SessionFile::load(&self.account_path)
@@ -298,6 +313,7 @@ impl Host {
             return Ok(());
         }
         self.next_chat_check = now + Duration::from_millis(750);
+        self.prune_attachments();
         if let Some(Worker::Incoming { job, .. }) = self.running.as_ref().map(|r| &r.worker) {
             let active = self
                 .account_user_key
@@ -338,7 +354,10 @@ impl Host {
         if resume_bound {
             store.poll_resume(owner, &directory, time)?;
         }
-        let outgoing = store.deliveries(owner, time)?;
+        let mut outgoing = store.deliveries(owner, time)?;
+        if resume_bound {
+            outgoing.extend(store.attachment_deliveries(owner, &roster));
+        }
         if roster.ready && self.bridge_sync.connected() {
             let links = self.links.as_ref().map_err(Clone::clone)?;
             for item in outgoing {

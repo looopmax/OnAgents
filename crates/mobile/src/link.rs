@@ -264,6 +264,9 @@ impl Controller {
                     let peer = &msg.from;
                     let body = &msg.body;
                     match msg.kind.as_str() {
+                        onagents_storage::ATTACHMENT_KIND => {
+                            store.receive_attachment(&self.owner, &view, peer, body, false)?;
+                        }
                         onagents_storage::HARNESS_KIND => {
                             store.receive_harnesses(&self.owner, &view, peer, body, None)?;
                         }
@@ -355,7 +358,9 @@ impl Controller {
             accepts_tasks: false,
             now: at.into(),
         };
-        for item in store.deliveries(&self.owner, at)? {
+        let mut deliveries = store.deliveries(&self.owner, at)?;
+        deliveries.extend(store.attachment_deliveries(&self.owner, &view));
+        for item in deliveries {
             if !account_message(&item.kind) || item.expires <= at {
                 continue;
             }

@@ -3,6 +3,7 @@
 mod bookmark;
 mod command;
 mod plan;
+mod share;
 mod web;
 
 use super::*;

@@ -6,6 +6,7 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+pub(crate) mod attachments;
 mod briefs;
 mod citations;
 pub mod device_name;
@@ -29,6 +30,7 @@ const INTERRUPTED: &str = "上次生成已中断，消息已保留。";
 
 pub struct ConversationStore {
     conn: Connection,
+    attachments: std::cell::RefCell<attachments::Exchange>,
     reviews: std::collections::HashMap<(String, String), briefs::Review>,
     _lease: Option<File>,
 }
@@ -322,6 +324,7 @@ impl ConversationStore {
         Ok(Self {
             conn,
             reviews: Default::default(),
+            attachments: Default::default(),
             _lease: lease,
         })
     }
