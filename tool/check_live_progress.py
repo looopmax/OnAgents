@@ -81,7 +81,17 @@ def check(browser, origin, screenshot):
         page.unroute("**/todo.html")
         page.unroute("**/status.json")
         page.goto(origin)
-        expect(page.locator(".evidence a")).to_have_count(4)
+        expect(page.locator(".evidence a")).to_have_count(5)
+        page.locator('.evidence a[href="/ship12-trial.html"]').click()
+        expect(page.locator("#welcome")).to_be_visible()
+        page.locator("#start").click()
+        expect(page.locator("#task-heading")).to_be_visible()
+        expect(page.locator("#handoff-count")).to_have_text("0")
+        page.locator("#handoff").click()
+        expect(page.locator("#handoff-count")).to_have_text("1")
+        page.locator("#undo-handoff").click()
+        expect(page.locator("#handoff-count")).to_have_text("0")
+        page.go_back()
         page.locator('.evidence a[href$="#stage-1"]').click()
         expect(page.locator("#stage-1")).to_be_visible()
         expect(page.locator("#stage-1 figure:visible img")).to_have_count(1)
@@ -108,7 +118,7 @@ def check(browser, origin, screenshot):
         expect(opened.value.locator("#stage")).to_have_value("1")
         opened.value.close()
         assert not errors, errors
-        print("PASS  four screen widths, chart, disconnect, snapshot, live checklist, local overrides and guide")
+        print("PASS  four screen widths, chart, disconnect, snapshot, live checklist, local overrides, trial and guide")
     finally:
         context.close()
 
