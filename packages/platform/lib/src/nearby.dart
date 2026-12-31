@@ -64,12 +64,17 @@ class NearbyMac {
       if (await _call(action, args)) return;
     } catch (_) {}
     if (!active || epoch != _epoch) return;
-    if (action == 'browse' || action == 'connect' || action == 'write') {
+    if (action == 'browse') {
+      // A rejected scan is not running. Restore the manual search action.
+      stop();
+    } else if (action == 'connect' || action == 'write') {
       // An explicit rejection must not re-dial the same cached endpoint on wake.
       _pin = null;
       _clear();
-      _notify('局域网暂不可用，消息仍可走实时通道。');
+    } else {
+      return;
     }
+    _notify('局域网暂不可用，消息仍可走实时通道。');
   }
 
   void browse() {

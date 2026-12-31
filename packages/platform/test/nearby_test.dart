@@ -6,6 +6,28 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/account_link.dart';
 
 void main() {
+  test(
+    'a rejected browse releases the scan and can be retried once by hand',
+    () async {
+      final calls = <String>[];
+      final local = NearbyMac((name, [arg]) async {
+        calls.add(name);
+        return name != 'browse' || calls.length > 1;
+      });
+      addTearDown(local.stop);
+      local.browse();
+      await Future<void>.delayed(Duration.zero);
+      expect(local.active, isFalse);
+      expect(local.status, contains('局域网暂不可用'));
+      expect(calls, ['browse', 'stop']);
+      local.browse();
+      await Future<void>.delayed(Duration.zero);
+      expect(local.active, isTrue);
+      expect(local.status, contains('正在查找'));
+      expect(calls, ['browse', 'stop', 'browse']);
+    },
+  );
+
   for (final action in ['browse', 'connect']) {
     test('late $action failure cannot discard the next Mac', () async {
       final old = Completer<bool>();
