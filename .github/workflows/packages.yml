@@ -120,3 +120,33 @@ jobs:
           path: dist/native/${{ matrix.target }}/
           if-no-files-found: error
           retention-days: 7
+
+  release:
+    name: Publish GitHub prerelease
+    needs: candidate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Wait for checks on this commit and publish all clients
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..120}; do
+            result=$(gh run list -w check.yml --branch main --event push --commit "$GITHUB_SHA" -L 1 \
+              --json conclusion --jq '.[0].conclusion // ""')
+            case "$result" in
+              success) bash scripts/publish-preview.sh "$GITHUB_RUN_ID" "$GITHUB_SHA"; exit 0 ;;
+              "") sleep 30 ;;
+              *) echo "::error::OnAgents checks ended with $result"; exit 1 ;;
+            esac
+          done
+          echo "::error::Timed out waiting for OnAgents checks"
+          exit 1
