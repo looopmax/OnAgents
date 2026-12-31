@@ -12,6 +12,7 @@ const snapshot = Bun.file(resolve(root, "docs/live-baseline.json"));
 const soak = Bun.file(resolve(root, "docs/host-soak.json"));
 const pages = new Map([
   ["/", "docs/live.html"],
+  ["/ship12-trial.html", "docs/ship12-trial.html"],
   ["/progress.html", "dist/OnAgents-Seven-Stages.html"],
 ]);
 const headers = {
