@@ -1,4 +1,4 @@
-use super::scoped::{ModeOfUse, Selection, IMAGE_MAX, TEXT_MAX};
+use super::scoped::{ModeOfUse, MutationError, Selection, IMAGE_MAX, TEXT_MAX};
 use super::{
     command, now, web, AccessKind, AccessPhase, AccessReceipt, Scope, ToolAccessCommand, INVALID,
 };
@@ -97,11 +97,51 @@ fn location<'a>(scope: &'a Scope, dir: &'a str) -> Result<&'a str, String> {
     Ok(dir)
 }
 
+pub(super) fn same_file_target(dir: &str, name: &str, prior_dir: &str, prior_name: &str) -> bool {
+    if dir != prior_dir {
+        let (Ok(a), Ok(b)) = (std::fs::metadata(dir), std::fs::metadata(prior_dir)) else {
+            return false;
+        };
+        if (a.dev(), a.ino()) != (b.dev(), b.ino()) {
+            return false;
+        }
+    }
+    if name == prior_name {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use core_foundation::{
+            base::{CFComparisonResult, TCFType},
+            string::*,
+        };
+        let Ok(path) = std::ffi::CString::new(dir) else {
+            return false;
+        };
+        // SAFETY: path is terminated and both owned CFStrings outlive the comparison.
+        // Use the selected volume's actual case policy, including for a now-absent target.
+        let sensitive = unsafe { libc::pathconf(path.as_ptr(), libc::_PC_CASE_SENSITIVE) };
+        let flags = if sensitive == 1 {
+            kCFCompareNonliteral
+        } else {
+            kCFCompareNonliteral | kCFCompareCaseInsensitive
+        };
+        let (a, b) = (CFString::new(name), CFString::new(prior_name));
+        unsafe {
+            CFStringCompare(a.as_concrete_TypeRef(), b.as_concrete_TypeRef(), flags)
+                == CFComparisonResult::EqualTo
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
 impl Plan {
     pub(super) fn prepare(
         scope: &Scope,
         cmd: &ToolAccessCommand,
         id: &str,
+        check_mutation: impl FnOnce(&str, &str) -> Result<(), String>,
     ) -> Result<(AccessReceipt, Self), String> {
         let kind = cmd.kind();
         if kind == AccessUnspecified
@@ -150,6 +190,9 @@ impl Plan {
             _ => ModeOfUse::Read,
         };
         let dir = location(scope, &cmd.directory)?;
+        if mode != ModeOfUse::Read {
+            check_mutation(dir, &cmd.target)?;
+        }
         let selection = Selection::prepare(dir, &cmd.target, mode)?;
         let previous = selection.bytes();
         let size = previous.unwrap_or_default();
@@ -187,7 +230,7 @@ impl Plan {
         matches!(self, Self::File(AccessWrite | AccessRemove, ..))
     }
 
-    pub(super) fn apply(&self, id: &str) -> Result<(), String> {
+    pub(super) fn apply(&self, id: &str) -> Result<(), MutationError> {
         let Self::File(_, selection, text) = self else {
             return Err(INVALID.into());
         };

@@ -51,10 +51,10 @@ Future<void> exerciseScopedTools(
       seconds: seconds,
     );
     check(
-      item.items.first.id == item.receipt && item.content.isEmpty,
+      item.items.any((r) => r.id == item.receipt) && item.content.isEmpty,
       'approval leaked content or mismatched receipt',
     );
-    return item.items.first;
+    return item.items.singleWhere((r) => r.id == item.receipt);
   }
 
   Future<AccessReceipt> finish(String id) async {
