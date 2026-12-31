@@ -234,6 +234,7 @@ flowchart LR
 [Mac 客户端和子进程](../apps/client/README.md#macos-桌面体验)共享 Linux 桌面执行路径。GitHub 浏览器跳转由系统打开，macOS 和 iOS 使用同一份 Swift 地址校验。工作区仍由一个进程写入。当用户目录过长时，两个 Unix 套接字改用 `$HOME/.onagents/host` 和 `$HOME/.onagents/sync`，数据库及进程锁保留原位。启动清理陈旧套接字时会拒绝普通文件和符号链接。
 
 - **本机已实测**　首次 Release 启动检查曾读到多个窗口。随后 6 次独立冷启动共 42 个采样点均为一个窗口，原断言未改，6 轮完整回归通过。重复打开、冻结与重开时独立 Host 保持同一任务。资料审批拒绝后模型调用为零，重复批准只执行一次。应用沙箱拒绝未选择的外部文件，允许容器内的受控样本。
+- **离线模型**　[单机双 Host 验证](bound04-local-check.md)在禁止外连的网络沙箱中跑通配对、批准、Qwen 私有草稿和分享。两台实体 Mac 的局域网验收另行记录。
 - **历史 Linux 验证**　曾在 Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 交叉检查 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`，并在 Linux 实测 IPC、Flutter 与 Swift 队列。该命令及结果是历史证据，不等同本机 Xcode 构建或原生运行。
 - **本机模拟打包**　`python3 tool/test_macos_build.py` 曾在临时目录以替代工具检查脚本分支与工程格式；此结果不代表真实 Xcode/codesign 流程。
 - **尚需验证**　两台实体 Mac 的正式账号联测、通过系统文件选择器授权容器外文件、硬件睡眠恢复、Intel 运行、Developer ID 分发签名和公证。
