@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +6,75 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/account_link.dart';
 
 void main() {
+  for (final action in ['browse', 'connect']) {
+    test('late $action failure cannot discard the next Mac', () async {
+      final old = Completer<bool>();
+      final local = NearbyMac((name, [arg]) async {
+        if (name == action && arg != 'second') return old.future;
+        return true;
+      });
+      addTearDown(local.stop);
+      local.browse();
+      for (final label in ['first', 'second']) {
+        local.peers[label] = AccountDevice(id: label, hostId: label[0] * 64);
+        local.choose(label);
+      }
+      await local.event('route', {
+        'generation': 3,
+        'status': 'connected',
+        'selected': 'second',
+      });
+      final pending = local.event('frame', {
+        'generation': 3,
+        'data': Uint8List(1),
+      });
+      old.complete(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(local.status, '正在核验设备身份…');
+      local.stop();
+      expect(await pending, isFalse);
+    });
+  }
+
+  test(
+    'connection generations reject retired sockets but allow current browser updates',
+    () async {
+      final local = NearbyMac((name, [arg]) async => true);
+      addTearDown(local.stop);
+      local.browse();
+      Future<bool> route(int generation, String status) =>
+          local.event('route', {
+            'generation': generation,
+            'status': status,
+            'selected': 'same',
+            'names': ['same'],
+          });
+      await route(0, 'watching');
+      local.peers['same'] = AccountDevice(id: 'mac', hostId: 'a' * 64);
+      local.choose('same');
+      await route(1, 'connected');
+      local.choose('same');
+      expect(await route(1, 'connected'), false);
+      expect(await route(1, 'lost'), false);
+      expect(await route(2, 'connected'), true);
+      for (final status in [
+        'lost',
+        'watching',
+        'denied',
+        'unavailable',
+        'connected',
+      ]) {
+        expect(await route(1, status), isFalse);
+      }
+      expect(await route(2, 'watching'), isTrue);
+      expect(local.status, contains('核验'));
+      expect(await route(2, 'lost'), isTrue);
+      expect(local.status, contains('中断'));
+      expect(await route(2, 'denied'), isTrue);
+      expect(local.denied, isTrue);
+    },
+  );
+
   test(
     'user-initiated browse reports denial and does not keep requesting',
     () async {

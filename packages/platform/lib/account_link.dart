@@ -666,13 +666,14 @@ class _Worker {
         }
       }
       final path = nearby;
+      final route = path?._epoch;
       path?._observe(state);
       for (final item in state.outgoing) {
         if (item.nearby) {
-          if (path != null && path._ready) {
+          if (path != null && path._ready && path._epoch == route) {
             await path._native('write', item.sealed);
-            if (path.verified) path.framesSent++;
             _check(epoch);
+            if (path._epoch == route && path.verified) path.framesSent++;
           }
         } else if (channel != null &&
             channel.ready &&

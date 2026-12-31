@@ -18,6 +18,11 @@ class NearbyMac {
   bool _ready = false;
   bool _sentHello = false;
   bool _denied = false;
+  // Native generation advances on connect only. A local epoch also covers
+  // selection changes while a platform call or account frame is in flight.
+  int _epoch = 0;
+  int _latest = -1;
+  int _dialAfter = -1;
   int _connection = -1;
   String? _service;
   String? _pin;
@@ -37,6 +42,7 @@ class NearbyMac {
   }
 
   void _clear() {
+    _epoch++;
     _connection = -1;
     _deadline?.cancel();
     _ready = false;
@@ -53,10 +59,14 @@ class NearbyMac {
   }
 
   Future<void> _native(String action, [Object? args]) async {
+    final epoch = _epoch;
     try {
       if (await _call(action, args)) return;
     } catch (_) {}
+    if (!active || epoch != _epoch) return;
     if (action == 'browse' || action == 'connect' || action == 'write') {
+      // An explicit rejection must not re-dial the same cached endpoint on wake.
+      _pin = null;
       _clear();
       _notify('局域网暂不可用，消息仍可走实时通道。');
     }
@@ -102,6 +112,7 @@ class NearbyMac {
   void _dial(String name) {
     _clear();
     _service = name;
+    _dialAfter = _latest;
 
     _notify('正在核验设备身份…');
     _deadline = Timer(const Duration(seconds: 10), _lost);
@@ -109,7 +120,8 @@ class NearbyMac {
   }
 
   void _lost() {
-    if (!active) return;
+    if (!active || _service == null) return;
+    _services.remove(_service);
     _clear();
     unawaited(_native('drop'));
     _notify('连接中断。重新找到原设备后会再次验证身份。');
@@ -118,7 +130,9 @@ class NearbyMac {
   Future<bool> event(String method, Map<Object?, Object?> data) {
     if (!active) return Future.value(false);
     final generation = data['generation'];
-    if (generation is! int) return Future.value(false);
+    if (generation is! int || generation < 0 || generation < _latest) {
+      return Future.value(false);
+    }
     if (method == 'frame') {
       final bytes = data['data'];
       if (generation != _connection ||
@@ -135,6 +149,17 @@ class NearbyMac {
     }
     if (method != 'route') return Future.value(false);
     final value = data['status'];
+    if (value == 'connected' &&
+        (data['selected'] != _service || _pin == null)) {
+      return Future.value(false);
+    }
+    // Browser notifications can legitimately reuse the last socket generation.
+    // A newly dialled socket, even for the same service, must advance it.
+    if ((value == 'connected' || value == 'lost') &&
+        (_service == null || generation <= _dialAfter)) {
+      return Future.value(false);
+    }
+    _latest = generation;
     if (value == 'denied' || value == 'unavailable') {
       stop();
       _denied = value == 'denied';
@@ -143,9 +168,7 @@ class NearbyMac {
             ? '已关闭本地网络权限。请前往“设置 → 隐私与安全性 → 本地网络”，允许 OnAgents 后返回。'
             : '请连接 Wi-Fi 后重试。',
       );
-    } else if (value == 'connected' &&
-        data['selected'] == _service &&
-        _pin != null) {
+    } else if (value == 'connected') {
       _connection = generation;
       _ready = true;
       _wake?.call();
@@ -177,15 +200,16 @@ class NearbyMac {
     Future<void> Function() clear,
     Future<void> Function(LinkState) transmit,
   ) async {
+    final epoch = _epoch;
     if (_reset) {
       _reset = false;
       await clear();
     }
-    if (!active) return;
+    if (!active || epoch != _epoch) return;
     final hits = <String, AccountDevice>{};
     for (final name in _services.toList()) {
       final state = await frame(LinkAction.LINK_NEAR_MATCH, utf8.encode(name));
-      if (!active) return;
+      if (!active || epoch != _epoch) return;
       if (state.hasNearbyPeer() && _services.contains(name)) {
         hits[name] = state.nearbyPeer;
       }
@@ -211,30 +235,32 @@ class NearbyMac {
       if (same.length == 1) _dial(same.single.key);
     }
     if (!_ready) return;
-    final generation = _connection;
+    final current = _epoch;
     try {
       if (!_sentHello) {
         final state = await frame(
           LinkAction.LINK_NEAR_OPEN,
           utf8.encode('$_service/$_pin'),
         );
-        if (!active || generation != _connection) return;
+        if (current != _epoch) return;
         if (state.outgoing.isEmpty) throw const FormatException();
         _sentHello = true;
         await transmit(state);
+        if (current != _epoch) return;
       }
       final bytes = _pending;
       if (bytes != null) {
         final state = await frame(LinkAction.LINK_NEAR_FRAME, bytes);
-        if (!active || generation != _connection) return;
+        if (current != _epoch) return;
         if (verified) framesReceived++;
         await transmit(state);
+        if (current != _epoch) return;
         _pending = null;
         _ack?.complete(true);
         _ack = null;
       }
     } catch (_) {
-      if (generation == _connection) _lost();
+      if (current == _epoch) _lost();
     }
   }
 

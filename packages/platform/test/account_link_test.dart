@@ -13,6 +13,7 @@ class _Harness extends AccountTransport {
   @override
   NearbyMac? nearby;
 
+  LinkState? Function(LinkFrame)? nearbyReply;
   final frames = <LinkFrame>[];
   final wire = <Uint8List>[];
   final sent = Completer<void>();
@@ -51,11 +52,13 @@ class _Harness extends AccountTransport {
     }
     final frame = c.accountLink;
     frames.add(frame);
-    final view = LinkState(
-      lease: 'lease-${frame.owner}',
-      localDeviceId: 'phone',
-      cursor: '32',
-    );
+    final view =
+        nearbyReply?.call(frame) ??
+        LinkState(
+          lease: 'lease-${frame.owner}',
+          localDeviceId: 'phone',
+          cursor: '32',
+        );
     if (frame.action == LinkAction.LINK_OPEN) {
       if (!legacy) view.liveTopic = 'realtime:oa-${'a' * 64}';
       view.fingerprint = 'ab' * 32;
@@ -111,6 +114,145 @@ class _Harness extends AccountTransport {
 const wait = Duration(seconds: 5);
 
 void main() {
+  test(
+    'current nearby rejection reports fallback without redialling cached matches',
+    () async {
+      final attempts = <String>[];
+      final lan = NearbyMac((op, [arg]) async {
+        if (op == 'connect') {
+          attempts.add(arg as String);
+          return false;
+        }
+        return true;
+      });
+      final port = _Harness()
+        ..post = false
+        ..nearby = lan;
+      addTearDown(port.unbindAccount);
+      final match = AccountDevice(id: 'mac', hostId: 'a' * 64);
+      final rematched = Completer<void>();
+      port.nearbyReply = (frame) {
+        if (frame.action != LinkAction.LINK_NEAR_MATCH) return null;
+        if (attempts.isNotEmpty && !rematched.isCompleted) rematched.complete();
+        return LinkState(
+          lease: 'lease-user',
+          localDeviceId: 'phone',
+          nearbyPeer: match,
+        );
+      };
+      port.attach(MockClient((_) async => http.Response('[]', 200)));
+      await port.request(Command(version: 3));
+      await port.directory.future.timeout(wait);
+      lan.browse();
+      await lan.event('route', {
+        'generation': 0,
+        'status': 'watching',
+        'names': ['mac'],
+      });
+      await lan.changes
+          .firstWhere((_) => lan.peers.containsKey('mac'))
+          .timeout(wait);
+      lan.choose('mac');
+      await rematched.future.timeout(wait);
+      await Future<void>.delayed(Duration.zero);
+      expect(attempts, ['mac']);
+      expect(lan.status, contains('局域网暂不可用'));
+      expect(lan.selected, isFalse);
+    },
+  );
+
+  for (final success in [true, false]) {
+    test(
+      'a late nearby write ($success) cannot acknowledge or count the next Mac frame',
+      () async {
+        final oldWrite = Completer<bool>();
+        final writing = Completer<void>();
+        final sent = <int>[];
+        final lan = NearbyMac((op, [arg]) async {
+          if (op == 'write') {
+            sent.add((arg as Uint8List).single);
+            if (sent.last == 1 && !writing.isCompleted) {
+              writing.complete();
+              return oldWrite.future;
+            }
+          }
+          return true;
+        });
+        final port = _Harness()
+          ..post = false
+          ..nearby = lan;
+        addTearDown(port.unbindAccount);
+        final matched = Completer<void>();
+        final processed = <int>[];
+        final hosts = {
+          for (final k in ['a', 'b'])
+            k: AccountDevice(id: k, hostId: k * 64, name: k),
+        };
+        port.nearbyReply = (frame) {
+          if (frame.action == LinkAction.LINK_NEAR_MATCH) {
+            final key = utf8.decode(frame.block);
+            if (key == 'b' && !matched.isCompleted) matched.complete();
+            return LinkState(
+              lease: 'lease-user',
+              localDeviceId: 'phone',
+              nearbyPeer: hosts[key],
+            );
+          }
+          final open = frame.action == LinkAction.LINK_NEAR_OPEN;
+          if (!open && frame.action != LinkAction.LINK_NEAR_FRAME) return null;
+          if (!open) processed.add(frame.block.single);
+          final key = open
+              ? utf8.decode(frame.block).split('/').first
+              : (frame.block.single == 1 ? 'a' : 'b');
+          return LinkState(
+            lease: 'lease-user',
+            localDeviceId: 'phone',
+            nearbyPeer: hosts[key],
+            nearbyVerified: !open,
+            outgoing: [
+              for (final byte in open ? [0] : [frame.block.single, 9])
+                LinkDelivery(nearby: true, sealed: [byte]),
+            ],
+          );
+        };
+        port.attach(MockClient((_) async => http.Response('[]', 200)));
+        await port.request(Command(version: 3));
+        await port.directory.future.timeout(wait);
+        lan.browse();
+        await lan.event('route', {
+          'status': 'watching',
+          'generation': 0,
+          'names': ['a', 'b'],
+        });
+        await matched.future.timeout(wait);
+        await Future<void>.delayed(Duration.zero);
+        Future<bool> receive(String name, int id) async {
+          lan.choose(name);
+          await lan.event('route', {
+            'status': 'connected',
+            'generation': id,
+            'selected': name,
+          });
+          return lan.event('frame', {
+            'generation': id,
+            'data': Uint8List.fromList([id]),
+          });
+        }
+
+        final first = receive('a', 1);
+        await writing.future.timeout(wait);
+        final second = receive('b', 2);
+        expect(await first, isFalse);
+        oldWrite.complete(success);
+        expect(await second.timeout(wait), isTrue);
+        expect(processed, [1, 2]);
+        expect(sent, [0, 1, 0, 2, 9]);
+        expect(lan.framesSent, 2);
+        expect(lan.verified, isTrue);
+      },
+    );
+  }
+
   for (final code in ['42703', 'PGRST204', 'other']) {
     test(
       'device activity columns only fall back on a schema mismatch ($code)',
