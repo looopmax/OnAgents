@@ -10,11 +10,13 @@ class AgentSurface extends StatefulWidget {
     required this.surface,
     required this.onSubmit,
     this.enabled = true,
+    this.submitting = false,
   });
 
   final UiSurface surface;
   final ValueChanged<UiEvent> onSubmit;
   final bool enabled;
+  final bool submitting;
 
   @override
   State<AgentSurface> createState() => _AgentSurfaceState();
@@ -26,15 +28,22 @@ class _AgentSurfaceState extends State<AgentSurface> {
   final _choices = <int, Set<int>>{};
   final _toggles = <int, bool>{};
   String? _error;
+  bool _pending = false;
+  bool get _enabled => widget.enabled && !widget.submitting && !_pending;
 
   @override
   void didUpdateWidget(AgentSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.surface.id != widget.surface.id) {
+      _pending = false;
       _text.clear();
       _choices.clear();
       _toggles.clear();
       _error = null;
+    } else if (oldWidget.submitting && !widget.submitting) {
+      // The host replaces accepted surfaces with a receipt. A rejected
+      // request leaves the same editable surface available for correction.
+      _pending = false;
     }
   }
 
@@ -51,13 +60,19 @@ class _AgentSurfaceState extends State<AgentSurface> {
               f.kind != UiKind.UNSPECIFIED &&
               f.id > 0 &&
               (f.kind == UiKind.SINGLE || f.kind == UiKind.MULTIPLE
-                  ? f.options.length >= 2 && f.options.length <= 6
+                  ? f.options.length >= 2 &&
+                        f.options.length <= 6 &&
+                        f.options.toSet().length == f.options.length &&
+                        f.options.every(
+                          (item) =>
+                              item.trim().isNotEmpty && item.runes.length <= 48,
+                        )
                   : f.options.isEmpty),
         );
   }
 
   void _submit(int action) {
-    if (!widget.enabled || !_supported) return;
+    if (!_enabled || !_supported) return;
     final answers = <UiAnswer>[];
     var total = 0;
     String? error;
@@ -94,6 +109,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
     if (total > 1200) error = '所有文字合计最多 1,200 个字符。';
     setState(() => _error = error);
     if (!_form.currentState!.validate() || error != null) return;
+    setState(() => _pending = true);
     widget.onSubmit(
       UiEvent(
         version: 1,
@@ -124,7 +140,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
         contentPadding: EdgeInsets.zero,
         title: label,
         value: _toggles[f.id] ?? false,
-        onChanged: widget.enabled
+        onChanged: _enabled
             ? (value) => setState(() => _toggles[f.id] = value)
             : null,
       );
@@ -141,7 +157,7 @@ class _AgentSurfaceState extends State<AgentSurface> {
         if (f.kind == UiKind.TEXT || paragraph)
           TextFormField(
             key: ValueKey('agent-text-${widget.surface.id}-${f.id}'),
-            enabled: widget.enabled,
+            enabled: _enabled,
             maxLength: limit,
             minLines: paragraph ? 3 : 1,
             maxLines: paragraph ? 6 : 1,
@@ -158,31 +174,72 @@ class _AgentSurfaceState extends State<AgentSurface> {
             },
           )
         else
-          Wrap(
-            spacing: 9,
-            runSpacing: 6,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
             children: [
               for (var i = 1; i <= f.options.length; i++)
-                FilterChip(
-                  key: ValueKey('agent-choice-${f.id}-$i'),
-                  label: Text(f.options[i - 1]),
-                  selected: selection.contains(i),
-                  onSelected: widget.enabled
-                      ? (value) => setState(() {
-                          if (!multiple) selection.clear();
-                          if (value) {
-                            selection.add(i);
-                          } else {
-                            selection.remove(i);
-                          }
-                          _error = null;
-                        })
-                      : null,
-                ),
+                _choice(f, i, selection, multiple),
             ],
           ),
+        if (f.kind == UiKind.SINGLE)
+          Text('仅选一项', style: type(12, color: subtle)),
         if (multiple) Text('可选择多项', style: type(12, color: subtle)),
       ],
+    );
+  }
+
+  Widget _choice(UiField field, int index, Set<int> selection, bool multiple) {
+    final raw = field.options[index - 1];
+    final parts = raw.split('｜');
+    final hasDescription =
+        parts.length == 2 && parts.every((part) => part.trim().isNotEmpty);
+    final selected = selection.contains(index);
+    return Semantics(
+      inMutuallyExclusiveGroup: !multiple,
+      checked: selected,
+      child: FilterChip(
+        key: ValueKey('agent-choice-${field.id}-$index'),
+        showCheckmark: false,
+        label: Row(
+          children: [
+            Icon(
+              multiple
+                  ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
+                  : (selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked),
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(hasDescription ? parts.first : raw),
+                  if (hasDescription)
+                    Text(
+                      parts.last,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        selected: selected,
+        onSelected: _enabled
+            ? (value) => setState(() {
+                if (!multiple) selection.clear();
+                if (value) {
+                  selection.add(index);
+                } else {
+                  selection.remove(index);
+                }
+                _error = null;
+              })
+            : null,
+      ),
     );
   }
 
@@ -194,8 +251,8 @@ class _AgentSurfaceState extends State<AgentSurface> {
     }
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: const Color(0xffd9e4da)),
+        color: Theme.of(context).colorScheme.surface,
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Padding(
@@ -231,6 +288,8 @@ class _AgentSurfaceState extends State<AgentSurface> {
               const Divider(),
               const SizedBox(height: 12),
               Text('只提交回答，不授予权限。请勿填写密码或密钥。', style: type(12, color: subtle)),
+              if (_pending)
+                Semantics(liveRegion: true, child: const Text('正在提交…')),
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Text(_error!, style: type(13, color: danger)),
@@ -243,12 +302,12 @@ class _AgentSurfaceState extends State<AgentSurface> {
                   for (var i = 1; i <= spec.actions.length; i++)
                     if (i == 1)
                       FilledButton(
-                        onPressed: widget.enabled ? () => _submit(i) : null,
+                        onPressed: _enabled ? () => _submit(i) : null,
                         child: Text(spec.actions.first),
                       )
                     else
                       OutlinedButton(
-                        onPressed: widget.enabled ? () => _submit(i) : null,
+                        onPressed: _enabled ? () => _submit(i) : null,
                         child: Text(spec.actions[i - 1]),
                       ),
                 ],

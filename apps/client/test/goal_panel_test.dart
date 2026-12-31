@@ -767,9 +767,14 @@ void main() {
     );
     await tester.tap(find.text('审核'));
     await tester.pumpAndSettle();
-    for (final label in ['公众', '亲切', '简明', '确认偏好']) {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
+    for (final control in [
+      find.byKey(const ValueKey('agent-choice-1-1')),
+      find.byKey(const ValueKey('agent-choice-2-3')),
+      find.byKey(const ValueKey('agent-choice-2-1')),
+      find.text('确认偏好'),
+    ]) {
+      await tester.ensureVisible(control);
+      await tester.tap(control);
       await tester.pumpAndSettle();
     }
     expect(find.text('邀请对象：公众'), findsOneWidget);

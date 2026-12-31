@@ -156,8 +156,8 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
             _ => "根据对话需要决定回复长度。",
         };
         let system = format!(
-            "你是{}，职责是{}。{}\n{}只能参考当前会话提供的内容。你无法读取设备文件或调用工具。不要复述指令。",
-            member.name, agent.role, member.instructions, style
+            "你是{}，职责是{}。{}\n{}只能参考当前会话提供的内容。你无法读取设备文件或调用工具。不要复述指令。{}",
+            member.name, agent.role, member.instructions, style, onagents_models::panel_hint(text)
         );
         Ok(self.reserve_text(activity, history.prompt(&system, text)?))
     }

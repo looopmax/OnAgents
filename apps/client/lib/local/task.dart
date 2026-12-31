@@ -660,10 +660,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                 ),
               ),
             const SizedBox(height: 14),
-            SelectableText(
-              draft.text,
-              style: type(16, color: body, height: 1.78),
-            ),
+            AgentReply(draft.text, style: type(16, color: body, height: 1.78)),
             const SizedBox(height: 22),
             const Divider(),
             const SizedBox(height: 14),
@@ -733,6 +730,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
         AgentSurface(
           key: ValueKey(displayed.interaction.surface.id),
           surface: displayed.interaction.surface,
+          submitting: session.sending,
           enabled:
               enabled &&
               session.ready &&

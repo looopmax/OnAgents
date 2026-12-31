@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:onagents_chat/onagents_chat.dart' show AgentReply;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
@@ -484,32 +485,42 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                           ),
                         )
                       : null,
-                  child: SelectableText.rich(
-                    me
-                        ? TextSpan(
-                            children: [
-                              if (to != null)
-                                TextSpan(
-                                  text: '@${to.member.name}  ',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: forest,
-                                  ),
-                                ),
-                              TextSpan(text: content),
-                            ],
-                          )
-                        : _replyText(content),
-                    style: type(
-                      state.prefs.largeText ? 18 : 16,
-                      color: failed
-                          ? danger
-                          : stopped || working && partial.isEmpty
-                          ? subtle
-                          : ink,
-                      height: 1.65,
-                    ),
-                  ),
+                  child: !me && m.state == ChatState.POSTED
+                      ? AgentReply(
+                          content,
+                          style: type(
+                            state.prefs.largeText ? 18 : 16,
+                            color: ink,
+                            height: 1.65,
+                          ),
+                          formatText: _replyText,
+                        )
+                      : SelectableText.rich(
+                          me
+                              ? TextSpan(
+                                  children: [
+                                    if (to != null)
+                                      TextSpan(
+                                        text: '@${to.member.name}  ',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: forest,
+                                        ),
+                                      ),
+                                    TextSpan(text: content),
+                                  ],
+                                )
+                              : _replyText(content),
+                          style: type(
+                            state.prefs.largeText ? 18 : 16,
+                            color: failed
+                                ? danger
+                                : stopped || working && partial.isEmpty
+                                ? subtle
+                                : ink,
+                            height: 1.65,
+                          ),
+                        ),
                 ),
                 if (group != null &&
                     m.resultGoalId.isNotEmpty &&

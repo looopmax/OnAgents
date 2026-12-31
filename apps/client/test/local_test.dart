@@ -254,6 +254,22 @@ void main() {
     );
   }
 
+  testWidgets(
+    'completed task displays a member panel with original draft intact',
+    (t) async {
+      final view = fixture(Stage.REVIEW);
+      const raw =
+          '```onagents-panel\n{"type":"table","title":"月度汇总","source":"示例","columns":["月份","总量"],"rows":[["五月",30]]}\n```';
+      view.selected.drafts.first.text = raw;
+      await show(t, MemoryLink(view));
+      expect(find.text('月度汇总'), findsOneWidget);
+      expect(find.text('成员标注来源 · 示例'), findsOneWidget);
+      expect(find.text('五月'), findsOneWidget);
+      expect(view.selected.drafts.first.text, raw);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('older API hosts cannot silently take a file grant', (t) async {
     final waiting = fixture(Stage.WAITING)..apiDefault = true;
     final grant = MemoryLink(waiting);
