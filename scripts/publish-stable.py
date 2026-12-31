@@ -4,6 +4,8 @@
 Only used for tagged releases (e.g. v0.6.0). Does not touch preview releases.
 Requires update_index.py helpers and cryptography.
 """
+from __future__ import annotations
+
 import argparse
 import hashlib
 import re

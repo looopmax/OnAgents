@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cwchar>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -26,6 +27,8 @@
 
 namespace onagents {
 namespace {
+
+using Value = flutter::EncodableValue;
 
 constexpr uintmax_t kMaxJobBytes = 65536;
 
@@ -200,7 +203,7 @@ void UpdateChannels::Handle(const flutter::MethodCall<Value>& call,
         {Value("build"), Value(int64_t(ONAGENTS_VERSION_BUILD))},
         {Value("installKind"), Value(IsInnoInstall(dir) ? "winInno" : "winPortable")},
         {Value("supportedAbis"), Value(flutter::EncodableList())},
-        {Value("certificateSha256"), Value(nullptr)},
+        {Value("certificateSha256"), Value()},
     };
     result->Success(Value(std::move(info)));
     return;
@@ -286,7 +289,7 @@ void UpdateChannels::Handle(const flutter::MethodCall<Value>& call,
       return;
     }
     suppress_auto_exit_install_ = true;
-    result->Success(Value(nullptr));
+    result->Success(Value());
     if (window_ != nullptr) {
       ShowWindow(window_, SW_HIDE);
     }
@@ -357,15 +360,11 @@ void UpdateChannels::TryLaunchReadyInstall() {
   uintmax_t size = std::filesystem::file_size(ready_path, ec);
   if (ec || size == 0 || size > kMaxJobBytes) return;
 
+  std::ifstream input(ready_path, std::ios::binary);
+  if (!input.is_open()) return;
   std::string content(static_cast<size_t>(size), '\0');
-  HANDLE file = CreateFileW(ready_path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (file == INVALID_HANDLE_VALUE) return;
-  DWORD read = 0;
-  BOOL ok = ReadFile(file, content.data(), static_cast<DWORD>(content.size()), &read, nullptr);
-  CloseHandle(file);
-  if (!ok) return;
-  content.resize(read);
+  input.read(content.data(), static_cast<std::streamsize>(content.size()));
+  if (!input) return;
 
   std::string job_field = JsonExtractString(content, "jobPath");
   if (job_field.empty()) return;

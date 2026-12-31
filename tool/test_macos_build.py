@@ -34,8 +34,9 @@ elif tool == "cargo" and args[0] == "metadata":
 elif tool == "cargo":
     arch = args[args.index("--target") + 1]
     out = root / "rust out" / arch / ("release" if "--release" in args else "debug")
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
     (out / "onagents-host").write_text(arch)
+    (out / "onagents-updater").write_text(arch)
 elif tool == "lipo":
     if "-archs" in args:
         assert Path(args[-1]).is_file()
@@ -83,10 +84,12 @@ class MacBundle(unittest.TestCase):
     def test_debug_uses_host_slice_and_debug_profile(self):
         log = self.build()
         steps = [row for row in log if row[:2] == ["codesign", "--force"]]
-        self.assertEqual(len(steps), 2)
+        self.assertEqual(len(steps), 3)
         self.assertTrue(steps[0][-2].endswith("/Harness.entitlements"))
         self.assertTrue(steps[0][-1].endswith("/MacOS/onagents-host"))
-        self.assertTrue(steps[1][-2].endswith("/DebugProfile.entitlements"))
+        self.assertTrue(steps[1][-2].endswith("/Harness.entitlements"))
+        self.assertTrue(steps[1][-1].endswith("/MacOS/onagents-updater"))
+        self.assertTrue(steps[2][-2].endswith("/DebugProfile.entitlements"))
         self.assertIn(["--sign", "-"], [row[2:4] for row in steps])
         self.assertEqual(log[-1][1:-1], ["--verify", "--deep", "--strict"])
 
@@ -98,13 +101,19 @@ class MacBundle(unittest.TestCase):
                          ONAGENTS_MACOS_SIGN_IDENTITY="Test identity", HOST_FEATURES="inference")
         self.assertIn(f"--dart-define-from-file={config.resolve()}", log[1])
         builds = [row for row in log if row[:2] == ["cargo", "build"]]
-        self.assertEqual(len(builds), 2)
-        for build in builds:
+        self.assertEqual(len(builds), 4)
+        host_builds = [b for b in builds if "onagents-host" in b]
+        updater_builds = [b for b in builds if "onagents-updater" in b]
+        self.assertEqual(len(host_builds), 2)
+        self.assertEqual(len(updater_builds), 2)
+        for build in host_builds:
             self.assertIn("--release", build)
             self.assertIn("inference", build)
+        for build in updater_builds:
+            self.assertIn("--release", build)
         steps = [row for row in log if row[:2] == ["codesign", "--force"]]
         self.assertEqual([Path(row[-1]).name for row in steps],
-                         ["App.framework", "onagents-host", "OnAgents.app"])
+                         ["App.framework", "onagents-host", "onagents-updater", "OnAgents.app"])
         self.assertTrue(steps[-1][-2].endswith("/Release.entitlements"))
         for step in steps:
             self.assertIn("--timestamp", step)

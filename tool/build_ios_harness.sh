@@ -37,17 +37,39 @@ export "CARGO_TARGET_${host_key}_LINKER=$host_cc"
 export LIBSQLITE3_SYS_USE_PKG_CONFIG=0
 compiler=$(xcrun --sdk "$PLATFORM_NAME" --find clang)
 archiver=$(xcrun --sdk "$PLATFORM_NAME" --find ar)
+ios_sdk=$(xcrun --sdk "$PLATFORM_NAME" --show-sdk-path)
+if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+  dev_dir=$(xcode-select -p 2>/dev/null || true)
+  for cand in "$dev_dir/Toolchains/XcodeDefault.xctoolchain/usr/lib" "$(dirname "$dev_dir")/../usr/lib" "/opt/homebrew/opt/llvm/lib" "/usr/local/opt/llvm/lib"; do
+    if [[ -f "$cand/libclang.dylib" || -f "$cand/libclang.so" ]]; then
+      export LIBCLANG_PATH="$cand"
+      break
+    fi
+  done
+fi
 archives=()
 for arch in $ARCHS; do
   case "$PLATFORM_NAME/$arch" in
-    iphoneos/arm64) triple=aarch64-apple-ios ;;
-    iphonesimulator/arm64) triple=aarch64-apple-ios-sim ;;
-    iphonesimulator/x86_64) triple=x86_64-apple-ios ;;
+    iphoneos/arm64) triple=aarch64-apple-ios; clang_target=arm64-apple-ios15.0 ;;
+    iphonesimulator/arm64) triple=aarch64-apple-ios-sim; clang_target=arm64-apple-ios15.0-simulator ;;
+    iphonesimulator/x86_64) triple=x86_64-apple-ios; clang_target=x86_64-apple-ios15.0-simulator ;;
     *) echo "Unsupported target $PLATFORM_NAME/$arch" >&2; exit 2 ;;
   esac
   key=${triple//-/_}
+  bindgen_args="--target=$clang_target -isysroot \"$ios_sdk\""
+  log="$CARGO_TARGET_DIR/cargo-$triple.log"
   echo "Building OnAgents Harness for $triple ($mode)"
-  env "CC_$key=$compiler" "AR_$key=$archiver" cargo "${args[@]}" --target "$triple"
+  if ! env "CC_$key=$compiler" "AR_$key=$archiver" \
+      "IPHONEOS_DEPLOYMENT_TARGET=15.0" \
+      "BINDGEN_EXTRA_CLANG_ARGS_$triple=$bindgen_args" \
+      "BINDGEN_EXTRA_CLANG_ARGS_$key=$bindgen_args" \
+      cargo "${args[@]}" --target "$triple" >"$log" 2>&1; then
+    cat "$log" >&2
+    while IFS= read -r line; do
+      printf '::error::[%s] %s\n' "$triple" "$line"
+    done < <(grep -E "^(error|warning: unused|thread .* panicked)|fatal error:" "$log" | tail -40 || true)
+    exit 1
+  fi
   archives+=("$CARGO_TARGET_DIR/$triple/$mode/libonagents_mobile.a")
 done
 out="$BUILT_PRODUCTS_DIR/libonagents_mobile.a"
