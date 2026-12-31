@@ -1,0 +1,5 @@
+/apps/client/windows/** text=auto eol=lf
+/apps/client/.metadata text eol=lf
+/apps/client/pubspec.lock text eol=lf
+/apps/client/linux/flutter/generated* text eol=lf
+/apps/client/macos/Flutter/GeneratedPluginRegistrant.swift text eol=lf
