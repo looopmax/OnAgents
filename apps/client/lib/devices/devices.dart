@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart'
+    show MobileTransport, NearbyMac;
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'host_space.dart';
@@ -306,6 +308,10 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
+          if (session.transport case MobileTransport(
+            nearby: final NearbyMac route,
+          ))
+            _NearbyPanel(route),
           if (view.hasHosts()) ...[
             const SizedBox(height: 23),
             HostSpace(
@@ -409,4 +415,91 @@ class ExecutionDevice extends StatelessWidget {
       ),
     );
   }
+}
+
+class _NearbyPanel extends StatelessWidget {
+  const _NearbyPanel(this.route);
+  final NearbyMac route;
+
+  Future<void> _pair(
+    BuildContext context,
+    String service,
+    AccountDevice device,
+  ) async {
+    final proceed = await confirm(
+      context,
+      '核对「${device.name}」的指纹',
+      '在这台 Mac 的“我的设备”中核对本机指纹。只有指纹一致才继续。\n\n${device.hostId}',
+      '连接这台 Mac',
+    );
+    if (proceed &&
+        context.mounted &&
+        route.peers[service]?.hostId == device.hostId) {
+      route.choose(service);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: route.changes,
+    builder: (context, _) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('附近的 Mac', style: type(16, weight: FontWeight.w600)),
+            const SizedBox(height: 5),
+            Text(
+              route.status.isEmpty
+                  ? '在同一 Wi-Fi 上查找同账号的 Mac。连接前将核对设备指纹。'
+                  : route.status,
+              style: type(13, color: route.verified ? teal : body, height: 1.5),
+            ),
+            if (route.active)
+              for (final entry in route.peers.entries)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        entry.value.name,
+                        style: type(15, weight: FontWeight.w600),
+                      ),
+                      SelectableText(
+                        entry.value.hostId,
+                        style: type(12, color: subtle),
+                      ),
+                      TextButton(
+                        onPressed: () => _pair(context, entry.key, entry.value),
+                        child: const Text('核对并连接'),
+                      ),
+                    ],
+                  ),
+                ),
+            Wrap(
+              children: [
+                if (route.denied)
+                  TextButton(
+                    onPressed: route.settings,
+                    child: const Text('打开设置'),
+                  ),
+                if (!route.active)
+                  TextButton(
+                    onPressed: route.browse,
+                    child: Text(route.denied ? '重新检查' : '查找附近的 Mac'),
+                  ),
+                if (route.active)
+                  TextButton(
+                    onPressed: route.stop,
+                    child: const Text('停止查找和直连'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

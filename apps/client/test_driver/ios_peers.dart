@@ -346,18 +346,55 @@ Future<void> _scenario(
     await sidebar();
     await see(key('account-agent-$lead'));
     await see(key('account-agent-$editor'));
+    if (config['nearby'] == true) {
+      final path = transport.nearby!;
+      final target = directory.devices.singleWhere(
+        (device) => device.agents.any((agent) => agent.id == editor),
+      );
+      path.browse();
+      await wait(
+        'Bonjour service bound to registered Mac',
+        () => path.peers.values.any(
+          (v) => v.id == target.id && v.hostId == target.hostId,
+        ),
+        seconds: 50,
+      );
+      path.choose(
+        path.peers.entries
+            .firstWhere((entry) => entry.value.id == target.id)
+            .key,
+      );
+      await wait(
+        'fresh bidirectional certificate checks',
+        () => path.verified,
+        seconds: 30,
+      );
+    }
     await checkpoint('directory', {'phone': phone});
     await tap(key('account-agent-$editor'));
     await enter(input, '检查这个测试句子。');
     await tap(find.byTooltip('发送消息'));
     await see(find.text('B · 第 1 次回复'));
-    await enter(input, draft);
-    await wait('draft saved locally', () async {
-      final view = await api.read('remote/$editor');
-      return view.pending == 0 &&
-          view.messages.length == 2 &&
-          view.draft == draft;
-    });
+    if (config['nearby'] == true) {
+      final path = transport.nearby!;
+      await wait('sealed LAN receipt and reply', () async {
+        final page = await api.read('remote/$editor');
+        return path.verified &&
+            path.framesSent >= 2 &&
+            path.framesReceived >= 1 &&
+            page.pending == 0 &&
+            page.messages.length == 2;
+      }, seconds: 20);
+      path.stop();
+    } else {
+      await enter(input, draft);
+      await wait('draft saved locally', () async {
+        final view = await api.read('remote/$editor');
+        return view.pending == 0 &&
+            view.messages.length == 2 &&
+            view.draft == draft;
+      });
+    }
     await checkpoint('private');
     return;
   }

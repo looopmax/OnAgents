@@ -1180,6 +1180,13 @@ enum LinkAction {
   LINK_LIVE = 8; // Raw sealed WebSocket packet. RECEIVE/SENT/TICK are rejected.
   LINK_POLL_LIVE = 9; // Do not let an old adapter forward frames to its REST mailbox.
   LINK_RESET_LIVE = 10; // Disconnect. Reset probes without losing the local outbox.
+  // Foreground Apple adapter. DNS-SD names are hints only. The account
+  // controller owns pin validation, challenges, receipts and delivery IDs.
+  LINK_NEAR_MATCH = 160;
+  LINK_NEAR_OPEN = 161;
+  LINK_NEAR_FRAME = 162;
+  LINK_NEAR_STOP = 163;
+
 }
 message LinkFrame {
   LinkAction action = 1;
@@ -1200,6 +1207,8 @@ message LinkState {
   bool refresh_directory = 7;
   string live_topic = 8; // Required on OPEN, opaque channel name. No replay.
   DeviceProfile renamed_device = 9; // Local adapter only. Publish the committed name promptly.
+  AccountDevice nearby_peer = 160;
+  bool nearby_verified = 161;
 }
 message LinkDelivery {
   string delivery_id = 1;
@@ -1207,4 +1216,5 @@ message LinkDelivery {
   string kind = 3;
   bytes sealed = 4;
   uint32 ttl = 5;
+  bool nearby = 160;
 }

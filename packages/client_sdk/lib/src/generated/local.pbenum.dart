@@ -1118,6 +1118,17 @@ class LinkAction extends $pb.ProtobufEnum {
   static const LinkAction LINK_RESET_LIVE =
       LinkAction._(10, _omitEnumNames ? '' : 'LINK_RESET_LIVE');
 
+  /// Foreground Apple adapter. DNS-SD names are hints only. The account
+  /// controller owns pin validation, challenges, receipts and delivery IDs.
+  static const LinkAction LINK_NEAR_MATCH =
+      LinkAction._(160, _omitEnumNames ? '' : 'LINK_NEAR_MATCH');
+  static const LinkAction LINK_NEAR_OPEN =
+      LinkAction._(161, _omitEnumNames ? '' : 'LINK_NEAR_OPEN');
+  static const LinkAction LINK_NEAR_FRAME =
+      LinkAction._(162, _omitEnumNames ? '' : 'LINK_NEAR_FRAME');
+  static const LinkAction LINK_NEAR_STOP =
+      LinkAction._(163, _omitEnumNames ? '' : 'LINK_NEAR_STOP');
+
   static const $core.List<LinkAction> values = <LinkAction>[
     LINK_UNSPECIFIED,
     LINK_OPEN,
@@ -1130,12 +1141,15 @@ class LinkAction extends $pb.ProtobufEnum {
     LINK_LIVE,
     LINK_POLL_LIVE,
     LINK_RESET_LIVE,
+    LINK_NEAR_MATCH,
+    LINK_NEAR_OPEN,
+    LINK_NEAR_FRAME,
+    LINK_NEAR_STOP,
   ];
 
-  static final $core.List<LinkAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
-  static LinkAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, LinkAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static LinkAction? valueOf($core.int value) => _byValue[value];
 
   const LinkAction._(super.value, super.name);
 }

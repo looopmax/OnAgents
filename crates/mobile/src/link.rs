@@ -49,6 +49,7 @@ pub(super) struct Controller {
     keys: BTreeMap<String, String>,
     partial: Option<(LinkAction, Vec<u8>)>,
     presence: Presence,
+    direct: live::nearby::Path,
 }
 
 fn plain(frame: &LinkFrame) -> bool {
@@ -81,6 +82,7 @@ impl Controller {
             keys: BTreeMap::new(),
             partial: None,
             presence: Presence::default(),
+            direct: live::nearby::Path::default(),
         })
     }
 
@@ -217,6 +219,7 @@ impl Controller {
         workspace: &Sqlite,
         store: &mut ConversationStore,
         bytes: &[u8],
+        direct: bool,
         state: &mut LinkState,
     ) -> Result<(), String> {
         let view = self.view();
@@ -232,11 +235,17 @@ impl Controller {
             accepts_tasks: false,
             now: now().into(),
         };
-        let Some(input) = channel.incoming(&mut self.presence, bytes, |r, b, e| {
-            self.identity.sign(r, b, e)
-        }) else {
-            // Includes frames addressed to another device on the same channel.
-            return Ok(());
+        let input = if direct {
+            self.direct
+                .accept(&channel, bytes, |r, b, e| self.identity.sign(r, b, e))?
+        } else {
+            let Some(input) = channel.incoming(&mut self.presence, bytes, |r, b, e| {
+                self.identity.sign(r, b, e)
+            }) else {
+                // The relay also forwards ciphertext for other recipients.
+                return Ok(());
+            };
+            input
         };
         let sealed = match input {
             Input::ProbeReply(sealed) => sealed,
@@ -312,6 +321,7 @@ impl Controller {
             }
         };
         state.outgoing.push(LinkDelivery {
+            nearby: direct,
             sealed,
             ..Default::default()
         });
@@ -359,9 +369,15 @@ impl Controller {
                 body: &item.body,
                 expires: item.expires.into(),
             };
-            let Ok(Some(sealed)) = channel.outgoing(&mut self.presence, delivery, |r, b, e| {
-                self.identity.sign(r, b, e)
-            }) else {
+            let nearby = self.direct.peer(&channel) == Some(item.peer.as_str());
+            let route = if nearby {
+                self.direct.presence()
+            } else {
+                &mut self.presence
+            };
+            let Ok(Some(sealed)) =
+                channel.outgoing(route, delivery, |r, b, e| self.identity.sign(r, b, e))
+            else {
                 continue;
             };
             total += sealed.len();
@@ -369,6 +385,7 @@ impl Controller {
                 break;
             } // Leave space for IPC framing and Binder.
             state.outgoing.push(LinkDelivery {
+                nearby,
                 sealed,
                 ..Default::default()
             });
@@ -394,12 +411,55 @@ impl Controller {
             ..Default::default()
         };
         match action {
-            LinkAction::LinkDirectory | LinkAction::LinkLive => {
+            LinkAction::LinkNearMatch | LinkAction::LinkNearOpen
+                if frame.offset == 0 && !frame.more && frame.block.len() <= 192 =>
+            {
+                let view = self.view();
+                let name = std::str::from_utf8(&frame.block).map_err(|_| INVALID)?;
+                let (name, expected) = name.split_once('/').unwrap_or((name, ""));
+                if let Some(peer) =
+                    live::nearby::candidate(&view, name).filter(|p| self.keys.contains_key(&p.id))
+                {
+                    if action == LinkAction::LinkNearOpen {
+                        if expected != peer.host_id {
+                            return Err(INVALID.into());
+                        }
+                        let channel = Channel {
+                            owner: &self.owner,
+                            directory: &view,
+                            keys: &self.keys,
+                            local: &self.relay,
+                            accepts_tasks: false,
+                            now: now().into(),
+                        };
+                        let sealed = self
+                            .direct
+                            .dial(&channel, &peer.id, |r, b, e| self.identity.sign(r, b, e))?;
+                        state.outgoing.push(LinkDelivery {
+                            nearby: true,
+                            sealed,
+                            ..Default::default()
+                        });
+                    }
+                    state.nearby_peer = Some(peer.clone());
+                }
+            }
+            LinkAction::LinkNearStop if plain(frame) => {
+                self.direct = live::nearby::Path::default();
+                self.partial = None;
+            }
+            LinkAction::LinkDirectory | LinkAction::LinkLive | LinkAction::LinkNearFrame => {
                 if let Some(bytes) = self.collect(frame)? {
                     if action == LinkAction::LinkDirectory {
                         self.observe(&bytes)?;
                     } else {
-                        self.receive(workspace, store, &bytes, &mut state)?;
+                        self.receive(
+                            workspace,
+                            store,
+                            &bytes,
+                            action == LinkAction::LinkNearFrame,
+                            &mut state,
+                        )?;
                     }
                 }
             }
@@ -408,6 +468,7 @@ impl Controller {
                 self.partial = None;
             }
             LinkAction::LinkDirectoryPaused if plain(frame) => {
+                self.direct = live::nearby::Path::default();
                 self.presence = Presence::default();
                 self.roster.pause();
                 self.partial = None;
@@ -422,6 +483,22 @@ impl Controller {
             _ => return Err(INVALID.into()),
         }
         let view = self.view();
+        let channel = Channel {
+            owner: &self.owner,
+            directory: &view,
+            keys: &self.keys,
+            local: &self.relay,
+            accepts_tasks: false,
+            now: now().into(),
+        };
+        if let Some(id) = self
+            .direct
+            .peer(&channel)
+            .filter(|_| action != LinkAction::LinkNearMatch)
+        {
+            state.nearby_verified = true;
+            state.nearby_peer = view.devices.iter().find(|peer| peer.id == id).cloned();
+        }
         state.local_device_id = view.local_device_id;
         Ok(state)
     }

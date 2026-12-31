@@ -37,6 +37,8 @@ struct Packet {
     proof: Vec<u8>,
 }
 
+pub mod nearby;
+
 pub struct Delivery<'a> {
     pub peer: &'a str,
     pub id: &'a str,
@@ -186,13 +188,23 @@ impl Channel<'_> {
                 Ok(None)
             };
         }
+        self.probe(presence, item.peer, sign).map(Some)
+    }
+
+    fn probe(
+        &self,
+        presence: &mut Presence,
+        peer: &str,
+        sign: impl FnOnce(Route<'_>, &[u8], u64) -> Result<Vec<u8>, String>,
+    ) -> Result<Vec<u8>, String> {
+        let (key, pin) = self.peer(peer).ok_or(INVALID)?;
         let mut random = [0; 16];
         getrandom::getrandom(&mut random).map_err(|_| INVALID)?;
         let nonce = format!("{:032x}", u128::from_be_bytes(random));
         let until = self.now.saturating_add(PROBE_SECONDS);
         let packet = self.seal(
             Delivery {
-                peer: item.peer,
+                peer,
                 id: &nonce,
                 kind: PROBE,
                 body: key.as_bytes(),
@@ -201,7 +213,7 @@ impl Channel<'_> {
             sign,
         )?;
         presence.0.insert(
-            item.peer.into(),
+            peer.into(),
             Contact {
                 key: key.into(),
                 pin: pin.into(),
@@ -210,7 +222,7 @@ impl Channel<'_> {
                 until,
             },
         );
-        Ok(Some(packet))
+        Ok(packet)
     }
 
     pub fn incoming(
@@ -358,6 +370,76 @@ mod tests {
             body: b"private task",
             expires: 1250,
         };
+        // Two roster entries can have the same display label. Service
+        // rotation, reconnection, key substitution and forged probes must
+        // never inherit delivery rights from another socket.
+        let service = nearby::announce(&bob.fingerprint()).unwrap();
+        let open = || {
+            let mut client = nearby::Path::default();
+            let mut host = nearby::Path::default();
+            let first = client.dial(&a, "b", sign_a).unwrap();
+            let Input::ProbeReply(challenge) = host.accept(&b, &first, sign_b).unwrap() else {
+                panic!()
+            };
+            assert!(host.peer(&b).is_none());
+            let Input::ProbeReply(proof) = client.accept(&a, &challenge, sign_a).unwrap() else {
+                panic!()
+            };
+            assert!(client.peer(&a).is_none());
+            let Input::ProbeReply(confirmed) = host.accept(&b, &proof, sign_b).unwrap() else {
+                panic!()
+            };
+            assert_eq!(host.peer(&b), Some("a"));
+            assert!(matches!(
+                client.accept(&a, &confirmed, sign_a),
+                Ok(Input::PeerReady(_))
+            ));
+            assert_eq!(client.peer(&a), Some("b"));
+            let mut fresh = nearby::Path::default();
+            fresh.dial(&a, "b", sign_a).unwrap();
+            assert!(fresh.accept(&a, &confirmed, sign_a).is_err());
+            (client, host)
+        };
+        let (mut client, mut host) = open();
+        let mut roster = a.directory.clone();
+        roster.devices[0].platform = "macOS".into();
+        let mut duplicate = roster.devices[0].clone();
+        duplicate.id = "other".into();
+        duplicate.host_id = alice.fingerprint();
+        roster.devices.push(duplicate);
+        assert_eq!(nearby::candidate(&roster, &service).unwrap().id, "b");
+        assert!(nearby::candidate(&roster, "伪造").is_none());
+        let direct = a
+            .outgoing(client.presence(), item(), sign_a)
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            host.accept(&b, &direct, sign_b),
+            Ok(Input::Message(_))
+        ));
+        assert!(nearby::Path::default().accept(&b, &direct, sign_b).is_err());
+        let mut rotated = roster.clone();
+        rotated.devices[0].host_id = alice.fingerprint();
+        assert!(client
+            .peer(&Channel {
+                directory: &rotated,
+                ..a
+            })
+            .is_none());
+        assert!(nearby::candidate(&rotated, &service).is_none());
+        assert!(nearby::Path::default()
+            .accept(
+                &Channel {
+                    owner: "other",
+                    ..b
+                },
+                &direct,
+                sign_b
+            )
+            .is_err());
+        let mut impostor = nearby::Path::default();
+        let bad = impostor.dial(&a, "b", sign_b).unwrap();
+        assert!(nearby::Path::default().accept(&b, &bad, sign_b).is_err());
         let probe = a.outgoing(&mut pa, item(), sign_a).unwrap().unwrap();
         assert!(a.outgoing(&mut pa, item(), sign_a).unwrap().is_none());
         let inner = local_b.open(&probe).unwrap();
