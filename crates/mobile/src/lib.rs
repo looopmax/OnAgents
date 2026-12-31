@@ -153,6 +153,9 @@ impl Mobile {
                     ..Default::default()
                 });
             }
+            if request.tool_access()?.is_some() {
+                return Err("请在执行设备上审批本机操作。".into());
+            }
             if let Some((op, digest)) = request.harness()? {
                 let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
                 if op.owner != link.owner() || op.device_id.is_empty() {
