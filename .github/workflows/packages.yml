@@ -49,6 +49,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
+          flutter config --enable-swift-package-manager
           command -v protoc || brew install protobuf
           command -v cmake || brew install cmake
           rustup update stable

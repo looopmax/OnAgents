@@ -65,6 +65,7 @@ jobs:
       - name: Prepare iOS release
         run: |
           set -euo pipefail
+          flutter config --enable-swift-package-manager
           command -v protoc || brew install protobuf
           rustup update stable
           rustup default stable
