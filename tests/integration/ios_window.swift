@@ -24,6 +24,22 @@ final class Window: XCTestCase {
     print("Window frame after gesture: \(window.frame)")
   }
 
+  func testDeviceAccessibility() throws {
+    _ = try foregroundWindow()
+    let buttons = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "书房 Mac"))
+    XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 12))
+    // Query by accessibility order, never sort by coordinates or fixture ID.
+    let controls = buttons.allElementsBoundByAccessibilityElement
+    let expected = ["aaaaaa1", "aaaaaa2"].flatMap { id in
+      ["书房 Mac · \(id) · 在线\nHarness 与智能体", "书房 Mac · \(id)\n修改设备名称"]
+    }
+    XCTAssertEqual(controls.map { $0.label }, expected)
+    for button in controls {
+      XCTAssertTrue(button.isHittable, button.label)
+      print("AX settings button: \(button.label.replacingOccurrences(of: "\n", with: " / "))")
+    }
+  }
+
   func testDenyNotifications() throws {
     // This runs only for the fresh simulator created by the peer fixture.
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

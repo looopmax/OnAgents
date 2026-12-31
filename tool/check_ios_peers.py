@@ -4,6 +4,9 @@
 Run python3 tool/check_ios_peers.py after tool/check_macos_local.sh and the
 normal iOS simulator build. Requires Flutter on PATH. No developer account or
 personal simulator is used. The temporary device, CA and sessions are deleted.
+
+Use --accessibility --model iPhone-16-Pro for the offline settings tree only.
+This uses XCTest accessibility elements without changing VoiceOver settings.
 """
 from __future__ import annotations
 
@@ -208,7 +211,7 @@ def outgoing_drained(data):
                                 "or exists(select 1 from chat_outbox where kind='agent-chat-v1')").fetchone()[0]
 
 
-def window_driver(root, device):
+def window_driver(root, device, *, log_name="ipad-window.log"):
     # xcodeproj is the Ruby library included with CocoaPods. Avoid adding
     # targets, signing settings or test schemes to the user's Runner project.
     folder = root / "window"
@@ -219,7 +222,7 @@ def window_driver(root, device):
                "-configuration", "Debug", "-sdk", "iphonesimulator", "-destination",
                f"platform=iOS Simulator,id={device}", "-derivedDataPath", folder / "Derived",
                "-jobs", "2", "-parallel-testing-enabled", "NO"]
-    log = OUTPUT / "ipad-window.log"
+    log = OUTPUT / log_name
     with log.open("w") as output:
         run(*command, "build-for-testing", cwd=folder, stdout=output,
             stderr=subprocess.STDOUT, timeout=300)
@@ -527,6 +530,8 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="iPhone-17", help="simctl device type suffix")
+    parser.add_argument("--accessibility", action="store_true",
+                        help="inspect duplicate device controls in the iOS accessibility tree only")
     parser.add_argument("--host", type=Path, help="path to a local macOS onagents-host")
     parser.add_argument("--upgrade", action="store_true",
                         help="install two sequential test builds, with no uninstall or data reset")
@@ -546,6 +551,25 @@ def main():
     if args.native_windows and args.model != "iPad-Pro-11-inch-M4-8GB":
         parser.error("--native-windows requires --model iPad-Pro-11-inch-M4-8GB")
     require(sys.platform == "darwin" and shutil.which("dart"), "Requires macOS and Flutter")
+    if args.accessibility:
+        if any((args.host, args.upgrade, args.native_windows, args.nearby, args.attachments,
+                args.remote_models, args.deny_notifications)):
+            parser.error("--accessibility is a standalone, offline scenario")
+        OUTPUT.mkdir(parents=True, exist_ok=True)
+        build()
+        with tempfile.TemporaryDirectory(dir="/private/tmp") as temp, simulator(args.model) as device:
+            sim("install", device, APP)
+            folder = Path(sim("get_app_container", device, BUNDLE, "data")) / "tmp"
+            folder.mkdir(exist_ok=True)
+            (folder / "fixture.json").write_text(json.dumps({"accessibility": True}))
+            inspect = window_driver(Path(temp), device, log_name="accessibility.log")
+            sim("launch", device, BUNDLE)
+            inspect("testDeviceAccessibility")
+            result = (OUTPUT / "accessibility.log").read_text()
+            require("testDeviceAccessibility" in result and "Executed 1 test, with 0 failures" in result,
+                    "Missing passing iOS accessibility tree test")
+            print("PASS  iOS accessibility tree: distinct device buttons in reading order")
+        return
     triple = "aarch64" if platform.machine() == "arm64" else "x86_64"
     host = (args.host or ROOT / f"target/{triple}-apple-darwin/debug/onagents-host").resolve(strict=True)
     OUTPUT.mkdir(parents=True, exist_ok=True)

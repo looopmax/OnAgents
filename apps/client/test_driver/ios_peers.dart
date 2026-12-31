@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents/settings/settings_page.dart';
+import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/main.dart' show OnAgents;
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
@@ -92,6 +94,58 @@ class _LifecycleProbe with WidgetsBindingObserver {
   }
 }
 
+class _SettingsFixture extends WorkspaceController {
+  _SettingsFixture(LocalSession session)
+    : super(session, const GitHubAccount('test-owner', '测试', 'owner'));
+
+  @override
+  final accountDevices = [
+    for (final pin in ['a', 'b'])
+      AccountDevice(
+        id: 'aaaaaa${pin == 'a' ? 1 : 2}',
+        hostId: pin * 64,
+        name: '书房 Mac',
+        platform: 'macOS',
+        online: true,
+      ),
+  ];
+  @override
+  bool directoryReady = true;
+}
+
+class _NoTransport implements LocalTransport {
+  @override
+  Future<void> start() async {}
+  @override
+  Future<Reply> request(Command command) =>
+      throw StateError('Unexpected transport request');
+}
+
+void _accessibility() {
+  final session = LocalSession(_NoTransport())
+    ..online = true
+    ..view = Snapshot(
+      capabilities: HostCapabilities(
+        conversations: true,
+        harnessManagement: true,
+        deviceNaming: true,
+        hostInspection: true,
+      ),
+    );
+  runApp(
+    MaterialApp(
+      home: SettingsPage(
+        state: _SettingsFixture(session),
+        initial: SettingsSection.devices,
+        onSignOut: () async {},
+        devices: (_) {},
+        manageAgent: (_) {},
+        manageGroup: (_) {},
+      ),
+    ),
+  );
+}
+
 Future<void> main() async {
   check(
     kDebugMode &&
@@ -111,6 +165,10 @@ Future<void> main() async {
   };
   try {
     final config = jsonDecode(file('fixture.json').readAsStringSync()) as Map;
+    if (config['accessibility'] == true) {
+      _accessibility();
+      return;
+    }
     Uri endpoint(String name, String scheme) {
       final uri = Uri.parse(config[name]);
       check(
