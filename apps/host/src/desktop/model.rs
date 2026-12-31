@@ -146,7 +146,10 @@ fn available_macos_memory() -> u64 {
                 stats.as_mut_ptr().cast(),
                 &mut count,
             ) != libc::KERN_SUCCESS
-            || count < libc::HOST_VM_INFO64_COUNT
+            // Older kernels return an earlier revision. The original reply
+            // already includes both counters. Never read a truncated reply.
+            || (count as usize) * std::mem::size_of::<libc::integer_t>()
+                < std::mem::offset_of!(libc::vm_statistics64, decompressions)
         {
             return 0;
         }
@@ -335,6 +338,12 @@ pub async fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_vm_reply_contains_usable_page_counts() {
+        assert!(available_macos_memory() > 0);
+    }
     #[test]
     fn insufficient_space_and_memory_are_distinct() {
         let mut info = Model {

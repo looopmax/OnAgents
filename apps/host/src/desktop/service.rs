@@ -99,6 +99,7 @@ pub struct Host {
     chats: Result<ConversationStore, String>,
     dir: PathBuf,
     model: Model,
+    probe_resources: fn(&std::path::Path, &mut Model),
     model_provider: ModelProviderConfig,
     provider_path: PathBuf,
     provider_stamp: Option<(std::time::SystemTime, u64)>,
@@ -221,6 +222,7 @@ impl Host {
             model_activity: 0,
             provider_epoch: std::time::SystemTime::now(),
             model: model::status(&dir),
+            probe_resources: model::resources,
             dir,
             running: None,
             workspace_queue: Default::default(),
@@ -377,7 +379,7 @@ impl Host {
         cmd: &Command,
         provider: &ModelProviderConfig,
     ) -> Environment {
-        model::resources(&self.dir, &mut self.model);
+        (self.probe_resources)(&self.dir, &mut self.model);
         let bytes = if cmd.operation() == Operation::DownloadModel {
             model::SIZE - model::partial_size(&self.dir)
         } else {

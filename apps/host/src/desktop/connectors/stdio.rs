@@ -72,10 +72,15 @@ impl Link {
     }
 
     pub async fn open(p: &launch::Program, version: u8, network: bool) -> Result<Self, String> {
+        // The sandbox and session/new must name the same directory even
+        // when TMPDIR begins with a macOS symlink such as /var or /tmp.
+        let parent = std::env::temp_dir()
+            .canonicalize()
+            .map_err(|_| "无法创建隔离目录。")?;
         let dir = tempfile::Builder::new()
             .prefix("onagents-acp-")
             .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()
+            .tempdir_in(parent)
             .map_err(|_| "无法创建隔离目录。")?;
         let mut child = launch::spawn(p, &dir, network)?;
         let input = child.stdin.take().ok_or(INVALID)?;

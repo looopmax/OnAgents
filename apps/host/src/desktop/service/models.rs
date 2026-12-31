@@ -24,7 +24,7 @@ impl Host {
     }
 
     fn model_report(&mut self) -> ModelReport {
-        model::resources(&self.dir, &mut self.model);
+        (self.probe_resources)(&self.dir, &mut self.model);
         let model = &self.model;
         let (stage, received) = self
             .installing
@@ -275,6 +275,23 @@ mod tests {
             .set_len(model::SIZE.into())
             .unwrap();
         host.model.engine = true;
+        // A busy runner must exercise both branches regardless of its free RAM.
+        host.probe_resources = |_, m| {
+            m.memory_mib = 0;
+            m.disk_mib = 1024;
+        };
+        assert!(!host.model_report().can_install);
+        assert!(host
+            .apply_model(ModelInstall)
+            .await
+            .unwrap_err()
+            .contains("内存"));
+        assert!(host.installing.is_none());
+        host.probe_resources = |_, m| {
+            m.memory_mib = m.required_memory_mib;
+            m.disk_mib = 1024;
+        };
+        assert!(host.model_report().can_install);
         let before = host.model_revision();
         host.apply_model(ModelInstall).await.unwrap();
         assert_ne!(before, host.model_revision());
