@@ -6,6 +6,22 @@
 
 [Agent Client Protocol](https://agentclientprotocol.com/) 在这里用来连接编辑器或其他客户端与桌面 Harness。同一账号的设备发现、消息投递和群组历史仍由 [OnAgents 的设备通道](devices.md)负责。使用同账号私聊时无需启动额外的 ACP 进程。
 
+## 在设备上挂接 Harness
+
+在 Mac 打开「设置 → 设备与 Harness → 本机 Harness」，点加号选择本机可识别的程序。可检测的安装包括 Kimi Code、OpenCode、Command Code、DeepSeek Harness、MiniMax Code，以及安装了 ACP 适配器的 Claude Code 和 Pi。本机先执行独立的 `initialize`，成功后保存版本和协议能力。检测不会发送聊天消息。应用沙箱内的 Host 只能看到其容器允许访问的安装，独立桌面 Host 与打包应用的可见范围可能不同。
+
+- 「已挂接」表示存有成功握手。「已连接」表示收到了会话标识并保留连接。「使用中」表示正在处理请求。第三方账号、模型与配额都可能影响实际回复。
+- 点服务行展开成员，点人像加号创建智能体。成员右侧菜单可以改名或改绑。停用会关闭该服务的连接，保留记录和草稿。移除前须将所有成员改绑，运行中的服务也不能移除。
+- 私聊按账号、智能体版本、会话和服务复用独立进程。空闲 3 分钟后释放，进程池最多 8 个。服务切换后不会自动转发过去的私聊。群聊会将当前上下文发送给所选服务，群消息、计划与单次授权的记忆使用一次性进程。
+- 仅允许固定的本机程序与参数。通过隔离的工作目录和临时 HOME 运行，不复用个人登录凭据、工作目录或命令行配置。不会批准程序请求的终端、文件或工具操作。实际对话时第三方程序可能访问网络。遇到未登录或服务不可用时操作会失败，不能自动换用其他模型。
+
+### 从另一台设备管理
+
+1. 在执行任务的 Mac 选中对方设备的服务图标，核对名称及指纹，点「开启 5 分钟」后确认。允许查看运行状态的开关只提供只读信息。
+2. 在另一台 Mac、iPhone 或 iPad 的关联设备中选择这台 Mac，点服务图标。会话列表保持正常使用，无需切换模式。
+3. 只能操作已挂接服务和已开放远程编辑的成员。新建成员会显示在同账号目录并允许远程编辑。设备上未开放的智能体、模型密钥和文件路径不会列出。挂接新程序和重新检测需要在程序所在的 Mac 上进行。
+4. 随时在授权的 Mac 点「立即撤销」。撤销后原授权不能提交新修改。断线、授权过期、版本冲突后先刷新，未收到回执时请核对结果再操作。
+
 ## 启动桌面服务
 
 用 Rust 1.88 或更高版本和 protoc 构建独立 Host。以下命令适用于 Apple Silicon 的 macOS。Intel 使用相应的 Rust 主机目标。
@@ -69,6 +85,22 @@ python3 tool/check_acp_v2.py "$host"
 ```
 
 这两组检查覆盖协议握手、错误输入、会话隔离、取消、重复请求、关闭及重放。完整验收条件见 [ACP 计划](todo.html#acp)。
+
+### 复验设备管理和绑定
+
+在安装 Xcode 的 Mac 上，用独立测试账户和临时目录运行。脚本使用可重复的文本测试进程，核对改绑前的历史隔离、会话复用、撤销、重启及删除保护。设置可选的 `ONAGENTS_TEST_KIMI` 为本机 Kimi 可执行文件的绝对路径，可额外验证真实程序握手，仍不调用在线模型。
+
+```sh
+target=$(rustc -vV | awk '/^host:/ {print $2}')
+cargo build --locked --target "$target" -p onagents-host
+export OA_TEST_HOST="$PWD/target/$target/debug/onagents-host"
+peer_dir=$(mktemp -d /private/tmp/onagents-test.XXXXXXXX)
+xcrun swiftc tests/integration/acp_test_peer.swift -o "$peer_dir/acp-test"
+export ONAGENTS_TEST_ACP_FIXTURE="$peer_dir/acp-test"
+(cd tests/integration && flutter pub get --enforce-lockfile && flutter test harness_ui_test.dart)
+rm -f "$peer_dir/acp-test"
+rmdir "$peer_dir"
+```
 
 ### 用项目指定的模型复验离线推理
 

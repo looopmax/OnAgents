@@ -413,6 +413,57 @@ mod tests {
     }
 
     #[test]
+    fn management_refuses_mixed_envelopes_and_invalid_receipts() {
+        let command = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::ManageHarnesses as i32,
+            command_id: "9".repeat(64),
+            harness: Some(Default::default()),
+            ..Default::default()
+        };
+        let parse = |c: &Command| Request::decode(&c.encode_to_vec()).unwrap();
+        let request = parse(&command);
+        let (_, digest) = request.harness().unwrap().unwrap();
+        assert_eq!(digest, request.digest());
+        for invalid in [
+            Command {
+                command_id: String::new(),
+                ..command.clone()
+            },
+            Command {
+                command_id: "A".repeat(65),
+                ..command.clone()
+            },
+            Command {
+                operation: Operation::Sync as i32,
+                ..command.clone()
+            },
+            Command {
+                harness: None,
+                ..command.clone()
+            },
+            Command {
+                inspection: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                conversation: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                device_name: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                text: "side effect".into(),
+                ..command.clone()
+            },
+        ] {
+            assert!(parse(&invalid).harness().is_err());
+        }
+    }
+
+    #[test]
     fn device_name_is_exclusive_and_requires_a_bounded_receipt() {
         let parse = |cmd: &Command| Request::decode(&cmd.encode_to_vec()).unwrap();
         let clean = Command {
