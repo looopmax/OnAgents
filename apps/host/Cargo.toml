@@ -16,6 +16,7 @@ onagents-network.workspace = true
 onagents-runtime.workspace = true
 onagents-storage.workspace = true
 onagents-tools = { workspace = true, features = ["linux-files"] }
+tempfile.workspace = true
 fs2.workspace = true
 libc.workspace = true
 llama-cpp-2 = { version = "=0.1.161", default-features = false, optional = true }

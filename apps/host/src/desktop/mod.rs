@@ -4,6 +4,7 @@ mod activity;
 mod bridge_sync;
 #[cfg(target_os = "macos")]
 mod credentials;
+mod connectors;
 mod engine;
 mod generation;
 mod model;
