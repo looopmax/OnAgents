@@ -1,0 +1,24 @@
+Name: onagents
+Version: @VERSION@
+Release: @BUILD@
+Summary: OnAgents desktop client
+License: Apache-2.0
+BuildArch: x86_64
+AutoReqProv: no
+# Package names target Fedora / RHEL-family distributions.
+Requires: gtk3
+Requires: glib2
+
+%description
+OnAgents desktop client and local harness. Targets Fedora / RHEL-family systems.
+
+%install
+rm -rf %{buildroot}
+mkdir -p %{buildroot}
+cp -a "@STAGE_DIR@"/usr %{buildroot}/
+
+%files
+/usr/lib/onagents
+/usr/bin/onagents
+/usr/share/applications/io.github.looopmax.onagents.desktop
+@ICON_ENTRY@

@@ -1,6 +1,7 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod backup;
 mod chat;
+mod chat_tools;
 mod harnesses;
 mod inspection;
 mod metering;
@@ -127,6 +128,14 @@ pub struct Host {
     probe: Option<harnesses::Probe>,
     tools: tool_access::Tools,
     checkpoint: Instant,
+    tool_loops: std::collections::BTreeMap<String, chat_tools::ActiveLoop>,
+    tool_out_tx: tokio::sync::mpsc::UnboundedSender<(String, String, Vec<u8>)>,
+    tool_out_rx: tokio::sync::mpsc::UnboundedReceiver<(String, String, Vec<u8>)>,
+    remote_waiters: std::sync::Arc<
+        std::sync::Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<String>>>,
+    >,
+    incoming_tool_reqs: Vec<(String, Vec<u8>)>,
+    tool_inflight: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 fn file_stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
@@ -210,6 +219,7 @@ impl Host {
                 Ok(links)
             });
         let bridge_sync = BridgeSyncRunner::open(&dir)?;
+        let (tool_out_tx, tool_out_rx) = tokio::sync::mpsc::unbounded_channel();
         let mut host = Self {
             chats,
             links,
@@ -243,6 +253,12 @@ impl Host {
             probe: None,
             tools: Default::default(),
             checkpoint: Instant::now(),
+            tool_loops: Default::default(),
+            tool_out_tx,
+            tool_out_rx,
+            remote_waiters: Default::default(),
+            incoming_tool_reqs: Vec::new(),
+            tool_inflight: Default::default(),
         };
         host.reload_account_if_changed()?;
         Ok(host)
@@ -574,6 +590,17 @@ impl Host {
     }
 
     async fn cancel_run(&mut self) {
+        if let Some(run) = &self.running {
+            match &run.worker {
+                Worker::Conversation { job, .. } => {
+                    self.tool_loops.remove(&chat_tools::conv_key(job.sequence));
+                }
+                Worker::Incoming { job, .. } => {
+                    self.tool_loops.remove(&chat_tools::inbox_key(&job.request));
+                }
+                _ => {}
+            }
+        }
         if let Some(run) = self.running.take() {
             self.model_activity += 1;
             run.handle.abort();
@@ -802,6 +829,7 @@ impl Host {
         self.tools = Default::default();
         self.supabase = None;
         self.account_user_key = None;
+        self.tool_loops.clear();
         self.bridge_sync.reset_account();
         self.task_copies = Default::default();
         if let Ok(store) = &mut self.chats {
@@ -1023,18 +1051,23 @@ impl Host {
                 }
                 Worker::Incoming { job, ticket, .. } => {
                     let result = self.end_chat_delivery(ticket, result);
-                    if let Ok(store) = &mut self.chats {
-                        if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
-                            self.chats = Err(error);
+                    if !self.handle_tool_incoming_result(&job, result.clone()) {
+                        if let Ok(store) = &mut self.chats {
+                            if let Err(error) = store.finish_incoming(&job, result.as_deref().ok())
+                            {
+                                self.chats = Err(error);
+                            }
                         }
                     }
                     self.next_chat_check = Instant::now();
                 }
                 Worker::Conversation { job, ticket } => {
                     let result = self.end_chat_delivery(ticket, result);
-                    if let Ok(store) = &mut self.chats {
-                        if let Err(error) = store.finish(&job, result) {
-                            self.chats = Err(error);
+                    if !self.handle_tool_conversation_result(&job, result.clone()) {
+                        if let Ok(store) = &mut self.chats {
+                            if let Err(error) = store.finish(&job, result) {
+                                self.chats = Err(error);
+                            }
                         }
                     }
                 }
@@ -1125,13 +1158,17 @@ impl Host {
         }
         // Each source keeps its own ordering. After admission, the next idle
         // slot starts at the following source, even when new jobs keep arriving.
+        self.pump_chat_tools().await;
+        let tools_busy = !self.tool_loops.is_empty();
         let first = self.next_work_source;
         for offset in 0..4 {
             let source = (first + offset) % 4;
-            let free = self.running.is_none() && self.installing.is_none();
+            let free = self.running.is_none() && self.installing.is_none() && !tools_busy;
             match source {
                 0 => {
-                    self.pump_workspace_queue()?;
+                    if !tools_busy {
+                        self.pump_workspace_queue()?;
+                    }
                 }
                 1 => {
                     if free && !self.workspace_queue.is_empty() {
@@ -1268,15 +1305,21 @@ impl Host {
             self.review_goal(op, id, digest).await? || self.account_chat(op, id, digest)?
         };
         if !handled && op.action == ConversationAction::CancelReply as i32 {
-            let matches = matches!(&self.running, Some(Run {
-                worker: Worker::Conversation{job,..}, ..
-            }) if job.owner == op.owner && job.thread == op.thread && job.sequence == op.pending);
-            if !matches {
-                return Err("这条回复已结束。".into());
+            let key = chat_tools::conv_key(op.pending);
+            if let Some(entry) = self.tool_loops.remove(&key) {
+                self.cancel_loop_job(entry).await?;
+            } else {
+                let matches = matches!(&self.running, Some(Run {
+                    worker: Worker::Conversation{job,..}, ..
+                }) if job.owner == op.owner && job.thread == op.thread && job.sequence == op.pending);
+                if !matches {
+                    return Err("这条回复已结束。".into());
+                }
+                self.cancel_run().await;
             }
-            self.cancel_run().await;
         } else if !handled {
-            let available = self.running.is_none() && self.installing.is_none();
+            let available =
+                self.running.is_none() && self.installing.is_none() && self.tool_loops.is_empty();
             let directory = if matches!(
                 op.action(),
                 ConversationAction::SendCitation
@@ -1288,6 +1331,10 @@ impl Host {
                     op.action(),
                     ConversationAction::SaveGroup
                         | ConversationAction::SetGroupMemory
+                        | ConversationAction::SetGroupMemoEnabled
+                        | ConversationAction::SaveGroupMemoMain
+                        | ConversationAction::SaveGroupMemoWork
+                        | ConversationAction::SaveAgentToolPolicy
                         | ConversationAction::TransferGroup
                         | ConversationAction::SendChat
                         | ConversationAction::StartGoal
@@ -1376,6 +1423,8 @@ impl Host {
         view.device_only = true;
         view.supports_search = true;
         view.supports_goal_review = true;
+        view.supports_memo = true;
+        view.supports_agent_tools = true;
         if bound {
             view.task_sync = self.harness.repository().task_sync_policy()?;
             view.task_copies = Some(self.task_copies.snapshot(self.harness.repository())?);

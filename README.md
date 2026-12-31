@@ -35,7 +35,7 @@
 
 ## 从本地启动
 
-本轮由 macOS 执行任务，iPhone 与 iPad 作为前台控制端。安装 Xcode、Rust 1.88 或更高版本、protoc 和 Flutter 3.41.0 后，在仓库根目录运行下面的命令。客户端已内置公开登录配置。
+本轮由 macOS 执行任务，iPhone 与 iPad 作为前台控制端。安装 Xcode 27（上传 App Store 时最低要求）、Rust 1.88 或更高版本、protoc 和 Flutter 3.50.4 后，在仓库根目录运行下面的命令。客户端已内置公开登录配置。
 
 ```sh
 ./tool/build_macos.sh

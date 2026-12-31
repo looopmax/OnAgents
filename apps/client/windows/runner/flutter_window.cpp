@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   channels_ = std::make_unique<onagents::NativeChannels>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  update_channels_ = std::make_unique<onagents::UpdateChannels>(
+      GetHandle(), flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -42,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  update_channels_.reset();
   channels_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -69,6 +72,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_CLOSE:
+      if (update_channels_) update_channels_->TryLaunchReadyInstall();
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

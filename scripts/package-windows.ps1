@@ -1,6 +1,10 @@
 # Run on the Windows runner after python tool/package_native.py windows:
 # pwsh -File scripts/package-windows.ps1 -Directory dist/native/windows
-param([Parameter(Mandatory)][string]$Directory)
+param(
+    [Parameter(Mandatory)][string]$Directory,
+    [string]$SigntoolArgs = '',
+    [string]$TimestampUrl = 'http://timestamp.digicert.com'
+)
 $ErrorActionPreference = 'Stop'
 $Directory = (Resolve-Path -LiteralPath $Directory).Path
 $archives = @(Get-ChildItem -LiteralPath $Directory -File -Filter '*.zip')
@@ -12,6 +16,16 @@ $base = "$($archives[0].BaseName)-setup"
 $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (!(Test-Path -LiteralPath $compiler)) {
     $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source
+}
+$signtool = $null
+if ($SigntoolArgs.Trim()) {
+    $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source
+    if (!$signtool) {
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction Stop |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (!$signtool) { throw 'signtool.exe not found for Authenticode signing' }
 }
 
 function Invoke-SilentSetup([string]$Path, [string]$Options = '') {
@@ -34,6 +48,19 @@ try {
     foreach ($file in 'onagents.exe','onagents-host.exe','flutter_windows.dll','data\app.so','data\icudtl.dat','msvcp140.dll','vcruntime140.dll') {
         if (!(Test-Path -LiteralPath "$app\$file" -PathType Leaf)) { throw "Missing $file" }
     }
+    $signedFlag = ''
+    $isccExtra = @()
+    if ($signtool) {
+        foreach ($bin in @('onagents.exe', 'onagents-host.exe', 'onagents-updater.exe')) {
+            if (!(Test-Path -LiteralPath "$app\$bin" -PathType Leaf)) { continue }
+            & $signtool sign ($SigntoolArgs -split '\s+') /fd SHA256 /tr $TimestampUrl /td SHA256 "$app\$bin"
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $bin" }
+            & $signtool verify /pa "$app\$bin"
+            if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $bin" }
+        }
+        $signedFlag = "SignTool=inno_sign`nSignedUninstaller=yes`n"
+        $isccExtra = @("/S`"inno_sign=$signtool sign $SigntoolArgs /fd SHA256 /tr $TimestampUrl /td SHA256 `$f`"")
+    }
 
     @"
 [Setup]
@@ -47,7 +74,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\onagents.exe
 OutputDir=$work
 OutputBaseFilename=$base
-Compression=lzma2
+${signedFlag}Compression=lzma2
 SolidCompression=yes
 [Files]
 Source: "$app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
@@ -56,10 +83,14 @@ Name: "{userprograms}\OnAgents"; Filename: "{app}\onagents.exe"; WorkingDir: "{a
 [Run]
 Filename: "{app}\onagents.exe"; Description: "Launch OnAgents"; Flags: nowait postinstall skipifsilent
 "@ | Set-Content -LiteralPath "$work\setup.iss" -Encoding utf8BOM
-    & $compiler /Qp "$work\setup.iss"
+    & $compiler /Qp @isccExtra "$work\setup.iss"
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
 
     $setup = "$work\$base.exe"
+    if ($signtool) {
+        & $signtool verify /pa $setup
+        if ($LASTEXITCODE -ne 0) { throw 'Signed setup failed signtool verify' }
+    }
     $installed = "$work\Test Install"
     Invoke-SilentSetup $setup "/DIR=`"$installed`""
     try {

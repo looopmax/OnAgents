@@ -849,6 +849,12 @@ enum ConversationAction {
   SAVE_FACT = 22; // Explicit user confirmation only.
   REMOVE_FACT = 23;
   SEARCH_CHAT = 24; // Local read only. Never advances selection, badges or prompts.
+  SET_GROUP_MEMO_ENABLED = 25; // Group memo context toggle, forwarded to the ordering device.
+  SAVE_GROUP_MEMO_MAIN = 26; // Replace the main memo document with CAS.
+  SAVE_GROUP_MEMO_WORK = 27; // Create, update, comment on or archive a linked work document.
+  READ_GROUP_MEMO_DOC = 28; // Local replica read of one full linked work document.
+  SAVE_AGENT_TOOL_POLICY = 29; // Local-only agent tool configuration on its execution Host.
+  SET_DEVICE_TOOL_PERMISSION = 30; // Device-level remote basic-tool consent.
   SET_GROUP_MEMORY = 140; // Explicit, ordering-device only. Empty text revokes.
   SEND_CITATION = 141; // Revalidate a source, then send exactly the reviewed excerpt.
 }
@@ -984,6 +990,12 @@ message ConversationCommand {
   bool edit_tuning = 28; // SAVE_AGENT only. Presence distinguishes reset from older editors.
   GroupMemory group_memory = 140; // SET_GROUP_MEMORY. Both revisions must match.
   CitationSelection citation = 141; // SEND_CITATION. Never forwarded to a peer or model.
+  GroupMemoMainEdit memo_main = 190; // SAVE_GROUP_MEMO_MAIN only.
+  GroupMemoWorkEdit memo_work = 191; // SAVE_GROUP_MEMO_WORK only.
+  string memo_doc_id = 192; // READ_GROUP_MEMO_DOC only.
+  bool memo_enabled = 193; // SET_GROUP_MEMO_ENABLED only.
+  AgentToolPolicy tool_policy = 194; // SAVE_AGENT_TOOL_POLICY only.
+  DeviceToolPermission tool_permission = 195; // SET_DEVICE_TOOL_PERMISSION only.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -1062,6 +1074,7 @@ message ChatMessage {
   string result_goal_id = 9; // Local-only link to an edition in this group.
   uint32 result_version = 10;
   CitationState citation_state = 141; // View-only marker on the originating device.
+  string memo_summary = 142; // Non-empty when this reply updated the group memo.
 }
 enum CitationState {
   NOT_CITED = 0;
@@ -1144,6 +1157,12 @@ message ConversationView {
   bool device_only = 32; // No server-side tasks, mailbox or coordinator jobs.
   repeated uint32 queued_messages = 33; // Sender-local pending reply sequences without a receipt.
   GroupMemory group_memory = 140; // Local group settings, never a relay payload.
+  GroupMemoView group_memo = 190; // Shared memo board projection on the latest page of a group.
+  GroupMemoWorkDetail memo_doc_detail = 191; // Filled by READ_GROUP_MEMO_DOC only.
+  bool supports_memo = 192; // This Host supports reading and forwarding shared memo writes.
+  AgentToolPolicy tool_policy = 193; // Selected local agent's tool policy.
+  DeviceToolPermission tool_permission = 194; // This device's remote tool permission.
+  bool supports_agent_tools = 195; // Host runs the basic agent tool loop locally.
   repeated string available_harnesses = 150; // Local external adapters that are mounted, enabled and installed.
   uint32 harness_count = 151; // Includes the built-in Host.
 }
@@ -1163,6 +1182,97 @@ message GroupMemory {
   uint32 group_revision = 1;
   uint32 revision = 2; // Advances even on revocation. Never reuse an old selection.
   string text = 3;
+}
+
+message AgentToolPolicy {
+  bool enabled = 1; // Master switch for this agent's basic tools (default off).
+  bool allow_shell = 2; // bash on macOS/Linux, powershell on Windows.
+  bool allow_write = 3; // File:Write (File:Read and File:ReadDir need no write flag).
+  string root_dir = 4; // Absolute root directory; empty = private per-agent workspace.
+  string target_device_id = 5; // Empty = model's Host; otherwise a same-account device to run tools on.
+}
+
+message DeviceToolPermission {
+  bool allow_remote = 1; // Allow same-account agents to execute tools on this device (default off).
+  bool allow_shell = 2; // Allow remote bash/powershell within OS permissions.
+  bool allow_write = 3; // Allow remote File:Write.
+  string root_dir = 4; // Root directory for File:* on this device; empty = private device workspace.
+}
+
+message GroupMemoMainEdit {
+  string text = 1;
+  uint32 base_rev = 2; // Expected main_rev.
+}
+
+message GroupMemoWorkEdit {
+  string doc_id = 1; // Empty creates a new linked work document.
+  string title = 2;
+  string status = 3; // planned, doing, blocked, done, cancelled.
+  string plan = 4;
+  string progress = 5;
+  string owner_agent = 6; // Public member ID of the owner agent.
+  uint32 base_rev = 7; // Expected work document revision; ignored when creating.
+  bool archived = 8;
+  string add_comment = 9; // Appended to notes with author attribution; optional on save.
+  uint32 link_seq = 10; // Local message sequence to attach as a reference; 0 for none.
+}
+
+message GroupMemoWorkSummary {
+  string doc_id = 1;
+  string owner_agent = 2;
+  string owner_name = 3;
+  string title = 4;
+  string status = 5;
+  string plan_excerpt = 6;
+  string progress = 7;
+  uint32 revision = 8;
+  uint32 updated_at = 9;
+  bool archived = 10;
+  uint32 comment_count = 11;
+  uint32 link_count = 12;
+}
+
+message GroupMemoLink {
+  string kind = 1; // message or edition.
+  uint32 seq = 2; // Local message sequence on this replica.
+  string goal_id = 3;
+  uint32 version = 4;
+  string label = 5;
+  string excerpt = 6;
+}
+
+message GroupMemoLogEntry {
+  uint32 memo_rev = 1;
+  string actor_name = 2;
+  string action = 3;
+  string detail = 4;
+  uint32 created = 5;
+  bool ok = 6;
+}
+
+message GroupMemoView {
+  bool enabled = 1;
+  uint32 board_rev = 2;
+  uint32 main_rev = 3;
+  string main_text = 4;
+  repeated GroupMemoWorkSummary docs = 5;
+  repeated GroupMemoLogEntry recent_log = 6;
+  bool writable = 7; // True on home, or on a replica whose home is reachable.
+  string pending_request = 8; // Non-empty while a forwarded write is uncommitted.
+}
+
+message GroupMemoWorkDetail {
+  string doc_id = 1;
+  string owner_agent = 2;
+  string title = 3;
+  string status = 4;
+  string plan = 5;
+  string progress = 6;
+  string notes = 7;
+  uint32 revision = 8;
+  uint32 updated_at = 9;
+  bool archived = 10;
+  repeated GroupMemoLink links = 11;
 }
 // Execution budget. An absent monetary cap explicitly permits an unpriced endpoint.
 message InferenceRunLimits {

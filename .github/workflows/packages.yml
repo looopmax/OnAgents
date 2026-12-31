@@ -16,11 +16,11 @@ jobs:
       matrix:
         include:
           - target: macos
-            runner: macos-15
+            runner: xcode-27
           - target: ios
-            runner: macos-26
+            runner: xcode-27
           - target: ios-simulator
-            runner: macos-26
+            runner: xcode-27
           - target: windows
             runner: windows-2025
           - target: linux
@@ -43,7 +43,7 @@ jobs:
           python-version: '3.12'
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
-          flutter-version: '3.41.0'
+          flutter-version: '3.50.4'
           channel: stable
       - name: Install Apple build prerequisites
         if: runner.os == 'macOS'
@@ -55,6 +55,15 @@ jobs:
           rustup update stable
           rustup default stable
           rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Select Xcode 27+ for Apple builds
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          python3 tool/select_apple_xcode.py --min-major 27 --apply
+          xcodebuild -version
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            sudo xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Install native Windows prerequisites
         if: runner.os == 'Windows'
         shell: pwsh

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "apps/host",
     "crates/*",
+    "crates/updater",
     "tests/interop",
     "tests/embedded",
 ]

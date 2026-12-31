@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
@@ -439,10 +439,27 @@ class AgentEditorState extends State<AgentEditor> {
                               style: type(13, weight: FontWeight.w600),
                             ),
                           ),
-                          Text('聊天中不可读取文件', style: type(12, color: subtle)),
+                          Text(
+                            state.supportsAgentTools &&
+                                    state.toolPolicy?.enabled == true
+                                ? '按基础工具授权'
+                                : '聊天中不可读取文件',
+                            style: type(12, color: subtle),
+                          ),
                         ],
                       ),
                     ),
+                    if (widget.source != null &&
+                        state.agent != null &&
+                        !state.isRemote &&
+                        state.supportsAgentTools) ...[
+                      const Divider(),
+                      const SizedBox(height: 8),
+                      AgentToolsCard(
+                        key: ValueKey('agent-tools-card-${state.agent!.id}'),
+                        state: state,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -482,4 +499,174 @@ class AgentEditorState extends State<AgentEditor> {
       ),
     );
   }
+}
+
+class AgentToolsCard extends StatefulWidget {
+  const AgentToolsCard({super.key, required this.state});
+
+  final WorkspaceController state;
+
+  @override
+  State<AgentToolsCard> createState() => _AgentToolsCardState();
+}
+
+class _AgentToolsCardState extends State<AgentToolsCard> {
+  late bool _enabled = widget.state.toolPolicy?.enabled ?? false;
+  late bool _allowShell = widget.state.toolPolicy?.allowShell ?? false;
+  late bool _allowWrite = widget.state.toolPolicy?.allowWrite ?? false;
+  late String _target = widget.state.toolPolicy?.targetDeviceId ?? '';
+  late final TextEditingController _root = TextEditingController(
+    text: widget.state.toolPolicy?.rootDir ?? '',
+  );
+  late AgentToolPolicy? _seen = widget.state.toolPolicy;
+  bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant AgentToolsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final policy = widget.state.toolPolicy;
+    if (policy == _seen) return;
+    _seen = policy;
+    _enabled = policy?.enabled ?? false;
+    _allowShell = policy?.allowShell ?? false;
+    _allowWrite = policy?.allowWrite ?? false;
+    _target = policy?.targetDeviceId ?? '';
+    _root.text = policy?.rootDir ?? '';
+  }
+
+  @override
+  void dispose() {
+    _root.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final ok = await widget.state.saveToolPolicy(
+      enabled: _enabled,
+      allowShell: _allowShell,
+      allowWrite: _allowWrite,
+      rootDir: _root.text.trim(),
+      targetDeviceId: _target,
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    final message = ok
+        ? '已保存基础工具设置'
+        : (widget.state.error.isEmpty ? '保存失败，请检查连接后重试。' : widget.state.error);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.state,
+    builder: (context, _) {
+      final book = widget.state.book;
+      final devices = book.hasAccountDirectory()
+          ? book.accountDirectory.devices
+          : widget.state.accountDevices;
+      final directoryLocal = book.hasAccountDirectory()
+          ? book.accountDirectory.localDeviceId
+          : '';
+      final localId = directoryLocal.isNotEmpty
+          ? directoryLocal
+          : widget.state.localDeviceId;
+      final options = <String, String>{'': '当前模型所在设备（默认）'};
+      for (final device in devices) {
+        if (device.id.isEmpty ||
+            device.id == localId ||
+            !device.online ||
+            options.containsKey(device.id)) {
+          continue;
+        }
+        options[device.id] = device.name.isEmpty ? device.id : device.name;
+      }
+      if (_target.isNotEmpty && !options.containsKey(_target)) {
+        options[_target] = '所选设备（离线或未列出）';
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('基础工具', style: type(14, weight: FontWeight.w700)),
+          SwitchListTile(
+            key: const ValueKey('agent-tools-enabled'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('允许基础工具', style: type(13, weight: FontWeight.w600)),
+            subtitle: Text(
+              '开启后，此成员可在私聊或群协作中调用文件和命令工具。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+            value: _enabled,
+            onChanged: (value) => setState(() => _enabled = value),
+          ),
+          SwitchListTile(
+            key: const ValueKey('agent-tools-shell'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '允许 Shell / 脚本执行',
+              style: type(13, weight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'macOS/Linux 用 bash，Windows 用 powershell，Android 用 sh；javascript 脚本全平台可用（内嵌引擎运行）。请只给可信成员开启。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+            value: _allowShell,
+            onChanged: _enabled
+                ? (value) => setState(() => _allowShell = value)
+                : null,
+          ),
+          SwitchListTile(
+            key: const ValueKey('agent-tools-write'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '允许写入文件（File:Write）',
+              style: type(13, weight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              'File:Read 和 File:ReadDir 开启基础工具即可使用。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+            value: _allowWrite,
+            onChanged: _enabled
+                ? (value) => setState(() => _allowWrite = value)
+                : null,
+          ),
+          TextField(
+            key: const ValueKey('agent-tools-root'),
+            controller: _root,
+            enabled: _enabled,
+            style: type(13),
+            decoration: const InputDecoration(labelText: '工具工作目录（留空用私有目录）'),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('agent-tools-target'),
+            initialValue: _target,
+            isExpanded: true,
+            style: type(13),
+            decoration: const InputDecoration(labelText: '工具执行设备'),
+            items: [
+              for (final option in options.entries)
+                DropdownMenuItem<String>(
+                  value: option.key,
+                  child: Text(option.value, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (value) => setState(() => _target = value ?? ''),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              key: const ValueKey('save-agent-tools'),
+              onPressed: _saving ? null : _save,
+              child: const Text('保存基础工具'),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }

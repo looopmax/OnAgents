@@ -610,6 +610,12 @@ const ConversationAction$json = {
     {'1': 'SAVE_FACT', '2': 22},
     {'1': 'REMOVE_FACT', '2': 23},
     {'1': 'SEARCH_CHAT', '2': 24},
+    {'1': 'SET_GROUP_MEMO_ENABLED', '2': 25},
+    {'1': 'SAVE_GROUP_MEMO_MAIN', '2': 26},
+    {'1': 'SAVE_GROUP_MEMO_WORK', '2': 27},
+    {'1': 'READ_GROUP_MEMO_DOC', '2': 28},
+    {'1': 'SAVE_AGENT_TOOL_POLICY', '2': 29},
+    {'1': 'SET_DEVICE_TOOL_PERMISSION', '2': 30},
     {'1': 'SET_GROUP_MEMORY', '2': 140},
     {'1': 'SEND_CITATION', '2': 141},
   ],
@@ -626,7 +632,10 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'EA8SDwoLQURKVVNUX0dPQUwQEBISCg5UUkFOU0ZFUl9HUk9VUBAREhEKDVNFVF9UQVNLX1NZTk'
     'MQEhIVChFDSEVDS19UQVNLX0NPUElFUxATEhYKEkRFTEVURV9UQVNLX0NPUElFUxAUEg8KC1NP'
     'VVJDRV9GQUNUEBUSDQoJU0FWRV9GQUNUEBYSDwoLUkVNT1ZFX0ZBQ1QQFxIPCgtTRUFSQ0hfQ0'
-    'hBVBAYEhUKEFNFVF9HUk9VUF9NRU1PUlkQjAESEgoNU0VORF9DSVRBVElPThCNAQ==');
+    'hBVBAYEhoKFlNFVF9HUk9VUF9NRU1PX0VOQUJMRUQQGRIYChRTQVZFX0dST1VQX01FTU9fTUFJ'
+    'ThAaEhgKFFNBVkVfR1JPVVBfTUVNT19XT1JLEBsSFwoTUkVBRF9HUk9VUF9NRU1PX0RPQxAcEh'
+    'oKFlNBVkVfQUdFTlRfVE9PTF9QT0xJQ1kQHRIeChpTRVRfREVWSUNFX1RPT0xfUEVSTUlTU0lP'
+    'ThAeEhUKEFNFVF9HUk9VUF9NRU1PUlkQjAESEgoNU0VORF9DSVRBVElPThCNAQ==');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -3545,6 +3554,40 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.CitationSelection',
       '10': 'citation'
     },
+    {
+      '1': 'memo_main',
+      '3': 190,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoMainEdit',
+      '10': 'memoMain'
+    },
+    {
+      '1': 'memo_work',
+      '3': 191,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoWorkEdit',
+      '10': 'memoWork'
+    },
+    {'1': 'memo_doc_id', '3': 192, '4': 1, '5': 9, '10': 'memoDocId'},
+    {'1': 'memo_enabled', '3': 193, '4': 1, '5': 8, '10': 'memoEnabled'},
+    {
+      '1': 'tool_policy',
+      '3': 194,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentToolPolicy',
+      '10': 'toolPolicy'
+    },
+    {
+      '1': 'tool_permission',
+      '3': 195,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeviceToolPermission',
+      '10': 'toolPermission'
+    },
   ],
   '8': [
     {'1': '_resume_draft_base'},
@@ -3582,8 +3625,14 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'FnZW50cy5sb2NhbC52My5DaGF0U2VhcmNoUgZzZWFyY2gSHwoLZWRpdF90dW5pbmcYHCABKAhS'
     'CmVkaXRUdW5pbmcSQgoMZ3JvdXBfbWVtb3J5GIwBIAEoCzIeLm9uYWdlbnRzLmxvY2FsLnYzLk'
     'dyb3VwTWVtb3J5Ugtncm91cE1lbW9yeRJBCghjaXRhdGlvbhiNASABKAsyJC5vbmFnZW50cy5s'
-    'b2NhbC52My5DaXRhdGlvblNlbGVjdGlvblIIY2l0YXRpb25CFAoSX3Jlc3VtZV9kcmFmdF9iYX'
-    'NlQhIKEF92aXNpYmxlX3Rocm91Z2g=');
+    'b2NhbC52My5DaXRhdGlvblNlbGVjdGlvblIIY2l0YXRpb24SQgoJbWVtb19tYWluGL4BIAEoCz'
+    'IkLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwTWVtb01haW5FZGl0UghtZW1vTWFpbhJCCgltZW1v'
+    'X3dvcmsYvwEgASgLMiQub25hZ2VudHMubG9jYWwudjMuR3JvdXBNZW1vV29ya0VkaXRSCG1lbW'
+    '9Xb3JrEh8KC21lbW9fZG9jX2lkGMABIAEoCVIJbWVtb0RvY0lkEiIKDG1lbW9fZW5hYmxlZBjB'
+    'ASABKAhSC21lbW9FbmFibGVkEkQKC3Rvb2xfcG9saWN5GMIBIAEoCzIiLm9uYWdlbnRzLmxvY2'
+    'FsLnYzLkFnZW50VG9vbFBvbGljeVIKdG9vbFBvbGljeRJRCg90b29sX3Blcm1pc3Npb24YwwEg'
+    'ASgLMicub25hZ2VudHMubG9jYWwudjMuRGV2aWNlVG9vbFBlcm1pc3Npb25SDnRvb2xQZXJtaX'
+    'NzaW9uQhQKEl9yZXN1bWVfZHJhZnRfYmFzZUISChBfdmlzaWJsZV90aHJvdWdo');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -3776,6 +3825,7 @@ const ChatMessage$json = {
       '6': '.onagents.local.v3.CitationState',
       '10': 'citationState'
     },
+    {'1': 'memo_summary', '3': 142, '4': 1, '5': 9, '10': 'memoSummary'},
   ],
 };
 
@@ -3787,7 +3837,8 @@ final $typed_data.Uint8List chatMessageDescriptor = $convert.base64Decode(
     'ABKA4yHC5vbmFnZW50cy5sb2NhbC52My5DaGF0U3RhdGVSBXN0YXRlEhYKBnRhcmdldBgIIAEo'
     'CVIGdGFyZ2V0EiQKDnJlc3VsdF9nb2FsX2lkGAkgASgJUgxyZXN1bHRHb2FsSWQSJQoOcmVzdW'
     'x0X3ZlcnNpb24YCiABKA1SDXJlc3VsdFZlcnNpb24SSAoOY2l0YXRpb25fc3RhdGUYjQEgASgO'
-    'MiAub25hZ2VudHMubG9jYWwudjMuQ2l0YXRpb25TdGF0ZVINY2l0YXRpb25TdGF0ZQ==');
+    'MiAub25hZ2VudHMubG9jYWwudjMuQ2l0YXRpb25TdGF0ZVINY2l0YXRpb25TdGF0ZRIiCgxtZW'
+    '1vX3N1bW1hcnkYjgEgASgJUgttZW1vU3VtbWFyeQ==');
 
 @$core.Deprecated('Use citationSelectionDescriptor instead')
 const CitationSelection$json = {
@@ -4133,6 +4184,46 @@ const ConversationView$json = {
       '10': 'groupMemory'
     },
     {
+      '1': 'group_memo',
+      '3': 190,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoView',
+      '10': 'groupMemo'
+    },
+    {
+      '1': 'memo_doc_detail',
+      '3': 191,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoWorkDetail',
+      '10': 'memoDocDetail'
+    },
+    {'1': 'supports_memo', '3': 192, '4': 1, '5': 8, '10': 'supportsMemo'},
+    {
+      '1': 'tool_policy',
+      '3': 193,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentToolPolicy',
+      '10': 'toolPolicy'
+    },
+    {
+      '1': 'tool_permission',
+      '3': 194,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.DeviceToolPermission',
+      '10': 'toolPermission'
+    },
+    {
+      '1': 'supports_agent_tools',
+      '3': 195,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsAgentTools'
+    },
+    {
       '1': 'available_harnesses',
       '3': 150,
       '4': 3,
@@ -4207,11 +4298,18 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     '9ucxgfIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkNoYXRNb2RlbE9wdGlvbnNSDG1vZGVsT3B0'
     'aW9ucxIfCgtkZXZpY2Vfb25seRggIAEoCFIKZGV2aWNlT25seRInCg9xdWV1ZWRfbWVzc2FnZX'
     'MYISADKA1SDnF1ZXVlZE1lc3NhZ2VzEkIKDGdyb3VwX21lbW9yeRiMASABKAsyHi5vbmFnZW50'
-    'cy5sb2NhbC52My5Hcm91cE1lbW9yeVILZ3JvdXBNZW1vcnkSMAoTYXZhaWxhYmxlX2hhcm5lc3'
-    'NlcxiWASADKAlSEmF2YWlsYWJsZUhhcm5lc3NlcxIkCg1oYXJuZXNzX2NvdW50GJcBIAEoDVIM'
-    'aGFybmVzc0NvdW50GjkKC1VucmVhZEVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGA'
-    'IgASgNUgV2YWx1ZToCOAEaPQoPR3JvdXBUYWlsc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQK'
-    'BXZhbHVlGAIgASgNUgV2YWx1ZToCOAE=');
+    'cy5sb2NhbC52My5Hcm91cE1lbW9yeVILZ3JvdXBNZW1vcnkSQAoKZ3JvdXBfbWVtbxi+ASABKA'
+    'syIC5vbmFnZW50cy5sb2NhbC52My5Hcm91cE1lbW9WaWV3Uglncm91cE1lbW8STwoPbWVtb19k'
+    'b2NfZGV0YWlsGL8BIAEoCzImLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwTWVtb1dvcmtEZXRhaW'
+    'xSDW1lbW9Eb2NEZXRhaWwSJAoNc3VwcG9ydHNfbWVtbxjAASABKAhSDHN1cHBvcnRzTWVtbxJE'
+    'Cgt0b29sX3BvbGljeRjBASABKAsyIi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFRvb2xQb2xpY3'
+    'lSCnRvb2xQb2xpY3kSUQoPdG9vbF9wZXJtaXNzaW9uGMIBIAEoCzInLm9uYWdlbnRzLmxvY2Fs'
+    'LnYzLkRldmljZVRvb2xQZXJtaXNzaW9uUg50b29sUGVybWlzc2lvbhIxChRzdXBwb3J0c19hZ2'
+    'VudF90b29scxjDASABKAhSEnN1cHBvcnRzQWdlbnRUb29scxIwChNhdmFpbGFibGVfaGFybmVz'
+    'c2VzGJYBIAMoCVISYXZhaWxhYmxlSGFybmVzc2VzEiQKDWhhcm5lc3NfY291bnQYlwEgASgNUg'
+    'xoYXJuZXNzQ291bnQaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUY'
+    'AiABKA1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFA'
+    'oFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {
@@ -4248,6 +4346,223 @@ const GroupMemory$json = {
 final $typed_data.Uint8List groupMemoryDescriptor = $convert.base64Decode(
     'CgtHcm91cE1lbW9yeRIlCg5ncm91cF9yZXZpc2lvbhgBIAEoDVINZ3JvdXBSZXZpc2lvbhIaCg'
     'hyZXZpc2lvbhgCIAEoDVIIcmV2aXNpb24SEgoEdGV4dBgDIAEoCVIEdGV4dA==');
+
+@$core.Deprecated('Use agentToolPolicyDescriptor instead')
+const AgentToolPolicy$json = {
+  '1': 'AgentToolPolicy',
+  '2': [
+    {'1': 'enabled', '3': 1, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'allow_shell', '3': 2, '4': 1, '5': 8, '10': 'allowShell'},
+    {'1': 'allow_write', '3': 3, '4': 1, '5': 8, '10': 'allowWrite'},
+    {'1': 'root_dir', '3': 4, '4': 1, '5': 9, '10': 'rootDir'},
+    {'1': 'target_device_id', '3': 5, '4': 1, '5': 9, '10': 'targetDeviceId'},
+  ],
+};
+
+/// Descriptor for `AgentToolPolicy`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentToolPolicyDescriptor = $convert.base64Decode(
+    'Cg9BZ2VudFRvb2xQb2xpY3kSGAoHZW5hYmxlZBgBIAEoCFIHZW5hYmxlZBIfCgthbGxvd19zaG'
+    'VsbBgCIAEoCFIKYWxsb3dTaGVsbBIfCgthbGxvd193cml0ZRgDIAEoCFIKYWxsb3dXcml0ZRIZ'
+    'Cghyb290X2RpchgEIAEoCVIHcm9vdERpchIoChB0YXJnZXRfZGV2aWNlX2lkGAUgASgJUg50YX'
+    'JnZXREZXZpY2VJZA==');
+
+@$core.Deprecated('Use deviceToolPermissionDescriptor instead')
+const DeviceToolPermission$json = {
+  '1': 'DeviceToolPermission',
+  '2': [
+    {'1': 'allow_remote', '3': 1, '4': 1, '5': 8, '10': 'allowRemote'},
+    {'1': 'allow_shell', '3': 2, '4': 1, '5': 8, '10': 'allowShell'},
+    {'1': 'allow_write', '3': 3, '4': 1, '5': 8, '10': 'allowWrite'},
+    {'1': 'root_dir', '3': 4, '4': 1, '5': 9, '10': 'rootDir'},
+  ],
+};
+
+/// Descriptor for `DeviceToolPermission`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List deviceToolPermissionDescriptor = $convert.base64Decode(
+    'ChREZXZpY2VUb29sUGVybWlzc2lvbhIhCgxhbGxvd19yZW1vdGUYASABKAhSC2FsbG93UmVtb3'
+    'RlEh8KC2FsbG93X3NoZWxsGAIgASgIUgphbGxvd1NoZWxsEh8KC2FsbG93X3dyaXRlGAMgASgI'
+    'UgphbGxvd1dyaXRlEhkKCHJvb3RfZGlyGAQgASgJUgdyb290RGly');
+
+@$core.Deprecated('Use groupMemoMainEditDescriptor instead')
+const GroupMemoMainEdit$json = {
+  '1': 'GroupMemoMainEdit',
+  '2': [
+    {'1': 'text', '3': 1, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'base_rev', '3': 2, '4': 1, '5': 13, '10': 'baseRev'},
+  ],
+};
+
+/// Descriptor for `GroupMemoMainEdit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoMainEditDescriptor = $convert.base64Decode(
+    'ChFHcm91cE1lbW9NYWluRWRpdBISCgR0ZXh0GAEgASgJUgR0ZXh0EhkKCGJhc2VfcmV2GAIgAS'
+    'gNUgdiYXNlUmV2');
+
+@$core.Deprecated('Use groupMemoWorkEditDescriptor instead')
+const GroupMemoWorkEdit$json = {
+  '1': 'GroupMemoWorkEdit',
+  '2': [
+    {'1': 'doc_id', '3': 1, '4': 1, '5': 9, '10': 'docId'},
+    {'1': 'title', '3': 2, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'status', '3': 3, '4': 1, '5': 9, '10': 'status'},
+    {'1': 'plan', '3': 4, '4': 1, '5': 9, '10': 'plan'},
+    {'1': 'progress', '3': 5, '4': 1, '5': 9, '10': 'progress'},
+    {'1': 'owner_agent', '3': 6, '4': 1, '5': 9, '10': 'ownerAgent'},
+    {'1': 'base_rev', '3': 7, '4': 1, '5': 13, '10': 'baseRev'},
+    {'1': 'archived', '3': 8, '4': 1, '5': 8, '10': 'archived'},
+    {'1': 'add_comment', '3': 9, '4': 1, '5': 9, '10': 'addComment'},
+    {'1': 'link_seq', '3': 10, '4': 1, '5': 13, '10': 'linkSeq'},
+  ],
+};
+
+/// Descriptor for `GroupMemoWorkEdit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoWorkEditDescriptor = $convert.base64Decode(
+    'ChFHcm91cE1lbW9Xb3JrRWRpdBIVCgZkb2NfaWQYASABKAlSBWRvY0lkEhQKBXRpdGxlGAIgAS'
+    'gJUgV0aXRsZRIWCgZzdGF0dXMYAyABKAlSBnN0YXR1cxISCgRwbGFuGAQgASgJUgRwbGFuEhoK'
+    'CHByb2dyZXNzGAUgASgJUghwcm9ncmVzcxIfCgtvd25lcl9hZ2VudBgGIAEoCVIKb3duZXJBZ2'
+    'VudBIZCghiYXNlX3JldhgHIAEoDVIHYmFzZVJldhIaCghhcmNoaXZlZBgIIAEoCFIIYXJjaGl2'
+    'ZWQSHwoLYWRkX2NvbW1lbnQYCSABKAlSCmFkZENvbW1lbnQSGQoIbGlua19zZXEYCiABKA1SB2'
+    'xpbmtTZXE=');
+
+@$core.Deprecated('Use groupMemoWorkSummaryDescriptor instead')
+const GroupMemoWorkSummary$json = {
+  '1': 'GroupMemoWorkSummary',
+  '2': [
+    {'1': 'doc_id', '3': 1, '4': 1, '5': 9, '10': 'docId'},
+    {'1': 'owner_agent', '3': 2, '4': 1, '5': 9, '10': 'ownerAgent'},
+    {'1': 'owner_name', '3': 3, '4': 1, '5': 9, '10': 'ownerName'},
+    {'1': 'title', '3': 4, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'status', '3': 5, '4': 1, '5': 9, '10': 'status'},
+    {'1': 'plan_excerpt', '3': 6, '4': 1, '5': 9, '10': 'planExcerpt'},
+    {'1': 'progress', '3': 7, '4': 1, '5': 9, '10': 'progress'},
+    {'1': 'revision', '3': 8, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'updated_at', '3': 9, '4': 1, '5': 13, '10': 'updatedAt'},
+    {'1': 'archived', '3': 10, '4': 1, '5': 8, '10': 'archived'},
+    {'1': 'comment_count', '3': 11, '4': 1, '5': 13, '10': 'commentCount'},
+    {'1': 'link_count', '3': 12, '4': 1, '5': 13, '10': 'linkCount'},
+  ],
+};
+
+/// Descriptor for `GroupMemoWorkSummary`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoWorkSummaryDescriptor = $convert.base64Decode(
+    'ChRHcm91cE1lbW9Xb3JrU3VtbWFyeRIVCgZkb2NfaWQYASABKAlSBWRvY0lkEh8KC293bmVyX2'
+    'FnZW50GAIgASgJUgpvd25lckFnZW50Eh0KCm93bmVyX25hbWUYAyABKAlSCW93bmVyTmFtZRIU'
+    'CgV0aXRsZRgEIAEoCVIFdGl0bGUSFgoGc3RhdHVzGAUgASgJUgZzdGF0dXMSIQoMcGxhbl9leG'
+    'NlcnB0GAYgASgJUgtwbGFuRXhjZXJwdBIaCghwcm9ncmVzcxgHIAEoCVIIcHJvZ3Jlc3MSGgoI'
+    'cmV2aXNpb24YCCABKA1SCHJldmlzaW9uEh0KCnVwZGF0ZWRfYXQYCSABKA1SCXVwZGF0ZWRBdB'
+    'IaCghhcmNoaXZlZBgKIAEoCFIIYXJjaGl2ZWQSIwoNY29tbWVudF9jb3VudBgLIAEoDVIMY29t'
+    'bWVudENvdW50Eh0KCmxpbmtfY291bnQYDCABKA1SCWxpbmtDb3VudA==');
+
+@$core.Deprecated('Use groupMemoLinkDescriptor instead')
+const GroupMemoLink$json = {
+  '1': 'GroupMemoLink',
+  '2': [
+    {'1': 'kind', '3': 1, '4': 1, '5': 9, '10': 'kind'},
+    {'1': 'seq', '3': 2, '4': 1, '5': 13, '10': 'seq'},
+    {'1': 'goal_id', '3': 3, '4': 1, '5': 9, '10': 'goalId'},
+    {'1': 'version', '3': 4, '4': 1, '5': 13, '10': 'version'},
+    {'1': 'label', '3': 5, '4': 1, '5': 9, '10': 'label'},
+    {'1': 'excerpt', '3': 6, '4': 1, '5': 9, '10': 'excerpt'},
+  ],
+};
+
+/// Descriptor for `GroupMemoLink`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoLinkDescriptor = $convert.base64Decode(
+    'Cg1Hcm91cE1lbW9MaW5rEhIKBGtpbmQYASABKAlSBGtpbmQSEAoDc2VxGAIgASgNUgNzZXESFw'
+    'oHZ29hbF9pZBgDIAEoCVIGZ29hbElkEhgKB3ZlcnNpb24YBCABKA1SB3ZlcnNpb24SFAoFbGFi'
+    'ZWwYBSABKAlSBWxhYmVsEhgKB2V4Y2VycHQYBiABKAlSB2V4Y2VycHQ=');
+
+@$core.Deprecated('Use groupMemoLogEntryDescriptor instead')
+const GroupMemoLogEntry$json = {
+  '1': 'GroupMemoLogEntry',
+  '2': [
+    {'1': 'memo_rev', '3': 1, '4': 1, '5': 13, '10': 'memoRev'},
+    {'1': 'actor_name', '3': 2, '4': 1, '5': 9, '10': 'actorName'},
+    {'1': 'action', '3': 3, '4': 1, '5': 9, '10': 'action'},
+    {'1': 'detail', '3': 4, '4': 1, '5': 9, '10': 'detail'},
+    {'1': 'created', '3': 5, '4': 1, '5': 13, '10': 'created'},
+    {'1': 'ok', '3': 6, '4': 1, '5': 8, '10': 'ok'},
+  ],
+};
+
+/// Descriptor for `GroupMemoLogEntry`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoLogEntryDescriptor = $convert.base64Decode(
+    'ChFHcm91cE1lbW9Mb2dFbnRyeRIZCghtZW1vX3JldhgBIAEoDVIHbWVtb1JldhIdCgphY3Rvcl'
+    '9uYW1lGAIgASgJUglhY3Rvck5hbWUSFgoGYWN0aW9uGAMgASgJUgZhY3Rpb24SFgoGZGV0YWls'
+    'GAQgASgJUgZkZXRhaWwSGAoHY3JlYXRlZBgFIAEoDVIHY3JlYXRlZBIOCgJvaxgGIAEoCFICb2'
+    's=');
+
+@$core.Deprecated('Use groupMemoViewDescriptor instead')
+const GroupMemoView$json = {
+  '1': 'GroupMemoView',
+  '2': [
+    {'1': 'enabled', '3': 1, '4': 1, '5': 8, '10': 'enabled'},
+    {'1': 'board_rev', '3': 2, '4': 1, '5': 13, '10': 'boardRev'},
+    {'1': 'main_rev', '3': 3, '4': 1, '5': 13, '10': 'mainRev'},
+    {'1': 'main_text', '3': 4, '4': 1, '5': 9, '10': 'mainText'},
+    {
+      '1': 'docs',
+      '3': 5,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoWorkSummary',
+      '10': 'docs'
+    },
+    {
+      '1': 'recent_log',
+      '3': 6,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoLogEntry',
+      '10': 'recentLog'
+    },
+    {'1': 'writable', '3': 7, '4': 1, '5': 8, '10': 'writable'},
+    {'1': 'pending_request', '3': 8, '4': 1, '5': 9, '10': 'pendingRequest'},
+  ],
+};
+
+/// Descriptor for `GroupMemoView`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoViewDescriptor = $convert.base64Decode(
+    'Cg1Hcm91cE1lbW9WaWV3EhgKB2VuYWJsZWQYASABKAhSB2VuYWJsZWQSGwoJYm9hcmRfcmV2GA'
+    'IgASgNUghib2FyZFJldhIZCghtYWluX3JldhgDIAEoDVIHbWFpblJldhIbCgltYWluX3RleHQY'
+    'BCABKAlSCG1haW5UZXh0EjsKBGRvY3MYBSADKAsyJy5vbmFnZW50cy5sb2NhbC52My5Hcm91cE'
+    '1lbW9Xb3JrU3VtbWFyeVIEZG9jcxJDCgpyZWNlbnRfbG9nGAYgAygLMiQub25hZ2VudHMubG9j'
+    'YWwudjMuR3JvdXBNZW1vTG9nRW50cnlSCXJlY2VudExvZxIaCgh3cml0YWJsZRgHIAEoCFIId3'
+    'JpdGFibGUSJwoPcGVuZGluZ19yZXF1ZXN0GAggASgJUg5wZW5kaW5nUmVxdWVzdA==');
+
+@$core.Deprecated('Use groupMemoWorkDetailDescriptor instead')
+const GroupMemoWorkDetail$json = {
+  '1': 'GroupMemoWorkDetail',
+  '2': [
+    {'1': 'doc_id', '3': 1, '4': 1, '5': 9, '10': 'docId'},
+    {'1': 'owner_agent', '3': 2, '4': 1, '5': 9, '10': 'ownerAgent'},
+    {'1': 'title', '3': 3, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'status', '3': 4, '4': 1, '5': 9, '10': 'status'},
+    {'1': 'plan', '3': 5, '4': 1, '5': 9, '10': 'plan'},
+    {'1': 'progress', '3': 6, '4': 1, '5': 9, '10': 'progress'},
+    {'1': 'notes', '3': 7, '4': 1, '5': 9, '10': 'notes'},
+    {'1': 'revision', '3': 8, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'updated_at', '3': 9, '4': 1, '5': 13, '10': 'updatedAt'},
+    {'1': 'archived', '3': 10, '4': 1, '5': 8, '10': 'archived'},
+    {
+      '1': 'links',
+      '3': 11,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemoLink',
+      '10': 'links'
+    },
+  ],
+};
+
+/// Descriptor for `GroupMemoWorkDetail`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoWorkDetailDescriptor = $convert.base64Decode(
+    'ChNHcm91cE1lbW9Xb3JrRGV0YWlsEhUKBmRvY19pZBgBIAEoCVIFZG9jSWQSHwoLb3duZXJfYW'
+    'dlbnQYAiABKAlSCm93bmVyQWdlbnQSFAoFdGl0bGUYAyABKAlSBXRpdGxlEhYKBnN0YXR1cxgE'
+    'IAEoCVIGc3RhdHVzEhIKBHBsYW4YBSABKAlSBHBsYW4SGgoIcHJvZ3Jlc3MYBiABKAlSCHByb2'
+    'dyZXNzEhQKBW5vdGVzGAcgASgJUgVub3RlcxIaCghyZXZpc2lvbhgIIAEoDVIIcmV2aXNpb24S'
+    'HQoKdXBkYXRlZF9hdBgJIAEoDVIJdXBkYXRlZEF0EhoKCGFyY2hpdmVkGAogASgIUghhcmNoaX'
+    'ZlZBI2CgVsaW5rcxgLIAMoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkdyb3VwTWVtb0xpbmtSBWxp'
+    'bmtz');
 
 @$core.Deprecated('Use inferenceRunLimitsDescriptor instead')
 const InferenceRunLimits$json = {

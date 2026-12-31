@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
@@ -14,10 +14,12 @@ import '../local/page.dart';
 import '../local/setup.dart';
 import '../settings/host_inspection.dart';
 import '../settings/settings_page.dart';
+import '../settings/update_pane.dart';
 import 'agent_editor.dart';
 import 'controller.dart';
 import 'group_editor.dart';
 import 'group_members.dart';
+import 'memo_panel.dart';
 import 'remote_agent_editor.dart';
 import 'sidebar.dart';
 import 'thread.dart';
@@ -28,10 +30,12 @@ class WorkspacePage extends StatefulWidget {
     super.key,
     required this.session,
     this.directory,
+    this.auth,
     required this.account,
     required this.onSignOut,
   });
   final DeviceDirectory? directory;
+  final GitHubAuth? auth;
   final LocalSession session;
   final GitHubAccount account;
   final Future<void> Function() onSignOut;
@@ -46,6 +50,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     widget.session,
     widget.account,
     directory: widget.directory,
+    auth: widget.auth,
   );
   final scaffold = GlobalKey<ScaffoldState>();
   final editor = GlobalKey<AgentEditorState>();
@@ -230,7 +235,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (!state.session.online || state.session.view?.hasDevice() != true) {
       return;
     }
-    showDevices(from, widget.session);
+    showDevices(from, widget.session, workspace: state);
   }
 
   Future<void> _openRemote(AgentCard agent) async {
@@ -343,6 +348,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                         child: SafeArea(
                           child: Column(
                             children: [
+                              const UpdateBanner(),
                               _header(phone),
                               if (state.error.isNotEmpty)
                                 Material(
@@ -534,6 +540,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 ),
               ] else if (g != null) ...[
+                if (state.groupMemo != null && !g.archived)
+                  IconButton(
+                    key: const ValueKey('open-group-memo'),
+                    tooltip: '协同备忘录',
+                    onPressed: () => showGroupMemo(context, state),
+                    icon: Icon(LucideIcons.clipboardList, color: subtle),
+                  ),
                 IconButton(
                   tooltip: '群成员',
                   onPressed: () async {

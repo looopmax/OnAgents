@@ -2,6 +2,7 @@
 //! relay HTTP receipt acknowledges ciphertext only. Keep the ordered entry
 //! until the receiving Host commits it and sends its own signed watermark.
 use super::*;
+use crate::conversations::group_memo::MemoEnvelope;
 
 #[derive(Clone, Message)]
 pub(super) struct Frame {
@@ -13,6 +14,8 @@ pub(super) struct Frame {
     pub event: Option<Event>,
     #[prost(bool, tag = "11")]
     pub supports_reads: bool,
+    #[prost(message, optional, tag = "14")]
+    pub memo: Option<MemoEnvelope>,
 }
 
 #[derive(Clone, prost::Oneof)]
@@ -86,6 +89,7 @@ fn encode_stream(
         position,
         event: Some(event),
         supports_reads,
+        memo: None,
     }
     .encode_to_vec())
 }
@@ -100,6 +104,27 @@ pub(super) fn send(
 ) -> Result<(), String> {
     let body = encode(thread, position, event)?;
     remote::enqueue(conn, owner, peer, thread, GROUP_KIND, &body)
+}
+
+pub(in crate::conversations) fn send_memo_envelope(
+    conn: &Connection,
+    owner: &str,
+    thread: &str,
+    peer: &str,
+    memo: MemoEnvelope,
+) -> Result<(), String> {
+    let frame = Frame {
+        group: thread.strip_prefix("group/").ok_or(INVALID)?.into(),
+        position: 0,
+        event: None,
+        supports_reads: true,
+        memo: Some(memo),
+    };
+    let bytes = frame.encode_to_vec();
+    if bytes.len() > 96 * 1024 {
+        return Err(INVALID.into());
+    }
+    remote::enqueue(conn, owner, peer, thread, GROUP_KIND, &bytes)
 }
 
 pub(super) fn announce(

@@ -19,11 +19,19 @@ export PATH="${HOME}/.cargo/bin:$PATH"
 IDENTITY="${ONAGENTS_MACOS_SIGN_IDENTITY:--}"
 SIGN=(--force --sign "$IDENTITY")
 CARGO_ARGS=(build --locked -p onagents-host)
+UPDATER_CARGO_ARGS=(build --locked -p onagents-updater)
 FLUTTER_ARGS=(build macos "--$MODE" --no-pub)
 if [[ "$MODE" == release ]]; then
   CARGO_ARGS+=(--release)
+  UPDATER_CARGO_ARGS+=(--release)
   PROFILE=Release
-  ENT="$RUNNER/Release.entitlements"
+  if [[ "${ONAGENTS_MACOS_SANDBOX:-1}" == "0" ]]; then
+    ENT="$RUNNER/Distribution.entitlements"
+    HOST_ENT="$RUNNER/DistributionHarness.entitlements"
+  else
+    ENT="$RUNNER/Release.entitlements"
+    HOST_ENT="$RUNNER/Harness.entitlements"
+  fi
   if [[ "$IDENTITY" != - ]]; then SIGN+=(--options runtime --timestamp); fi
 else
   if [[ "$IDENTITY" != - ]]; then
@@ -32,8 +40,13 @@ else
   fi
   PROFILE=Debug
   ENT="$RUNNER/DebugProfile.entitlements"
+  HOST_ENT="$RUNNER/Harness.entitlements"
 fi
+UPDATER_ENT="$HOST_ENT"
 if [[ -n "${HOST_FEATURES:-}" ]]; then CARGO_ARGS+=(--features "$HOST_FEATURES"); fi
+if [[ -n "${ONAGENTS_EXTRA_DART_DEFINE:-}" ]]; then
+  FLUTTER_ARGS+=("--dart-define=$ONAGENTS_EXTRA_DART_DEFINE")
+fi
 if [[ -n "${ONAGENTS_AUTH_CONFIG:-}" ]]; then
   config=$(python3 "$ROOT/tool/client_config.py" "$ONAGENTS_AUTH_CONFIG")
   FLUTTER_ARGS+=("--dart-define-from-file=$config")
@@ -54,6 +67,7 @@ read -r -a slices <<< "$(lipo -archs "$BIN/OnAgents")"
 target=$(cargo metadata --locked --no-deps --format-version 1 |
   python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 sources=()
+updater_sources=()
 for arch in "${slices[@]}"; do
   case "$arch" in
     arm64) triple=aarch64-apple-darwin ;;
@@ -61,17 +75,24 @@ for arch in "${slices[@]}"; do
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 1 ;;
   esac
   cargo "${CARGO_ARGS[@]}" --target "$triple"
+  cargo "${UPDATER_CARGO_ARGS[@]}" --target "$triple"
   sources+=("$target/$triple/$MODE/onagents-host")
+  updater_sources+=("$target/$triple/$MODE/onagents-updater")
 done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 if [[ ${#sources[@]} == 1 ]]; then
   cp "${sources[0]}" "$tmp/onagents-host"
+  cp "${updater_sources[0]}" "$tmp/onagents-updater"
 else
   lipo -create "${sources[@]}" -output "$tmp/onagents-host"
+  lipo -create "${updater_sources[@]}" -output "$tmp/onagents-updater"
 fi
 lipo "$tmp/onagents-host" -verify_arch "${slices[@]}"
+lipo "$tmp/onagents-updater" -verify_arch "${slices[@]}"
 install -m 755 "$tmp/onagents-host" "$HOST"
+UPDATER="$BIN/onagents-updater"
+install -m 755 "$tmp/onagents-updater" "$UPDATER"
 
 # Sign inside out. Only the child inherits, only the main app gets the
 # network entitlements, and neither one receives development JIT in release.
@@ -81,9 +102,12 @@ if [[ "$IDENTITY" != - ]]; then
   done < <(find "$APP/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) -print0)
 fi
 codesign "${SIGN[@]}" --identifier dev.looopmax.onagents.harness \
-  --entitlements "$RUNNER/Harness.entitlements" "$HOST"
+  --entitlements "$HOST_ENT" "$HOST"
+codesign "${SIGN[@]}" --identifier dev.looopmax.onagents.updater \
+  --entitlements "$UPDATER_ENT" "$UPDATER"
 codesign "${SIGN[@]}" --entitlements "$ENT" "$APP"
 codesign --verify --strict "$HOST"
+codesign --verify --strict "$UPDATER"
 codesign --verify --deep --strict "$APP"
 echo "Built $PROFILE (${slices[*]}): $APP"
 if [[ "$IDENTITY" == - ]]; then echo 'Local ad-hoc signature. Not a distribution build.'; fi

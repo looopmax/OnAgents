@@ -194,6 +194,9 @@ pub(in crate::conversations) fn begin(
         return Err(WAIT.into());
     }
     settled(conn, owner, thread, &g)?;
+    if !super::group_memo::handoff_ready(conn, owner, thread)? {
+        return Err(SYNC.into());
+    }
     let members = peers(&g);
     if !members.is_subset(&ctx.online) {
         return Err(SYNC.into());
@@ -331,6 +334,7 @@ fn switch(
         ],
     )
     .map_err(db)?;
+    super::group_memo::handoff_switch(conn, owner, thread, &sig.target)?;
     Ok(())
 }
 
@@ -385,6 +389,9 @@ fn acknowledge(
     }
     let g = record::<ChatGroup>(conn, owner, thread)?;
     settled(conn, owner, thread, &g)?;
+    if !super::group_memo::handoff_ready(conn, owner, thread)? {
+        return Err(SYNC.into());
+    }
     // Recheck the actual streams as well as the signed votes. In
     // particular, a wall-clock correction must not revive an expired vote
     // after another message was already ordered under this same revision.
@@ -469,6 +476,9 @@ pub(super) fn receive(
             }
             destination(&g, &sig.target)?;
             settled(conn, owner, thread, &g)?;
+            if !super::group_memo::handoff_ready(conn, owner, thread)? {
+                return Err(SYNC.into());
+            }
             if ctx.local != sig.target && !ctx.online.contains(&sig.target) {
                 return Err(SYNC.into());
             }

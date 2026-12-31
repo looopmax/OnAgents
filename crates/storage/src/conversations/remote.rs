@@ -75,7 +75,9 @@ impl SharedContext {
         self.lines
             .into_iter()
             .map(|(name, text)| ChatMessage {
-                author: if name.is_empty() {
+                author: if name == "协同备忘录" {
+                    "group-memo".to_string()
+                } else if name.is_empty() {
                     String::new()
                 } else {
                     "group-member".to_string()
@@ -116,6 +118,7 @@ pub struct IncomingChat {
     pub history: Vec<ChatMessage>,
     pub interrupted: bool,
     pub group: Option<String>,
+    pub memo: String,
 }
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
@@ -225,15 +228,42 @@ fn retire(
     body: &str,
     state: ChatState,
 ) -> Result<(), String> {
+    let (final_body, memo_summary) = if state == ChatState::Posted {
+        let info: Option<(String, String, String)> = conn
+            .query_row(
+                "SELECT m.thread, m.author, w.peer FROM chat_messages m JOIN chat_waiting w ON m.seq=w.seq WHERE m.owner=?1 AND m.seq=?2 AND w.request=?3",
+                params![owner, seq, request],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(db)?;
+        if let Some((thread, author, peer)) = info {
+            if thread.starts_with("group/") {
+                let group: ChatGroup = record(conn, owner, &thread)?;
+                let public_author = super::groups::public_id(&group, &author).ok();
+                let valid_origin = public_author.is_some_and(|pa| {
+                    group
+                        .participants
+                        .iter()
+                        .any(|p| p.id == pa && p.device_id == peer)
+                });
+                if valid_origin {
+                    super::group_memo::apply_agent_reply(conn, owner, &thread, seq, &author, body)?
+                } else {
+                    (body.to_owned(), String::new())
+                }
+            } else {
+                (body.to_owned(), String::new())
+            }
+        } else {
+            (body.to_owned(), String::new())
+        }
+    } else {
+        (body.to_owned(), String::new())
+    };
     conn.execute(
-        "UPDATE chat_messages SET body=?1,state=?2 WHERE owner=?3 AND seq=?4 AND state=?5",
-        params![
-            body,
-            state as i32,
-            owner,
-            seq,
-            ChatState::RemotePending as i32
-        ],
+        "UPDATE chat_messages SET body=?1,state=?2,memo_summary=?6 WHERE owner=?3 AND seq=?4 AND state=?5",
+        params![final_body, state as i32, owner, seq, ChatState::RemotePending as i32, memo_summary],
     )
     .map_err(db)?;
     conn.execute(
@@ -247,8 +277,11 @@ fn retire(
     )
     .map_err(db)?;
     if state != ChatState::ReplyStopped {
-        conn.execute("UPDATE chat_threads SET unread=unread+1 WHERE owner=?1 AND thread=(SELECT thread FROM chat_messages WHERE seq=?2 AND owner=?1)",
-            params![owner,seq]).map_err(db)?;
+        conn.execute(
+            "UPDATE chat_threads SET unread=unread+1 WHERE owner=?1 AND thread=(SELECT thread FROM chat_messages WHERE seq=?2 AND owner=?1)",
+            params![owner, seq],
+        )
+        .map_err(db)?;
     }
     let thread: String = conn
         .query_row(
@@ -684,6 +717,7 @@ impl ConversationStore {
                             || r.get::<_, u32>(5)? <= now(),
                         history: Vec::new(),
                         group: None,
+                        memo: String::new(),
                     })
                 },
             )
@@ -703,6 +737,13 @@ impl ConversationStore {
         if let Some(raw) = shared {
             let context: SharedContext = serde_json::from_slice(&raw).map_err(|_| DB)?;
             job.group = Some(context.id.clone());
+            job.memo = super::group_memo::context_for(
+                &tx,
+                &job.owner,
+                &format!("group/{}", context.id),
+                &job.agent_id,
+                900,
+            )?;
             job.history = context.messages();
         } else {
             let history=tx.prepare("SELECT body,answer FROM chat_incoming WHERE owner=? AND peer=? AND agent=? AND state='done' ORDER BY rowid DESC LIMIT 8").map_err(db)?

@@ -6,12 +6,14 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+mod agent_tool;
 mod archive;
 pub(crate) mod attachments;
 mod briefs;
 mod citations;
 pub mod device_name;
 mod facts;
+pub(crate) mod group_memo;
 mod group_memory;
 pub mod harnesses;
 pub use briefs::DesignJob;
@@ -44,6 +46,7 @@ pub struct ChatJob {
     pub history: Vec<ChatMessage>,
     pub facts: Vec<SavedFact>,
     pub text: String,
+    pub memo: String,
 }
 
 fn key(s: &str) -> bool {
@@ -171,6 +174,7 @@ fn message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessage> {
         text: r.get(5)?,
         state: r.get(6)?,
         target: r.get(7)?,
+        memo_summary: r.get(8).unwrap_or_default(),
         ..Default::default()
     })
 }
@@ -183,7 +187,7 @@ fn read_messages(
 ) -> Result<(Vec<ChatMessage>, bool), String> {
     let mut statement = conn
         .prepare(
-            "SELECT seq,created,author,name,avatar,body,state,target FROM chat_messages
+            "SELECT seq,created,author,name,avatar,body,state,target,memo_summary FROM chat_messages
         WHERE owner=?1 AND thread=?2 AND (?3=0 OR seq<?3) ORDER BY seq DESC LIMIT ?4",
         )
         .map_err(db)?;
@@ -265,6 +269,22 @@ fn queue(
     if !facts.is_empty() {
         facts::separate_reply(conn, cmd, sequence)?;
     }
+    let memo = if thread.starts_with("group/") {
+        let target_local = if target.is_empty() {
+            cmd.target.as_str()
+        } else {
+            target
+        };
+        group_memo::context_for(
+            conn,
+            owner,
+            thread,
+            target_local,
+            group_memo::memo_cap(cmd.action() == ConversationAction::StartGoal),
+        )?
+    } else {
+        String::new()
+    };
     Ok(Some(ChatJob {
         owner: owner.clone(),
         thread: thread.clone(),
@@ -273,6 +293,7 @@ fn queue(
         agent,
         history,
         text: text.to_owned(),
+        memo,
     }))
 }
 
@@ -304,9 +325,19 @@ impl ConversationStore {
              CREATE TABLE IF NOT EXISTS chat_receipts(
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
+        let has_memo_summary: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('chat_messages') WHERE name='memo_summary')", [], |r| r.get(0)).map_err(db)?;
+        if !has_memo_summary {
+            conn.execute(
+                "ALTER TABLE chat_messages ADD COLUMN memo_summary TEXT NOT NULL DEFAULT ''",
+                [],
+            )
+            .map_err(db)?;
+        }
         citations::initialize(&conn)?;
         facts::initialize(&conn)?;
         group_memory::initialize(&conn)?;
+        agent_tool::initialize(&conn)?;
+        group_memo::initialize(&conn)?;
         remote::initialize(&conn)?;
         harnesses::initialize(&conn)?;
         harnesses::models::initialize(&conn)?;
@@ -376,10 +407,30 @@ impl ConversationStore {
         {
             return Err(INVALID.into());
         }
+        if (cmd.memo_main.is_some() != (action == ConversationAction::SaveGroupMemoMain))
+            || (cmd.memo_work.is_some() != (action == ConversationAction::SaveGroupMemoWork))
+            || (!cmd.memo_doc_id.is_empty() != (action == ConversationAction::ReadGroupMemoDoc))
+            || (action != ConversationAction::SetGroupMemoEnabled && cmd.memo_enabled)
+            || (cmd.tool_policy.is_some() != (action == ConversationAction::SaveAgentToolPolicy))
+            || (cmd.tool_permission.is_some()
+                != (action == ConversationAction::SetDeviceToolPermission))
+        {
+            return Err(INVALID.into());
+        }
         if action == ConversationAction::SourceFact {
             if !key(&cmd.owner)
                 || !cmd.thread.strip_prefix("agent/").is_some_and(key)
                 || cmd.fact.is_none()
+            {
+                return Err(INVALID.into());
+            }
+            return Ok(None);
+        }
+        if action == ConversationAction::ReadGroupMemoDoc {
+            if !key(&cmd.owner)
+                || !cmd.thread.strip_prefix("group/").is_some_and(key)
+                || cmd.memo_doc_id.is_empty()
+                || cmd.memo_doc_id.len() > 32
             {
                 return Err(INVALID.into());
             }
@@ -472,6 +523,16 @@ impl ConversationStore {
             }
             ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
             ConversationAction::SetGroupMemory => group_memory::replace(&tx, cmd, directory)?,
+            ConversationAction::SetGroupMemoEnabled
+            | ConversationAction::SaveGroupMemoMain
+            | ConversationAction::SaveGroupMemoWork => {
+                group_memo::user_command(&tx, cmd, id, directory)?;
+            }
+            ConversationAction::ReadGroupMemoDoc => unreachable!("handled as read-only"),
+            ConversationAction::SaveAgentToolPolicy
+            | ConversationAction::SetDeviceToolPermission => {
+                agent_tool::user_command(&tx, cmd, directory)?;
+            }
             ConversationAction::SaveDraft => {
                 resume::write_draft(&tx, cmd, directory)?;
                 if !valid_text(&cmd.text, 1500)
@@ -564,6 +625,23 @@ impl ConversationStore {
         Ok(job)
     }
 
+    pub fn tool_policy_for(&self, owner: &str, agent_id: &str) -> Result<AgentToolPolicy, String> {
+        agent_tool::policy_for_agent(&self.conn, owner, agent_id)
+    }
+
+    pub fn device_tool_permission(&self, owner: &str) -> Result<DeviceToolPermission, String> {
+        agent_tool::permission_for(&self.conn, owner)
+    }
+
+    pub fn send_agent_tool_envelope(
+        &self,
+        owner: &str,
+        peer: &str,
+        body: &[u8],
+    ) -> Result<(), String> {
+        agent_tool::enqueue_envelope(&self.conn, owner, peer, body)
+    }
+
     pub fn finish(&mut self, job: &ChatJob, result: Result<String, String>) -> Result<(), String> {
         let (text, state) = match result {
             Ok(text) if text.len() <= 32 * 1024 && !text.trim().is_empty() => {
@@ -591,8 +669,21 @@ impl ConversationStore {
 
     fn resolve(&mut self, job: &ChatJob, text: &str, state: ChatState) -> Result<(), String> {
         let tx = self.conn.transaction().map_err(db)?;
-        let n=tx.execute("UPDATE chat_messages SET body=?,state=? WHERE owner=? AND thread=? AND seq=? AND state=1",
-            params![text,state as i32,job.owner,job.thread,job.sequence]).map_err(db)?;
+        let (body, memo_summary) = if job.thread.starts_with("group/") && state == ChatState::Posted
+        {
+            group_memo::apply_agent_reply(
+                &tx,
+                &job.owner,
+                &job.thread,
+                job.sequence,
+                &job.agent.id,
+                text,
+            )?
+        } else {
+            (text.to_owned(), String::new())
+        };
+        let n=tx.execute("UPDATE chat_messages SET body=?,state=?,memo_summary=? WHERE owner=? AND thread=? AND seq=? AND state=1",
+            params![body,state as i32,memo_summary,job.owner,job.thread,job.sequence]).map_err(db)?;
         if n != 1 {
             return Err(INVALID.into());
         }
@@ -625,6 +716,12 @@ impl ConversationStore {
                 .unwrap_or_default(),
             ..Default::default()
         };
+        if !owner.is_empty() {
+            view.tool_permission = Some(agent_tool::permission_for(&self.conn, owner)?);
+        }
+        if let Some(agent_id) = thread.strip_prefix("agent/") {
+            view.tool_policy = Some(agent_tool::policy_for_agent(&self.conn, owner, agent_id)?);
+        }
         let mut stmt = self
             .conn
             .prepare(

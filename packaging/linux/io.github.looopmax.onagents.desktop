@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=OnAgents
+Exec=onagents
+Icon=io.github.looopmax.onagents
+Type=Application
+Categories=Utility;Network;
+Terminal=false

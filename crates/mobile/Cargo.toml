@@ -19,6 +19,10 @@ serde_json.workspace = true
 onagents-runtime.workspace = true
 onagents-storage.workspace = true
 onagents-tools.workspace = true
+rquickjs = { version = "0.15.0", default-features = false, features = ["std", "classes", "bindgen"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 prost.workspace = true

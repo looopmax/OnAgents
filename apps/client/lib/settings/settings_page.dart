@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../appearance.dart';
 import '../collaboration/agents.dart';
+import '../devices/topology.dart';
 import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
@@ -20,6 +21,9 @@ import 'notification_settings.dart';
 import 'rows.dart';
 import 'settings_scroll.dart';
 import 'task_sync.dart';
+import 'tool_permission_settings.dart';
+import 'update_lifecycle.dart';
+import 'update_pane.dart';
 
 enum SettingsSection {
   account(
@@ -40,12 +44,19 @@ enum SettingsSection {
   appearance('应用', '外观', LucideIcons.sun, '调整文字大小和列表间距', '字体 文字 紧凑模式'),
   notifications('应用', '通知', LucideIcons.bell, '控制工作台内的提醒', '未读 数字角标'),
   shortcuts('应用', '键盘快捷键', LucideIcons.keyboard, '常用的键盘操作', '发送 换行 Enter'),
+  updates(
+    '应用',
+    '版本与更新',
+    LucideIcons.arrowDownToLine,
+    '自动检查新版本与即时配置更新',
+    '更新 升级 版本 重启 自动安装 热更',
+  ),
   devices(
     '设备与智能体',
     '设备与 Harness',
     LucideIcons.monitor,
     '查看运行状态与已关联的设备',
-    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权 挂接 ACP Agents 智能体',
+    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权 挂接 ACP Agents 智能体 拓扑 可达性 Coordinator',
   ),
   models(
     '设备与智能体',
@@ -650,6 +661,31 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
           NotificationSettings(state: state),
         ];
+      case SettingsSection.updates:
+        return [
+          UpdatePane(
+            onInstallNow: (service) async {
+              await state.flushDraft();
+              final lifecycle = AppUpdates.overrideInstance;
+              if (lifecycle != null && identical(lifecycle.service, service)) {
+                return lifecycle.installNow(flushDraft: state.flushDraft);
+              }
+              return service.installNow(
+                flushDraft: state.flushDraft,
+                stopHost: state.session.online
+                    ? () async {
+                        await state.session.submit(
+                          Operation.STOP_HOST,
+                          expectedActivity:
+                              state.session.view?.activityId ?? '',
+                        );
+                        return true;
+                      }
+                    : null,
+              );
+            },
+          ),
+        ];
       case SettingsSection.shortcuts:
         return [
           SettingsBlock('聊天', [
@@ -673,6 +709,16 @@ class _SettingsPageState extends State<SettingsPage> {
           if (device?.architecture.isNotEmpty == true) device!.architecture,
         ].join(' · ');
         return [
+          SettingsBlock('网络拓扑', [
+            SettingsRow(
+              '连接拓扑与可达性',
+              '查看设备连接关系，检测设备间或到 Coordinator 的可达性',
+              icon: Icon(LucideIcons.network, size: 20, color: accent),
+              key: const ValueKey('settings-topology-entry'),
+              value: '${devices.length} 台其他设备',
+              action: () => showDeviceTopology(context, state),
+            ),
+          ]),
           SettingsBlock(
             '这台设备',
             [
@@ -941,8 +987,8 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsBlock('授权范围', [
             const SettingsRow(
               '私聊和群聊',
-              '普通聊天不会读取文件。需要资料的任务会单独请求授权。',
-              value: '无文件权限',
+              '普通聊天默认不读取文件；成员开启基础工具后，可按下方授权读取或写入文件。',
+              value: '按成员授权',
             ),
             SettingsRow(
               '模型与推理',
@@ -956,6 +1002,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 action: () => manageAgents(context, session),
               ),
           ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: ToolPermissionSettings(controller: state),
+          ),
         ];
       case SettingsSection.sync:
         return [
@@ -1066,6 +1116,11 @@ class _SettingsPageState extends State<SettingsPage> {
               action: () => _open(SettingsSection.models),
             ),
             AboutRow(embedded: session.embedded),
+            SettingsRow(
+              '版本与更新',
+              '检查新版本、配置后台预下载与退出时自动安装',
+              action: () => _open(SettingsSection.updates),
+            ),
           ]),
           SettingsBlock('故障排查', [
             SettingsRow(

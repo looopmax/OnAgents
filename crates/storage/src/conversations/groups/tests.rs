@@ -862,6 +862,7 @@ mod reviewed {
 
 mod execution;
 mod handoff;
+mod memo;
 mod notes;
 mod reading;
 

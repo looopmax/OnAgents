@@ -22,8 +22,6 @@ import 'package:onagents_ui/onagents_ui.dart'
 // ignore: implementation_imports
 // ignore: implementation_imports
 import 'package:onagents_platform/src/auth/native_auth.dart' show ChannelAuth;
-// ignore: implementation_imports
-import 'package:onagents_platform/src/auth/supabase.dart' show AuthProject;
 
 class _Safari extends ChannelAuth {
   _Safari(this.browser) : super.ios();

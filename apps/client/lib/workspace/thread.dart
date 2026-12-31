@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_chat/onagents_chat.dart' show AgentReply;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
@@ -700,6 +700,11 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                       CitationState.CITED_DELETED => '原文已删除 · 保留发送时的摘录',
                       _ => '已引用 · 原文变动不会改写这条消息',
                     }, style: type(12, color: subtle)),
+                  ),
+                if (group != null && m.memoSummary.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(m.memoSummary, style: type(12, color: subtle)),
                   ),
                 if (group != null &&
                     m.resultGoalId.isNotEmpty &&

@@ -110,11 +110,11 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 ### iOS 构建和验收
 
-iOS 使用 Flutter 3.41 的 `FlutterSceneDelegate`。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。退到后台只借用系统时间完成关闭，不保持网络常驻。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
+iOS 使用 `FlutterSceneDelegate`。Apple 90725 规则要求自 2027 年 4 月起上传 App Store Connect 的包必须使用 **iOS 27 SDK（Xcode 27）或更高版本**构建。本工程已具备 Xcode 27 构建要求：UIScene 生命周期已接入（`UIApplicationSceneManifest` + `SceneDelegate`），最低部署版本为 iOS 15.0（Xcode 27 下限也是 iOS 15.0）。CI 的 iOS 构建使用 `xcode-27` runner 标签（对应 macOS 27 镜像，非 `macos-27`），并通过 `tool/select_apple_xcode.py` 避开 RC 版本选择正式版 Xcode 27+，上传前由 `tool/check_apple_sdk.py` 校验归档的 `DTSDKName` 与 `DTXcode`，详见[发布验收](release.md#apple-sdk-最低版本与-90725-门禁)。构建工具的 Flutter 版本需支持 Xcode 27（`3.50.4` 及以上，最低部署目标 15.0；Flutter 3.41 的 13.0 部署目标不兼容 Xcode 27）。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。退到后台只借用系统时间完成关闭，不保持网络常驻。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
 
 原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。使用系统 Safari 页面。客户端核验授权结果后关闭授权页，自动回到工作台。关闭页面会同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
 
-在 macOS 安装 Xcode、Flutter 3.41、Rust 1.85 或以上和 `protoc`。默认使用内置的 OnAgents 公开配置。需要切换项目时，可用 `tool/client_config.py` 校验配置，再给 Flutter 传入 `--dart-define-from-file`。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
+在 macOS 安装 Xcode 27 或以上（上传 App Store Connect 的最低要求）、Flutter 3.50.4、Rust 1.85 或以上和 `protoc`。默认使用内置的 OnAgents 公开配置。需要切换项目时，可用 `tool/client_config.py` 校验配置，再给 Flutter 传入 `--dart-define-from-file`。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios

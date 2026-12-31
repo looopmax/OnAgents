@@ -9,7 +9,7 @@
 
 mod isolated;
 mod run;
-pub use isolated::{ChatHistory, TextInvocation, TextTicket};
+pub use isolated::{ChatHistory, TextInvocation, TextTicket, ToolPrompt};
 
 use onagents_core::{wire::*, PROTOCOL_VERSION};
 use onagents_models::{Call, Completion};

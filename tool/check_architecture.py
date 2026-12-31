@@ -27,6 +27,7 @@ RUST = {
     "mobile": {"bridge", "core", "mail", "runtime", "storage", "tools"},
     "storage": {"credentials", "core", "cluster", "memory", "scheduler"},
     "host": {"credentials", "bridge", "core", "mobile", "models", "network", "runtime", "storage", "tools"},
+    "updater": set(),
 }
 PORTABLE = {"cluster", "runtime", "bridge", "core", "memory", "models", "scheduler", "tools"}
 

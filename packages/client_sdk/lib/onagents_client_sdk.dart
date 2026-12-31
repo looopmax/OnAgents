@@ -10,5 +10,6 @@ export 'src/inspection.dart';
 export 'src/harness_manager.dart';
 export 'src/device_models.dart';
 export 'src/device_naming.dart';
+export 'src/reachability.dart';
 export 'src/scoped_tool_access.dart';
 export 'src/device_attachments.dart';

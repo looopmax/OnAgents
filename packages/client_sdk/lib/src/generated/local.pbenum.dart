@@ -1054,6 +1054,19 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(23, _omitEnumNames ? '' : 'REMOVE_FACT');
   static const ConversationAction SEARCH_CHAT =
       ConversationAction._(24, _omitEnumNames ? '' : 'SEARCH_CHAT');
+  static const ConversationAction SET_GROUP_MEMO_ENABLED =
+      ConversationAction._(25, _omitEnumNames ? '' : 'SET_GROUP_MEMO_ENABLED');
+  static const ConversationAction SAVE_GROUP_MEMO_MAIN =
+      ConversationAction._(26, _omitEnumNames ? '' : 'SAVE_GROUP_MEMO_MAIN');
+  static const ConversationAction SAVE_GROUP_MEMO_WORK =
+      ConversationAction._(27, _omitEnumNames ? '' : 'SAVE_GROUP_MEMO_WORK');
+  static const ConversationAction READ_GROUP_MEMO_DOC =
+      ConversationAction._(28, _omitEnumNames ? '' : 'READ_GROUP_MEMO_DOC');
+  static const ConversationAction SAVE_AGENT_TOOL_POLICY =
+      ConversationAction._(29, _omitEnumNames ? '' : 'SAVE_AGENT_TOOL_POLICY');
+  static const ConversationAction SET_DEVICE_TOOL_PERMISSION =
+      ConversationAction._(
+          30, _omitEnumNames ? '' : 'SET_DEVICE_TOOL_PERMISSION');
   static const ConversationAction SET_GROUP_MEMORY =
       ConversationAction._(140, _omitEnumNames ? '' : 'SET_GROUP_MEMORY');
   static const ConversationAction SEND_CITATION =
@@ -1086,6 +1099,12 @@ class ConversationAction extends $pb.ProtobufEnum {
     SAVE_FACT,
     REMOVE_FACT,
     SEARCH_CHAT,
+    SET_GROUP_MEMO_ENABLED,
+    SAVE_GROUP_MEMO_MAIN,
+    SAVE_GROUP_MEMO_WORK,
+    READ_GROUP_MEMO_DOC,
+    SAVE_AGENT_TOOL_POLICY,
+    SET_DEVICE_TOOL_PERMISSION,
     SET_GROUP_MEMORY,
     SEND_CITATION,
   ];

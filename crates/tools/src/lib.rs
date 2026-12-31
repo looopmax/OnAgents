@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use serde::{Deserialize, Serialize};
 
+pub mod basic;
 pub mod registry;
 
 #[cfg(all(feature = "linux-files", any(target_os = "linux", target_os = "macos")))]

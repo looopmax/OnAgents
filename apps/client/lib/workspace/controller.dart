@@ -9,13 +9,14 @@ import 'devices.dart';
 /// Coordinates the selected chat without coupling it to the task inspector.
 /// Selection, draft and reply callbacks are bound to immutable thread ids.
 class WorkspaceController extends ChangeNotifier {
-  WorkspaceController(this.session, this.account, {this.directory})
+  WorkspaceController(this.session, this.account, {this.directory, this.auth})
     : client = ConversationClient(session.transport, account.id) {
     _subscription = session.changes.listen((_) => _syncConnection());
     _syncConnection();
   }
 
   final DeviceDirectory? directory;
+  final GitHubAuth? auth;
   final _removed = <String>{};
   String? _publishedId;
   DateTime? _retryPublish;
@@ -423,6 +424,183 @@ class WorkspaceController extends ChangeNotifier {
     );
   }
 
+  GroupMemoView? get groupMemo =>
+      selected.startsWith('group/') &&
+          book.thread == selected &&
+          book.supportsMemo &&
+          book.hasGroupMemo() &&
+          group?.archived == false
+      ? book.groupMemo
+      : null;
+
+  Future<bool> setMemoEnabled(bool enabled) {
+    final thread = selected;
+    if (groupMemo == null) return Future.value(false);
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SET_GROUP_MEMO_ENABLED,
+          thread: thread,
+          memoEnabled: enabled,
+        ),
+      ),
+    );
+  }
+
+  DeviceToolPermission? _deviceToolPermission;
+
+  AgentToolPolicy? get toolPolicy =>
+      book.hasToolPolicy() ? book.toolPolicy : null;
+  bool get supportsAgentTools => book.supportsAgentTools;
+  DeviceToolPermission? get toolPermission =>
+      _deviceToolPermission ??
+      (book.hasToolPermission() ? book.toolPermission : null);
+
+  Future<bool> saveToolPolicy({
+    required bool enabled,
+    required bool allowShell,
+    required bool allowWrite,
+    required String rootDir,
+    required String targetDeviceId,
+  }) {
+    final thread = selected;
+    if (!thread.startsWith('agent/')) return Future.value(false);
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_AGENT_TOOL_POLICY,
+          thread: thread,
+          toolPolicy: AgentToolPolicy(
+            enabled: enabled,
+            allowShell: allowShell,
+            allowWrite: allowWrite,
+            rootDir: rootDir,
+            targetDeviceId: targetDeviceId,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Device-wide setting: its reply has thread == '', so never replace the
+  // open conversation with it. Mirror setTaskSync's local-only merge.
+  Future<bool> saveDeviceToolPermission({
+    required bool allowRemote,
+    required bool allowShell,
+    required bool allowWrite,
+    required String rootDir,
+  }) async {
+    if (!ready) return false;
+    final generation = ++_generation;
+    saving = true;
+    error = '';
+    _notify();
+    try {
+      final updated = await client.request(
+        ConversationCommand(
+          action: ConversationAction.SET_DEVICE_TOOL_PERMISSION,
+          thread: '',
+          toolPermission: DeviceToolPermission(
+            allowRemote: allowRemote,
+            allowShell: allowShell,
+            allowWrite: allowWrite,
+            rootDir: rootDir,
+          ),
+        ),
+      );
+      if (_disposed || generation != _generation) return false;
+      if (updated.thread.isNotEmpty || !updated.hasToolPermission()) {
+        error = '设备工具权限设置未确认，请重新查看。';
+        return false;
+      }
+      _deviceToolPermission = updated.toolPermission;
+      book.toolPermission = updated.toolPermission;
+      return true;
+    } catch (e) {
+      if (generation == _generation) error = _message(e);
+      return false;
+    } finally {
+      saving = false;
+      _notify();
+    }
+  }
+
+  Future<bool> saveMemoMain({required String text, required int baseRev}) {
+    final thread = selected;
+    if (groupMemo == null) return Future.value(false);
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_GROUP_MEMO_MAIN,
+          thread: thread,
+          memoMain: GroupMemoMainEdit(text: text, baseRev: baseRev),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> saveMemoWork({
+    String docId = '',
+    String title = '',
+    String status = '',
+    String plan = '',
+    String progress = '',
+    String ownerAgent = '',
+    int baseRev = 0,
+    bool archived = false,
+    String addComment = '',
+    int linkSeq = 0,
+  }) {
+    final thread = selected;
+    if (groupMemo == null) return Future.value(false);
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_GROUP_MEMO_WORK,
+          thread: thread,
+          memoWork: GroupMemoWorkEdit(
+            docId: docId,
+            title: title,
+            status: status,
+            plan: plan,
+            progress: progress,
+            ownerAgent: ownerAgent,
+            baseRev: baseRev,
+            archived: archived,
+            addComment: addComment,
+            linkSeq: linkSeq,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<GroupMemoWorkDetail?> readMemoDoc(String docId) async {
+    final thread = selected;
+    if (thread.isEmpty || _disposed) return null;
+    try {
+      final view = await client.request(
+        ConversationCommand(
+          action: ConversationAction.READ_GROUP_MEMO_DOC,
+          thread: thread,
+          memoDocId: docId,
+        ),
+      );
+      if (_disposed || view.thread != thread) return null;
+      if (!view.hasGroupMemo() && book.hasGroupMemo()) {
+        view.groupMemo = book.groupMemo.deepCopy();
+        view.supportsMemo = book.supportsMemo;
+      }
+      _accept(view);
+      _notify();
+      return view.hasMemoDocDetail() ? view.memoDocDetail : null;
+    } catch (e) {
+      error = _message(e);
+      _notify();
+      return null;
+    }
+  }
+
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
@@ -748,6 +926,9 @@ class WorkspaceController extends ChangeNotifier {
                 choice.agentRevision)) {
       _selectedFacts = null;
     }
+    if (next.hasToolPermission()) {
+      _deviceToolPermission = next.toolPermission;
+    }
     book = next;
     loaded = true;
     if (older.isEmpty) hasMore = next.hasMore;
@@ -885,6 +1066,14 @@ class WorkspaceController extends ChangeNotifier {
           ..clear()
           ..addAll(next.groupTails);
       }
+      final permissionChanged =
+          next.hasToolPermission() &&
+          (!book.hasToolPermission() ||
+              book.toolPermission != next.toolPermission);
+      if (permissionChanged) {
+        _deviceToolPermission = next.toolPermission;
+        book.toolPermission = next.toolPermission;
+      }
       if (syncChanged ||
           adaptersChanged ||
           modelsChanged ||
@@ -892,6 +1081,7 @@ class WorkspaceController extends ChangeNotifier {
           groupsChanged ||
           unreadChanged ||
           tailsChanged ||
+          permissionChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);
         _notify();

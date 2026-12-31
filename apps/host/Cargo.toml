@@ -17,6 +17,7 @@ onagents-network.workspace = true
 onagents-runtime.workspace = true
 onagents-storage.workspace = true
 onagents-tools = { workspace = true, features = ["linux-files"] }
+rquickjs = { version = "0.15.0", default-features = false, features = ["std", "classes", "bindgen"] }
 tempfile.workspace = true
 ring = "0.17"
 rustix = { version = "1", features = ["fs"] }

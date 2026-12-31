@@ -1102,4 +1102,183 @@ mod provider_tests {
         assert_eq!(result.input_tokens, 12);
         assert_eq!(result.output_tokens, 4);
     }
+
+    #[tokio::test]
+    async fn group_memo_written_by_agent_a_reaches_agent_b_http_prompt_cleanly() {
+        use onagents_core::wire::{
+            ChatAgent, ConversationAction, ConversationCommand, GroupMemoWorkEdit, Member,
+        };
+        use onagents_runtime::{ChatHistory, Environment, Harness};
+        use onagents_storage::{ConversationStore, GroupDirectory, Sqlite};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = Sqlite::open(&tmp.path().join("workspace.sqlite3")).unwrap();
+        let mut harness = Harness::new(repo, onagents_tools::NoFiles);
+        let mut store = ConversationStore::open(&tmp.path().join("conversations.sqlite3")).unwrap();
+        let mut idx = 0u32;
+        let mut apply = |store: &mut ConversationStore, op: ConversationCommand| {
+            idx += 1;
+            store
+                .apply_with_directory(
+                    &op,
+                    &format!("cmd-{idx}"),
+                    &[idx as u8; 32],
+                    true,
+                    &GroupDirectory {
+                        local: "dev-A".into(),
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+        };
+        for (id, name) in [("a1", "甲成员"), ("b1", "乙成员")] {
+            apply(
+                &mut store,
+                ConversationCommand {
+                    action: ConversationAction::SaveAgent as i32,
+                    owner: "acct".into(),
+                    thread: format!("agent/{id}"),
+                    agent: Some(ChatAgent {
+                        id: id.into(),
+                        role: "协作者".into(),
+                        style: "auto".into(),
+                        member: Some(Member {
+                            name: name.into(),
+                            instructions: "先核对事实".into(),
+                            avatar: 1,
+                        }),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            );
+        }
+        let dir = GroupDirectory {
+            local: "dev-A".into(),
+            ..Default::default()
+        };
+        idx += 1;
+        store
+            .apply_with_directory(
+                &ConversationCommand {
+                    action: ConversationAction::SaveGroup as i32,
+                    owner: "acct".into(),
+                    thread: "group/m1".into(),
+                    group: Some(onagents_core::wire::ChatGroup {
+                        id: "m1".into(),
+                        name: "备忘录测试群".into(),
+                        lead: "a1".into(),
+                        agent_ids: vec!["a1".into(), "b1".into()],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                &format!("cmd-{idx}"),
+                &[idx as u8; 32],
+                true,
+                &dir,
+            )
+            .unwrap();
+        let job_a = {
+            idx += 1;
+            store
+                .apply_with_directory(
+                    &ConversationCommand {
+                        action: ConversationAction::SendChat as i32,
+                        owner: "acct".into(),
+                        thread: "group/m1".into(),
+                        target: "a1".into(),
+                        text: "请记录你的工作计划".into(),
+                        ..Default::default()
+                    },
+                    &format!("cmd-{idx}"),
+                    &[idx as u8; 32],
+                    true,
+                    &dir,
+                )
+                .unwrap()
+                .unwrap()
+        };
+        store
+            .finish(
+                &job_a,
+                Ok("收到，我计划先收集三条事实。\nOA_MEMO {\"op\":\"work_open\",\"title\":\"收集事实\",\"plan\":\"先收集三条可核对的事实再总结\"}\n".into()),
+            )
+            .unwrap();
+        idx += 1;
+        let job_b = store
+            .apply_with_directory(
+                &ConversationCommand {
+                    action: ConversationAction::SendChat as i32,
+                    owner: "acct".into(),
+                    thread: "group/m1".into(),
+                    target: "b1".into(),
+                    text: "请告诉我甲计划做什么".into(),
+                    ..Default::default()
+                },
+                &format!("cmd-{idx}"),
+                &[idx as u8; 32],
+                true,
+                &dir,
+            )
+            .unwrap()
+            .unwrap();
+        assert!(job_b.memo.contains("收集事实") && job_b.memo.contains("先收集三条可核对的事实"));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let body = read_http_request(&mut connection).await;
+            write_http_response(
+                &mut connection,
+                200,
+                "data: {\"choices\":[{\"delta\":{\"content\":\"甲正在收集事实\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":6}}\n\ndata: [DONE]\n\n",
+            )
+            .await;
+            body
+        });
+        let agent_b = onagents_core::wire::ChatAgent {
+            id: job_b.agent.id.clone(),
+            role: job_b.agent.role.clone(),
+            member: job_b.agent.member.clone(),
+            style: job_b.agent.style.clone(),
+            ..job_b.agent.clone()
+        };
+        let inv = harness
+            .begin_chat(
+                "memo-http-check",
+                &agent_b,
+                ChatHistory::Group(&job_b.history, &job_b.memo),
+                &job_b.text,
+                Environment::embedded(Ok(())),
+            )
+            .unwrap();
+        let cfg = ModelProviderConfig {
+            base_url: format!("http://{addr}/v1"),
+            api_key: "test".into(),
+            model: "fixture".into(),
+            timeout_secs: 5,
+            ..Default::default()
+        };
+        let answer = infer_openai(&cfg, inv.call, |_| {}).await.unwrap();
+        assert_eq!(answer.text, "甲正在收集事实");
+        let raw_body = server.await.unwrap();
+        let req: serde_json::Value = serde_json::from_slice(&raw_body).unwrap();
+        let messages = req["messages"].as_array().unwrap();
+        let sys = messages[0]["content"].as_str().unwrap();
+        assert_eq!(messages[0]["role"], "system");
+        let user = messages[1..]
+            .iter()
+            .map(|m| m["content"].as_str().unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(sys.contains("OA_MEMO") && sys.contains("work_open"));
+        assert!(user.contains("先收集三条可核对的事实"));
+        assert!(
+            !user.contains("OA_MEMO {"),
+            "user transcript must not leak raw OA_MEMO protocol lines: {user}"
+        );
+        let _ = GroupMemoWorkEdit::default();
+    }
 }

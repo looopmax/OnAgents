@@ -76,6 +76,9 @@ impl Host {
     }
 
     pub(super) fn launch_workbench_chat(&mut self, job: ChatJob) -> Result<(), String> {
+        if self.try_launch_tool_loop(&job) {
+            return Ok(());
+        }
         let provider = self.chat_provider(&job.agent);
         let env = self.chat_conditions(&job.owner, &job.agent, &provider);
         let activity = format!("chat-{}", job.sequence);
@@ -85,7 +88,7 @@ impl Host {
             &[]
         };
         let history = if job.thread.starts_with("group/") {
-            ChatHistory::Group(&job.history)
+            ChatHistory::Group(&job.history, &job.memo)
         } else if !job.facts.is_empty() {
             ChatHistory::DirectWithFacts(direct, &job.facts)
         } else {
@@ -155,6 +158,16 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::AGENT_TOOL_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            self.receive_tool_envelope(&from.id, body);
+            return Ok(());
+        }
         if msg.kind == onagents_storage::ATTACHMENT_KIND {
             if self.stopping()
                 || !SessionFile::load(&self.account_path)
@@ -285,6 +298,7 @@ impl Host {
     // A goal stop first commits the stopped row and terminal state. Do
     // not call ConversationStore::cancel twice for the same reservation.
     pub(super) async fn abort_stopped_chat(&mut self) -> Result<(), String> {
+        self.abort_cancelled_tool_loops()?;
         if let Some(Worker::Conversation { job, .. }) = self.running.as_ref().map(|r| &r.worker) {
             if self
                 .chats
@@ -340,7 +354,7 @@ impl Host {
             if let Some(job) = store.poll_goals(
                 owner,
                 &directory,
-                self.running.is_none() && self.installing.is_none(),
+                self.running.is_none() && self.installing.is_none() && self.tool_loops.is_empty(),
             )? {
                 return self.launch_workbench_chat(job);
             }
@@ -384,7 +398,8 @@ impl Host {
         let first = self.next_account_source;
         for offset in 0..3 {
             let source = (first + offset) % 3;
-            let free = self.running.is_none() && self.installing.is_none();
+            let free =
+                self.running.is_none() && self.installing.is_none() && self.tool_loops.is_empty();
             let job = match source {
                 0 => store.poll_goals(owner, &directory, free)?,
                 1 if roster.ready => store.poll_groups(owner, &directory, free)?,
@@ -421,11 +436,14 @@ impl Host {
     }
 
     fn launch_incoming(&mut self, job: IncomingChat, agent: ChatAgent) -> Result<(), String> {
+        if self.try_launch_incoming_tool_loop(&job, &agent) {
+            return Ok(());
+        }
         let provider = self.chat_provider(&agent);
         let env = self.chat_conditions(&job.owner, &agent, &provider);
         let activity = format!("inbox-{}", job.request);
         let history = if job.group.is_some() {
-            ChatHistory::Group(&job.history)
+            ChatHistory::Group(&job.history, &job.memo)
         } else {
             ChatHistory::Direct(if agent.harness_id.is_empty() {
                 &job.history

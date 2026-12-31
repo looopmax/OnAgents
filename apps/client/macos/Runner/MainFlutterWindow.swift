@@ -10,6 +10,11 @@ class MainFlutterWindow: NSWindow {
   private var github: FlutterMethodChannel?
   private var notifications: SystemNotificationBridge?
   private var scopedTools: FlutterMethodChannel?
+  private var updates: UpdateChannel?
+
+  deinit {
+    updates?.dispose()
+  }
 
   private func registerScopedTools(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -113,6 +118,7 @@ class MainFlutterWindow: NSWindow {
     registerGitHub(flutterViewController.engine.binaryMessenger)
     notifications = SystemNotificationBridge(messenger: flutterViewController.engine.binaryMessenger)
     registerScopedTools(flutterViewController.engine.binaryMessenger)
+    updates = UpdateChannel(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

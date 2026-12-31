@@ -1,18 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../workspace/controller.dart';
 import 'host_space.dart';
+import 'topology.dart';
 
-Future<void> showDevices(BuildContext context, LocalSession session) =>
-    panel<void>(context, '我的设备', _Devices(session), width: 618);
+Future<void> showDevices(
+  BuildContext context,
+  LocalSession session, {
+  WorkspaceController? workspace,
+}) => panel<void>(
+  context,
+  '我的设备',
+  _Devices(session, workspace: workspace),
+  width: 618,
+);
 
 /// Remember exactly which profile was displayed when editing. A refresh may
 /// update the session while the name is being typed.
 class _Devices extends StatefulWidget {
-  const _Devices(this.session);
+  const _Devices(this.session, {this.workspace});
   final LocalSession session;
+  final WorkspaceController? workspace;
   @override
   State<_Devices> createState() => _DevicesState();
 }
@@ -207,6 +218,52 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
+          if (widget.workspace != null) ...[
+            const SizedBox(height: 12),
+            Material(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                key: const ValueKey('devices-open-topology'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        DeviceTopologyPage(state: widget.workspace!),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.network, size: 19, color: accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '连接拓扑与可达性',
+                              style: type(14, weight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '查看设备连接关系，检查设备或 Coordinator 可达性',
+                              style: type(12, color: subtle, height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(LucideIcons.chevronRight, size: 17, color: muted),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (view.hasHosts()) ...[
             const SizedBox(height: 23),
             HostSpace(

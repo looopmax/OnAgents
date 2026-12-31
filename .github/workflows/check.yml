@@ -28,7 +28,7 @@ jobs:
           python-version: '3.12'
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
-          flutter-version: '3.41.0'
+          flutter-version: '3.50.4'
           channel: stable
       - name: Prepare compilers and isolated test tools
         run: |
@@ -52,4 +52,6 @@ jobs:
           (cd tests/integration && flutter test --no-pub soak_panel_test.dart)
           python3 -m unittest discover -s tool -p 'test_native*.py'
           python3 -m unittest discover -s tool -p 'test_summarize_soak.py'
+          (cd tool && python3 -m unittest test_apple_sdk_guard.py test_android_signing.py -v)
+          python3 tool/test_linux_formats.py
           python3 -m unittest discover -s tests/integration -p 'test_*.py'

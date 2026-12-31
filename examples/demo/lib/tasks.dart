@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_demo/onagents_demo.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
@@ -191,23 +191,35 @@ class _ApprovalCardState extends State<ApprovalCard> {
                       ),
                       if (expanded) ...[
                         const SizedBox(height: 6),
-                        for (var i = 1; i <= sources.length; i++)
-                          CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: Text(sources[i - 1].name, style: type(13)),
-                            value: allowed.contains(i),
-                            onChanged: !enabled
-                                ? null
-                                : (checked) => setState(() {
-                                    if (checked == true) {
-                                      allowed.add(i);
-                                    } else {
-                                      allowed.remove(i);
-                                    }
-                                  }),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 1; i <= sources.length; i++)
+                                CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: Text(
+                                    sources[i - 1].name,
+                                    style: type(13),
+                                  ),
+                                  value: allowed.contains(i),
+                                  onChanged: !enabled
+                                      ? null
+                                      : (checked) => setState(() {
+                                          if (checked == true) {
+                                            allowed.add(i);
+                                          } else {
+                                            allowed.remove(i);
+                                          }
+                                        }),
+                                ),
+                            ],
                           ),
+                        ),
                         Text(
                           '任务：${task.goal}\n每份最多分享 200 字摘要和 80 字引用，可能包含敏感事实。原件留在资料端。',
                           style: type(12, color: subtle, height: 1.65),

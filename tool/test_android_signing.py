@@ -43,6 +43,10 @@ class AndroidDistribution(unittest.TestCase):
                 "uses-permission: name='dev.looopmax.onagents.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'\n"
             )
             check_version(badge, abi)
+            check_version(
+                badge + "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n",
+                abi,
+            )
             for bad in [
                 badge.replace(str(offset + build), str(offset + build - 1)),
                 badge.replace("dev.looopmax.", "dev.other."),

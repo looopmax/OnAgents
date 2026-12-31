@@ -117,7 +117,12 @@ def build_app(target, work):
     subprocess.run([flutter, "build", *args[target], "--no-pub", "--target=lib/main.dart"],
                    check=True, cwd=CLIENT, env=env)
     if target == "windows":
-        return CLIENT / "build/windows/x64/runner/Release"
+        subprocess.run(["cargo", "build", "--locked", "--release", "-p", "onagents-updater"],
+                       check=True, cwd=ROOT, env={**env, "PATH": str(Path.home() / ".cargo/bin") + os.pathsep + env.get("PATH", "")})
+        target_dir = Path(json.loads(output("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"))["target_directory"])
+        release_dir = CLIENT / "build/windows/x64/runner/Release"
+        shutil.copyfile(target_dir / "release/onagents-updater.exe", release_dir / "onagents-updater.exe")
+        return release_dir
     return CLIENT / "build/ios" / PLATFORM[target] / "Runner.app"
 
 

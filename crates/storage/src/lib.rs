@@ -22,9 +22,11 @@ pub fn account_message(kind: &str) -> bool {
             | HARNESS_KIND
             | RESUME_KIND
             | MODEL_KIND
+            | AGENT_TOOL_KIND
     )
 }
 mod device;
+pub const AGENT_TOOL_KIND: &str = "agent-tool-v1";
 pub use conversations::{ChatJob, ConversationStore, DesignJob};
 mod hosts;
 pub use hosts::HostStore;

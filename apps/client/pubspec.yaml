@@ -9,7 +9,9 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  lucide_icons: ^0.257.0
+  lucide_icons_flutter: ^4.0.5
+  cryptography: ^2.9.0
+  http: ^1.5.0
   onagents_chat:
     path: ../../packages/chat
   onagents_client_sdk:

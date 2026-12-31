@@ -384,6 +384,45 @@ impl Request {
                     return Err("请重新打开群记忆。".into());
                 }
             }
+            ConversationAction::SetGroupMemoEnabled => {
+                if !op.thread.starts_with("group/") {
+                    return Err("请在群聊中使用协同备忘录。".into());
+                }
+                expected.memo_enabled = op.memo_enabled;
+            }
+            ConversationAction::SaveGroupMemoMain => {
+                if !op.thread.starts_with("group/") || op.memo_main.is_none() {
+                    return Err("请重新打开协同备忘录。".into());
+                }
+                expected.memo_main.clone_from(&op.memo_main);
+            }
+            ConversationAction::SaveGroupMemoWork => {
+                if !op.thread.starts_with("group/") || op.memo_work.is_none() {
+                    return Err("请重新打开工作文档。".into());
+                }
+                expected.memo_work.clone_from(&op.memo_work);
+            }
+            ConversationAction::ReadGroupMemoDoc => {
+                if !op.thread.starts_with("group/")
+                    || op.memo_doc_id.is_empty()
+                    || op.memo_doc_id.len() > 32
+                {
+                    return Err("工作文档标识无效。".into());
+                }
+                expected.memo_doc_id.clone_from(&op.memo_doc_id);
+            }
+            ConversationAction::SaveAgentToolPolicy => {
+                if !op.thread.starts_with("agent/") || op.tool_policy.is_none() {
+                    return Err("请在本机智能体设置中配置基础工具。".into());
+                }
+                expected.tool_policy.clone_from(&op.tool_policy);
+            }
+            ConversationAction::SetDeviceToolPermission => {
+                if !op.thread.is_empty() || op.tool_permission.is_none() {
+                    return Err("设备工具权限设置无效。".into());
+                }
+                expected.tool_permission.clone_from(&op.tool_permission);
+            }
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {
@@ -1223,5 +1262,127 @@ mod tests {
             Reply::decode(body.as_slice()).unwrap().version,
             PROTOCOL_VERSION
         );
+    }
+
+    #[test]
+    fn group_memo_commands_validate_whitelist_and_thread() {
+        let base = ConversationCommand {
+            owner: "user".into(),
+            thread: "group/memo".into(),
+            ..Default::default()
+        };
+        let make = |op: &ConversationCommand| Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::Conversation as i32,
+            command_id: "cmd-memo".into(),
+            conversation: Some(op.clone()),
+            ..Default::default()
+        };
+        for (action, body) in [
+            (ConversationAction::SetGroupMemoEnabled, 1u32),
+            (ConversationAction::SaveGroupMemoMain, 2),
+            (ConversationAction::SaveGroupMemoWork, 3),
+            (ConversationAction::ReadGroupMemoDoc, 4),
+        ] {
+            let mut op = base.clone();
+            op.action = action as i32;
+            match body {
+                1 => op.memo_enabled = true,
+                2 => {
+                    op.memo_main = Some(onagents_core::wire::GroupMemoMainEdit {
+                        text: "新背景".into(),
+                        base_rev: 1,
+                    })
+                }
+                3 => {
+                    op.memo_work = Some(onagents_core::wire::GroupMemoWorkEdit {
+                        title: "工作".into(),
+                        status: "doing".into(),
+                        plan: "计划".into(),
+                        ..Default::default()
+                    })
+                }
+                _ => op.memo_doc_id = "w1".into(),
+            }
+            assert!(Request::decode(&make(&op).encode_to_vec())
+                .unwrap()
+                .conversation()
+                .unwrap()
+                .is_some());
+
+            let mut mixed = op.clone();
+            mixed.text = "不该混入".into();
+            assert!(Request::decode(&make(&mixed).encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_err());
+
+            let mut wrong_thread = op.clone();
+            wrong_thread.thread = "agent/a".into();
+            assert!(Request::decode(&make(&wrong_thread).encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_err());
+        }
+    }
+
+    #[test]
+    fn basic_tool_commands_validate_whitelist_and_thread() {
+        use onagents_core::wire::{AgentToolPolicy, DeviceToolPermission};
+        let make = |op: &ConversationCommand| Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::Conversation as i32,
+            command_id: "cmd-tools".into(),
+            conversation: Some(op.clone()),
+            ..Default::default()
+        };
+        let mut policy_op = ConversationCommand {
+            owner: "user".into(),
+            thread: "agent/a1".into(),
+            action: ConversationAction::SaveAgentToolPolicy as i32,
+            tool_policy: Some(AgentToolPolicy {
+                enabled: true,
+                allow_shell: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(Request::decode(&make(&policy_op).encode_to_vec())
+            .unwrap()
+            .conversation()
+            .unwrap()
+            .is_some());
+        let mut mixed = policy_op.clone();
+        mixed.text = "混入正文".into();
+        assert!(Request::decode(&make(&mixed).encode_to_vec())
+            .unwrap()
+            .conversation()
+            .is_err());
+        policy_op.thread = "group/g1".into();
+        assert!(Request::decode(&make(&policy_op).encode_to_vec())
+            .unwrap()
+            .conversation()
+            .is_err());
+
+        let mut perm_op = ConversationCommand {
+            owner: "user".into(),
+            thread: String::new(),
+            action: ConversationAction::SetDeviceToolPermission as i32,
+            tool_permission: Some(DeviceToolPermission {
+                allow_remote: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(Request::decode(&make(&perm_op).encode_to_vec())
+            .unwrap()
+            .conversation()
+            .unwrap()
+            .is_some());
+        perm_op.thread = "agent/a1".into();
+        assert!(Request::decode(&make(&perm_op).encode_to_vec())
+            .unwrap()
+            .conversation()
+            .is_err());
     }
 }

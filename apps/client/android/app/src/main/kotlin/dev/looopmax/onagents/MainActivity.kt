@@ -7,6 +7,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var harness: HarnessChannel? = null
     private var auth: GithubChannel? = null
+    private var updates: UpdateChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -14,6 +15,7 @@ class MainActivity : FlutterActivity() {
         harness = HarnessChannel(flutterEngine.dartExecutor.binaryMessenger) { HarnessBinding(app) }
         auth = GithubChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         auth?.receive(intent)
+        updates = UpdateChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -37,6 +39,8 @@ class MainActivity : FlutterActivity() {
         auth = null
         harness?.detach()
         harness = null
+        updates?.detach()
+        updates = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

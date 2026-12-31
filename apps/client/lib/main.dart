@@ -8,6 +8,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'appearance.dart';
 import 'auth/login_page.dart';
+import 'settings/update_lifecycle.dart';
 import 'workspace/workspace_page.dart';
 
 Future<void> main() async {
@@ -67,6 +68,8 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   late final StreamSubscription<AuthProblem> invalidations;
   LoginPhase phase = LoginPhase.restoring;
   AuthProblem? problem;
+  UpdateLifecycle? _updates;
+  bool _ownsUpdates = false;
 
   @override
   void initState() {
@@ -85,6 +88,21 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
       probe = session.connect();
     }
     invalidations = auth.invalidations.listen(_failed);
+    if (AppUpdates.overrideInstance case final preset?) {
+      _updates = preset;
+    } else {
+      unawaited(
+        UpdateLifecycle.start(session: session).then((lifecycle) {
+          if (lifecycle != null && !_disposedLifecycle) {
+            _updates = lifecycle;
+            _ownsUpdates = true;
+            AppUpdates.overrideInstance = lifecycle;
+          } else {
+            lifecycle?.dispose();
+          }
+        }),
+      );
+    }
     // A pre-upgrade desktop process can still publish tasks. Probe before
     // making a new credential available to that process.
     if (probe != null && !session.embedded) {
@@ -167,8 +185,17 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     }
   }
 
+  bool _disposedLifecycle = false;
+
   @override
   void dispose() {
+    _disposedLifecycle = true;
+    if (_ownsUpdates) {
+      _updates?.dispose();
+      if (identical(AppUpdates.overrideInstance, _updates)) {
+        AppUpdates.overrideInstance = null;
+      }
+    }
     WidgetsBinding.instance.removeObserver(this);
     unawaited(invalidations.cancel());
     auth.dispose();
@@ -184,6 +211,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
           session: session,
           account: auth.account!,
           directory: auth is GitHubLogin ? (auth as GitHubLogin).devices : null,
+          auth: auth,
           onSignOut: _signOut,
         ),
         signedIn: true,

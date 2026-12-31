@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^2.6.1
   go_router: ^16.2.5
-  lucide_icons: ^0.257.0
+  lucide_icons_flutter: ^4.0.5
   onagents_demo:
     path: ../../packages/demo
   onagents_ui:

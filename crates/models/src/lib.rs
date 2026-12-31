@@ -179,6 +179,34 @@ pub fn direct_chat(instructions: &str, history: &[ChatMessage], question: &str) 
     finish_chat(messages, question, None)
 }
 
+/// Render the native ChatML trajectory for a multi-round tool loop so the
+/// model sees its own earlier assistant tool calls and each tool's reply.
+pub fn multi_turn_tool(
+    instructions: &str,
+    user_block: &str,
+    steps: &[(String, String)],
+    final_only: bool,
+) -> String {
+    let mut messages = system_message(instructions);
+    messages.push_str("<|im_start|>user\n");
+    messages.push_str(&safe(user_block));
+    messages.push_str("<|im_end|>\n");
+    for (calls, result) in steps {
+        messages.push_str("<|im_start|>assistant\n");
+        messages.push_str(&safe(calls));
+        messages.push_str("<|im_end|>\n<|im_start|>user\n");
+        messages.push_str(&safe(&format!("<tool_result>\n{result}\n</tool_result>")));
+        messages.push_str("<|im_end|>\n");
+    }
+    if final_only {
+        messages.push_str(
+            "<|im_start|>user\n工具步骤已全部执行完毕（已达轮次上限）。不要再输出 OA_TOOL 或任何工具指令，请仅根据上文 <tool_result> 中的真实结果，用简洁的自然语言直接给用户写最终答复。<|im_end|>\n",
+        );
+    }
+    messages.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
+    messages
+}
+
 fn system_message(instructions: &str) -> String {
     format!("<|im_start|>system\n{}<|im_end|>\n", safe(instructions))
 }

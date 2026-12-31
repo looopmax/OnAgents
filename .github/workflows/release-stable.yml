@@ -1,0 +1,276 @@
+name: Release GitHub artifacts
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v0.6.0), defaults to v + pubspec version
+        type: string
+      draft:
+        description: Create as draft release
+        type: boolean
+        default: true
+      rollout_percent:
+        description: Initial rollout percentage (0-100)
+        type: string
+        default: '100'
+permissions:
+  contents: read
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      sha: ${{ steps.tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tag
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\.[0-9]*\)+.*/\1/p' apps/client/pubspec.yaml)
+          build=$(sed -n 's/^version: *[0-9]*\.[0-9]*\.[0-9]*+//p' apps/client/pubspec.yaml)
+          tag="${{ github.event.inputs.tag }}"
+          if [ -z "$tag" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="${GITHUB_REF#refs/tags/}"; else tag="v${version}"; fi
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid tag: $tag" >&2; exit 1; }
+          [[ "${tag#v}" == "$version" ]] || { echo "Tag $tag does not match pubspec $version" >&2; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "Verified release version $tag (build $build) at $GITHUB_SHA"
+
+  candidate:
+    name: Release ${{ matrix.target }}
+    needs: verify-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux
+            runner: ubuntu-24.04
+          - target: android
+            runner: ubuntu-24.04
+          - target: macos
+            runner: macos-15
+          - target: windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: "3"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.verify-version.outputs.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - name: Apple prerequisites
+        if: matrix.target == 'macos'
+        run: |
+          set -euo pipefail
+          flutter config --enable-swift-package-manager
+          command -v protoc || brew install protobuf
+          command -v cmake || brew install cmake
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Windows prerequisites
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) { choco install protoc -y }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y }
+          rustup update stable
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+      - name: Linux prerequisites
+        if: matrix.target == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler clang cmake ninja-build pkg-config libgtk-3-dev libgles-dev libgles2 build-essential libclang-dev libdbus-1-dev rpm
+          rustup update stable
+          rustup default stable
+      - name: Build Linux tar.gz, deb and rpm
+        if: matrix.target == 'linux'
+        run: |
+          set -euo pipefail
+          python3 tool/build_linux.py
+          archive=$(ls dist/OnAgents-*-linux-x64.tar.gz)
+          stage=$(mktemp -d)
+          tar -xzf "$archive" -C "$stage"
+          python3 tool/package_linux_formats.py --bundle "$stage/OnAgents" --only deb --output-dir dist/linux-extra
+          python3 tool/package_linux_formats.py --bundle "$stage/OnAgents" --output-dir dist/linux-extra --require-rpm
+          rm -rf "$stage"
+          mkdir -p out
+          cp "$archive" out/
+          cp dist/linux-extra/*.deb out/
+          cp dist/linux-extra/*.rpm out/
+          (cd out && sha256sum * > SHA256SUMS)
+      - name: Build and sign Android APKs (release keystore secret or preview key)
+        if: matrix.target == 'android'
+        env:
+          KS_B64: ${{ secrets.ONAGENTS_ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ONAGENTS_ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ONAGENTS_ANDROID_KEY_ALIAS }}
+          KS_CERT_SHA256: ${{ secrets.ONAGENTS_ANDROID_CERT_SHA256 }}
+          PUBKEY_HEX: ${{ secrets.ONAGENTS_UPDATE_PUBLIC_KEY_HEX }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+          flutter config --jdk-dir="$JAVA_HOME"
+          defines="--dart-define=ONAGENTS_UPDATE_CHANNEL=stable"
+          if [ -n "${PUBKEY_HEX:-}" ]; then defines="$defines --dart-define=ONAGENTS_UPDATE_PUBLIC_KEY_HEX=$PUBKEY_HEX"; fi
+          mkdir -p out
+          if [ -n "${KS_B64:-}" ] && [ -n "${KS_PASS:-}" ] && [ -n "${KS_ALIAS:-}" ] && [ -n "${KS_CERT_SHA256:-}" ]; then
+            export ONAGENTS_ANDROID_PACKAGE=unsigned
+            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --split-per-abi --no-pub $defines)
+            keydir=$(mktemp -d)
+            chmod 700 "$keydir"
+            printf '%s' "$KS_B64" | base64 -d > "$keydir/release.keystore"
+            chmod 600 "$keydir/release.keystore"
+            export ONAGENTS_ANDROID_STORE_PASSWORD="$KS_PASS"
+            python3 tool/sign_android.py --certificate-sha256 "$KS_CERT_SHA256" sign \
+              --keystore "$keydir/release.keystore" --alias "$KS_ALIAS" --out out/signed-apks
+            cp out/signed-apks/app-*-release.apk out/
+            rm -rf "$keydir" out/signed-apks
+          else
+            echo "::warning::Android release keystore secrets not configured; building preview-signed installable APKs"
+            export ONAGENTS_ANDROID_PACKAGE=preview
+            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --split-per-abi --no-pub $defines)
+            cp apps/client/build/app/outputs/flutter-apk/app-{armeabi-v7a,arm64-v8a,x86_64}-release.apk out/
+          fi
+      - name: Build macOS (signed + notarized when credentials present)
+        if: matrix.target == 'macos'
+        env:
+          ONAGENTS_MACOS_SIGN_IDENTITY: ${{ secrets.ONAGENTS_MACOS_SIGN_IDENTITY }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+          PUBKEY_HEX: ${{ secrets.ONAGENTS_UPDATE_PUBLIC_KEY_HEX }}
+          ONAGENTS_MACOS_SANDBOX: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          if [ -n "${ONAGENTS_MACOS_SIGN_IDENTITY:-}" ] && [ -n "${APPLE_NOTARY_KEY:-}" ]; then
+            echo "$APPLE_NOTARY_KEY" > "$RUNNER_TEMP/notary-key.p8"
+            export APPLE_NOTARY_KEY="$RUNNER_TEMP/notary-key.p8"
+            export ONAGENTS_AUTH_CONFIG="$RUNNER_TEMP/auth.json"
+            export ONAGENTS_EXTRA_DART_DEFINE="ONAGENTS_UPDATE_PUBLIC_KEY_HEX=${PUBKEY_HEX:-}"
+            python3 - <<'PY'
+            import json, os
+            from pathlib import Path
+            Path(os.environ['ONAGENTS_AUTH_CONFIG']).write_text(json.dumps({
+                'supabase_url': 'https://ayfuibribjgawvkhyxpj.supabase.co',
+                'anon_key': 'sb_publishable_o6pC27I-1AUuyes-t5m0nw_azbgkrz-',
+            }))
+            PY
+            HOST_FEATURES=inference bash tool/build_macos.sh --release
+            python3 scripts/package-macos-release.py \
+              --app apps/client/build/macos/Build/Products/Release/OnAgents.app \
+              --out out --key-path "$APPLE_NOTARY_KEY"
+          else
+            echo "::warning::macOS Developer ID / notary secrets not set; producing unsigned ad-hoc zip (manual download only)"
+            python3 tool/package_native.py macos
+            cp dist/native/macos/OnAgents-*-macos-*.zip out/
+          fi
+      - name: Build Windows installer (Authenticode when SigntoolArgs secret present)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          if ("${{ secrets.WINDOWS_SIGNTOOL_ARGS }}".Trim()) {
+            ./scripts/package-windows.ps1 -Directory dist/native/windows -SigntoolArgs "${{ secrets.WINDOWS_SIGNTOOL_ARGS }}"
+          } else {
+            ./scripts/package-windows.ps1 -Directory dist/native/windows
+          }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item dist/native/windows/*.exe out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to GitHub Releases
+    needs: [verify-version, candidate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install signing dependency
+        run: pip install 'cryptography>=42'
+      - name: Download all platform outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          for t in linux android macos windows; do
+            gh run download "$GITHUB_RUN_ID" -n "stable-$t" -D assets/$t
+          done
+          cp assets/linux/* assets/ 2>/dev/null || true
+          cp assets/android/*.apk assets/ 2>/dev/null || true
+          cp assets/macos/* assets/ 2>/dev/null || true
+          cp assets/windows/* assets/ 2>/dev/null || true
+      - name: Publish release and signed update-index.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_KEY_PEM: ${{ secrets.ONAGENTS_UPDATE_SIGNING_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          rollout="${{ github.event.inputs.rollout_percent || '100' }}"
+          extra_args=()
+          if [ "${{ github.event_name == 'workflow_dispatch' && github.event.inputs.draft == 'true' }}" = "true" ]; then
+            extra_args+=(--draft)
+          fi
+          if [ -z "${UPDATE_KEY_PEM:-}" ]; then
+            echo "::warning::ONAGENTS_UPDATE_SIGNING_KEY_PEM secret not set; uploading artifacts without update-index.json"
+            if gh release view "${{ needs.verify-version.outputs.tag }}" >/dev/null 2>&1; then
+              gh release upload "${{ needs.verify-version.outputs.tag }}" assets/* --clobber
+            else
+              gh release create "${{ needs.verify-version.outputs.tag }}" assets/* \
+                --target "${{ needs.verify-version.outputs.sha }}" \
+                --title "OnAgents ${{ needs.verify-version.outputs.tag }}" \
+                --notes "Artifacts for ${{ needs.verify-version.outputs.tag }}. Update signing key not configured." "${extra_args[@]}"
+            fi
+            exit 0
+          fi
+          keyfile="$RUNNER_TEMP/update-key.pem"
+          umask 077
+          printf '%s\n' "$UPDATE_KEY_PEM" > "$keyfile"
+          python3 scripts/publish-stable.py \
+            --tag "${{ needs.verify-version.outputs.tag }}" \
+            --channel stable \
+            --target-sha "${{ needs.verify-version.outputs.sha }}" \
+            --artifacts-dir "$PWD/assets" \
+            --private-key "$keyfile" \
+            --rollout-percent "$rollout" "${extra_args[@]}"

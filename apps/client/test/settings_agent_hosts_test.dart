@@ -126,7 +126,7 @@ void main() {
   });
 
   testWidgets('iPad 双栏大字下详情语义翻页和状态栏回顶保持左侧位置', (t) async {
-    t.view.physicalSize = const Size(1024, 768);
+    t.view.physicalSize = const Size(1024, 792);
     t.view.devicePixelRatio = 1;
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
@@ -146,6 +146,13 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            padding: const EdgeInsets.only(top: 24),
+            viewPadding: const EdgeInsets.only(top: 24),
+          ),
+          child: child!,
+        ),
         theme: ThemeData(platform: TargetPlatform.iOS),
         home: SettingsPage(
           state: state,

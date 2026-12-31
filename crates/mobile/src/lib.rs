@@ -3,9 +3,14 @@
 //! from the UI thread. All command semantics stay in the shared Harness.
 #![deny(unsafe_code)]
 
+pub mod basic_tools;
 #[allow(unsafe_code)]
 mod ffi;
+pub mod js_tool;
 mod link;
+#[cfg(unix)]
+#[allow(unsafe_code)]
+mod sh_runner;
 
 use onagents_bridge::{encode_reply, error_reply, Request};
 use onagents_core::{

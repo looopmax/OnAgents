@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   file_selector: ^1.0.4
   crypto: ^3.0.6
+  cryptography: ^2.9.0
   http: ^1.5.0
   onagents_client_sdk:
     path: ../client_sdk

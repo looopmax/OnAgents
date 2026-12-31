@@ -1,12 +1,14 @@
 //! Linux and macOS process boundary. Only authenticated local peers can send frames.
 mod acp;
 mod activity;
+mod basic_tools;
 mod bridge_sync;
 mod connectors;
 #[cfg(target_os = "macos")]
 mod credentials;
 mod engine;
 mod generation;
+mod js_tool;
 mod model;
 mod provider;
 mod service;

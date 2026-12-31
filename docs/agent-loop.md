@@ -78,6 +78,42 @@ python3 tests/integration/check_task_tools.py target/debug/onagents-host
 
 已有支持的 GGUF 权重时，可在 `tests/integration` 运行 `dart run local_smoke.dart /绝对路径/onagents-host /绝对路径/Qwen3-1.7B-Q4_K_M.gguf --tools`。+23 的 Linux 发行包已在断开外部模型的配置下验证一次真实整数乘法，模型调用工具后返回 69,104。这条检查不依赖模型服务或 GitHub 账号。
 
+## 会话智能体的基础工具
+
+私聊或群聊中的**原生智能体**（`ChatAgent.harness_id` 为空；外部 ACP Harness 自带工具链，不进入本循环）可以由用户在「智能体设置 → 基础工具」中单独开启基础工具。它与上一节「个人任务」的 `ToolLoop` 是两套独立机制：个人任务仍然只允许整数计算和只读片段且规则不变；会话基础工具允许在授权根目录内读写文件，并按平台运行 Shell。默认全部关闭。实现位于 [basic.rs](../crates/tools/src/basic.rs)（纯协议与格式化）、桌面 [basic_tools.rs](../apps/host/src/desktop/basic_tools.rs)、移动端同步执行器 [basic_tools.rs](../crates/mobile/src/basic_tools.rs) 与桌面循环 [chat_tools.rs](../apps/host/src/desktop/service/chat_tools.rs)。
+
+- **提示词与模型输出**：策略 `enabled=true` 时，系统提示不再包含「你无法读取设备文件或调用工具」，改为注入工具使用说明（含允许的平台 Shell 和 `File:Write` 开关状态）。模型需要调用时输出一行 `OA_TOOL ` 加单行 JSON（`tool` 字段区分工具，大小写不敏感并归一化；解析器跳过代码块、支持同一行多个指令、容错忽略模型多输出的无关字段），每轮最多 4 条，最多执行 6 个工具批次（`MAX_TOOL_BATCHES`），整个工具循环总时限 15 分钟。
+- **只发布最终答复与多轮轨迹**：工具轮次的模型文本不会写入聊天消息正文，也不会触发备忘录写入。循环复用同一条 `state=1` 挂起回复，只有最终答复才调用 `store.finish` / `finish_incoming`，因此最终答复中的 `OA_MEMO` 指令仍照常生效。从第 1 个工具批次起，提示按原生 ChatML 多轮对话渲染（`user` 原始问题 → `assistant` 历史 `OA_TOOL` 行 → `user` `<tool_result>` 工具返回，模型可看到自身已做过的调用，避免反复重读同一文件；`<|im_start|>` 等特殊 token 一律转义防止工具文本伪造角色）。单条工具结果上限 2,400 字符，群备忘录限 900 字符、历史共享有界预算。达到 6 批工具上限时额外做一次「禁止再输出 OA_TOOL、仅根据已收集 `<tool_result>` 结果直接作答」的最终总结；若模型仍只输出指令导致正文为空，则回退展示最后一次真实工具结果摘要。工具结果从不拼入原始 `text`（避开 1,500 字符原文限制）。
+
+| 工具 | 参数（`deny_unknown_fields`） | 平台与限制 |
+| --- | --- | --- |
+| `bash` | `command`（≤16 KiB）、`cwd`（相对根目录，默认 `.`）、`timeout_secs`（1–120，默认 30） | 仅 macOS/Linux。桌面执行器用 `/bin/bash -c`，清空环境后仅设最小 `PATH`/`HOME`（设为工作根目录）/`TMPDIR`/`LANG`。stdout/stderr 各保留前 64 KiB，超出部分持续排空到 sink 防止管道阻塞；单条结果截到 2,400 字符 |
+| `powershell` | 同 `bash` | 仅 Windows 执行端。在 Windows 设备上调用 `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass`，设置 UTF-8 输出编码，超时用 `taskkill /PID ... /T /F` 杀整棵进程树 |
+| `sh` | 同 `bash` | 仅 Android 执行端。调用系统 `/system/bin/sh -c`（不存在时回退 `/bin/sh`），在 Android 应用沙箱内运行，`cwd` 限工作根目录，独立进程组在超时（默认 30 秒，上限 120 秒）时整组 SIGKILL |
+| `javascript` | `code`（≤16 KiB JS 代码）、`timeout_secs`（1–30 秒，默认 5 秒） | **全平台**（iOS、Android、macOS、Linux、Windows）。内嵌 QuickJS 引擎进程内执行，不 fork/exec 外部进程；提供 `readFile(path)`、`writeFile(path,text)`（需写权限）、`readDir(path)`（返回数组）和 `print(...)`；支持 `return` 或末行表达式作为结果；中断计时器超时强停，32 MiB 内存上限与 512 KiB 栈上限 |
+| `File:Read` | `path`（相对根目录路径；若写绝对路径也要求在根目录内，兼容 macOS `/tmp`→`/private/tmp` 软链）、`offset`（1 起，默认 1；模型常写的 `0` 按第 1 行容错处理）、`limit`（1–1,000，默认 200） | 全平台，不需要写权限。读取 UTF-8 文本（桌面 ≤4 MiB，移动端同步执行器 ≤2 MiB），按行分页返回 |
+| `File:Write` | `path`、`content`（≤32 KiB，无 NUL） | 全平台，需 `allow_write`。先写同目录临时文件再原子重命名；覆盖已有文件前保留同目录 `onagents-previous-*.bak` 备份 |
+| `File:ReadDir` | `path`（根目录用 `"."`）、`limit`（1–500，默认 200） | 全平台，不需要写权限。按名称排序返回类型、大小与是否还有更多 |
+
+### 基础工具与平台支持矩阵
+
+模型循环只在 macOS / Linux 桌面 Host 本机运行；Windows 桌面进程、iOS 和 Android App 均为前台控制端会话（`crates/mobile`），不在本机跑模型推理，但都可作为**工具执行端**通过加密信封接收远端模型的工具调用并在本机沙箱内执行。`allow_shell`（「允许 Shell / 脚本执行」）统一门控所有命令/脚本执行工具（`bash`、`powershell`、`sh`、`javascript`），`allow_write` 单独门控 `File:Write` 与 JS 的 `writeFile`；读取文件与列目录在总开关开启后即可用。
+
+| 工具 | 工具名称参数 | macOS 桌面 Host 本机执行 | Linux 桌面 Host 本机执行 | Windows 设备（作为远端工具目标执行） | Android 设备（作为远端工具目标执行） | iOS 设备（作为远端工具目标执行） | 手机用户通过桌面模型间接使用 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `bash` | `command` | ✔（原生 `/bin/bash`，进程组隔离） | ✔（原生 `/bin/bash`，进程组隔离） | ✘（返回「仅 macOS/Linux」提示） | ✘（bash 不存在，提示用 `sh`） | ✘（沙箱禁 fork/exec） | ✔ 模型在桌面 Host 本机执行 bash |
+| `powershell` | `command` | ✘（本机不可执行，远端 Windows 可发） | ✘ | ✔（`powershell.exe` UTF-8，超时要 `taskkill /T /F`） | ✘ | ✘ | ✔ 模型把 `powershell` 经加密信封发到 Windows 执行（需 Windows 设备开 `allow_remote` + Shell 权限） |
+| `sh` | `command` | ✘（本机用 `bash`，避免混淆） | ✘（本机用 `bash`） | ✘ | ✔（系统 `/system/bin/sh`，沙箱内执行，进程组超时强杀） | ✘ | ✔ 若目标执行设备选 Android 手机，模型自动把 `sh` 发到该手机执行 |
+| `javascript` | `code` | ✔（QuickJS 进程内沙箱） | ✔（QuickJS 进程内沙箱） | ✔（QuickJS 沙箱） | ✔（QuickJS 沙箱，无需 root / 外部 App） | ✔（QuickJS 沙箱，内嵌引擎、不 spawn 进程，符合 iOS App Store 规则） | ✔ 目标选任一设备或本机桌面均可运行 JS 脚本处理数据与读写根目录内文件 |
+| `File:Read` | `path`、`offset`、`limit` | ✔（限根目录内） | ✔（限根目录内） | ✔（限本机权限根目录内） | ✔（限本机沙箱内授权根目录内） | ✔（限本机容器内授权根目录内） | ✔ 可在桌面本机或指定远端设备读取 |
+| `File:Write` | `path`、`content` | ✔（需 `allow_write`，`.bak` 备份） | ✔（需 `allow_write`，`.bak` 备份） | ✔（需设备 `allow_write`，`.bak` 备份） | ✔（需设备 `allow_write`，限沙箱目录） | ✔（需设备 `allow_write`，限容器目录） | ✔ 写入前自动留备份，限目标端根目录 |
+| `File:ReadDir` | `path`、`limit` | ✔（限根目录内） | ✔（限根目录内） | ✔（限根目录内） | ✔（限沙箱内目录） | ✔（限容器内目录） | ✔ 可在桌面本机或指定远端设备列目录 |
+| 模型本地推理 + 工具循环 | — | ✔ | ✔ | ✘（本机进程为前台控制端） | ✘（本机不跑模型） | ✘（本机不跑模型） | ✔ 手机作为对话方与工具目标参与 |
+
+- **跨设备执行**：模型默认在本机（模型所在桌面 Host）执行工具。若 `target_device_id` 指定了另一台同账号设备，桌面循环把 `RemoteToolRequest` JSON 放进 `agent-tool-v1` 加密账号信封发给目标设备。目标设备可以是 Windows（执行 `powershell`）或 macOS/Linux（执行 `bash`）。远端设备的根目录由**目标设备自己的** `DeviceToolPermission.root_dir` 决定（为空时使用目标设备的私有工作目录），模型无法指定远端根目录；本机 agent 策略的 `allow_shell`/`allow_write` 会在发送前预检，目标设备的 `allow_remote`/`allow_shell`/`allow_write` 会在执行前再检一次。
+- **错误自修正**：文件不存在、非 UTF-8、路径越界、权限未开启、非零退出码、超时和 JSON 解析错误都作为文本结果返回给模型，由模型修正参数或直接说明原因，不会直接中断整个 turn。模型接口失败或超过总时限才结束回复。
+- **取消与互斥**：只要 `tool_loops` 非空，Host 的本地新会话、群目标、个人工作队列、续接和隔离任务都不抢占推理槽位；若个别路径仍造成短暂占用，`in_model` 标志会在槽位空闲后幂等恢复下一轮。`CancelReply`、`StopGoal`（消息已标记停止）或远端请求失效都会移除对应 loop 并显式 `abort()` 后台批次任务：丢弃执行 future 触发 `ProcessGroupGuard` 对整个进程组发 `SIGKILL`，正在等待的远端 `oneshot` 接收端也随之关闭清理。
+
 ## 智能体如何自定义交互
 
 ![本地模型按目标生成的交互](screenshots/agent-surface.png)

@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "harness_pipe.cpp"
   "native_channels.cpp"
+  "update_channels.cpp"
   "session_store.cpp"
   "main.cpp"
   "utils.cpp"
@@ -32,6 +33,16 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
+
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../pubspec.yaml" _pubspec_version REGEX "^version:")
+string(REGEX REPLACE "^version:[ \t]*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+).*" "\\1" _version_name "${_pubspec_version}")
+string(REGEX REPLACE "^version:[ \t]*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+).*" "\\2" _version_build "${_pubspec_version}")
+if(NOT _version_name MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$" OR NOT _version_build MATCHES "^[0-9]+$")
+  set(_version_name "0.0.0")
+  set(_version_build "0")
+endif()
+target_compile_definitions(${BINARY_NAME} PRIVATE "ONAGENTS_VERSION_NAME=\"${_version_name}\"")
+target_compile_definitions(${BINARY_NAME} PRIVATE "ONAGENTS_VERSION_BUILD=${_version_build}")
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.

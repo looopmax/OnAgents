@@ -1,9 +1,16 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart' hide Action;
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'art.dart';
 export 'landscape.dart';
+
+/// GitHub mark glyph preserved from the original Lucide set (U+F336).
+const IconData kGithubMarkIcon = IconData(
+  0xf336,
+  fontFamily: 'OnAgentsBrand',
+  fontPackage: 'onagents_ui',
+);
 
 bool _darkDesign = false;
 void setDesignDarkMode(bool value) => _darkDesign = value;

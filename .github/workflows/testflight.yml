@@ -32,7 +32,7 @@ jobs:
       group: onagents-testflight
       cancel-in-progress: false
     environment: testflight
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 75
     env:
       CARGO_INCREMENTAL: '0'
@@ -60,14 +60,22 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
         with:
-          flutter-version: '3.41.0'
+          flutter-version: '3.50.4'
           channel: stable
+      - name: Select Xcode 27+ and enforce minimum SDK
+        run: |
+          set -euo pipefail
+          python3 tool/select_apple_xcode.py --min-major 27 --apply
+          xcodebuild -version
+          python3 tool/check_apple_sdk.py --env
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            sudo xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Prepare iOS release
         run: |
           set -euo pipefail
           xcodebuild -version
-          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          (( ${sdk%%.*} >= 26 )) || { echo "::error::iOS SDK 26 or newer required"; exit 1; }
+          python3 tool/check_apple_sdk.py --env
           flutter config --enable-swift-package-manager
           command -v protoc || brew install protobuf
           rustup update stable
@@ -98,6 +106,7 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
           info="$archive/Products/Applications/Runner.app/Info.plist"
+          python3 ../../tool/check_apple_sdk.py --archive "$archive"
           test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
           test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
           destination=export

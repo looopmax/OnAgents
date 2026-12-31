@@ -7,7 +7,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  lucide_icons: ^0.257.0
+  lucide_icons_flutter: ^4.0.5
   onagents_client_sdk:
     path: ../client_sdk
   onagents_ui:

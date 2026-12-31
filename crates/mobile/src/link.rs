@@ -50,6 +50,11 @@ pub(super) struct Controller {
     partial: Option<(LinkAction, Vec<u8>)>,
     presence: Presence,
     direct: live::nearby::Path,
+    tool_root_base: std::path::PathBuf,
+    pending_tool_jobs: std::cell::RefCell<std::collections::VecDeque<(String, Vec<u8>)>>,
+    tool_jobs_tx: std::sync::mpsc::Sender<(String, String, String)>,
+    tool_jobs_rx: std::sync::mpsc::Receiver<(String, String, String)>,
+    tool_active: usize,
 }
 
 fn plain(frame: &LinkFrame) -> bool {
@@ -73,6 +78,8 @@ impl Controller {
         let mut random = [0; 16];
         getrandom::getrandom(&mut random).map_err(|_| INACTIVE)?;
         let folder = dir.join(format!("account-{}", frame.owner));
+        let tool_root_base = folder.join("agent-tools");
+        let (tool_jobs_tx, tool_jobs_rx) = std::sync::mpsc::channel();
         Ok(Self {
             owner: frame.owner.clone(),
             lease: format!("{:032x}", u128::from_le_bytes(random)),
@@ -83,6 +90,11 @@ impl Controller {
             partial: None,
             presence: Presence::default(),
             direct: live::nearby::Path::default(),
+            tool_root_base,
+            pending_tool_jobs: Default::default(),
+            tool_jobs_tx,
+            tool_jobs_rx,
+            tool_active: 0,
         })
     }
 
@@ -155,6 +167,7 @@ impl Controller {
             result.chat_resume = Some(store.resume_view(&op.owner, &op.thread)?);
         }
         result.supports_search = true;
+        result.supports_memo = true;
         result.device_only = true;
         result.supports_remote_settings = true;
         result.account_directory = Some(view);
@@ -303,6 +316,9 @@ impl Controller {
                                 body,
                             )?;
                         }
+                        onagents_storage::AGENT_TOOL_KIND => {
+                            self.receive_tool_request(peer, body);
+                        }
                         GROUP_KIND => {
                             store.receive_group(
                                 &self.owner,
@@ -334,6 +350,73 @@ impl Controller {
         Ok(())
     }
 
+    fn receive_tool_request(&self, peer: &str, body: &[u8]) {
+        use onagents_tools::basic::RemoteToolRequest;
+        if body.len() > 64 * 1024 || self.pending_tool_jobs.borrow().len() >= 32 {
+            return;
+        }
+        let Ok(req) = serde_json::from_slice::<RemoteToolRequest>(body) else {
+            return;
+        };
+        if req.request_id.is_empty()
+            || req.request_id.len() > 64
+            || !req
+                .request_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return;
+        }
+        self.pending_tool_jobs
+            .borrow_mut()
+            .push_back((peer.to_string(), body.to_vec()));
+    }
+
+    fn pump_tool_jobs(&mut self, store: &mut ConversationStore) -> Result<(), String> {
+        use onagents_tools::basic::{RemoteToolReply, RemoteToolRequest};
+        while let Ok((request_id, peer, output)) = self.tool_jobs_rx.try_recv() {
+            self.tool_active = self.tool_active.saturating_sub(1);
+            if let Ok(body) = serde_json::to_vec(&RemoteToolReply { request_id, output }) {
+                store.send_agent_tool_envelope(&self.owner, &peer, &body)?;
+            }
+        }
+        while self.tool_active < 2 {
+            let Some((peer, body)) = self.pending_tool_jobs.borrow_mut().pop_front() else {
+                break;
+            };
+            let Ok(req) = serde_json::from_slice::<RemoteToolRequest>(&body) else {
+                continue;
+            };
+            let perm = store
+                .device_tool_permission(&self.owner)
+                .unwrap_or_default();
+            let root = if perm.root_dir.trim().is_empty() {
+                self.tool_root_base.clone()
+            } else {
+                std::path::PathBuf::from(perm.root_dir.trim())
+            };
+            let tx = self.tool_jobs_tx.clone();
+            self.tool_active += 1;
+            std::thread::spawn(move || {
+                let output = std::panic::catch_unwind(|| {
+                    if !perm.allow_remote {
+                        "本设备未开启「允许远端工具调用」权限。".to_string()
+                    } else {
+                        crate::basic_tools::execute_sync(
+                            &req.tool,
+                            &root,
+                            perm.allow_shell,
+                            perm.allow_write,
+                        )
+                    }
+                })
+                .unwrap_or_else(|_| "工具执行内部异常。".to_string());
+                let _ = tx.send((req.request_id, peer, output));
+            });
+        }
+        Ok(())
+    }
+
     fn tick(&mut self, store: &mut ConversationStore, state: &mut LinkState) -> Result<(), String> {
         let view = self.view();
         if !view.ready {
@@ -352,6 +435,7 @@ impl Controller {
         if let Some(job) = store.claim_incoming(&self.owner)? {
             store.finish_incoming(&job, None)?;
         }
+        self.pump_tool_jobs(store)?;
         let mut total = 0;
         let channel = Channel {
             owner: &self.owner,

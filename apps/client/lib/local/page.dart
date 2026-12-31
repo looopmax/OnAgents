@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
@@ -230,7 +230,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         trailing: LucideIcons.chevronRight,
                         onTap: () {
                           closeMenu();
-                          showDevices(context, session);
+                          showDevices(
+                            context,
+                            session,
+                            workspace: widget.workspace,
+                          );
                         },
                       ),
                     if (session.supportsModels)
@@ -422,7 +426,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             ),
             if (widget.onSignOut != null)
               ListTile(
-                leading: Icon(LucideIcons.github, color: navText),
+                leading: Icon(kGithubMarkIcon, color: navText),
                 title: Text('GitHub 账户', style: type(14, color: navText)),
                 trailing: IconButton(
                   tooltip: '退出登录',
@@ -516,7 +520,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
           if (online) ...[
             if (compact && session.view!.hasDevice())
               IconButton(
-                onPressed: () => showDevices(context, session),
+                onPressed: () =>
+                    showDevices(context, session, workspace: widget.workspace),
                 tooltip: '我的设备',
                 icon: Icon(LucideIcons.monitorSmartphone, size: 20),
               ),

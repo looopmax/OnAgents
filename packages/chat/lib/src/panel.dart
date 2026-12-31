@@ -182,18 +182,21 @@ class _Panel {
         children: [
           Text('${kind == "trend" ? "趋势" : "对比"} · 单位 $unit'),
           _Plot(labels, numbers, kind == 'trend'),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('查看数据表'),
-            children: [
-              _Rows(
-                ['项目', '数值（$unit）'],
-                [
-                  for (var i = 0; i < labels.length; i++)
-                    [labels[i], _number(numbers[i])],
-                ],
-              ),
-            ],
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('查看数据表'),
+              children: [
+                _Rows(
+                  ['项目', '数值（$unit）'],
+                  [
+                    for (var i = 0; i < labels.length; i++)
+                      [labels[i], _number(numbers[i])],
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),

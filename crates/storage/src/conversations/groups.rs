@@ -3,7 +3,7 @@
 //! An existing private transcript predating a share is never published.
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
-mod delivery;
+pub(super) mod delivery;
 pub(super) mod handoff;
 mod posts;
 pub(super) mod reading;
@@ -157,7 +157,7 @@ fn peers(g: &ChatGroup) -> BTreeSet<String> {
         .collect()
 }
 
-fn public_id<'a>(g: &'a ChatGroup, id: &str) -> Result<&'a str, String> {
+pub(super) fn public_id<'a>(g: &'a ChatGroup, id: &str) -> Result<&'a str, String> {
     if id.is_empty() {
         return Ok("");
     }
@@ -291,6 +291,7 @@ pub(super) fn save(
     }
     group.revision = before.checked_add(1).ok_or(INVALID)?;
     put(conn, owner, thread, before, group.encode_to_vec())?;
+    super::group_memo::ensure_row(conn, owner, thread, if shared { &ctx.local } else { "" })?;
     if shared {
         let cutoff: u32 = conn
             .query_row(
@@ -584,6 +585,15 @@ impl ConversationStore {
         }
         let thread = format!("group/{}", frame.group);
         let tx = self.conn.transaction().map_err(db)?;
+        if frame.position == 0 {
+            if let Some(env) = &frame.memo {
+                super::group_memo::receive_envelope(&tx, owner, &thread, peer, env, ctx)?;
+                if frame.event.is_none() {
+                    tx.commit().map_err(db)?;
+                    return Ok(true);
+                }
+            }
+        }
         let result = match frame.event {
             Some(Event::Handoff(signal)) if frame.position == 0 => {
                 handoff::receive(&tx, owner, &thread, peer, ctx, signal)
@@ -635,6 +645,7 @@ impl ConversationStore {
         handoff::retry(&tx, owner, ctx)?;
         delivery::retry(&tx, owner, ctx)?;
         reading::retry(&tx, owner, ctx)?;
+        super::group_memo::sync_tick(&tx, owner, ctx)?;
         let job = posts::poll(&tx, owner, ctx, can_infer)?;
         tx.commit().map_err(db)?;
         Ok(job)

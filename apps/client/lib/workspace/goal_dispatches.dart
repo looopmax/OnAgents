@@ -27,40 +27,43 @@ class GoalDispatches extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    tilePadding: EdgeInsets.zero,
-    childrenPadding: const EdgeInsets.only(bottom: 6),
-    dense: true,
-    visualDensity: VisualDensity.compact,
-    shape: const Border(),
-    collapsedShape: const Border(),
-    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-    title: Text(
-      '执行记录 · ${step.dispatches.length}',
-      style: type(13, color: body, weight: FontWeight.w500),
-    ),
-    children: [
-      for (final d in step.dispatches)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${d.name} · ${state.memberDeviceLabel(d.memberId)}',
-                style: type(13, color: body),
-              ),
-              Text(
-                '${_time(d.started)} 发出 · ${d.finished == 0 ? "截止 ${_time(d.deadline)}" : _time(d.finished)} ${_result(d.state)}',
-                style: type(12, color: muted, height: 1.45),
-              ),
-            ],
-          ),
-        ),
-      Text(
-        '按本机时间显示。实际用量以模型服务记录为准。',
-        style: type(12, color: muted, height: 1.45),
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 6),
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: Text(
+        '执行记录 · ${step.dispatches.length}',
+        style: type(13, color: body, weight: FontWeight.w500),
       ),
-    ],
+      children: [
+        for (final d in step.dispatches)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${d.name} · ${state.memberDeviceLabel(d.memberId)}',
+                  style: type(13, color: body),
+                ),
+                Text(
+                  '${_time(d.started)} 发出 · ${d.finished == 0 ? "截止 ${_time(d.deadline)}" : _time(d.finished)} ${_result(d.state)}',
+                  style: type(12, color: muted, height: 1.45),
+                ),
+              ],
+            ),
+          ),
+        Text(
+          '按本机时间显示。实际用量以模型服务记录为准。',
+          style: type(12, color: muted, height: 1.45),
+        ),
+      ],
+    ),
   );
 }

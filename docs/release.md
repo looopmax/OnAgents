@@ -1,5 +1,21 @@
 # 发布验收
 
+## Apple SDK 最低版本与 90725 门禁
+
+Apple 的 90725 通知要求：自 2027 年 4 月起，iOS 与 iPadOS 包必须使用 **iOS 27 SDK（Xcode 27）或更高版本** 构建才能上传 App Store Connect 或提交分发；用 iOS 26.x SDK 构建的包在此之前只收到预警，之后会被拒绝上传。
+
+本仓库的 TestFlight 上传与候选 iOS 构建已按以下方式固定到 iOS 27 SDK：
+
+- **Runner 标签**：GitHub 带 Xcode 27 的镜像标签是 **`xcode-27`**（跑在 macOS 27 上），不存在 `macos-27` 标签。`testflight.yml` 与 `packages.yml` 的 `ios` / `ios-simulator` 目标使用 `runs-on: xcode-27`。
+- **显式选择正式版 Xcode**：镜像内可能同时装有多个 Xcode（含 Release Candidate）。`tool/select_apple_xcode.py` 扫描 `/Applications/Xcode*.app` 并跳过名称或版本含 `beta`、`rc`、`release_candidate` 的安装，选择最高的正式版（`--min-major 27`），执行 `xcode-select` 与 `xcodebuild -runFirstLaunch`。若当前 Xcode 缺少 Metal 编译工具，先执行 `xcodebuild -downloadComponent MetalToolchain`。
+- **工具链门禁**：`tool/check_apple_sdk.py --env` 要求 `xcodebuild` 版本 ≥ 27 且 `xcrun --sdk iphoneos --show-sdk-version` ≥ 27，不满足即失败退出。
+- **归档产物硬门禁（上传前最后防线）**：`xcodebuild archive` 完成后、`xcodebuild -exportArchive`（上传或导出）之前，必须执行 `tool/check_apple_sdk.py --archive "$archive"`。它直接读取归档内 `Runner.app/Info.plist` 的 `DTSDKName`（必须以 `iphoneos27` 或更高开头）与 `DTXcode`（主版本 ≥ 27），拒绝把模拟器 SDK 或 26.x SDK 编译的包导出上传。即使 runner 默认 Xcode 后续回退，也不会再把 iOS 26 SDK 的包传到 App Store Connect。
+- **本地上传自检**：如果用本机 Xcode Organizer、Transporter 或 `flutter build ipa` 上传 `.ipa`，上传前运行 `python3 tool/check_apple_sdk.py --ipa /path/to/app.ipa`。该命令直接解开 IPA 检查 `Payload/*.app/Info.plist` 的 `DTSDKName` 与 `DTXcode`，`iphoneos26.5` 会被拒绝并提示改用 Xcode 27+ 构建。
+- **工程侧兼容性（已核对）**：`apps/client/ios` 已采用 `UIApplicationSceneManifest` + `SceneDelegate: FlutterSceneDelegate`，满足 iOS 27 SDK 强制的 UIScene 生命周期；`IPHONEOS_DEPLOYMENT_TARGET = 15.0`、macOS `MACOSX_DEPLOYMENT_TARGET = 12.0`，满足 Xcode 27 的最低部署目标（iOS 15.0 / macOS 12.0）。
+- **工具链版本**：Flutter 3.41.0 内部最低 iOS 部署目标仍为 13.0，不能原样配合 Xcode 27 构建；仓库 CI 使用 `flutter-version: '3.50.4'`（原生最低部署目标 iOS 15.0 / macOS 12.0，兼容 Xcode 27 的 SPM 与 UIScene 要求）。同时图标库已从停更且继承 `IconData` 的旧 `lucide_icons` 迁移到兼容 Flutter 3.50 `final class IconData` 的 `lucide_icons_flutter`（原 GitHub 标志字形已作为子集字体内置到 `packages/ui`），`file_selector_ios` 升至 `0.5.3+7`（SPM 声明 `.iOS("15.0")`）。
+
+以上门禁逻辑由 `cd tool && python3 test_apple_sdk_guard.py` 单元测试覆盖（含拒绝 `iphoneos26.5`、拒绝模拟器 SDK、跳过 RC Xcode 目录等），已加入 `check.yml`。
+
 当前是内测版本，尚未正式发布。账号服务、安装包和升级各自验收。任何本地测试证书都不能用于正式分发。
 
 ## GitHub 自动预发布

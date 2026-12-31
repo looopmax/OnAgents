@@ -55,7 +55,9 @@ def check_version(badging: str, arch: str) -> None:
         raise ValueError(f"Unexpected application or build number for {arch}.")
     permissions = set(re.findall(r"(?m)^uses-permission[^:]*: name='([^']+)'", badging))
     if "android.permission.INTERNET" not in permissions or permissions - {
-        "android.permission.INTERNET", "dev.looopmax.onagents.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        "android.permission.INTERNET",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "dev.looopmax.onagents.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
     }:
         raise ValueError(f"Unexpected permissions in {arch}.")
 

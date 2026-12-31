@@ -130,8 +130,25 @@ impl ConversationStore {
             crate::conversations::facts::preview(&self.conn, op, &mut view)?;
             return Ok(view);
         }
+        if op.action() == ConversationAction::ReadGroupMemoDoc {
+            let mut view = self.view(&op.owner, &op.thread, 0)?;
+            view.group_memo =
+                super::super::group_memo::view_for(&self.conn, &op.owner, &op.thread, None)?;
+            view.memo_doc_detail = super::super::group_memo::detail_for(
+                &self.conn,
+                &op.owner,
+                &op.thread,
+                &op.memo_doc_id,
+            )?;
+            return Ok(view);
+        }
         if op.action() != ConversationAction::ReadChat || op.goal_id.is_empty() {
-            return self.view(&op.owner, &op.thread, op.before);
+            let mut view = self.view(&op.owner, &op.thread, op.before)?;
+            if op.thread.starts_with("group/") && op.before == 0 && op.goal_id.is_empty() {
+                view.group_memo =
+                    super::super::group_memo::view_for(&self.conn, &op.owner, &op.thread, None)?;
+            }
+            return Ok(view);
         }
         if !op.thread.starts_with("group/")
             || !key(&op.goal_id)

@@ -255,64 +255,67 @@ class _AgentSurfaceState extends State<AgentSurface> {
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Label('成员提问', dot: true),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                spec.title,
-                style: type(20, weight: FontWeight.w700, height: 1.35),
-              ),
-              if (spec.description.isNotEmpty) ...[
-                const SizedBox(height: 6),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Label('成员提问', dot: true),
+                ),
+                const SizedBox(height: 12),
                 Text(
-                  spec.description,
-                  style: type(14, color: subtle, height: 1.55),
+                  spec.title,
+                  style: type(20, weight: FontWeight.w700, height: 1.35),
                 ),
-              ],
-              for (final field in spec.fields)
-                Padding(
-                  key: ValueKey('field-${spec.id}-${field.id}'),
-                  padding: const EdgeInsets.only(top: 18),
-                  child: _field(field),
-                ),
-              const SizedBox(height: 18),
-              Divider(),
-              const SizedBox(height: 12),
-              Text('只提交回答，不授予权限。请勿填写密码或密钥。', style: type(12, color: subtle)),
-              if (_pending)
-                Semantics(liveRegion: true, child: const Text('正在提交…')),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(_error!, style: type(13, color: danger)),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  for (var i = 1; i <= spec.actions.length; i++)
-                    if (i == 1)
-                      FilledButton(
-                        onPressed: _enabled ? () => _submit(i) : null,
-                        child: Text(spec.actions.first),
-                      )
-                    else
-                      OutlinedButton(
-                        onPressed: _enabled ? () => _submit(i) : null,
-                        child: Text(spec.actions[i - 1]),
-                      ),
+                if (spec.description.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    spec.description,
+                    style: type(14, color: subtle, height: 1.55),
+                  ),
                 ],
-              ),
-            ],
+                for (final field in spec.fields)
+                  Padding(
+                    key: ValueKey('field-${spec.id}-${field.id}'),
+                    padding: const EdgeInsets.only(top: 18),
+                    child: _field(field),
+                  ),
+                const SizedBox(height: 18),
+                Divider(),
+                const SizedBox(height: 12),
+                Text('只提交回答，不授予权限。请勿填写密码或密钥。', style: type(12, color: subtle)),
+                if (_pending)
+                  Semantics(liveRegion: true, child: const Text('正在提交…')),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!, style: type(13, color: danger)),
+                ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 1; i <= spec.actions.length; i++)
+                      if (i == 1)
+                        FilledButton(
+                          onPressed: _enabled ? () => _submit(i) : null,
+                          child: Text(spec.actions.first),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: _enabled ? () => _submit(i) : null,
+                          child: Text(spec.actions[i - 1]),
+                        ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -353,22 +356,25 @@ class AgentReceipt extends StatelessWidget {
       final value = agentAnswerText(f, a);
       lines.add('${f.label}　$value');
     }
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      shape: const Border(),
-      collapsedShape: const Border(),
-      title: Text(
-        '已回复 · ${surface.actions[event.action - 1]}',
-        style: type(14, color: accent, weight: FontWeight.w600),
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        title: Text(
+          '已回复 · ${surface.actions[event.action - 1]}',
+          style: type(14, color: accent, weight: FontWeight.w600),
+        ),
+        childrenPadding: const EdgeInsets.only(bottom: 12),
+        children: [
+          for (final text in [surface.title, ...lines])
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(text, style: type(14, height: 1.65, color: body)),
+            ),
+        ],
       ),
-      childrenPadding: const EdgeInsets.only(bottom: 12),
-      children: [
-        for (final text in [surface.title, ...lines])
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(text, style: type(14, height: 1.65, color: body)),
-          ),
-      ],
     );
   }
 }

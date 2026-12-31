@@ -145,3 +145,35 @@ git diff -- packages/demo/lib/src/generated packages/client_sdk/lib/src/generate
 支持本机检索的桌面和前台移动端设置 `ConversationView.supports_search`。`SEARCH_CHAT` 要求外层 `thread` 为空，只允许携带 `owner`、`action` 和 `search`。读取当前账号的本机记录，不建立命令回执，不改变选中会话、未读数或提示词。`author` 缺省代表所有人，显式空串代表本人。时间为左闭右开区间，零代表不限。
 
 结果只放在 `search_results` 中。`before` 是下一批的排他游标，未命中但游标非零时仍可继续。按 `source` 和确切的 `thread` 阅读原文必须清空游标，保留原始筛选条件。Host 再次按当前权限检查来源。细节见[本机检索](../docs/memory.md#search)。
+
+### 群协同备忘录
+
+`local.proto` 新增群共享备忘录命令与视图，均通过 `Operation.CONVERSATION` 承载，且外层 `thread` 必须是 `group/<id>`：
+
+- `SET_GROUP_MEMO_ENABLED = 25`：仅允许携带 `memo_enabled`（字段 193），切换本群是否向 agent 上下文注入备忘录。关闭时不注入也不接受 agent 的 `OA_MEMO` 写入。
+- `SAVE_GROUP_MEMO_MAIN = 26`：仅允许 `memo_main`（字段 190，`GroupMemoMainEdit { text, base_rev }`），人类编辑主备忘录并核对 `main_rev`。
+- `SAVE_GROUP_MEMO_WORK = 27`：仅允许 `memo_work`（字段 191，`GroupMemoWorkEdit`），新建（`doc_id` 为空）或修改/归档/评论/关联工作文档。`title` 非空为整单编辑（核对 `base_rev`）；`title` 为空时仅追加 `add_comment` 和/或关联 `link_seq`（本机消息序号，转发前映射为调度端序号）。人类写请求在非调度端转发到 `home_device_id`。
+- `READ_GROUP_MEMO_DOC = 28`：仅允许 `memo_doc_id`（字段 192），只读返回当前会话 `ConversationView`（最新页）及 `memo_doc_detail`（字段 191，`GroupMemoWorkDetail`），不写命令回执或改变未读。
+- `ConversationView.group_memo`（字段 190，`GroupMemoView`）在群最新一页且未归档时返回：主文档、`main_rev`、`board_rev`、工作文档摘要列表、最近动态日志及 `pending_request`；`supports_memo`（字段 192）由桌面 Host 与嵌入移动端均置为 `true`。`ChatMessage.memo_summary`（字段 142）为非空时表示该条回复包含已处理的备忘录指令摘要。
+
+群跨设备同步在内部 `groups/delivery.rs` 的 `Frame` 上新增 `oneof` 之外的普通字段 `memo`（tag `14`，`MemoEnvelope`）：使用 `position = 0` 且 `event = None` 独立发送备忘录状态/增量、写请求与确认。旧客户端解码忽略字段 14 并落入既有未知控制忽略分支，不进入 `group_buffer`、不占用或阻塞 `group_stream` 的 `position` 槽位。权威状态由调度端维护，副本按行 `last_rev` 幂等合并并按 `ack_rev` 水位重试；全量快照编码上限 80 KiB。
+
+### 智能体基础工具与设备权限
+
+通过 `Operation.CONVERSATION` 承载，`bridge` 与存储层都校验字段互斥（混入 `text` 或其他动作字段即拒绝），并正常写入 `chat_receipts` 保证命令幂等：
+
+- `SAVE_AGENT_TOOL_POLICY = 29`：外层 `thread` 必须是已存在的本机智能体 `agent/<id>`，且只携带 `tool_policy`（`ConversationCommand` 字段 194，`AgentToolPolicy`）。`target_device_id` 为空或本机设备 ID 时归一化为本机执行；非空时长度 ≤64，只允许字母数字、`-`、`_`，若当前 `GroupDirectory.devices` 非空还要求在目录内。`root_dir` ≤4096 字节且不含 NUL 或控制字符（具体路径合法性在执行工具时再做 `canonicalize` 与包含性校验）。
+- `SET_DEVICE_TOOL_PERMISSION = 30`：外层 `thread` 必须为空串 `""`，且只携带 `tool_permission`（`ConversationCommand` 字段 195，`DeviceToolPermission`）。这是设备级设置，不会改动当前选中会话或草稿。桌面和前台移动端的 `conversation` 入口都接受这两个命令；移动端 `supports_agent_tools` 保持 `false`（本机不跑模型工具循环，但可作为远端工具的执行端和权限配置端）。
+- `ConversationView.tool_policy`（字段 193）：当请求的 `thread` 为 `agent/...` 时返回该智能体当前策略（未保存过则全 false 空串）。`ConversationView.tool_permission`（字段 194）：`owner` 非空时始终返回本机设备权限。`ConversationView.supports_agent_tools`（字段 195）：由运行基础工具循环的桌面 Host 置为 `true`，用于客户端决定是否显示智能体基础工具编辑卡片。
+
+消息字段定义：
+
+| 消息 | 字段 |
+| --- | --- |
+| `AgentToolPolicy` | `enabled = 1`（总开关，默认 false）；`allow_shell = 2`；`allow_write = 3`（只管 `File:Write`）；`root_dir = 4`（空 = 该智能体私有默认目录）；`target_device_id = 5`（空 = 模型所在 Host） |
+| `DeviceToolPermission` | `allow_remote = 1`（默认 false，关闭时拒绝一切远端工具请求）；`allow_shell = 2`；`allow_write = 3`；`root_dir = 4`（空 = 本机私有默认目录） |
+
+跨设备调用使用账号内加密信封类型 `agent-tool-v1`（`onagents_storage::AGENT_TOOL_KIND`，已加入 `account_message` 白名单）：外层经既有 `chat_outbox`、签名加密中继、`received_live`/`commit_live` 去重、`Receipt` 与 `acknowledge_peer` 确认投递，单条内层 body ≤96 KiB。内层是 UTF-8 JSON（不是 Protobuf 消息）：
+
+- 请求 `RemoteToolRequest`：`{"request_id":"<32 位十六进制等 ≤64 位标识>","tool":{...}}`。其中 `tool` 是 `#[serde(tag="tool")]` 的 `BasicToolRequest`（解析端对 `tool` 大小写归一化、忽略未知字段），`tool` 规范取值为 `"bash"`、`"powershell"`、`"sh"`、`"javascript"`、`"File:Read"`、`"File:Write"`、`"File:ReadDir"`，各变体字段与平台矩阵见 [基础工具说明](../docs/agent-loop.md#会话智能体的基础工具)。移动端 `link.rs` 收到远端请求后同样可执行 `javascript`（全平台）与 `sh`（Android）。
+- 回包 `RemoteToolReply`：`{"request_id":"<与请求相同>","output":"<面向模型的文本结果>"}`。桌面端在 `receive_chat` 中处理该 kind 并返回（不落聊天消息表），远端回复匹配 `request_id` 唤醒等待的 `oneshot`，新请求进入本机权限检查队列。移动端在前台 `Link::receive` 的 `account_message` 分支中显式处理 `AGENT_TOOL_KIND`（否则会被当作普通聊天落入 `receive_chat`），收到请求入队后在 `tick` 中以最多 2 个后台 `std::thread` 调用同步执行器（权限参数在线程派生前从 store 读出传入，线程不触碰 `ConversationStore`），完成后经 `send_agent_tool_envelope` 回写 outbox。

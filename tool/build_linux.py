@@ -76,6 +76,7 @@ def main() -> None:
         flutter_build.append(f"--dart-define-from-file={config}")
 
     subprocess.run(["cargo", "build", "--release", *FEATURES], cwd=HOST, check=True)
+    subprocess.run(["cargo", "build", "--locked", "--release", "-p", "onagents-updater"], cwd=ROOT, check=True)
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--format-version", "1", "--filter-platform",
          "x86_64-unknown-linux-gnu", *FEATURES], cwd=HOST
@@ -85,6 +86,10 @@ def main() -> None:
     host = Path(metadata["target_directory"]) / "release/onagents-host"
     shutil.copyfile(host, BUNDLE / "onagents-host")
     (BUNDLE / "onagents-host").chmod(0o755)
+    target_root = Path(metadata["target_directory"])
+    updater = target_root / "release/onagents-updater"
+    shutil.copyfile(updater, BUNDLE / "onagents-updater")
+    (BUNDLE / "onagents-updater").chmod(0o755)
     notices(metadata["packages"], BUNDLE / "licenses")
     if args.gles:
         shutil.copyfile(args.gles, BUNDLE / "lib/libGLESv2.so.2")
@@ -95,7 +100,8 @@ def main() -> None:
     receipt = {
         "application": "dev.looopmax.onagents", "target": "linux-x64",
         "version": version, "build": build, "workspace": 8,
-        "login": bool(args.auth_config),
+        # The client bundles public GitHub login configuration even without --auth-config.
+        "login": True,
     }
     (BUNDLE / "data/release.json").write_text(
         json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8"
