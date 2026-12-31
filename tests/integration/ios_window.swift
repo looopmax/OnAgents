@@ -24,6 +24,26 @@ final class Window: XCTestCase {
     print("Window frame after gesture: \(window.frame)")
   }
 
+  func testDenyNotifications() throws {
+    // This runs only for the fresh simulator created by the peer fixture.
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let prompt = springboard.alerts.firstMatch
+    guard prompt.waitForExistence(timeout: 15) else {
+      throw NSError(domain: "Notification prompt did not appear", code: 1)
+    }
+    let labels = prompt.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " ")
+    guard labels.contains("OnAgents"),
+          labels.lowercased().contains("notification") || labels.contains("通知")
+    else { throw NSError(domain: "Not the expected test app prompt", code: 2) }
+    let deny = prompt.buttons.matching(NSPredicate(
+      format: "label IN %@", ["Don't Allow", "Don’t Allow", "不允许", "不允許"]
+    )).firstMatch
+    guard deny.waitForExistence(timeout: 5) else {
+      throw NSError(domain: "No explicit system refusal button", code: 2)
+    }
+    deny.tap()
+  }
+
   func testNarrow() throws {
     let window = try foregroundWindow()
     XCTAssertGreaterThanOrEqual(window.frame.width, 795)

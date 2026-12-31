@@ -45,6 +45,51 @@ Future<void> main(List<String> args) async {
   }
 
   final device = config['phone'] as String;
+  if (args.single == 'models-denied' || args.single == 'models-resources') {
+    final roster = (await a.read('')).accountDirectory;
+    final phone = roster.devices.singleWhere(
+      (d) => d.id == device && d.online && d.agents.isEmpty,
+    );
+    final local = DeviceModels(a.transport, a.owner, phone);
+    final grant = args.single == 'models-denied';
+    final permission = await local.perform(ModelAction.MODEL_ACCESS);
+    if (grant) {
+      check(permission.seconds == 0, 'Harness access leaked into model scope');
+      await local.perform(
+        ModelAction.MODEL_ALLOW,
+        scope: ModelAction.MODEL_READ,
+        confirmed: true,
+      );
+    } else {
+      check(
+        permission.scope == ModelAction.MODEL_READ &&
+            permission.usageReady &&
+            permission.recentCalls > 0,
+        'missing local counters or read-only grant',
+      );
+      check(
+        config['calls'] == permission.recentCalls &&
+            config['input'] == permission.inputTokens.toInt() &&
+            config['output'] == permission.outputTokens.toInt() &&
+            config['missing'] == permission.missingUsage,
+        'controller and Host totals disagree',
+      );
+      await local.perform(ModelAction.MODEL_REVOKE);
+    }
+    final current = await local.perform(ModelAction.MODEL_ACCESS);
+    check(
+      grant
+          ? current.scope == ModelAction.MODEL_READ && current.seconds > 0
+          : current.seconds == 0,
+      'model grant state mismatch',
+    );
+    log(
+      grant
+          ? 'PASS  separate model read permission granted to this phone only'
+          : 'PASS  device totals match account ledger on Mac A; permission revoked',
+    );
+    return;
+  }
   if (args.single == 'manager-denied' || args.single == 'manager-created') {
     final view = await a.read('');
     final phone = view.accountDirectory.devices.singleWhere(

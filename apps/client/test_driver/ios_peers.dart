@@ -11,6 +11,7 @@ import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
+
 // The test injects only the loopback fixture endpoints. Exercise the actual
 // platform browser, PKCE exchange, Keychain and native controller.
 // ignore: implementation_imports
@@ -747,8 +748,45 @@ Future<void> _scenario(
     'unexpected acceptance',
   );
   await checkpoint('accepted');
+  if (config['denyNotifications'] == true) {
+    final initial = await SystemNotifications.instance.refresh();
+    check(
+      !initial.enabled &&
+          !initial.canNotify &&
+          initial.authorization ==
+              SystemNotificationAuthorization.notDetermined,
+      'unexpected notification access before explicit opt-in',
+    );
+    await checkpoint('notifications-default');
+  }
   await sidebar();
   await tap(key('settings'));
+  if (config['denyNotifications'] == true) {
+    await tap(find.text('通知').first);
+    final toggle = key('system-notifications-enabled');
+    await see(toggle);
+    check(
+      !driver.widget<Switch>(toggle).value,
+      'notification switch defaulted on',
+    );
+    await tap(toggle);
+    await checkpoint('notifications-prompt');
+    await see(find.textContaining('系统已关闭通知'));
+    final denied = await SystemNotifications.instance.refresh();
+    check(
+      denied.authorization == SystemNotificationAuthorization.denied &&
+          !denied.enabled &&
+          !denied.canNotify &&
+          !driver.widget<Switch>(toggle).value,
+      'notification denial not respected',
+    );
+    await checkpoint('notifications-denied');
+    if (shown(key('settings-back'))) {
+      await tap(key('settings-back'));
+    } else {
+      await tap(find.text('设置'));
+    }
+  }
   await tap(find.text('设备与 Harness'));
   await see(find.text('这台设备仅用于控制，未提供 ACP 服务。'));
   final desktop = directory.devices.singleWhere((d) => d.name == '书房 Mac');
@@ -772,6 +810,83 @@ Future<void> _scenario(
   await checkpoint('manager-denied');
   await tap(key('refresh-harnesses'));
   await see(key('harness-onagents'));
+  if (config['remoteModels'] == true) {
+    final trigger = key('device-models');
+    final refresh = find.byTooltip('刷新模型');
+    final usage = find.textContaining('本账号在这台设备最近');
+    final resources = find.textContaining('可用内存');
+    final denied = find.textContaining('单独授权模型访问');
+    await tap(trigger);
+    await see(denied);
+    check(
+      !shown(usage) && !shown(resources) && !shown(key('model-change')),
+      'ordinary Harness permission exposed private resources',
+    );
+    check(!shown(key('model-share')), 'phone may not mint a model grant');
+    await checkpoint('models-denied');
+    await tap(refresh);
+    await see(resources);
+    await see(usage);
+    check(
+      !shown(denied) && !shown(key('model-change')),
+      'read permission exposed controls',
+    );
+    check(shown(find.textContaining('Qwen3 1.7B')), 'missing model name');
+    final report = await DeviceModels(
+      transport,
+      api.owner,
+      desktop,
+    ).perform(ModelAction.MODEL_READ);
+    check(
+      report.state == ModelState.MODEL_ALLOWED &&
+          report.scope == ModelAction.MODEL_READ &&
+          report.usageReady &&
+          report.recentCalls > 0 &&
+          report.apiReady &&
+          report.apiDefault &&
+          report.size > 1000000000 &&
+          report.memoryMib > 0 &&
+          report.diskMib > 0,
+      'missing live Host metrics',
+    );
+    final memory = driver.widget<Text>(resources.first).data!;
+    final tokens = driver.widget<Text>(usage.first).data!;
+    check(
+      memory.contains('可用磁盘') &&
+          memory.contains('MiB') &&
+          tokens.contains('${report.recentCalls} 次推理') &&
+          tokens.contains('输入 ${report.inputTokens}') &&
+          tokens.contains('输出 ${report.outputTokens} token'),
+      'rendered totals differ from authenticated receipt',
+    );
+    final screen = WidgetsBinding.instance.platformDispatcher.views.single;
+    final width = screen.physicalSize.width / screen.devicePixelRatio;
+    if (!tablet) check(width < 430, 'expected a phone layout');
+    check(
+      driver.getRect(usage.first).right <= width &&
+          driver.getRect(resources.first).left >= 0,
+      'resource text outside workspace',
+    );
+    await driver.ensureVisible(usage.first);
+    await checkpoint('models-resources', {
+      'calls': report.recentCalls,
+      'input': report.inputTokens.toInt(),
+      'output': report.outputTokens.toInt(),
+      'missing': report.missingUsage,
+      'width': width,
+    });
+    await tap(refresh);
+    await see(denied);
+    check(
+      !shown(resources) &&
+          !shown(usage) &&
+          !shown(key('model-change')) &&
+          shown(key('harness-onagents')),
+      'model revocation left stale data or affected Harness access',
+    );
+    await checkpoint('models-revoked');
+    await tap(trigger);
+  }
   await tap(key('create-agent-onagents'));
   await enter(key('managed-agent-name'), '校对');
   await tap(key('save-managed-agent'));
