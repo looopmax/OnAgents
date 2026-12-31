@@ -523,8 +523,8 @@
     <header>
       <div class="mast">
         <div>
-          <h1>协作方式，做题对照</h1>
-          <p>用同难度任务比较单会话与组群分工。请在 OnAgents 中实际完成，再回来记录结构化结果。</p>
+          <h1>单会话与组群协作试用</h1>
+          <p>请在 OnAgents 里完成两次采购决策，再回到这里记录结果。</p>
         </div>
         <div class="mark" aria-hidden="true">OA</div>
       </div>
@@ -532,20 +532,17 @@
     <main id="main" tabindex="-1">
       <section class="intro" aria-labelledby="about-title">
         <div>
-          <h2 id="about-title">这次试用要观察什么</h2>
+          <h2 id="about-title">如何参加</h2>
           <p>
-            同一个人依次完成两道独立的供应决策题：一道在单会话里处理，一道在组群里分工、整合并验收。
-            页面会随机分配题目与先后顺序，减少题目差异和先做方式带来的影响。
+            你会收到两道题，顺序随机。一题用单会话完成，另一题请组群分工、汇总并验收。
           </p>
           <p>
-            请像平常一样使用 OnAgents。页面记录计时、结构化选项、流程自报步骤、误点撤回数和手动登记的转交次数；
-            不会连接服务或上传数据。
+            本页在本地记录用时、选项、你勾选的步骤和手动登记的转交及撤回次数。数据不会上传。
           </p>
         </div>
         <aside class="note">
-          <strong>请不要中途查看答案</strong>
-          两种方式都提交后才显示判分。当前页源码可被技术用户查看，因此试用主持人应按诚信流程使用，
-          参与者完成前不要分享答案页或浏览器开发工具。
+          <strong>两题完成后一起查看结果</strong>
+          每题提交前请核对选择。需要离开时可暂停计时，请保持本页打开。
         </aside>
       </section>
       <div class="flow" aria-label="试用流程">
@@ -556,17 +553,14 @@
       <section class="panel" id="welcome">
         <h2>参与说明</h2>
         <p class="privacy">
-          不填写姓名、邮箱、团队或账号。作答和勾选只在当前页面运行时保留；关闭或刷新页面后会清除。
-          导出文件不含身份标识或自由文本。是否参加由你决定；你可在提交前关闭页面。
-          正式目标用户试用尚未发生，本页不会预填或制造试用记录。
+          参与自愿，无需填写姓名或账号。刷新或关闭页面会清除本次记录。你可以在结束时导出匿名结果，文件中不含身份标识或自由文本。
         </p>
         <p class="privacy">
-          计时从按下开始到提交当前题，包含你在 OnAgents 中完成任务的时间。若暂停，请先暂停计时，回来后继续。
-          两题都提交后才计算并显示判分。
+          开始前请先打开 OnAgents。计时包含你在应用内操作的时间。
         </p>
         <div class="actions">
           <button class="primary" id="start" type="button">我已阅读，开始试用</button>
-          <span class="tiny">点击后分配题目与方式顺序；无需联网。</span>
+          <span class="tiny">点按后随机分题，试用表可离线使用。</span>
         </div>
       </section>
       <section class="panel hidden" id="trial" aria-labelledby="task-heading">
@@ -585,19 +579,16 @@
           <button class="quiet" id="undo-handoff" type="button" disabled>撤回误点</button>
         </div>
         <p class="tiny">
-          一次转交：你亲自把尚待处理的任务、结论或草稿交给另一位协作者，并期待对方继续处理。
-          自动派发、系统通知和同一人内部改写不计。误点“记录一次”后立刻用“撤回误点”；撤回次数会单独记录。
+          每次把任务、结论或草稿交给另一位协作者继续处理，请记录一次。自动派发、系统通知和自行改写不计。误点后可撤回，撤回次数单独记录。
         </p>
         <form id="answer-form">
           <fieldset class="process-steps" id="process-steps"></fieldset>
-          <p class="tiny">流程步骤可跳过。未勾选表示该步骤未完成；只按实际在 OnAgents 中做过的操作勾选。</p>
+          <p class="tiny">请勾选你在 OnAgents 中实际做过的步骤，未勾选的步骤按未完成计算。</p>
           <div id="answer-fields"></div>
           <div class="mistakes">
             <h3>事实错误怎么计</h3>
             <p class="tiny">
-              判分以题面给出的数量、交期、预算与证书状态为准。只有把这些明示事实说反才计一项事实错误；
-              错误推荐会失去得分，不自动算事实错误；漏答计入未完成。
-              每题有 4 个判分点：推荐结论、关键证据组、第二个证据组、下一步动作。
+              每题按推荐结论、两组证据和下一步行动分别评分，共 4 分。漏答计入未完成。把数量、交期、预算或证书状态说反才算事实错误，推荐错误单独扣分。
             </p>
           </div>
           <div class="actions">
@@ -610,8 +601,7 @@
       <section class="panel hidden" id="results" tabindex="-1" aria-labelledby="results-title">
         <h2 id="results-title">两种方式的对照结果</h2>
         <p class="privacy">
-          题目得分和实际流程完成情况是两组独立结果。题目分数以 4 个判分点为分母；漏答点计 0。
-          流程完成率按每种方式的实际步骤自报计算；未勾选步骤不算完成。
+          每题满分 4 分，漏答计 0 分。流程完成率根据你勾选的步骤另行计算。
           题目都已提交才显示结果，未完成的题仍保留在图中。
         </p>
         <div id="workflow-summary"></div>
@@ -619,15 +609,15 @@
         <div class="definition">
           <section>
             <h3>一次人工转交</h3>
-            <p>本人把待处理内容交给另一协作者并期待对方继续；自动派发不算。</p>
+            <p>你亲手交给另一位协作者继续处理的次数，自动派发不计。</p>
           </section>
           <section>
             <h3>完成 / 未完成</h3>
-            <p>结论、证据、下一步三个答题区均至少选择一项为作答完整；流程是否完成按操作步骤单独判断。</p>
+            <p>在结论、证据和下一步三个区域各选至少一项才算答完。</p>
           </section>
           <section>
             <h3>事实错误</h3>
-            <p>明确把题目写出的数量、时间、预算或证书状态说反；错误推荐不自动计为事实错误。</p>
+            <p>把题目写出的数量、时间、预算或证书状态说反才算事实错误。</p>
           </section>
         </div>
         <div class="export-box">
@@ -654,7 +644,7 @@
 
         const tasks = {
           A: {
-            title: "供应单 A：赶在第 4 天前备齐 38 份",
+            title: "供应单 A · 第 4 天前备齐 38 份",
             scenario:
               "团队要在第 4 天前拿到至少 38 份合格物料。预算上限为 23,000 元。请选出可执行方案，并指出决定性的事实。",
             facts: [
@@ -707,7 +697,7 @@
             },
           },
           B: {
-            title: "供应单 B：第 6 天前准备 52 份",
+            title: "供应单 B · 第 6 天前准备 52 份",
             scenario:
               "团队要在第 6 天前准备至少 52 份物料，预算上限为 28,000 元，且必须持有有效安全证书。请选出唯一满足全部条件的方案，并指出决定性事实。",
             facts: [
@@ -831,7 +821,7 @@
           container.replaceChildren(heading);
           for (const [name, description] of task.facts) {
             const row = document.createElement("p");
-            row.textContent = `${name}：${description}`;
+            row.textContent = `${name} · ${description}`;
             container.append(row);
           }
         }
@@ -908,7 +898,7 @@
           $("#mode-instructions").textContent =
             current.condition === "single"
               ? "在 OnAgents 的单会话中自行分析并形成结果。完成后回来选择结构化结论。"
-              : "在 OnAgents 中建一个小组，把核量、核期/预算、核证书等工作分给不同成员；整合结果后由你验收，再回来记录结论。请按实际发生登记人工转交。";
+              : "在 OnAgents 中建一个小组，请不同成员分头核对数量、交期、预算和证书。汇总后由你验收，再回来记录结论。请按实际发生登记人工转交。";
           $("#handoff-count").textContent = "0";
           $("#undo-handoff").disabled = true;
           $("#pause-state").textContent = "";
@@ -1002,8 +992,8 @@
           ).length;
           const fullWorkflowPercent = Math.round((fullWorkflows / 2) * 100);
           $("#workflow-summary").textContent =
-            `完整 OnAgents 流程自报完成率：${fullWorkflows} / 2（${fullWorkflowPercent}%）；` +
-            "按实际步骤分别计算见下图。";
+            `根据你的勾选，完整流程已完成 ${fullWorkflows} / 2（${fullWorkflowPercent}%）。` +
+            "下图列出两种方式各自完成的步骤。";
 
           for (const condition of ["single", "group"]) {
             const record = records.find((item) => item.condition === condition);
@@ -1026,11 +1016,11 @@
               .filter((step) => record.completedSteps.includes(step.id))
               .map((step) => step.text.replace(/^我\s*/, ""));
             const stepSummary = completedStepNames.length
-              ? completedStepNames.join("；")
+              ? completedStepNames.join("、")
               : "无";
             caption.textContent =
               `题 ${record.task} · ${answerState} · ${workflowState} · ` +
-              `已做步骤 ${processNumerator}/${denominator}：` +
+              `已做步骤 ${processNumerator}/${denominator} · ` +
               `${stepSummary} · ${record.seconds} 秒 · 人工转交 ${record.manualHandoffs} 次 · ` +
               `撤回误点 ${record.accidentalUndoClicks} 次 · 事实错误 ${record.factErrors} 项`;
             card.append(caption);

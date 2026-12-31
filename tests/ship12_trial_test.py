@@ -93,7 +93,7 @@ class Ship12TrialPageTest(unittest.TestCase):
             "4/4",
             "3/3 · 100%",
         ])
-        self.assertIn("完整 OnAgents 流程自报完成率：2 / 2（100%）", page.locator("#workflow-summary").inner_text())
+        self.assertIn("根据你的勾选，完整流程已完成 2 / 2（100%）", page.locator("#workflow-summary").inner_text())
         for line in page.locator(".score-caption").all_inner_texts():
             self.assertIn("作答完整", line)
             self.assertIn("流程完整", line)
@@ -140,7 +140,7 @@ class Ship12TrialPageTest(unittest.TestCase):
         bars = page.locator(".bartext").all_inner_texts()
         self.assertTrue(bars[0].endswith("/4"))
         self.assertTrue(bars[2].endswith("/4"))
-        self.assertIn("完整 OnAgents 流程自报完成率：0 / 2（0%）", page.locator("#workflow-summary").inner_text())
+        self.assertIn("根据你的勾选，完整流程已完成 0 / 2（0%）", page.locator("#workflow-summary").inner_text())
 
         with page.expect_download() as download_info:
             page.get_by_role("button", name="下载匿名 JSON").click()
@@ -173,7 +173,7 @@ class Ship12TrialPageTest(unittest.TestCase):
         self.assertEqual(len(cards), 2)
         self.assertEqual(sum("作答完整" in card.inner_text() for card in cards), 2)
         self.assertEqual(sum("流程完整" in card.inner_text() for card in cards), 1)
-        self.assertIn("完整 OnAgents 流程自报完成率：1 / 2（50%）", page.locator("#workflow-summary").inner_text())
+        self.assertIn("根据你的勾选，完整流程已完成 1 / 2（50%）", page.locator("#workflow-summary").inner_text())
         self.assertEqual(page.locator(".bartext").all_inner_texts().count("4/4"), 2)
         page.close()
 
