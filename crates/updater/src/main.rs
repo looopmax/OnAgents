@@ -1,7 +1,10 @@
+#[cfg(unix)]
 mod canonical;
 mod error;
 mod job;
+#[cfg(unix)]
 mod linux;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg(test)]
 mod updater_tests;
@@ -98,8 +101,13 @@ fn run_verify_or_install(job: &Job, verify_only: bool) -> error::Result<Option<&
             error::err("unsupported_target", "macos target requires macOS binary")
         }
         "linux-x64-tar" => {
-            linux::run_linux_job(job, false)?;
-            Ok(None)
+            #[cfg(unix)]
+            {
+                linux::run_linux_job(job, false)?;
+                Ok(None)
+            }
+            #[cfg(not(unix))]
+            error::err("unsupported_target", "linux target requires a Unix binary")
         }
         "windows-x64" => windows::run_windows_job(job, false),
         _ => error::err("unsupported_target", "unsupported target"),
@@ -118,8 +126,13 @@ fn run_precheck_only(job: &Job) -> error::Result<Option<&'static str>> {
             error::err("unsupported_target", "macos target requires macOS binary")
         }
         "linux-x64-tar" => {
-            linux::run_linux_job(job, true)?;
-            Ok(None)
+            #[cfg(unix)]
+            {
+                linux::run_linux_job(job, true)?;
+                Ok(None)
+            }
+            #[cfg(not(unix))]
+            error::err("unsupported_target", "linux target requires a Unix binary")
         }
         "windows-x64" => windows::run_windows_job(job, true),
         _ => error::err("unsupported_target", "unsupported target"),
