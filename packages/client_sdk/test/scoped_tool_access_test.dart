@@ -33,6 +33,7 @@ void main() {
     expect(command.toolAccess.owner, 'profile');
     expect(command.toolAccess.agentId, 'a1');
     expect(command.toolAccess.revision, 8);
+    expect(command.toolAccess.hasDirectoryBookmark(), isFalse);
   });
 
   test('task scope omits owner and follow-up has only receipt input', () async {
@@ -49,6 +50,23 @@ void main() {
     expect(access.directory, isEmpty);
     expect(access.target, isEmpty);
     expect(access.text, isEmpty);
+    expect(port.commands.single.commandId, matches(RegExp(r'^[0-9a-f]{32}$')));
+  });
+
+  test('PREPARE can carry a transient directory bookmark', () async {
+    final port = _Port();
+    await ScopedToolClient.forTask(port, taskId: 12, revision: 3).prepare(
+      kind: AccessKind.ACCESS_READ,
+      directory: '/Volumes/External',
+      target: 'note.md',
+      directoryBookmark: [4, 8, 15, 16, 23, 42],
+    );
+    final access = port.commands.single.toolAccess;
+    expect(access.hasDirectoryBookmark(), isTrue);
+    expect(access.directoryBookmark, [4, 8, 15, 16, 23, 42]);
+    expect(access.action, AccessAction.ACCESS_PREPARE);
+    final roundTrip = ToolAccessCommand.fromBuffer(access.writeToBuffer());
+    expect(roundTrip.directoryBookmark, access.directoryBookmark);
   });
 
   test('list all carries no receipt and missing scope is rejected', () async {
@@ -56,6 +74,7 @@ void main() {
     await ScopedToolClient.forTask(port, taskId: 12, revision: 3).list();
     expect(port.commands.single.toolAccess.action, AccessAction.ACCESS_LIST);
     expect(port.commands.single.toolAccess.receipt, isEmpty);
+    expect(port.commands.single.commandId, matches(RegExp(r'^[0-9a-f]{32}$')));
     final binary = _WrongReply();
     await expectLater(
       binary.request(

@@ -135,12 +135,21 @@ pub(super) async fn fetch(url: Url) -> Result<Output, String> {
     if addrs.is_empty() || !addrs.iter().all(|a| public(a.ip())) {
         return Err(BLOCKED.into());
     }
-    let client = Client::builder()
+    get(url, &addrs, Client::builder()).await
+}
+
+async fn get(
+    url: Url,
+    addrs: &[std::net::SocketAddr],
+    builder: reqwest::ClientBuilder,
+) -> Result<Output, String> {
+    let host = url.domain().ok_or(BLOCKED)?;
+    let client = builder
         .https_only(true)
         .no_proxy()
         .referer(false)
         .redirect(redirect::Policy::none())
-        .resolve_to_addrs(host, &addrs)
+        .resolve_to_addrs(host, addrs)
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(8))
         .build()
@@ -187,6 +196,9 @@ pub(super) async fn fetch(url: Url) -> Result<Output, String> {
     }
     Output::text(result)
 }
+
+#[cfg(test)]
+mod tls;
 
 #[cfg(test)]
 mod tests {

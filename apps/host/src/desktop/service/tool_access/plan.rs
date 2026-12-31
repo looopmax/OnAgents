@@ -91,7 +91,7 @@ impl Plan {
         let kind = cmd.kind();
         if kind == AccessUnspecified
             || !matches!(cmd.seconds, 0 | 300)
-            || (matches!(kind, AccessWrite | AccessRemove) && cmd.seconds != 0)
+            || (kind != AccessRead && cmd.seconds != 0)
             || (kind != AccessWrite && !cmd.text.is_empty())
             || cmd.text.len() > TEXT_MAX
             || cmd.text.contains('\0')

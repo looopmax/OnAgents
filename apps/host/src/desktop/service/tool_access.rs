@@ -1,5 +1,6 @@
 //! A local user grants one action against an immutable target. The database
 //! records decisions, never payloads. Capabilities and previews live in RAM.
+mod bookmark;
 mod command;
 mod plan;
 mod web;
@@ -39,6 +40,7 @@ enum State {
 
 struct Live {
     scope: String,
+    grant: Option<bookmark::Grant>,
     state: State,
     until: Instant,
     expires: u32,
@@ -174,6 +176,7 @@ impl Host {
                 if let Ok(output) = outcome {
                     live.until = Instant::now() + Duration::from_secs(ttl.into());
                     live.expires = expires;
+                    live.grant = None;
                     live.state = State::Preview(output);
                     continue;
                 }
@@ -200,6 +203,16 @@ impl Host {
         {
             return Err("请先处理此成员或任务正在进行的操作。".into());
         }
+        let grant = if cmd.directory_bookmark.is_empty() {
+            None
+        } else if cmd.directory.is_empty()
+            || cmd.kind() == AccessKind::AccessWeb
+            || cmd.directory_bookmark.len() > 16 * 1024
+        {
+            return Err(INVALID.into());
+        } else {
+            Some(bookmark::resolve(&cmd.directory_bookmark, &cmd.directory)?)
+        };
         let (receipt, plan) = Plan::prepare(scope, cmd, id)?;
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
         store.prepare_tool(&scope.key, &receipt)?;
@@ -207,6 +220,7 @@ impl Host {
             id.into(),
             Live {
                 scope: scope.key.clone(),
+                grant,
                 state: State::Pending(Some(plan)),
                 seconds: cmd.seconds,
                 expires: receipt.expires,
@@ -337,6 +351,7 @@ impl Host {
         if action != AccessPrepare
             && (cmd.kind != 0
                 || !cmd.target.is_empty()
+                || !cmd.directory_bookmark.is_empty()
                 || !cmd.directory.is_empty()
                 || !cmd.text.is_empty()
                 || cmd.seconds != 0)

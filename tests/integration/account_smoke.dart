@@ -13,6 +13,7 @@ import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
 part 'offline_smoke.dart';
+part 'scoped_tool_smoke.dart';
 part 'resume_smoke.dart';
 part 'soak_smoke.dart';
 
@@ -84,6 +85,7 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final toolOnly = args.length == 2 && args.first == '--scoped-tools';
   final resumeOnly = args.length == 2 && args.first == '--resume-only';
   final groupRevisionOnly =
       args.length == 2 && args.first == '--group-revision-only';
@@ -115,7 +117,7 @@ Future<void> main(List<String> args) async {
       '-B',
       'account_cluster.py',
       File(
-        offline || soak || groupRevisionOnly || resumeOnly
+        offline || soak || groupRevisionOnly || resumeOnly || toolOnly
             ? args.last
             : args.single,
       ).absolute.path,
@@ -126,7 +128,7 @@ Future<void> main(List<String> args) async {
             'ONAGENTS_TEST_POSTGREST': '1',
             'ONAGENTS_TEST_GROUP_MEMBERS': '1',
           }
-        : groupRevisionOnly
+        : groupRevisionOnly || toolOnly
         ? {'ONAGENTS_TEST_GROUP_MEMBERS': '1'}
         : null,
   );
@@ -158,6 +160,10 @@ Future<void> main(List<String> args) async {
       owner ?? owners[n]!,
     );
     final a = client('A'), b = client('B'), c = client('C');
+    if (toolOnly) {
+      await exerciseScopedTools(a, b, sockets['A']!, control);
+      return;
+    }
     if (resumeOnly) {
       await exerciseResume(a, b, c, control);
       return;

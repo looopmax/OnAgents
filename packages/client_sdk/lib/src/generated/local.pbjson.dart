@@ -2191,6 +2191,13 @@ const ToolAccessCommand$json = {
     {'1': 'target', '3': 9, '4': 1, '5': 9, '10': 'target'},
     {'1': 'text', '3': 10, '4': 1, '5': 9, '10': 'text'},
     {'1': 'seconds', '3': 11, '4': 1, '5': 13, '10': 'seconds'},
+    {
+      '1': 'directory_bookmark',
+      '3': 12,
+      '4': 1,
+      '5': 12,
+      '10': 'directoryBookmark'
+    },
   ],
 };
 
@@ -2202,7 +2209,8 @@ final $typed_data.Uint8List toolAccessCommandDescriptor = $convert.base64Decode(
     'Rpb25SBmFjdGlvbhIYCgdyZWNlaXB0GAYgASgJUgdyZWNlaXB0EjEKBGtpbmQYByABKA4yHS5v'
     'bmFnZW50cy5sb2NhbC52My5BY2Nlc3NLaW5kUgRraW5kEhwKCWRpcmVjdG9yeRgIIAEoCVIJZG'
     'lyZWN0b3J5EhYKBnRhcmdldBgJIAEoCVIGdGFyZ2V0EhIKBHRleHQYCiABKAlSBHRleHQSGAoH'
-    'c2Vjb25kcxgLIAEoDVIHc2Vjb25kcw==');
+    'c2Vjb25kcxgLIAEoDVIHc2Vjb25kcxItChJkaXJlY3RvcnlfYm9va21hcmsYDCABKAxSEWRpcm'
+    'VjdG9yeUJvb2ttYXJr');
 
 @$core.Deprecated('Use accessReceiptDescriptor instead')
 const AccessReceipt$json = {

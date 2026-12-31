@@ -1843,6 +1843,7 @@ name = "onagents-host"
 version = "0.6.0"
 dependencies = [
  "agent-client-protocol",
+ "core-foundation",
  "dbus",
  "fs2",
  "image",
@@ -1858,7 +1859,9 @@ dependencies = [
  "onagents-storage",
  "onagents-tools",
  "prost",
+ "rcgen",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

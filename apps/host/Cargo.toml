@@ -27,6 +27,9 @@ serde_json.workspace = true
 sha2.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
 # Optional system sleep notifications. Avoid a build-time dependency on
 # the development headers of the host's D-Bus installation.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -49,6 +52,10 @@ windows-sys = { version = "0.61.2", features = [
 
 [features]
 inference = ["dep:llama-cpp-2"]
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+rcgen = { version = "=0.14.7", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 
 [dev-dependencies]
 prost.workspace = true

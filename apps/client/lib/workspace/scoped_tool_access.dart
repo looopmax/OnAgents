@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart'
-    show chooseScopedToolFile, chooseScopedToolDirectory;
+    show
+        chooseScopedToolFile,
+        chooseScopedToolDirectory,
+        scopedDirectoryBookmark;
 
 /// Compact, local-only approval surface. A selected file path is handed to the
 /// harness for inspection; this widget never opens it.
@@ -49,6 +52,7 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
   final _target = TextEditingController();
   final _text = TextEditingController();
   final _directory = TextEditingController();
+  List<int> _directoryBookmark = [];
   AccessKind _kind = AccessKind.ACCESS_READ;
   int _seconds = 0;
   bool _busy = false;
@@ -59,6 +63,28 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
   Timer? _poll;
   Timer? _clearPreview;
   ScopedToolClient get client => widget.client;
+
+  @override
+  void didUpdateWidget(covariant ScopedToolAccessDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.client.owner != widget.client.owner ||
+        oldWidget.client.agentId != widget.client.agentId ||
+        oldWidget.client.taskId != widget.client.taskId ||
+        oldWidget.client.revision != widget.client.revision) {
+      _clearSensitive();
+      _items = [];
+      _receipt = '';
+      unawaited(_list());
+    }
+  }
+
+  void _clearSensitive() {
+    _poll?.cancel();
+    _clearPreview?.cancel();
+    _directoryBookmark = [];
+    _content.clear();
+    _mediaType = '';
+  }
 
   @override
   void initState() {
@@ -86,6 +112,7 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     try {
       final reply = await action();
       if (!mounted) return;
+      final hasPreview = reply.mediaType.isNotEmpty;
       setState(() {
         _items = reply.items;
         if (reply.receipt.isNotEmpty) _receipt = reply.receipt;
@@ -110,7 +137,8 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
             });
           }
         }
-        if (_active != null &&
+        if (!hasPreview &&
+            _active != null &&
             [
               AccessPhase.ACCESS_EXPIRED,
               AccessPhase.ACCESS_REVOKED,
@@ -139,6 +167,19 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
         AccessKind.ACCESS_SORT,
         AccessKind.ACCESS_WEB,
       ].contains(_active!.kind);
+  bool get _canCancelRead {
+    final active = _active;
+    if (active == null || active.phase != AccessPhase.ACCESS_RUNNING) {
+      return false;
+    }
+    return switch (active.kind) {
+      AccessKind.ACCESS_READ => active.seconds == 0 || active.seconds == 300,
+      AccessKind.ACCESS_COUNT ||
+      AccessKind.ACCESS_SORT ||
+      AccessKind.ACCESS_WEB => active.seconds == 0,
+      _ => false,
+    };
+  }
 
   void _watch(String id) {
     _poll?.cancel();
@@ -174,10 +215,13 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     await _run(() async {
       final reply = await client.prepare(
         kind: _kind,
-        directory: _directory.text,
+        directory: _kind == AccessKind.ACCESS_WEB ? '' : _directory.text,
         target: target,
         text: _kind == AccessKind.ACCESS_WRITE ? _text.text : '',
         seconds: _kind == AccessKind.ACCESS_READ ? _seconds : 0,
+        directoryBookmark: _kind == AccessKind.ACCESS_WEB
+            ? const []
+            : _directoryBookmark,
       );
       if (reply.items.isNotEmpty) _receipt = reply.items.first.id;
       return reply;
@@ -198,6 +242,14 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     AccessPhase.ACCESS_CONSUMED => '已使用',
     _ => '未知状态',
   };
+
+  String _expiry(AccessReceipt receipt) {
+    if (receipt.expires == 0) return '已完成';
+    final time = DateTime.fromMillisecondsSinceEpoch(receipt.expires * 1000);
+    String two(int value) => value.toString().padLeft(2, '0');
+    final duration = receipt.seconds == 300 ? '临时只读 5 分钟' : '单次操作';
+    return '$duration · ${two(time.hour)}:${two(time.minute)}:${two(time.second)} 到期';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -255,6 +307,7 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     : (v) => setState(() {
                         _kind = v ?? _kind;
                         _target.clear();
+                        _clearSensitive();
                       }),
               ),
               if (_kind == AccessKind.ACCESS_READ)
@@ -275,6 +328,10 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     Expanded(
                       child: TextField(
                         controller: _directory,
+                        onChanged: (_) {
+                          _directoryBookmark = [];
+                          _clearSensitive();
+                        },
                         decoration: const InputDecoration(
                           labelText: '目录（留空为个人工作目录）',
                         ),
@@ -287,7 +344,17 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                           : () async {
                               final p = await chooseScopedToolDirectory();
                               if (p != null) {
-                                setState(() => _directory.text = p);
+                                final selectedKind = _kind;
+                                final bookmark = await scopedDirectoryBookmark(
+                                  p,
+                                );
+                                if (!mounted || selectedKind != _kind) return;
+                                setState(() {
+                                  _directory.text = p;
+                                  _directoryBookmark = bookmark;
+                                  _content.clear();
+                                  _mediaType = '';
+                                });
                               }
                             },
                       icon: const Icon(Icons.folder_open),
@@ -316,13 +383,20 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                         : () async {
                             final p = await chooseScopedToolFile();
                             if (p != null) {
+                              final selectedKind = _kind;
                               final sep = p.contains('/') ? '/' : '\\';
                               final i = p.lastIndexOf(sep);
+                              final directory = i < 0 ? '' : p.substring(0, i);
+                              final bookmark = await scopedDirectoryBookmark(
+                                directory,
+                              );
+                              if (!mounted || selectedKind != _kind) return;
                               setState(() {
-                                _directory.text = i < 0
-                                    ? ''
-                                    : p.substring(0, i);
+                                _directory.text = directory;
+                                _directoryBookmark = bookmark;
                                 _target.text = i < 0 ? p : p.substring(i + 1);
+                                _content.clear();
+                                _mediaType = '';
                               });
                             }
                           },
@@ -361,14 +435,14 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
-                  '影响：${active.impact} · 接收方：${active.recipient} · 字节：${active.bytes} · 超时：${active.timeoutSeconds}s · 到期：${active.expires}',
+                  '影响：${active.impact} · 接收方：${active.recipient} · 字节：${active.bytes} · 超时：${active.timeoutSeconds}s',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
-                  active.target,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  _expiry(active),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
+                SelectableText(active.target),
                 if (active.command.isNotEmpty)
                   Text(
                     active.command,
@@ -378,6 +452,13 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                   Text(
                     active.recovery,
                     style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                if (active.issue.isNotEmpty)
+                  Text(
+                    active.issue,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 Wrap(
                   spacing: 8,
@@ -390,7 +471,12 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                                 _run(() => client.allow(active.id));
                                 _watch(active.id);
                               },
-                        child: const Text('允许一次'),
+                        child: Text(
+                          active.kind == AccessKind.ACCESS_READ &&
+                                  active.seconds == 300
+                              ? '允许只读 5 分钟'
+                              : '允许一次',
+                        ),
                       ),
                       TextButton(
                         onPressed: _busy
@@ -399,8 +485,7 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                         child: const Text('拒绝'),
                       ),
                     ],
-                    if (active.phase == AccessPhase.ACCESS_RUNNING &&
-                        _readOperation)
+                    if (_canCancelRead)
                       TextButton(
                         onPressed: _busy
                             ? null
