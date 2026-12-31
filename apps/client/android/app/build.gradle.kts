@@ -89,5 +89,10 @@ val buildHarness by tasks.registering(Exec::class) {
     )
 }
 
-android.sourceSets.getByName("main").jniLibs.srcDir(harnessOutput)
+android.sourceSets.getByName("main").jniLibs.srcDir(harnessOutput.get().asFile)
 tasks.named("preBuild") { dependsOn(buildHarness) }
+tasks.configureEach {
+    if (name.startsWith("merge") && name.contains("JniLib")) {
+        dependsOn(buildHarness)
+    }
+}
