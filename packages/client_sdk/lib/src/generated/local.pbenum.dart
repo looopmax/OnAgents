@@ -759,6 +759,8 @@ class HostWork extends $pb.ProtobufEnum {
 class ConversationAction extends $pb.ProtobufEnum {
   static const ConversationAction READ_CHAT =
       ConversationAction._(0, _omitEnumNames ? '' : 'READ_CHAT');
+  static const ConversationAction UPDATE_CHAT_RESUME =
+      ConversationAction._(180, _omitEnumNames ? '' : 'UPDATE_CHAT_RESUME');
   static const ConversationAction SAVE_AGENT =
       ConversationAction._(1, _omitEnumNames ? '' : 'SAVE_AGENT');
   static const ConversationAction SAVE_GROUP =
@@ -814,6 +816,7 @@ class ConversationAction extends $pb.ProtobufEnum {
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
+    UPDATE_CHAT_RESUME,
     SAVE_AGENT,
     SAVE_GROUP,
     SAVE_DRAFT,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_chat/onagents_chat.dart' show AgentReply;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
@@ -15,6 +16,7 @@ import 'goal_result.dart';
 import 'group_activity.dart';
 import 'private_facts.dart';
 import 'shared_note.dart';
+import 'resume_conflict.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({super.key, required this.state, required this.models});
@@ -37,6 +39,112 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
   bool _checkScheduled = false;
   bool _routeVisible = false;
   int _followRequest = 0;
+  final _viewportKey = GlobalKey();
+  final _rowKeys = <int, GlobalKey>{};
+  int? _restored, _submitted;
+  bool _userScrolled = false;
+  bool _restoringPosition = false;
+  Timer? _savePosition;
+
+  bool _scrollEvent(ScrollNotification e) {
+    if (e.depth != 0 || !state.book.hasChatResume()) return false;
+    if (e is ScrollUpdateNotification && e.dragDetails != null ||
+        e is UserScrollNotification && e.direction != ScrollDirection.idle) {
+      _userScrolled = true;
+      _followRequest++;
+      _restored = state.book.chatResume.hasAnchor()
+          ? state.book.chatResume.anchor
+          : null;
+    }
+    if (e is ScrollEndNotification && _userScrolled) {
+      _userScrolled = false;
+      _savePosition?.cancel();
+      _savePosition = Timer(
+        const Duration(milliseconds: 200),
+        _rememberPosition,
+      );
+    }
+    return false;
+  }
+
+  void _rememberPosition() {
+    if (!mounted || !_routeVisible || !scroll.hasClients) return;
+    final viewport = _viewportKey.currentContext?.findRenderObject();
+    if (viewport is! RenderBox || !viewport.hasSize) return;
+    int? anchor;
+    if (scroll.position.extentAfter <= 2) {
+      anchor = 0;
+    } else {
+      final rows = [...state.older, ...state.book.messages];
+      for (final m in rows) {
+        final box = _rowKeys[m.sequence]?.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize || m.state != ChatState.POSTED) {
+          continue;
+        }
+        final y = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+        if (y + box.size.height > 1 && y < viewport.size.height) {
+          anchor = m.sequence;
+          break;
+        }
+      }
+    }
+    if (anchor != null && anchor != _submitted) {
+      _submitted = anchor;
+      unawaited(state.recordPosition(state.selected, anchor));
+    }
+  }
+
+  Future<void> _restoreAnchor(int seq) async {
+    final thread = state.selected;
+    if (seq == 0) {
+      _bottom(force: true);
+      return;
+    }
+    final request = ++_followRequest;
+    bool active() =>
+        mounted && state.selected == thread && request == _followRequest;
+    while (active() &&
+        state.hasMore &&
+        !state.loadingMore &&
+        state.ready &&
+        (state.older.firstOrNull ?? state.book.messages.firstOrNull)
+                ?.sequence !=
+            null &&
+        (state.older.firstOrNull ?? state.book.messages.first).sequence > seq) {
+      final previous = state.older.length;
+      await state.earlier();
+      if (state.older.length == previous) break;
+    }
+    if (!active() || !scroll.hasClients) return;
+    final rows = [...state.older, ...state.book.messages];
+    final index = rows.indexWhere((m) => m.sequence == seq);
+    if (index < 0) return;
+    var low = 0.0, high = scroll.position.maxScrollExtent;
+    for (var i = 0; i < 15 && active(); i++) {
+      final visible = _rowKeys[seq]?.currentContext;
+      if (visible != null && visible.mounted) {
+        await Scrollable.ensureVisible(visible, alignment: 0);
+        return;
+      }
+      final offset = i == 0
+          ? high * index / (rows.length > 1 ? rows.length - 1 : 1)
+          : (low + high) / 2;
+      scroll.jumpTo(offset.clamp(0, scroll.position.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!active()) return;
+      final built = rows
+          .where((r) => _rowKeys[r.sequence]?.currentContext != null)
+          .toList();
+      if (built.isEmpty) return;
+      if (seq < built.first.sequence) {
+        high = offset;
+      } else {
+        low = offset.clamp(0, scroll.position.maxScrollExtent);
+        high = high.clamp(low, scroll.position.maxScrollExtent);
+      }
+    }
+  }
+
   Size? _viewport;
 
   @override
@@ -52,7 +160,12 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
   }
 
   void _checkReadPosition() {
-    if (!mounted || _checkScheduled || state.group == null) return;
+    if (!mounted ||
+        _checkScheduled ||
+        _restoringPosition ||
+        state.group == null) {
+      return;
+    }
     _checkScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkScheduled = false;
@@ -64,7 +177,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
       final position = scroll.position;
       awayFromEnd.value = position.extentAfter > 2;
       final activity = WidgetsBinding.instance.lifecycleState;
-      if (!_routeVisible ||
+      if (_restoringPosition ||
+          !_routeVisible ||
           (activity != null && activity != AppLifecycleState.resumed) ||
           Scaffold.maybeOf(context)?.isDrawerOpen == true ||
           position.viewportDimension <= 0 ||
@@ -89,6 +203,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _savePosition?.cancel();
     awayFromEnd.dispose();
     draft.dispose();
     focus.dispose();
@@ -118,7 +233,12 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
           (target.isNotEmpty && !target.startsWith('remote/')));
 
   bool get _canSend {
-    if (!state.ready || state.generating || state.goalActive) return false;
+    if (!state.ready ||
+        state.generating ||
+        state.goalActive ||
+        state.book.chatResume.conflicts.any((c) => c.kind == 'draft')) {
+      return false;
+    }
     if (state.isRemote) return state.remoteQueueable;
     if (state.group != null &&
         (!state.canPostGroup ||
@@ -203,9 +323,46 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     final rows = [...state.older, ...state.book.messages];
     final current = rows.lastOrNull?.sequence ?? 0;
     if (current != last || partial != state.book.partial) {
-      _bottom(force: last == 0);
+      final restoreOnEntry =
+          last == 0 &&
+          state.book.chatResume.hasAnchor() &&
+          state.book.chatResume.anchor > 0;
+      if (!restoreOnEntry) _bottom(force: last == 0);
       last = current;
       partial = state.book.partial;
+    }
+    if (state.book.hasChatResume()) {
+      final value = state.draft;
+      if (draft.text != value && draft.value.composing.isCollapsed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && state.draft == value && draft.text != value) {
+            draft.value = TextEditingValue(
+              text: value,
+              selection: TextSelection.collapsed(offset: value.length),
+            );
+          }
+        });
+      }
+      final resume = state.book.chatResume;
+      if (rows.isNotEmpty &&
+          state.book.thread == state.selected &&
+          resume.hasAnchor() &&
+          _restored != resume.anchor &&
+          !_userScrolled) {
+        _restored = resume.anchor;
+        if (_submitted != resume.anchor) {
+          _restoringPosition = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted) return;
+            try {
+              await _restoreAnchor(resume.anchor);
+            } finally {
+              _restoringPosition = false;
+              if (mounted) _checkReadPosition();
+            }
+          });
+        }
+      }
     }
     _checkReadPosition();
     if (state.group != null && !state.group!.agentIds.contains(target)) {
@@ -220,6 +377,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
           children: [
             if (state.goal != null || state.review != null)
               GoalProgress(state: state, compact: compact || tight),
+            if (state.book.chatResume.conflicts.isNotEmpty)
+              ResumeConflicts(state),
             Expanded(
               child: rows.isEmpty
                   ? _empty()
@@ -232,73 +391,81 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                               if (notification.depth == 0) _checkReadPosition();
                               return false;
                             },
-                            child: ListView.builder(
-                              controller: scroll,
-                              padding: EdgeInsets.fromLTRB(
-                                padding,
-                                16,
-                                padding,
-                                16,
-                              ),
-                              itemCount: rows.length + 1,
-                              itemBuilder: (context, i) {
-                                if (i == 0) {
-                                  return state.hasMore
-                                      ? Center(
-                                          child: TextButton(
-                                            onPressed: state.loadingMore
-                                                ? null
-                                                : _earlier,
-                                            child: Text(
-                                              state.loadingMore
-                                                  ? '正在读取'
-                                                  : '查看更早的消息',
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _scrollEvent,
+                              child: ListView.builder(
+                                key: _viewportKey,
+                                controller: scroll,
+                                padding: EdgeInsets.fromLTRB(
+                                  padding,
+                                  16,
+                                  padding,
+                                  16,
+                                ),
+                                itemCount: rows.length + 1,
+                                itemBuilder: (context, i) {
+                                  if (i == 0) {
+                                    return state.hasMore
+                                        ? Center(
+                                            child: TextButton(
+                                              onPressed: state.loadingMore
+                                                  ? null
+                                                  : _earlier,
+                                              child: Text(
+                                                state.loadingMore
+                                                    ? '正在读取'
+                                                    : '查看更早的消息',
+                                              ),
                                             ),
-                                          ),
-                                        )
-                                      : const SizedBox.shrink();
-                                }
-                                final message = rows[i - 1];
-                                final time =
-                                    DateTime.fromMillisecondsSinceEpoch(
-                                      message.created * 1000,
-                                    );
-                                final showDate =
-                                    i == 1 ||
-                                    !DateUtils.isSameDay(
-                                      time,
+                                          )
+                                        : const SizedBox.shrink();
+                                  }
+                                  final message = rows[i - 1];
+                                  final time =
                                       DateTime.fromMillisecondsSinceEpoch(
-                                        rows[i - 2].created * 1000,
+                                        message.created * 1000,
+                                      );
+                                  final showDate =
+                                      i == 1 ||
+                                      !DateUtils.isSameDay(
+                                        time,
+                                        DateTime.fromMillisecondsSinceEpoch(
+                                          rows[i - 2].created * 1000,
+                                        ),
+                                      );
+                                  return Center(
+                                    key: _rowKeys.putIfAbsent(
+                                      message.sequence,
+                                      GlobalKey.new,
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 856,
                                       ),
-                                    );
-                                return Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 856,
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        if (showDate)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 12,
+                                      child: Column(
+                                        children: [
+                                          if (showDate)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 12,
+                                              ),
+                                              child: Text(
+                                                DateUtils.isSameDay(
+                                                      time,
+                                                      DateTime.now(),
+                                                    )
+                                                    ? '今天'
+                                                    : '${time.year} 年 ${time.month} 月 ${time.day} 日',
+                                                style: type(12, color: muted),
+                                              ),
                                             ),
-                                            child: Text(
-                                              DateUtils.isSameDay(
-                                                    time,
-                                                    DateTime.now(),
-                                                  )
-                                                  ? '今天'
-                                                  : '${time.year} 年 ${time.month} 月 ${time.day} 日',
-                                              style: type(12, color: muted),
-                                            ),
-                                          ),
-                                        _message(message, compact),
-                                      ],
+                                          _message(message, compact),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ),

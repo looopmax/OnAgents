@@ -1098,6 +1098,10 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
+        self.chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .resume_before_send(op)?;
         if op.action() == ConversationAction::SearchChat {
             let directory = self.group_directory()?;
             let view = self
@@ -1199,20 +1203,25 @@ impl Host {
             self.cancel_run().await;
         } else if !handled {
             let available = self.running.is_none() && self.installing.is_none();
-            let directory = if op.action() == ConversationAction::SendCitation
-                || op.thread.starts_with("group/")
-                    && matches!(
-                        op.action(),
-                        ConversationAction::SaveGroup
-                            | ConversationAction::SetGroupMemory
-                            | ConversationAction::TransferGroup
-                            | ConversationAction::SendChat
-                            | ConversationAction::StartGoal
-                            | ConversationAction::ReviseGoal
-                            | ConversationAction::AcceptGoal
-                            | ConversationAction::StopGoal
-                            | ConversationAction::AdjustGoal
-                    ) {
+            let directory = if matches!(
+                op.action(),
+                ConversationAction::SendCitation
+                    | ConversationAction::UpdateChatResume
+                    | ConversationAction::SaveDraft
+                    | ConversationAction::SendChat
+            ) || op.thread.starts_with("group/")
+                && matches!(
+                    op.action(),
+                    ConversationAction::SaveGroup
+                        | ConversationAction::SetGroupMemory
+                        | ConversationAction::TransferGroup
+                        | ConversationAction::SendChat
+                        | ConversationAction::StartGoal
+                        | ConversationAction::ReviseGoal
+                        | ConversationAction::AcceptGoal
+                        | ConversationAction::StopGoal
+                        | ConversationAction::AdjustGoal
+                ) {
                 self.next_chat_check = Instant::now();
                 self.group_directory()?
             } else {
@@ -1238,6 +1247,14 @@ impl Host {
             }
         }
         let mut view = self.chats.as_ref().map_err(Clone::clone)?.view_for(op)?;
+        if op.action() != ConversationAction::SourceFact && op.goal_id.is_empty() {
+            view.chat_resume = Some(
+                self.chats
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .resume_view(&op.owner, &op.thread)?,
+            );
+        }
         if let Some(facts) = view.facts.as_mut() {
             let agent = view
                 .agents

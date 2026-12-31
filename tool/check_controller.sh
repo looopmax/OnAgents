@@ -2,8 +2,8 @@
 # Real account controller -> mobile C ABI -> independent desktop Hosts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ $# -gt 1 || ($# == 1 && $1 != --one-desktop && $1 != --revision-only) ]]; then
-  echo 'usage: tool/check_controller.sh [--one-desktop|--revision-only]' >&2
+if [[ $# -gt 1 || ($# == 1 && $1 != --one-desktop && $1 != --revision-only && $1 != --resume-only) ]]; then
+  echo 'usage: tool/check_controller.sh [--one-desktop|--revision-only|--resume-only]' >&2
   exit 2
 fi
 unset SUPABASE_ACCESS_TOKEN SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL ONAGENTS_LIVE_SESSION

@@ -115,6 +115,7 @@ impl Controller {
         }
         let view = self.view();
         let dir = GroupDirectory::from_roster(&view);
+        store.resume_before_send(op)?;
         if op.edit_tuning
             || op
                 .agent
@@ -148,6 +149,9 @@ impl Controller {
             return Err("本机未接入推理执行器。".into());
         }
         let mut result = store.view_for(op)?;
+        if op.action() != ConversationAction::SourceFact && op.goal_id.is_empty() {
+            result.chat_resume = Some(store.resume_view(&op.owner, &op.thread)?);
+        }
         result.supports_search = true;
         result.device_only = true;
         result.supports_remote_settings = true;
@@ -276,6 +280,14 @@ impl Controller {
                                 body,
                             )?;
                         }
+                        onagents_storage::RESUME_KIND => {
+                            store.receive_resume(
+                                &self.owner,
+                                &GroupDirectory::from_roster(&view),
+                                peer,
+                                body,
+                            )?;
+                        }
                         GROUP_KIND => {
                             store.receive_group(
                                 &self.owner,
@@ -314,6 +326,7 @@ impl Controller {
         }
         let dir = GroupDirectory::from_roster(&view);
         let at = now();
+        store.poll_resume(&self.owner, &dir, at)?;
         // can_infer=false permits scheduling on a remote Host, never locally.
         if store.poll_goals(&self.owner, &dir, false)?.is_some()
             || store.poll_groups(&self.owner, &dir, false)?.is_some()

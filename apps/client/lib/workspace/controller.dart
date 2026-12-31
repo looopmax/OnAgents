@@ -79,6 +79,7 @@ class WorkspaceController extends ChangeNotifier {
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
+  final _draftBases = <String, String>{};
   final _retries =
       <
         String,
@@ -659,7 +660,7 @@ class WorkspaceController extends ChangeNotifier {
     if (online != _connected) {
       _connected = online;
       if (online) {
-        unawaited(select(selected));
+        unawaited(select(selected, publish: false));
       } else {
         _generation++;
         _poll?.cancel();
@@ -745,6 +746,28 @@ class WorkspaceController extends ChangeNotifier {
       if (_disposed || !online || generation != _generation) return;
       // A different device may have changed a local Agent while its
       // conversation is open. Refresh the list without replacing the draft.
+      if (next.hasChatResume() &&
+          next.chatResume.selectionVersion.isNotEmpty &&
+          next.chatResume.selectionVersion !=
+              book.chatResume.selectionVersion &&
+          !next.chatResume.conflicts.any((c) => c.kind == 'selection') &&
+          next.lastThread.isNotEmpty &&
+          next.lastThread != selected &&
+          selected.isNotEmpty &&
+          draft.isEmpty &&
+          !_drafts.containsKey(selected) &&
+          !saving) {
+        await select(next.lastThread, publish: false);
+        return;
+      }
+      if (next.hasChatResume() &&
+          next.chatResume.stateVersion != book.chatResume.stateVersion &&
+          selected.isNotEmpty) {
+        final refreshed = await _preview(selected, catalog: next);
+        if (_disposed || generation != _generation || saving) return;
+        _accept(refreshed);
+        _notify();
+      }
       final syncChanged =
           book.hasTaskSync() != next.hasTaskSync() ||
           book.taskSync != next.taskSync ||
@@ -834,6 +857,7 @@ class WorkspaceController extends ChangeNotifier {
     ConversationView? catalog,
   }) => client.read(
     thread,
+    preserveSelection: (catalog ?? book).hasChatResume(),
     visibleThrough: (catalog ?? book).groupTails.containsKey(thread) ? 0 : null,
   );
 
@@ -895,6 +919,9 @@ class WorkspaceController extends ChangeNotifier {
 
   void editDraft(String text) {
     if (selected.isEmpty) return;
+    if (book.hasChatResume()) {
+      _draftBases.putIfAbsent(selected, () => book.chatResume.draftBase);
+    }
     _drafts[selected] = text;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 400), flushDraft);
@@ -907,11 +934,19 @@ class WorkspaceController extends ChangeNotifier {
     if (text == null || !online || thread.isEmpty) return _draftQueue;
     _draftQueue = _draftQueue.then((_) async {
       try {
-        await client.draft(thread, text);
+        final base = _draftBases[thread];
+        final saved = await client.draft(thread, text, base: base);
+        if (_disposed) return;
+        if (saved.hasChatResume()) {
+          _draftBases[thread] = saved.chatResume.draftBase;
+          if (book.thread == thread) book.chatResume = saved.chatResume;
+        }
         if (_drafts[thread] == text) {
           if (book.thread == thread) book.draft = text;
           _drafts.remove(thread);
+          _draftBases.remove(thread);
         }
+        if (book.thread == thread && saved.hasChatResume()) _notify();
       } catch (e) {
         if (_disposed) return;
         error = '草稿暂未保存。${_message(e)}';
@@ -921,7 +956,57 @@ class WorkspaceController extends ChangeNotifier {
     return _draftQueue;
   }
 
-  Future<void> select(String thread) async {
+  Future<void> restoreSelection() async {
+    if (!ready || _drafts.containsKey(selected)) return;
+    final generation = _generation;
+    late final ConversationView next;
+    try {
+      next = await client.read('');
+    } on Object {
+      return;
+    }
+    if (_disposed ||
+        _generation != generation ||
+        !next.hasChatResume() ||
+        next.lastThread.isEmpty ||
+        next.chatResume.conflicts.any((c) => c.kind == 'selection')) {
+      return;
+    }
+    if (next.lastThread != selected) {
+      await select(next.lastThread, publish: false);
+    }
+  }
+
+  Future<bool> changeResume(ResumeEdit edit, {String? thread}) {
+    final target = thread ?? selected;
+    return _change(() async {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.UPDATE_CHAT_RESUME,
+          thread: target,
+          resumeEdit: edit,
+        ),
+      );
+      return _preview(selected);
+    });
+  }
+
+  Future<void> recordPosition(String thread, int sequence) async {
+    if (!ready || !book.hasChatResume() || selected != thread) return;
+    try {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.UPDATE_CHAT_RESUME,
+          thread: thread,
+          resumeEdit: ResumeEdit(operation: 'position', message: sequence),
+        ),
+      );
+    } on Object {
+      /* Local scroll remains usable offline. */
+    }
+  }
+
+  Future<void> select(String thread, {bool publish = true}) async {
     if (_disposed || !online) return;
     final generation = ++_generation;
     final previous = flushDraft();
@@ -953,6 +1038,16 @@ class WorkspaceController extends ChangeNotifier {
         next = await _preview(selected, catalog: next);
       }
       if (generation != _generation || _disposed) return;
+      if (publish && thread.isNotEmpty && next.hasChatResume()) {
+        next = await client.request(
+          ConversationCommand(
+            action: ConversationAction.UPDATE_CHAT_RESUME,
+            thread: thread,
+            resumeEdit: ResumeEdit(operation: 'select'),
+          ),
+        );
+        if (generation != _generation || _disposed) return;
+      }
       _accept(next);
     } catch (e) {
       if (generation == _generation) error = _message(e);

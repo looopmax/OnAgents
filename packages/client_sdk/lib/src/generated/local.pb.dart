@@ -6837,6 +6837,383 @@ class ChatPreferences extends $pb.GeneratedMessage {
   void clearLargeText() => $_clearField(5);
 }
 
+class ResumeEdit extends $pb.GeneratedMessage {
+  factory ResumeEdit({
+    $core.String? operation,
+    $core.bool? allowDrafts,
+    $core.String? kind,
+    $core.String? revision,
+    $core.String? keep,
+    $core.int? message,
+  }) {
+    final result = create();
+    if (operation != null) result.operation = operation;
+    if (allowDrafts != null) result.allowDrafts = allowDrafts;
+    if (kind != null) result.kind = kind;
+    if (revision != null) result.revision = revision;
+    if (keep != null) result.keep = keep;
+    if (message != null) result.message = message;
+    return result;
+  }
+
+  ResumeEdit._();
+
+  factory ResumeEdit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ResumeEdit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResumeEdit',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'operation')
+    ..aOB(2, _omitFieldNames ? '' : 'allowDrafts')
+    ..aOS(3, _omitFieldNames ? '' : 'kind')
+    ..aOS(4, _omitFieldNames ? '' : 'revision')
+    ..aOS(5, _omitFieldNames ? '' : 'keep')
+    ..aI(6, _omitFieldNames ? '' : 'message', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeEdit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeEdit copyWith(void Function(ResumeEdit) updates) =>
+      super.copyWith((message) => updates(message as ResumeEdit)) as ResumeEdit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ResumeEdit create() => ResumeEdit._();
+  @$core.override
+  ResumeEdit createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ResumeEdit getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ResumeEdit>(create);
+  static ResumeEdit? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get operation => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set operation($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOperation() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOperation() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get allowDrafts => $_getBF(1);
+  @$pb.TagNumber(2)
+  set allowDrafts($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAllowDrafts() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAllowDrafts() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get kind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set kind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get revision => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set revision($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRevision() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRevision() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get keep => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set keep($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasKeep() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearKeep() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get message => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set message($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasMessage() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearMessage() => $_clearField(6);
+}
+
+class ResumeChoice extends $pb.GeneratedMessage {
+  factory ResumeChoice({
+    $core.String? version,
+    $core.String? device,
+    $core.String? value,
+  }) {
+    final result = create();
+    if (version != null) result.version = version;
+    if (device != null) result.device = device;
+    if (value != null) result.value = value;
+    return result;
+  }
+
+  ResumeChoice._();
+
+  factory ResumeChoice.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ResumeChoice.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResumeChoice',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'version')
+    ..aOS(2, _omitFieldNames ? '' : 'device')
+    ..aOS(3, _omitFieldNames ? '' : 'value')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeChoice clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeChoice copyWith(void Function(ResumeChoice) updates) =>
+      super.copyWith((message) => updates(message as ResumeChoice))
+          as ResumeChoice;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ResumeChoice create() => ResumeChoice._();
+  @$core.override
+  ResumeChoice createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ResumeChoice getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ResumeChoice>(create);
+  static ResumeChoice? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get version => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set version($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get device => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set device($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDevice() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDevice() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get value => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set value($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasValue() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearValue() => $_clearField(3);
+}
+
+class ResumeConflict extends $pb.GeneratedMessage {
+  factory ResumeConflict({
+    $core.String? kind,
+    $core.String? revision,
+    $core.Iterable<ResumeChoice>? choices,
+  }) {
+    final result = create();
+    if (kind != null) result.kind = kind;
+    if (revision != null) result.revision = revision;
+    if (choices != null) result.choices.addAll(choices);
+    return result;
+  }
+
+  ResumeConflict._();
+
+  factory ResumeConflict.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ResumeConflict.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ResumeConflict',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'kind')
+    ..aOS(2, _omitFieldNames ? '' : 'revision')
+    ..pPM<ResumeChoice>(3, _omitFieldNames ? '' : 'choices',
+        subBuilder: ResumeChoice.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeConflict clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ResumeConflict copyWith(void Function(ResumeConflict) updates) =>
+      super.copyWith((message) => updates(message as ResumeConflict))
+          as ResumeConflict;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ResumeConflict create() => ResumeConflict._();
+  @$core.override
+  ResumeConflict createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ResumeConflict getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ResumeConflict>(create);
+  static ResumeConflict? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get kind => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set kind($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get revision => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<ResumeChoice> get choices => $_getList(2);
+}
+
+class ChatResumeView extends $pb.GeneratedMessage {
+  factory ChatResumeView({
+    $core.bool? draftsEnabled,
+    $core.String? draftBase,
+    $core.int? anchor,
+    $core.Iterable<ResumeConflict>? conflicts,
+    $core.String? selectionVersion,
+    $core.String? stateVersion,
+  }) {
+    final result = create();
+    if (draftsEnabled != null) result.draftsEnabled = draftsEnabled;
+    if (draftBase != null) result.draftBase = draftBase;
+    if (anchor != null) result.anchor = anchor;
+    if (conflicts != null) result.conflicts.addAll(conflicts);
+    if (selectionVersion != null) result.selectionVersion = selectionVersion;
+    if (stateVersion != null) result.stateVersion = stateVersion;
+    return result;
+  }
+
+  ChatResumeView._();
+
+  factory ChatResumeView.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ChatResumeView.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatResumeView',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'draftsEnabled')
+    ..aOS(2, _omitFieldNames ? '' : 'draftBase')
+    ..aI(3, _omitFieldNames ? '' : 'anchor', fieldType: $pb.PbFieldType.OU3)
+    ..pPM<ResumeConflict>(4, _omitFieldNames ? '' : 'conflicts',
+        subBuilder: ResumeConflict.create)
+    ..aOS(5, _omitFieldNames ? '' : 'selectionVersion')
+    ..aOS(6, _omitFieldNames ? '' : 'stateVersion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatResumeView clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatResumeView copyWith(void Function(ChatResumeView) updates) =>
+      super.copyWith((message) => updates(message as ChatResumeView))
+          as ChatResumeView;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ChatResumeView create() => ChatResumeView._();
+  @$core.override
+  ChatResumeView createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ChatResumeView getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatResumeView>(create);
+  static ChatResumeView? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get draftsEnabled => $_getBF(0);
+  @$pb.TagNumber(1)
+  set draftsEnabled($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDraftsEnabled() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDraftsEnabled() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get draftBase => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set draftBase($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDraftBase() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDraftBase() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get anchor => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set anchor($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAnchor() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAnchor() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<ResumeConflict> get conflicts => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $core.String get selectionVersion => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set selectionVersion($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSelectionVersion() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSelectionVersion() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get stateVersion => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set stateVersion($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasStateVersion() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearStateVersion() => $_clearField(6);
+}
+
 class ConversationCommand extends $pb.GeneratedMessage {
   factory ConversationCommand({
     ConversationAction? action,
@@ -6870,6 +7247,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     InferenceRunLimits? executionLimits,
     GroupMemory? groupMemory,
     CitationSelection? citation,
+    ResumeEdit? resumeEdit,
+    $core.String? resumeDraftBase,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -6903,6 +7282,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (executionLimits != null) result.executionLimits = executionLimits;
     if (groupMemory != null) result.groupMemory = groupMemory;
     if (citation != null) result.citation = citation;
+    if (resumeEdit != null) result.resumeEdit = resumeEdit;
+    if (resumeDraftBase != null) result.resumeDraftBase = resumeDraftBase;
     return result;
   }
 
@@ -6969,6 +7350,9 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: GroupMemory.create)
     ..aOM<CitationSelection>(141, _omitFieldNames ? '' : 'citation',
         subBuilder: CitationSelection.create)
+    ..aOM<ResumeEdit>(180, _omitFieldNames ? '' : 'resumeEdit',
+        subBuilder: ResumeEdit.create)
+    ..aOS(181, _omitFieldNames ? '' : 'resumeDraftBase')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7299,6 +7683,26 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearCitation() => $_clearField(141);
   @$pb.TagNumber(141)
   CitationSelection ensureCitation() => $_ensure(30);
+
+  @$pb.TagNumber(180)
+  ResumeEdit get resumeEdit => $_getN(31);
+  @$pb.TagNumber(180)
+  set resumeEdit(ResumeEdit value) => $_setField(180, value);
+  @$pb.TagNumber(180)
+  $core.bool hasResumeEdit() => $_has(31);
+  @$pb.TagNumber(180)
+  void clearResumeEdit() => $_clearField(180);
+  @$pb.TagNumber(180)
+  ResumeEdit ensureResumeEdit() => $_ensure(31);
+
+  @$pb.TagNumber(181)
+  $core.String get resumeDraftBase => $_getSZ(32);
+  @$pb.TagNumber(181)
+  set resumeDraftBase($core.String value) => $_setString(32, value);
+  @$pb.TagNumber(181)
+  $core.bool hasResumeDraftBase() => $_has(32);
+  @$pb.TagNumber(181)
+  void clearResumeDraftBase() => $_clearField(181);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -8657,6 +9061,7 @@ class ConversationView extends $pb.GeneratedMessage {
     GroupMemory? groupMemory,
     $core.Iterable<$core.String>? availableHarnesses,
     $core.int? harnessCount,
+    ChatResumeView? chatResume,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -8706,6 +9111,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (availableHarnesses != null)
       result.availableHarnesses.addAll(availableHarnesses);
     if (harnessCount != null) result.harnessCount = harnessCount;
+    if (chatResume != null) result.chatResume = chatResume;
     return result;
   }
 
@@ -8790,6 +9196,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..pPS(150, _omitFieldNames ? '' : 'availableHarnesses')
     ..aI(151, _omitFieldNames ? '' : 'harnessCount',
         fieldType: $pb.PbFieldType.OU3)
+    ..aOM<ChatResumeView>(180, _omitFieldNames ? '' : 'chatResume',
+        subBuilder: ChatResumeView.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9135,6 +9543,17 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasHarnessCount() => $_has(38);
   @$pb.TagNumber(151)
   void clearHarnessCount() => $_clearField(151);
+
+  @$pb.TagNumber(180)
+  ChatResumeView get chatResume => $_getN(39);
+  @$pb.TagNumber(180)
+  set chatResume(ChatResumeView value) => $_setField(180, value);
+  @$pb.TagNumber(180)
+  $core.bool hasChatResume() => $_has(39);
+  @$pb.TagNumber(180)
+  void clearChatResume() => $_clearField(180);
+  @$pb.TagNumber(180)
+  ChatResumeView ensureChatResume() => $_ensure(39);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

@@ -57,6 +57,7 @@ class LiveHub:
         self.phone_only = False
         self.phone_offline = False
         self.repeat = 0
+        self.partitioned = False
         self.disconnected = False
         self.recovered = False
 
@@ -143,6 +144,8 @@ class LiveHub:
                     if fixture._audit:
                         fixture._audit.observe("WS", "/realtime/v1/websocket", data)
                     self.frames += 1
+                    if self.partitioned:
+                        continue
                     if self.disconnected and self.rejoins and (phone or not self.phone_only):
                         self.recovered = True
                     copies = 1 + int(self.repeat > 0)

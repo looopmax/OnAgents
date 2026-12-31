@@ -5,7 +5,7 @@ import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents/settings/model_settings_page.dart';
@@ -60,6 +60,9 @@ class _ChatLink extends MemoryLink {
   final agents = [_agent('one', '阿墨'), _agent('two', '小芽')];
   final groups = <ChatGroup>[];
   final drafts = <String, String>{};
+  ChatResumeView? resume;
+  bool paginate = false;
+  final resumeChanges = <ResumeEdit>[];
   final messages = <String, List<ChatMessage>>{};
   ChatPreferences prefs = ChatPreferences();
   AccountDirectory directory = AccountDirectory(ready: true);
@@ -155,6 +158,18 @@ class _ChatLink extends MemoryLink {
     expect(c.commandId, hasLength(32));
     expect(c.hasHosts(), isFalse);
     switch (cmd.action) {
+      case ConversationAction.UPDATE_CHAT_RESUME:
+        final edit = cmd.resumeEdit;
+        resumeChanges.add(edit.deepCopy());
+        if (edit.operation == 'resolve') {
+          final conflict = resume!.conflicts.single;
+          expect(edit.revision, conflict.revision);
+          drafts[thread] = conflict.choices
+              .singleWhere((c) => c.version == edit.keep)
+              .value;
+          resume!.conflicts.clear();
+        }
+
       case ConversationAction.SEARCH_CHAT:
         expect(cmd.thread, isEmpty);
         searches.add(cmd.search);
@@ -193,7 +208,11 @@ class _ChatLink extends MemoryLink {
             unread.remove(thread);
           }
         }
-        if (thread.isNotEmpty && cmd.visibleThrough == 0) last = thread;
+        if (thread.isNotEmpty &&
+            cmd.visibleThrough == 0 &&
+            !cmd.hasResumeEdit()) {
+          last = thread;
+        }
       case ConversationAction.FETCH_AGENT_SETTINGS:
       case ConversationAction.UPDATE_AGENT_SETTINGS:
         expect(cmd.hasAgent(), isFalse);
@@ -291,7 +310,17 @@ class _ChatLink extends MemoryLink {
       default:
         throw StateError('unexpected operation');
     }
-    return reply(thread);
+    final result = reply(thread);
+    if (paginate) {
+      final rows = result.conversation.messages
+          .where((m) => cmd.before == 0 || m.sequence < cmd.before)
+          .toList();
+      result.conversation.hasMore = rows.length > 16;
+      result.conversation.messages
+        ..clear()
+        ..addAll(rows.skip((rows.length - 16).clamp(0, rows.length)));
+    }
+    return result;
   }
 
   Reply reply(String thread) => Reply(
@@ -307,6 +336,7 @@ class _ChatLink extends MemoryLink {
           .where((e) => e.key.startsWith('group/'))
           .map((e) => MapEntry(e.key, e.value.lastOrNull?.sequence ?? 0)),
       draft: drafts[thread],
+      chatResume: resume,
       preferences: prefs,
       busyThread: busyThread,
       goal: thread == _shared ? goal : null,
@@ -417,6 +447,92 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  testWidgets('闲置窗口跟随同账号选中会话，输入草稿时保持编辑位置', (t) async {
+    final link = _ChatLink()
+      ..last = 'agent/one'
+      ..resume = ChatResumeView(selectionVersion: 'a:1', stateVersion: '1');
+    await _start(t, link);
+    link
+      ..last = 'agent/two'
+      ..resume = ChatResumeView(selectionVersion: 'b:1', stateVersion: '2');
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('agent/two')), findsOneWidget);
+    await t.enterText(_input, '仍在这里写');
+    link
+      ..last = 'agent/one'
+      ..resume = ChatResumeView(selectionVersion: 'b:2', stateVersion: '3');
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(_input).controller!.text, '仍在这里写');
+    expect(link.drafts['agent/two'], '仍在这里写');
+    expect(link.resumeChanges.where((e) => e.operation == 'select'), isEmpty);
+    await _close(t);
+  });
+  testWidgets('恢复群内对应消息后，再记录用户手动滚动的位置', (t) async {
+    final link = _withSharedGroup(count: 32)
+      ..paginate = true
+      ..resume = ChatResumeView(anchor: 7);
+    await _start(t, link, size: const Size(860, 640));
+    final list = find
+        .descendant(
+          of: find.byType(ThreadPane),
+          matching: find.byType(ListView),
+        )
+        .first;
+    final original = find.textContaining('群内第 7 条消息', findRichText: true);
+    expect(original, findsOneWidget);
+    expect(t.getRect(original).overlaps(t.getRect(list)), isTrue);
+    expect(link.confirmed, isEmpty);
+    expect(link.resumeChanges.where((e) => e.operation == 'position'), isEmpty);
+    await t.drag(list, const Offset(0, -270));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(
+      link.resumeChanges.where((e) => e.operation == 'position').last.message,
+      greaterThan(7),
+    );
+    await _close(t);
+  });
+  testWidgets('草稿冲突关闭后保留两版，明确确认仅合并不发送', (t) async {
+    const thread = 'agent/one';
+    final link = _ChatLink()
+      ..last = thread
+      ..drafts[thread] = '书房草稿甲'
+      ..resume = ChatResumeView(
+        draftsEnabled: true,
+        draftBase: 'a:1',
+        conflicts: [
+          ResumeConflict(
+            kind: 'draft',
+            revision: 'a:1,b:1',
+            choices: [
+              ResumeChoice(version: 'a:1', device: 'a', value: '书房草稿甲'),
+              ResumeChoice(version: 'b:1', device: 'b', value: '手机草稿乙'),
+            ],
+          ),
+        ],
+      );
+    await _start(t, link);
+    final compare = find.text('选择要保留的草稿 · 2 个版本');
+    await _tap(t, compare);
+    await _tap(t, find.text('手机草稿乙'));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(compare, findsOneWidget);
+    expect(link.resumeChanges.where((e) => e.operation == 'resolve'), isEmpty);
+    expect(link.drafts[thread], '书房草稿甲');
+    await _tap(t, compare);
+    await _tap(t, find.text('手机草稿乙'));
+    await _tap(t, find.text('保留选中版本'));
+    expect(compare, findsNothing);
+    expect(
+      link.resumeChanges.where((e) => e.operation == 'resolve').single.keep,
+      'b:1',
+    );
+    expect(t.widget<TextField>(_input).controller!.text, '手机草稿乙');
+    expect(link.sent, isEmpty);
+  });
   testWidgets(
     'search drops an older request and clears an open source on revocation',
     (t) async {

@@ -90,21 +90,25 @@ class ConversationClient {
     String thread, {
     int before = 0,
     int? visibleThrough,
+    bool preserveSelection = false,
   }) => request(
     ConversationCommand(
       thread: thread,
       before: before,
       visibleThrough: visibleThrough,
+      resumeEdit: preserveSelection ? ResumeEdit(operation: 'preview') : null,
     ),
   );
 
-  Future<ConversationView> draft(String thread, String text) => request(
-    ConversationCommand(
-      action: ConversationAction.SAVE_DRAFT,
-      thread: thread,
-      text: text,
-    ),
-  );
+  Future<ConversationView> draft(String thread, String text, {String? base}) =>
+      request(
+        ConversationCommand(
+          action: ConversationAction.SAVE_DRAFT,
+          resumeDraftBase: base,
+          thread: thread,
+          text: text,
+        ),
+      );
 
   Future<ConversationView> send(
     String thread,

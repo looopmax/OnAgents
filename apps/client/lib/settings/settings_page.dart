@@ -839,12 +839,42 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
-          const SettingsBlock('工作台', [
-            SettingsRow(
-              '草稿和聊天记录',
-              '按账户和会话保存在本机。退出登录后仍保留，未发送的草稿不会自动投递。',
-              value: '本机保存',
-            ),
+          SettingsBlock('工作台', [
+            if (state.book.hasChatResume()) ...[
+              const SettingsRow(
+                '会话接续',
+                '同账号已核验的设备可恢复已有会话的选中对象和阅读位置。私聊正文保存在原设备。',
+              ),
+              SettingsRow(
+                '未发送草稿',
+                '双方都允许时，将已有会话的草稿加密同步到你的同账号设备。草稿不会提交给成员或模型。',
+                control: Switch(
+                  value: state.book.chatResume.draftsEnabled,
+                  onChanged: !state.ready
+                      ? null
+                      : (allow) async {
+                          if (allow &&
+                              !await confirm(
+                                context,
+                                '允许同步未发送草稿？',
+                                '本机草稿可在你同账号下同样开启此项的设备上查看和继续编辑。关闭后停止传输，已收到的本地草稿保留。',
+                                '允许',
+                              )) {
+                            return;
+                          }
+                          await state.changeResume(
+                            ResumeEdit(operation: 'drafts', allowDrafts: allow),
+                            thread: '',
+                          );
+                        },
+                ),
+              ),
+            ] else
+              const SettingsRow(
+                '草稿和聊天记录',
+                '按账户和会话保存在本机。退出登录后仍保留，未发送的草稿不会自动投递。',
+                value: '本机保存',
+              ),
             SettingsRow(
               '远端私聊',
               '在线时实时转发，离线只在发送设备排队，5 分钟后超时。执行端保留最近八轮已完成的问答。',

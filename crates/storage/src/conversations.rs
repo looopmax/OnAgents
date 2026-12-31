@@ -17,6 +17,7 @@ mod goals;
 pub mod groups;
 pub mod inspection;
 pub mod remote;
+pub(crate) mod resume;
 mod search;
 pub mod settings;
 use groups::GroupDirectory;
@@ -313,6 +314,7 @@ impl ConversationStore {
         )
         .map_err(db)?;
         briefs::initialize(&conn)?;
+        resume::initialize(&conn)?;
         goals::initialize(&conn)?;
         groups::initialize(&conn)?;
         Ok(Self {
@@ -343,6 +345,20 @@ impl ConversationStore {
         directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
+        if cmd.resume_edit.is_some()
+            && !matches!(
+                action,
+                ConversationAction::UpdateChatResume | ConversationAction::ReadChat
+            )
+            || cmd.resume_draft_base.is_some() && action != ConversationAction::SaveDraft
+            || action == ConversationAction::ReadChat
+                && cmd
+                    .resume_edit
+                    .as_ref()
+                    .is_some_and(|e| e.operation != "preview")
+        {
+            return Err(INVALID.into());
+        }
         if cmd.search.is_some()
             || (cmd.citation.is_some() != (action == ConversationAction::SendCitation))
         {
@@ -383,6 +399,7 @@ impl ConversationStore {
                 return Ok(None);
             }
         }
+        resume::before_send(&tx, cmd)?;
         let mut job = None;
         if !cmd.thread.is_empty()
             && !matches!(
@@ -402,12 +419,15 @@ impl ConversationStore {
         if cmd.thread.starts_with("group/")
             && !matches!(
                 action,
-                ConversationAction::ReadChat | ConversationAction::SaveDraft
+                ConversationAction::ReadChat
+                    | ConversationAction::SaveDraft
+                    | ConversationAction::UpdateChatResume
             )
         {
             groups::handoff::writable(&tx, &cmd.owner, &cmd.thread)?;
         }
         match action {
+            ConversationAction::UpdateChatResume => resume::edit(&tx, cmd, directory)?,
             ConversationAction::SearchChat => return Err(INVALID.into()),
             ConversationAction::SendCitation => {
                 job = citations::send(&tx, cmd, id, inference, directory)?
@@ -446,6 +466,7 @@ impl ConversationStore {
             ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
             ConversationAction::SetGroupMemory => group_memory::replace(&tx, cmd, directory)?,
             ConversationAction::SaveDraft => {
+                resume::write_draft(&tx, cmd, directory)?;
                 if !valid_text(&cmd.text, 1500)
                     || tx
                         .execute(
@@ -491,10 +512,14 @@ impl ConversationStore {
             }
             ConversationAction::CancelReply => return Err("需由执行这条回复的服务停止。".into()),
         }
+        if action == ConversationAction::SendChat {
+            resume::clear_sent_draft(&tx, cmd, directory)?;
+        }
         if !cmd.thread.is_empty()
             && cmd.before == 0
             // A display acknowledgement can arrive after switching threads.
             && cmd.visible_through.unwrap_or_default() == 0
+            && cmd.resume_edit.is_none()
             && matches!(
                 action,
                 ConversationAction::ReadChat

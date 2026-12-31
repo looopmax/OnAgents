@@ -304,3 +304,76 @@ Future<void> _exercisePhoneDesktop(
     'PASS  removal keeps the other Agent on the same Host, rejects stale mentions and preserves history',
   );
 }
+
+Future<void> _exercisePhoneResume(
+  ConversationClient phone,
+  ConversationClient desktop,
+  Future<dynamic> Function([Map<String, dynamic>?]) control,
+) async {
+  await save(desktop, '接续编辑');
+  final catalog = await until<AccountDirectory>(
+    'published desktop member',
+    () async {
+      final d = (await phone.read('')).accountDirectory;
+      return d.ready && d.devices.any((p) => p.online && p.agents.isNotEmpty)
+          ? d
+          : null;
+    },
+  );
+  final remote = 'remote/${catalog.devices.single.agents.single.id}';
+  const local = 'agent/writer';
+  await phone.read(remote);
+  Future<ConversationView> update(
+    ConversationClient c,
+    String t,
+    ResumeEdit e,
+  ) => c.request(
+    ConversationCommand(
+      action: ConversationAction.UPDATE_CHAT_RESUME,
+      thread: t,
+      resumeEdit: e,
+    ),
+  );
+  await update(phone, remote, ResumeEdit(operation: 'select'));
+  await until<bool>('foreground phone selected member on desktop', () async {
+    final v = await desktop.read('');
+    return v.lastThread == local && v.chatResume.selectionVersion.isNotEmpty
+        ? true
+        : null;
+  });
+  for (final c in [desktop, phone]) {
+    await update(c, '', ResumeEdit(operation: 'drafts', allowDrafts: true));
+  }
+  await phone.draft(
+    remote,
+    '尚未发送的手机草稿',
+    base: (await phone.read(
+      remote,
+      preserveSelection: true,
+    )).chatResume.draftBase,
+  );
+  await until<bool>(
+    'mobile ABI draft resumes on desktop',
+    () async =>
+        (await desktop.read(local, preserveSelection: true)).draft ==
+            '尚未发送的手机草稿'
+        ? true
+        : null,
+  );
+  final d = await desktop.read(local, preserveSelection: true);
+  await desktop.draft(local, '回到桌面编辑', base: d.chatResume.draftBase);
+  await until<bool>(
+    'desktop returns draft to mobile ABI',
+    () async =>
+        (await phone.read(remote, preserveSelection: true)).draft == '回到桌面编辑'
+        ? true
+        : null,
+  );
+  check(
+    await control({'action': 'inferences', 'host': 'B'}) == 0,
+    'continuity sent a model request',
+  );
+  log(
+    'PASS  mobile C ABI foreground controller and desktop Host, selection, opt-in draft both directions, zero model requests',
+  );
+}
