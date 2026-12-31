@@ -517,7 +517,12 @@ impl Host {
         })
     }
 
-    fn begin_install(&mut self, activity_id: String, source: Option<String>) {
+    fn begin_install(
+        &mut self,
+        activity_id: String,
+        source: Option<String>,
+        grant: Option<tool_access::bookmark::Grant>,
+    ) {
         self.model_activity += 1;
         self.model.error.clear();
         let offline = source.is_some();
@@ -529,7 +534,20 @@ impl Host {
         let (output, progress) = watch::channel(initial);
         let dir = self.dir.clone();
         let handle = tokio::spawn(async move {
-            model::install(&dir, source.map(PathBuf::from), |stage, n| {
+            // Pin the descriptor and release external access before any
+            // verification or inference process can start. Errors drop it too.
+            let input = source
+                .map(|path| {
+                    let path = if grant.is_some() {
+                        tool_access::bookmark::selection_path(&path)
+                    } else {
+                        std::borrow::Cow::Borrowed(path.as_str())
+                    };
+                    model::open_import(std::path::Path::new(path.as_ref()), grant.is_some())
+                })
+                .transpose()?;
+            drop(grant);
+            model::install(&dir, input, |stage, n| {
                 output.send_replace((stage, n));
             })
             .await
@@ -1449,6 +1467,7 @@ impl Host {
         }
         self.check_task_recipient(cmd)?;
         let env = self.conditions(cmd);
+        let grant = models::import_grant(request)?;
         let Dispatch {
             selected: id,
             offset,
@@ -1471,7 +1490,7 @@ impl Host {
             Action::Install {
                 activity_id,
                 source,
-            } => self.begin_install(activity_id, source),
+            } => self.begin_install(activity_id, source, grant),
             Action::CancelInstall => self.cancel_install().await,
             Action::Stop => {
                 self.cancel_run().await;

@@ -80,6 +80,7 @@ message Command {
   ModelCommand device_models = 240;
   ToolAccessCommand tool_access = 260;
   AttachmentCommand attachment = 270;
+  bytes model_bookmark = 280; // IMPORT_MODEL only, ephemeral macOS file grant (16 KiB max).
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.

@@ -410,6 +410,7 @@ class LocalSession {
     Member? member,
     Team? team,
     String? text,
+    List<int> modelBookmark = const [],
     List<String>? paths,
     String? expectedActivity,
     bool requestInput = false,
@@ -421,6 +422,13 @@ class LocalSession {
     InferenceRunLimits? executionLimits,
     InferenceQueueControl? queueControl,
   }) async {
+    if (modelBookmark.isNotEmpty &&
+        (op != Operation.IMPORT_MODEL ||
+            text == null ||
+            text.isEmpty ||
+            modelBookmark.length > 16 * 1024)) {
+      throw ArgumentError('模型授权无效，请重新选择 GGUF 文件。');
+    }
     if (!online || sending || _disposed) return false;
     if (op == Operation.MANAGE_HOSTS &&
         (view?.hasHosts() != true ||
@@ -449,6 +457,7 @@ class LocalSession {
           ? Team(id: team.id, revision: team.revision)
           : team,
       text: text,
+      modelBookmark: modelBookmark.isEmpty ? null : modelBookmark,
       paths: paths,
       expectedActivity: expectedActivity,
       requestInput: requestInput,

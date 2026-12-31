@@ -1116,6 +1116,7 @@ const Command$json = {
       '6': '.onagents.local.v3.AttachmentCommand',
       '10': 'attachment'
     },
+    {'1': 'model_bookmark', '3': 280, '4': 1, '5': 12, '10': 'modelBookmark'},
   ],
   '9': [
     {'1': 100, '2': 101},
@@ -1151,7 +1152,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'cy5sb2NhbC52My5Nb2RlbENvbW1hbmRSDGRldmljZU1vZGVscxJGCgt0b29sX2FjY2VzcxiEAi'
     'ABKAsyJC5vbmFnZW50cy5sb2NhbC52My5Ub29sQWNjZXNzQ29tbWFuZFIKdG9vbEFjY2VzcxJF'
     'CgphdHRhY2htZW50GI4CIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkF0dGFjaG1lbnRDb21tYW'
-    '5kUgphdHRhY2htZW50SgQIZBBl');
+    '5kUgphdHRhY2htZW50EiYKDm1vZGVsX2Jvb2ttYXJrGJgCIAEoDFINbW9kZWxCb29rbWFya0oE'
+    'CGQQZQ==');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {

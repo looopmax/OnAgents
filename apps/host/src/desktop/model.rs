@@ -9,7 +9,7 @@ use std::{
     fs::{self, File},
     io::Read,
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -42,9 +42,26 @@ pub fn verified_file(path: &Path) -> Result<File, String> {
 }
 
 fn open_regular(path: &Path) -> Result<File, String> {
+    open_with_flags(path, libc::O_NOFOLLOW)
+}
+
+pub(super) fn open_import(path: &Path, granted: bool) -> Result<File, String> {
+    if !path.is_absolute() || path.extension().is_none_or(|s| s != "gguf") {
+        return Err("请选择本地 .gguf 文件。".into());
+    }
+    if granted {
+        #[cfg(target_os = "macos")]
+        return open_with_flags(path, libc::O_NOFOLLOW_ANY);
+        #[cfg(not(target_os = "macos"))]
+        return Err("请重新选择模型文件。".into());
+    }
+    open_regular(path)
+}
+
+fn open_with_flags(path: &Path, flags: i32) -> Result<File, String> {
     let file = File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(flags | libc::O_NONBLOCK)
         .open(path)
         .map_err(|_| "无法打开模型，请重新选择普通文件。")?;
     let meta = file.metadata().map_err(|_| INVALID)?;
@@ -275,15 +292,11 @@ async fn staging(path: &Path, start: u32) -> Result<tokio::fs::File, String> {
 
 pub async fn install(
     dir: &Path,
-    source: Option<PathBuf>,
+    source: Option<File>,
     progress: impl Fn(InstallStage, u32),
 ) -> Result<(), String> {
     let path = dir.join(if source.is_some() { IMPORT } else { PART });
-    if let Some(source) = source {
-        if !source.is_absolute() || source.extension().is_none_or(|s| s != "gguf") {
-            return Err("请选择本地 .gguf 文件。".into());
-        }
-        let input = open_regular(&source)?;
+    if let Some(input) = source {
         let mut input = tokio::fs::File::from_std(input);
         let mut out = staging(&path, 0).await?;
         let mut bytes = vec![0u8; 256 * 1024];
@@ -369,6 +382,24 @@ mod tests {
         assert!(!range_matches(Some("bytes 42-100/1000"), 42));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn granted_model_rejects_links_in_every_component() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let model = root.join("model.gguf");
+        File::create(&model).unwrap().set_len(SIZE.into()).unwrap();
+        assert!(open_import(&model, true).is_ok());
+        symlink(&root, root.join("indirect")).unwrap();
+        symlink(&model, root.join("leaf.gguf")).unwrap();
+        for rel in ["indirect/model.gguf", "leaf.gguf"] {
+            assert!(open_import(&root.join(rel), true).is_err());
+        }
+        assert!(open_import(Path::new("relative.gguf"), true).is_err());
+        assert!(open_import(&root.join("not.txt"), true).is_err());
+    }
+
     #[tokio::test]
     async fn malformed_import_cannot_replace_active_model() {
         let dir = tempfile::tempdir().unwrap();
@@ -376,7 +407,12 @@ mod tests {
         fs::write(&old, b"original").unwrap();
         let input = dir.path().join("other.gguf");
         fs::write(&input, b"GGUF").unwrap();
-        assert!(install(dir.path(), Some(input), |_, _| {}).await.is_err());
+        assert!(open_import(&input, false).is_err());
+        assert!(
+            install(dir.path(), Some(File::open(input).unwrap()), |_, _| {})
+                .await
+                .is_err()
+        );
         assert_eq!(fs::read(old).unwrap(), b"original");
     }
 }

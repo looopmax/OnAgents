@@ -33,6 +33,53 @@ class _MemoryPort extends BinaryTransport {
 }
 
 void main() {
+  test('only a local GGUF import carries the ephemeral file grant', () async {
+    final port = _MemoryPort();
+    final session = LocalSession(port);
+    addTearDown(session.dispose);
+    await session.connect();
+    const path = '/synthetic/model.gguf';
+    final grant = Uint8List(16 * 1024)..first = 7;
+    for (final op in [
+      Operation.SYNC,
+      Operation.DOWNLOAD_MODEL,
+      Operation.START,
+    ]) {
+      await expectLater(
+        session.submit(op, text: path, modelBookmark: grant),
+        throwsArgumentError,
+      );
+    }
+    await expectLater(
+      session.submit(
+        Operation.IMPORT_MODEL,
+        text: path,
+        modelBookmark: Uint8List(grant.length + 1),
+      ),
+      throwsArgumentError,
+    );
+    await expectLater(
+      session.submit(Operation.IMPORT_MODEL, modelBookmark: grant),
+      throwsArgumentError,
+    );
+    expect(port.commands, hasLength(1));
+    expect(
+      await session.submit(
+        Operation.IMPORT_MODEL,
+        text: path,
+        modelBookmark: grant,
+      ),
+      isTrue,
+    );
+    expect(port.commands.last.text, path);
+    expect(port.commands.last.modelBookmark, grant);
+    await session.refresh();
+    expect(port.commands.last.operation, Operation.SYNC);
+    expect(port.commands.last.hasModelBookmark(), isFalse);
+    expect(await session.submit(Operation.IMPORT_MODEL, text: path), isTrue);
+    expect(port.commands.last.hasModelBookmark(), isFalse);
+  });
+
   test('local search rejects a mismatched scope, cursor or original', () async {
     final port = _MemoryPort();
     final client = ConversationClient(port, 'owner');

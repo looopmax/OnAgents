@@ -20,6 +20,8 @@ pub const MAX_REPLY: usize = 1024 * 1024;
 /// serializations must not be silently treated as an identical retry.
 pub struct Request {
     command: Command,
+    // Keep the transient local grant out of all domain commands and forwarding.
+    model_bookmark: Vec<u8>,
     digest: [u8; 32],
 }
 
@@ -28,14 +30,27 @@ impl Request {
         if !(1..=MAX_COMMAND).contains(&body.len()) {
             return Err("命令大小超出限制。".into());
         }
-        let command = Command::decode(body).map_err(|_| "命令格式无效。")?;
+        let mut command = Command::decode(body).map_err(|_| "命令格式无效。")?;
         if command.version != PROTOCOL_VERSION {
             return Err("客户端和本机服务版本不兼容。".into());
         }
+        let model_bookmark = std::mem::take(&mut command.model_bookmark);
+        if !model_bookmark.is_empty()
+            && (command.operation != Operation::ImportModel as i32
+                || command.text.is_empty()
+                || model_bookmark.len() > 16 * 1024)
+        {
+            return Err("模型文件授权无效，请重新选择。".into());
+        }
         Ok(Self {
+            model_bookmark,
             command,
             digest: Sha256::digest(body).into(),
         })
+    }
+
+    pub fn model_bookmark(&self) -> &[u8] {
+        &self.model_bookmark
     }
 
     pub fn digest(&self) -> &[u8; 32] {
@@ -554,6 +569,31 @@ pub fn encode_reply(reply: &Reply) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model_grant_is_bounded_local_import_input_only() {
+        let mut command = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::ImportModel as i32,
+            text: "/tmp/model.gguf".into(),
+            model_bookmark: vec![42; 16 * 1024],
+            ..Default::default()
+        };
+        let request = Request::decode(&command.encode_to_vec()).unwrap();
+        assert_eq!(request.model_bookmark(), command.model_bookmark);
+        assert!(request.command().model_bookmark.is_empty());
+        assert_eq!(request.command().text, command.text);
+        command.model_bookmark.push(0);
+        assert!(Request::decode(&command.encode_to_vec()).is_err());
+        command.model_bookmark.truncate(1);
+        for op in [Operation::DownloadModel, Operation::Start, Operation::Sync] {
+            command.set_operation(op);
+            assert!(Request::decode(&command.encode_to_vec()).is_err());
+        }
+        command.set_operation(Operation::ImportModel);
+        command.text.clear();
+        assert!(Request::decode(&command.encode_to_vec()).is_err());
+    }
+
     #[test]
     fn receipt_digest_includes_unknown_fields() {
         let mut bytes = Command {

@@ -499,6 +499,7 @@ class Command extends $pb.GeneratedMessage {
     ModelCommand? deviceModels,
     ToolAccessCommand? toolAccess,
     AttachmentCommand? attachment,
+    $core.List<$core.int>? modelBookmark,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -531,6 +532,7 @@ class Command extends $pb.GeneratedMessage {
     if (deviceModels != null) result.deviceModels = deviceModels;
     if (toolAccess != null) result.toolAccess = toolAccess;
     if (attachment != null) result.attachment = attachment;
+    if (modelBookmark != null) result.modelBookmark = modelBookmark;
     return result;
   }
 
@@ -595,6 +597,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ToolAccessCommand.create)
     ..aOM<AttachmentCommand>(270, _omitFieldNames ? '' : 'attachment',
         subBuilder: AttachmentCommand.create)
+    ..a<$core.List<$core.int>>(
+        280, _omitFieldNames ? '' : 'modelBookmark', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -910,6 +914,15 @@ class Command extends $pb.GeneratedMessage {
   void clearAttachment() => $_clearField(270);
   @$pb.TagNumber(270)
   AttachmentCommand ensureAttachment() => $_ensure(29);
+
+  @$pb.TagNumber(280)
+  $core.List<$core.int> get modelBookmark => $_getN(30);
+  @$pb.TagNumber(280)
+  set modelBookmark($core.List<$core.int> value) => $_setBytes(30, value);
+  @$pb.TagNumber(280)
+  $core.bool hasModelBookmark() => $_has(30);
+  @$pb.TagNumber(280)
+  void clearModelBookmark() => $_clearField(280);
 }
 
 class HostControl extends $pb.GeneratedMessage {

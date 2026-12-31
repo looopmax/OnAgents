@@ -129,14 +129,19 @@ class _ModelSettings extends StatelessWidget {
   Future<void> _import(BuildContext context) async {
     try {
       final file = await chooseModel();
-      if (file != null && context.mounted) {
-        await session.submit(Operation.IMPORT_MODEL, text: file);
-      }
+      if (file == null || !context.mounted) return;
+      final bookmark = await scopedFileBookmark(file);
+      if (!context.mounted) return;
+      await session.submit(
+        Operation.IMPORT_MODEL,
+        text: file,
+        modelBookmark: bookmark,
+      );
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法打开文件选择器。')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('未能取得模型文件的访问权限，请重新选择 GGUF 文件。')),
+        );
       }
     }
   }

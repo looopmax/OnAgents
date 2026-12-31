@@ -1,9 +1,26 @@
 //! Restricted account-device model controls. Resolve every identifier on the
 //! execution Host and use the same Harness transitions as local operations.
+use super::tool_access::bookmark;
 use super::*;
 use prost::Message;
 use ModelAction::*;
 use ModelState::*;
+
+pub(super) fn import_grant(request: &Request) -> Result<Option<bookmark::Grant>, String> {
+    if request.model_bookmark().is_empty() {
+        return Ok(None);
+    }
+    let path = bookmark::selection_path(&request.command().text);
+    if std::path::Path::new(path.as_ref())
+        .extension()
+        .is_none_or(|s| s != "gguf")
+    {
+        return Err("请选择本地 .gguf 文件。".into());
+    }
+    bookmark::resolve(request.model_bookmark(), &path)
+        .map(Some)
+        .map_err(|_| "模型文件的访问权限已失效，请重新选择 GGUF 文件。".into())
+}
 
 fn result(state: ModelState) -> ModelReport {
     ModelReport {
@@ -235,7 +252,7 @@ impl Host {
             Action::Install {
                 activity_id,
                 source: None,
-            } => self.begin_install(activity_id, None),
+            } => self.begin_install(activity_id, None, None),
             Action::CancelInstall => self.cancel_install().await,
             Action::Cancel => self.cancel_run().await,
             _ => return Err("任务已变化。".into()),
@@ -260,6 +277,26 @@ fn permitted(action: ModelAction, report: &ModelReport) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn invalid_model_bookmark_is_rejected_before_work_is_scheduled() {
+        let mut cmd = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::ImportModel as i32,
+            text: "/private/tmp/synthetic.gguf".into(),
+            ..Default::default()
+        };
+        let parse = |c: &Command| Request::decode(&c.encode_to_vec()).unwrap();
+        assert!(import_grant(&parse(&cmd)).unwrap().is_none());
+        cmd.model_bookmark = b"invalid".to_vec();
+        let Err(reason) = import_grant(&parse(&cmd)) else {
+            panic!("unexpected model grant");
+        };
+        assert!(!reason.contains(&cmd.text));
+        assert!(reason.contains("重新选择"));
+        cmd.text = "/private/tmp/wrong.txt".into();
+        assert!(import_grant(&parse(&cmd)).is_err());
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn remote_install_and_cancel_share_the_harness_and_accept_no_source() {
         let root = tempfile::tempdir().unwrap();

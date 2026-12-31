@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/local/prompts.dart';
@@ -528,6 +529,50 @@ void main() {
     expect(session.online, isTrue);
     expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
   });
+
+  testWidgets(
+    'model import grants only the chosen file and fails closed',
+    (t) async {
+      const picker = MethodChannel('plugins.flutter.io/file_selector');
+      const tools = MethodChannel('dev.looopmax.onagents/scoped-tools.v1');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final link = MemoryLink(fixture(null)..model.stage = InstallStage.MISSING);
+      await show(t, link);
+      await tap(t, find.text('选择模型'));
+      const path = '/tmp/synthetic/model.gguf';
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(picker, (call) async => null);
+      messenger.setMockMethodCallHandler(tools, (call) async {
+        calls.add(call);
+        if (calls.length == 1) {
+          throw PlatformException(code: 'denied', message: 'SECRET');
+        }
+        return Uint8List.fromList([1, 4, 8]);
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(picker, null);
+        messenger.setMockMethodCallHandler(tools, null);
+      });
+      final imports = link.requests.where(
+        (c) => c.operation == Operation.IMPORT_MODEL,
+      );
+      await tap(t, find.text('导入 GGUF'));
+      expect(calls, isEmpty);
+      messenger.setMockMethodCallHandler(picker, (call) async => [path]);
+      await tap(t, find.text('导入 GGUF'));
+      expect(imports, isEmpty);
+      expect(find.textContaining('重新选择 GGUF'), findsOneWidget);
+      expect(find.textContaining('SECRET'), findsNothing);
+      await tap(t, find.text('导入 GGUF'));
+      expect(calls.map((c) => c.method), ['fileBookmark', 'fileBookmark']);
+      expect(calls.map((c) => c.arguments), [path, path]);
+      expect(imports.single.text, path);
+      expect(imports.single.modelBookmark, [1, 4, 8]);
+      await t.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets(
     'cold launch starts the harness and leaves model installation to the user',
