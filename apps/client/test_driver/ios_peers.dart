@@ -5,14 +5,17 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/settings/settings_page.dart';
-import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/main.dart' show OnAgents;
+import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
+import 'package:onagents_ui/onagents_ui.dart'
+    show buildTheme, setDesignDarkMode;
 
 // The test injects only the loopback fixture endpoints. Exercise the actual
 // platform browser, PKCE exchange, Keychain and native controller.
@@ -134,6 +137,21 @@ void _accessibility() {
     );
   runApp(
     MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      darkTheme: buildTheme(dark: true),
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        setDesignDarkMode(Theme.of(context).brightness == Brightness.dark);
+        report('display', {
+          'dark': Theme.of(context).brightness == Brightness.dark,
+          'contrast': MediaQuery.highContrastOf(context),
+          'size': MediaQuery.textScalerOf(context).scale(16),
+        });
+        return child!;
+      },
       home: SettingsPage(
         state: _SettingsFixture(session),
         initial: SettingsSection.devices,

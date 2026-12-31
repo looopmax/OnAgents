@@ -6,7 +6,8 @@ normal iOS simulator build. Requires Flutter on PATH. No developer account or
 personal simulator is used. The temporary device, CA and sessions are deleted.
 
 Use --accessibility --model iPhone-16-Pro for the offline settings tree only.
-This uses XCTest accessibility elements without changing VoiceOver settings.
+Use --accessibility-audit for a separate enlarged dark, high-contrast system audit.
+Neither mode changes VoiceOver settings.
 """
 from __future__ import annotations
 
@@ -532,6 +533,8 @@ def main():
     parser.add_argument("--model", default="iPhone-17", help="simctl device type suffix")
     parser.add_argument("--accessibility", action="store_true",
                         help="inspect duplicate device controls in the iOS accessibility tree only")
+    parser.add_argument("--accessibility-audit", action="store_true",
+                        help="run iOS settings audits at enlarged type, dark mode and higher contrast")
     parser.add_argument("--host", type=Path, help="path to a local macOS onagents-host")
     parser.add_argument("--upgrade", action="store_true",
                         help="install two sequential test builds, with no uninstall or data reset")
@@ -551,7 +554,7 @@ def main():
     if args.native_windows and args.model != "iPad-Pro-11-inch-M4-8GB":
         parser.error("--native-windows requires --model iPad-Pro-11-inch-M4-8GB")
     require(sys.platform == "darwin" and shutil.which("dart"), "Requires macOS and Flutter")
-    if args.accessibility:
+    if args.accessibility or args.accessibility_audit:
         if any((args.host, args.upgrade, args.native_windows, args.nearby, args.attachments,
                 args.remote_models, args.deny_notifications)):
             parser.error("--accessibility is a standalone, offline scenario")
@@ -563,10 +566,27 @@ def main():
             folder.mkdir(exist_ok=True)
             (folder / "fixture.json").write_text(json.dumps({"accessibility": True}))
             inspect = window_driver(Path(temp), device, log_name="accessibility.log")
+            if args.accessibility_audit:
+                for key, value in (("appearance", "dark"), ("increase_contrast", "enabled"),
+                                   ("content_size", "accessibility-medium")):
+                    sim("ui", device, key, value)
+                    actual = sim("ui", device, key)
+                    print(f"Simulator {key}: {actual}", flush=True)
+                    require(actual == value, f"Unexpected {key}: {actual}")
             sim("launch", device, BUNDLE)
-            inspect("testDeviceAccessibility")
+            case = "testDeviceAccessibility"
+            if args.accessibility_audit:
+                case = "testSettingsAudit"
+                status = folder / "status.json"
+                wait_for(lambda: status.exists() and json.loads(status.read_text())["event"] == "display",
+                         "Missing Flutter display metrics")
+                display = json.loads(status.read_text())
+                print("Flutter display:", display, flush=True)
+                require(display["dark"] and display["contrast"] and display["size"] > 16,
+                        "Flutter did not receive the requested iOS display settings")
+            inspect(case)
             result = (OUTPUT / "accessibility.log").read_text()
-            require("testDeviceAccessibility" in result and "Executed 1 test, with 0 failures" in result,
+            require(case in result and "Executed 1 test, with 0 failures" in result,
                     "Missing passing iOS accessibility tree test")
             print("PASS  iOS accessibility tree: distinct device buttons in reading order")
         return

@@ -40,6 +40,24 @@ final class Window: XCTestCase {
     }
   }
 
+  func testSettingsAudit() throws {
+    _ = try foregroundWindow()
+    guard #available(iOS 17.0, *) else {
+      return XCTFail("iOS 17 or newer required for native accessibility audits")
+    }
+    let buttons = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "书房 Mac"))
+    XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 12))
+    if !buttons.element(boundBy: 3).isHittable {
+      app.swipeUp()
+    }
+    try testDeviceAccessibility()
+    try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .contrast, .textClipped]) { issue in
+      print("AX audit issue: \(issue.compactDescription) / \(issue.element?.label ?? "unlabeled")")
+      return false
+    }
+    print("AX audit completed: sufficientElementDescription, trait, contrast, textClipped")
+  }
+
   func testDenyNotifications() throws {
     // This runs only for the fresh simulator created by the peer fixture.
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
