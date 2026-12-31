@@ -66,7 +66,8 @@ impl Node {
     }
 
     fn call(&self, control: Option<HostControl>) -> Option<Reply> {
-        let path = self.home.join(".local/share/onagents/host.sock");
+        // macOS runner homes can force serve() to use the short endpoint.
+        let [path, _] = socket_paths(&self.home, SOCKET_PATH_LIMIT).unwrap();
         let mut socket = LocalSocket::connect(path).ok()?;
         socket
             .set_read_timeout(Some(Duration::from_secs(4)))
@@ -97,6 +98,7 @@ impl Node {
         Some(Reply::decode(body.as_slice()).unwrap())
     }
 
+    #[track_caller]
     fn until(&self, done: impl Fn(&HostDirectory) -> bool) -> HostDirectory {
         let end = Instant::now() + Duration::from_secs(15);
         loop {
