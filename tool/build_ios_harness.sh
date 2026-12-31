@@ -26,6 +26,13 @@ mkdir -p "$CARGO_TARGET_DIR" "$BUILT_PRODUCTS_DIR"
 # Xcode's SDKROOT, search paths and compiler settings are for iOS and
 # cannot be used for build scripts or protoc running on the macOS host.
 unset SDKROOT CPATH LIBRARY_PATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX AR LD
+macosx_sdk=$(xcrun --sdk macosx --show-sdk-path)
+host_target=$(rustc -vV | awk '/^host:/ {print $2}')
+host_key=$(echo "$host_target" | tr '-' '_' | tr '[:lower:]' '[:upper:]')
+host_cc="$CARGO_TARGET_DIR/macos-host-cc"
+printf '#!/bin/sh\nexec /usr/bin/clang -isysroot "%s" "$@"\n' "$macosx_sdk" > "$host_cc"
+chmod 755 "$host_cc"
+export "CARGO_TARGET_${host_key}_LINKER=$host_cc"
 # A previous ABI-only verification must never suppress the bundled SQLite.
 export LIBSQLITE3_SYS_USE_PKG_CONFIG=0
 compiler=$(xcrun --sdk "$PLATFORM_NAME" --find clang)
@@ -47,5 +54,5 @@ out="$BUILT_PRODUCTS_DIR/libonagents_mobile.a"
 stage=$(mktemp -d "$BUILT_PRODUCTS_DIR/.harness-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 xcrun lipo -create "${archives[@]}" -output "$stage/merged.a"
-xcrun lipo -verify_arch $ARCHS "$stage/merged.a"
+xcrun lipo "$stage/merged.a" -verify_arch $ARCHS
 mv -f "$stage/merged.a" "$out"
