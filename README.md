@@ -14,6 +14,21 @@
 
 ![三台独立 Host 的智能体与在线状态](docs/screenshots/workspace-hosts.png)
 
+## 下载客户端构建
+
+[Build clients](https://github.com/looopmax/OnAgents/actions/workflows/packages.yml) 在推送到 `main`、推送 `v*` 标签或手动运行时并行构建。打开对应运行，在 **Artifacts** 下载成功任务的产物，保留 7 天。下载后先解开 Actions 外层压缩包。
+
+| 目标 | 产物与用途 |
+| --- | --- |
+| macos | 临时签名的 Mac 应用 ZIP |
+| windows | x64 ZIP，解压后保留相邻的 Host 和运行库 |
+| linux | x64 tar.gz，解压后运行 `OnAgents/onagents` |
+| android | 临时开发签名的预览 APK，通常选择 arm64-v8a。不同运行的证书可能不同，不能保证覆盖升级 |
+| ios-simulator | Debug 模拟器包，解压后通过 Xcode 模拟器安装 |
+| ios | 未签名的设备 Release 构建，只供检查，不能直接安装 |
+
+工作流不使用分发密钥。面向 iPhone 测试者时，需另用 Apple 开发者团队签名归档，上传 App Store Connect 后通过 [TestFlight](https://developer.apple.com/testflight/) 邀请测试。
+
 ## 从本地启动
 
 本轮由 macOS 执行任务，iPhone 与 iPad 作为前台控制端。安装 Xcode、Rust 1.88 或更高版本、protoc 和 Flutter 3.41.0 后，在仓库根目录运行下面的命令。客户端已内置公开登录配置。
