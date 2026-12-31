@@ -13,6 +13,7 @@ import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
 part 'offline_smoke.dart';
+part 'attachment_smoke.dart';
 part 'scoped_tool_smoke.dart';
 part 'resume_smoke.dart';
 part 'soak_smoke.dart';
@@ -85,6 +86,7 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final attachmentsOnly = args.length == 2 && args.first == '--attachments';
   final toolOnly = args.length == 2 && args.first == '--scoped-tools';
   final resumeOnly = args.length == 2 && args.first == '--resume-only';
   final groupRevisionOnly =
@@ -117,7 +119,12 @@ Future<void> main(List<String> args) async {
       '-B',
       'account_cluster.py',
       File(
-        offline || soak || groupRevisionOnly || resumeOnly || toolOnly
+        offline ||
+                soak ||
+                groupRevisionOnly ||
+                resumeOnly ||
+                toolOnly ||
+                attachmentsOnly
             ? args.last
             : args.single,
       ).absolute.path,
@@ -160,6 +167,10 @@ Future<void> main(List<String> args) async {
       owner ?? owners[n]!,
     );
     final a = client('A'), b = client('B'), c = client('C');
+    if (attachmentsOnly) {
+      await exerciseAttachments(a, b, c, control);
+      return;
+    }
     if (toolOnly) {
       await exerciseScopedTools(a, b, sockets['A']!, control);
       return;

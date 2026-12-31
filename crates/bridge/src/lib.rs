@@ -45,6 +45,29 @@ impl Request {
         &self.command
     }
 
+    /// Preview operations must be separate from any local approval or prompt.
+    pub fn attachment(&self) -> Result<Option<&onagents_core::wire::AttachmentCommand>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::DeviceAttachment as i32 && cmd.attachment.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.attachment.as_ref().ok_or("缺少附件操作。")?;
+        if cmd.command_id.len() != 32
+            || !cmd.command_id.bytes().all(|v| v.is_ascii_hexdigit())
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    operation: Operation::DeviceAttachment.into(),
+                    command_id: cmd.command_id.clone(),
+                    attachment: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("附件操作不可混用。".into());
+        }
+        Ok(Some(op))
+    }
+
     /// A local approval never rides alongside a prompt, adapter selection
     /// or another peer operation. Its id also names a safe recovery file.
     pub fn tool_access(&self) -> Result<Option<&onagents_core::wire::ToolAccessCommand>, String> {

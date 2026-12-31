@@ -426,6 +426,7 @@ impl Host {
             device_naming: true,
             harness_management: true,
             scoped_tools: cfg!(target_os = "macos"),
+            device_attachments: true,
             task_tools: true,
             device_only: true,
         });
@@ -1332,6 +1333,9 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some(op) = request.attachment()? {
+            return self.attachment_request(op, &cmd.command_id).await;
+        }
         if let Some(op) = request.tool_access()? {
             return self.tool_request(op, &cmd.command_id).await;
         }

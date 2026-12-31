@@ -182,6 +182,7 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
             host_inspection: true,
             device_naming: true,
             harness_management: true,
+            device_attachments: true,
             conversations: true,
             ..Default::default()
         })
