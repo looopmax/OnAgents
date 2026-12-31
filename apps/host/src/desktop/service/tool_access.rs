@@ -3,12 +3,13 @@
 mod bookmark;
 mod command;
 mod plan;
+mod scoped;
 mod web;
 
 use super::*;
 use onagents_runtime::Repository;
-use onagents_tools::scoped::workspace;
 use plan::{Output, Plan};
+use scoped::workspace;
 use std::{
     collections::BTreeMap,
     time::{SystemTime, UNIX_EPOCH},

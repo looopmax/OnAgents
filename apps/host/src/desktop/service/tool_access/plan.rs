@@ -1,8 +1,8 @@
+use super::scoped::{ModeOfUse, Selection, IMAGE_MAX, TEXT_MAX};
 use super::{
     command, now, web, AccessKind, AccessPhase, AccessReceipt, Scope, ToolAccessCommand, INVALID,
 };
 use image::{ImageFormat, ImageReader, Limits};
-use onagents_tools::scoped::{ModeOfUse, Selection, IMAGE_MAX, TEXT_MAX};
 use std::{io::Cursor, os::unix::fs::MetadataExt, path::Path};
 use AccessKind::*;
 

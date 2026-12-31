@@ -1,7 +1,7 @@
 //! One consented public HTTPS GET. Never use the account client, proxies,
 //! cookies, redirects, page subresources or a second DNS lookup.
 use super::plan::Output;
-use onagents_tools::scoped::TEXT_MAX;
+use super::scoped::TEXT_MAX;
 use reqwest::{header, redirect, Client, Url};
 use std::{net::IpAddr, time::Duration};
 

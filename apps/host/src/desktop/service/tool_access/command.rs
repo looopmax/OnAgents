@@ -1,7 +1,7 @@
 //! Two fixed executables. No shell, no caller arguments, inherited environment
 //! or access to the original path. A closed pipe cancels the whole process.
+use super::scoped::TEXT_MAX;
 use super::{plan::Output, AccessKind, INVALID};
-use onagents_tools::scoped::TEXT_MAX;
 use std::process::Stdio;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},

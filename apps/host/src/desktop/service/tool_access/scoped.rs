@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The scope is one pinned directory and one immediate child. The host retains
 //! a capability, never a model-supplied path, across the approval boundary.
 use rustix::fs::{mkdirat, openat, renameat_with, Mode, OFlags, RenameFlags, CWD};
