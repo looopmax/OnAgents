@@ -4,7 +4,7 @@
 use onagents_core::{
     wire::{
         ChatSearch, Command, ConversationAction, ConversationCommand, DeviceNameCommand,
-        HostControl, InspectionCommand, LinkFrame, Operation, Reply,
+        HostControl, InspectionCommand, LinkFrame, Operation, Reply, ResumeEdit,
     },
     PROTOCOL_VERSION,
 };
@@ -128,7 +128,34 @@ impl Request {
             ..Default::default()
         };
         match ConversationAction::try_from(op.action).map_err(|_| "未知的会话操作。")? {
+            ConversationAction::UpdateChatResume => {
+                let e = op.resume_edit.as_ref().ok_or("缺少接续操作。")?;
+                let mut local = ResumeEdit {
+                    operation: e.operation.clone(),
+                    ..Default::default()
+                };
+                match e.operation.as_str() {
+                    "drafts" if op.thread.is_empty() => local.allow_drafts = e.allow_drafts,
+                    "select" if !op.thread.is_empty() => {}
+                    "position" if !op.thread.is_empty() => local.message = e.message,
+                    "resolve"
+                        if e.revision.len() <= 4096 && !e.keep.is_empty() && e.keep.len() <= 96 =>
+                    {
+                        local.kind = e.kind.clone();
+                        local.revision = e.revision.clone();
+                        local.keep = e.keep.clone();
+                    }
+                    _ => return Err("无效的接续操作。".into()),
+                }
+                expected.resume_edit = Some(local);
+            }
             ConversationAction::ReadChat => {
+                if op.resume_edit.is_some() {
+                    expected.resume_edit = Some(ResumeEdit {
+                        operation: "preview".into(),
+                        ..Default::default()
+                    })
+                }
                 expected.before = op.before;
                 if op.thread.starts_with("group/") && op.before == 0 {
                     expected.visible_through = op.visible_through;
@@ -231,7 +258,12 @@ impl Request {
                 expected.goal_id.clone_from(&op.goal_id);
                 expected.adjustment.clone_from(&op.adjustment);
             }
-            ConversationAction::SaveDraft => expected.text.clone_from(&op.text),
+            ConversationAction::SaveDraft => {
+                expected.text.clone_from(&op.text);
+                if op.resume_draft_base.as_ref().is_none_or(|s| s.len() <= 96) {
+                    expected.resume_draft_base.clone_from(&op.resume_draft_base);
+                }
+            }
             ConversationAction::StopGoal => {
                 expected.goal_id.clone_from(&op.goal_id);
                 expected.goal_version = op.goal_version;

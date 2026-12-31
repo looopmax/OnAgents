@@ -5,11 +5,12 @@ pub use conversations::device_name::DEVICE_NAME_KIND;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
 pub use conversations::inspection::INSPECTION_KIND;
 pub use conversations::remote::{DispatchItem, IncomingChat, CHAT_KIND};
+pub use conversations::resume::RESUME_KIND;
 pub use conversations::settings::SETTINGS_KIND;
 pub fn account_message(kind: &str) -> bool {
     matches!(
         kind,
-        CHAT_KIND | GROUP_KIND | SETTINGS_KIND | INSPECTION_KIND | DEVICE_NAME_KIND
+        CHAT_KIND | GROUP_KIND | SETTINGS_KIND | INSPECTION_KIND | DEVICE_NAME_KIND | RESUME_KIND
     )
 }
 mod device;

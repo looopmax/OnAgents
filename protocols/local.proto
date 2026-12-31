@@ -588,6 +588,7 @@ message InspectionResult {
 // capabilities are accepted here. Thread ids are stable across name edits.
 enum ConversationAction {
   READ_CHAT = 0;
+  UPDATE_CHAT_RESUME = 180;
   SAVE_AGENT = 1;
   SAVE_GROUP = 2;
   SAVE_DRAFT = 3;
@@ -691,7 +692,27 @@ message ChatPreferences {
   bool hide_badges = 4;
   bool large_text = 5;
 }
+message ResumeEdit {
+  string operation = 1; // drafts, select, position or resolve
+  bool allow_drafts = 2;
+  string kind = 3; // draft, selection, position
+  string revision = 4; // all displayed concurrent versions
+  string keep = 5;
+  uint32 message = 6; // locally displayed anchor, zero means bottom
+}
+message ResumeChoice {string version = 1; string device = 2; string value = 3;}
+message ResumeConflict {string kind = 1; string revision = 2; repeated ResumeChoice choices = 3;}
+message ChatResumeView {
+  bool drafts_enabled = 1;
+  string draft_base = 2;
+  optional uint32 anchor = 3;
+  repeated ResumeConflict conflicts = 4;
+  string selection_version = 5;
+  string state_version = 6;
+}
 message ConversationCommand {
+  ResumeEdit resume_edit = 180;
+  optional string resume_draft_base = 181;
   InferenceRunLimits execution_limits = 100;
   ConversationAction action = 1;
   string owner = 2; // Account namespace, not an authentication credential.
@@ -846,6 +867,7 @@ message ChatSearchResults {
   uint32 before = 2; // Zero at end, even an empty page can have more to scan.
 }
 message ConversationView {
+  ChatResumeView chat_resume = 180;
   bool supports_inference_queue = 101;
   repeated GroupInferenceSlot group_queue = 102;
   repeated InferenceUsageEntry inference_usage = 100; // This authenticated account on this Host.

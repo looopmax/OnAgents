@@ -238,6 +238,10 @@ def main():
                 result = fx.live.disconnected
             elif action == "delivery_recovered":
                 result = fx.live.recovered
+            elif action == "resume_partition":
+                with fx.live.lock:
+                    fx.live.partitioned = bool(request["enabled"])
+                result = True
             elif action == "duplicate_live":
                 fx.live.duplicate_next()
                 result = True

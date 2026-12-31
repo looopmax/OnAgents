@@ -58,6 +58,9 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState status) {
+    if (status == AppLifecycleState.resumed) {
+      unawaited(state.restoreSelection().catchError((Object _) {}));
+    }
     if (status == AppLifecycleState.inactive ||
         status == AppLifecycleState.hidden) {
       unawaited(state.flushDraft());

@@ -346,7 +346,8 @@ Future<void> _exerciseMobileRevisionCap(
 }
 
 Future<void> main(List<String> args) async {
-  final single = args.length == 3 && args[1] == '--one-desktop';
+  final resumeOnly = args.length == 3 && args[1] == '--resume-only';
+  final single = resumeOnly || args.length == 3 && args[1] == '--one-desktop';
   final revisionOnly = args.length == 3 && args[1] == '--revision-only';
   if (!single && !revisionOnly && args.length != 2) {
     throw ArgumentError(
@@ -399,6 +400,10 @@ Future<void> main(List<String> args) async {
     final owners = (config['owners'] as Map).cast<String, String>();
     ConversationClient desktop(String n) =>
         ConversationClient(NativeTransport('', sockets[n]!), owners[n]!);
+    if (resumeOnly) {
+      await _exercisePhoneResume(await login(), desktop('B'), response);
+      return;
+    }
     if (single) {
       await _exercisePhoneDesktop(await login(), desktop('B'), port, response);
       return;

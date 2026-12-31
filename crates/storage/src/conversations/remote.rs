@@ -373,6 +373,7 @@ impl ConversationStore {
                 Ok(true)
             }
             ConversationAction::ReadChat
+            | ConversationAction::UpdateChatResume
             | ConversationAction::SaveDraft
             | ConversationAction::SavePreferences => {
                 if let Some((_, profile)) = peer {
@@ -446,6 +447,7 @@ impl ConversationStore {
                 Err(INVALID.into())
             };
         }
+        resume::before_send(&tx, cmd)?;
         send_turn(&tx, cmd, id, agent)?;
         tx.execute(
             "INSERT INTO chat_receipts VALUES(?,?,?)",
@@ -799,6 +801,7 @@ pub(super) fn send_turn(
             params![owner, thread, now(), text, cmd.target],
         )
         .map_err(db)?;
+        super::resume::clear_sent_draft(conn, cmd, &GroupDirectory::default())?;
         conn.execute(
             "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
             params![owner, thread],

@@ -143,6 +143,19 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::RESUME_KIND {
+            if SessionFile::load(&self.account_path)
+                .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                let dir = self.group_directory()?;
+                self.chats
+                    .as_mut()
+                    .map_err(|e| e.clone())?
+                    .receive_resume(owner, &dir, &from.id, body)?;
+                self.next_chat_check = Instant::now();
+            }
+            return Ok(());
+        }
         if msg.kind == onagents_storage::DEVICE_NAME_KIND {
             if self.stopping()
                 || !SessionFile::load(&self.account_path)
@@ -287,11 +300,19 @@ impl Host {
         };
         let roster = sync.directory();
         let time = clock_seconds() as u32;
+        let resume_bound = roster.ready
+            && SessionFile::load(&self.account_path)
+                .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)));
+        if resume_bound {
+            store.poll_resume(owner, &directory, time)?;
+        }
         let outgoing = store.deliveries(owner, time)?;
         if roster.ready && self.bridge_sync.connected() {
             let links = self.links.as_ref().map_err(Clone::clone)?;
             for item in outgoing {
-                if onagents_storage::account_message(&item.kind) {
+                if onagents_storage::account_message(&item.kind)
+                    && (item.kind != onagents_storage::RESUME_KIND || resume_bound)
+                {
                     self.bridge_sync.deliver(links, owner, &roster, &item)?;
                 }
             }

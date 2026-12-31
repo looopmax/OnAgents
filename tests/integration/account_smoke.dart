@@ -13,6 +13,7 @@ import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
 part 'offline_smoke.dart';
+part 'resume_smoke.dart';
 part 'soak_smoke.dart';
 
 Future<T> until<T>(
@@ -83,6 +84,7 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final resumeOnly = args.length == 2 && args.first == '--resume-only';
   final groupRevisionOnly =
       args.length == 2 && args.first == '--group-revision-only';
   final offline = args.length == 2 && args.first == '--offline';
@@ -113,7 +115,9 @@ Future<void> main(List<String> args) async {
       '-B',
       'account_cluster.py',
       File(
-        offline || soak || groupRevisionOnly ? args.last : args.single,
+        offline || soak || groupRevisionOnly || resumeOnly
+            ? args.last
+            : args.single,
       ).absolute.path,
     ],
     environment: soak
@@ -154,6 +158,10 @@ Future<void> main(List<String> args) async {
       owner ?? owners[n]!,
     );
     final a = client('A'), b = client('B'), c = client('C');
+    if (resumeOnly) {
+      await exerciseResume(a, b, c, control);
+      return;
+    }
     if (groupRevisionOnly) {
       await save(a, '主编');
       await save(b, '审阅');
