@@ -52,14 +52,14 @@ void main() {
       '-nodes',
       '-sha256',
       '-subj',
-      '/CN=127.0.0.1',
+      '/CN=localhost',
       '-keyout',
       key,
       '-out',
       'server.csr',
     ]);
     await File('${tmp.path}/server.ext').writeAsString(
-      'subjectAltName=IP:127.0.0.1\n'
+      'subjectAltName=DNS:localhost\n'
       'extendedKeyUsage=serverAuth\n'
       'basicConstraints=critical,CA:FALSE\n'
       'keyUsage=critical,digitalSignature,keyEncipherment\n',
@@ -82,6 +82,27 @@ void main() {
       '-extfile',
       'server.ext',
     ]);
+    await issue(['verify', '-purpose', 'sslserver', '-CAfile', 'ca.pem', pem]);
+    if (Platform.isMacOS) {
+      // Exercise the native TLS policy without consulting or changing the
+      // login Keychain. This also diagnoses an invalid fixture before WSS.
+      final check = await Process.run('/usr/bin/security', [
+        'verify-cert',
+        '-N',
+        '-L',
+        '-p',
+        'ssl',
+        '-n',
+        'localhost',
+        '-c',
+        pem,
+        '-r',
+        '${tmp.path}/ca.pem',
+      ]);
+      if (check.exitCode != 0) {
+        fail('localhost certificate: ${check.stdout} ${check.stderr}');
+      }
+    }
     final der = await Process.run('openssl', [
       'x509',
       '-in',
@@ -96,7 +117,9 @@ void main() {
       key: key,
       interval: const Duration(milliseconds: 1),
     );
-    url = 'wss://127.0.0.1:${server.port}/demo';
+    // Keep the listener on IPv4 loopback. Use a DNS SAN for the TLS identity
+    // so the same host name reaches the native trust policy on every runner.
+    url = 'wss://localhost:${server.port}/demo';
   });
   tearDownAll(() async {
     await server.close();
@@ -111,6 +134,12 @@ void main() {
     final untrusted = secureLink(url);
     await expectLater(untrusted.connect(), throwsA(isA<HandshakeException>()));
     await untrusted.close();
+    final wrongHost = secureLink(
+      'wss://127.0.0.1:${server.port}/demo',
+      certificate: cert,
+    );
+    await expectLater(wrongHost.connect(), throwsA(isA<HandshakeException>()));
+    await wrongHost.close();
   });
   test(
     'two WSS clients see one decision and can recover a missed delivery',
