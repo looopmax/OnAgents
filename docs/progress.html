@@ -353,10 +353,10 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <details id="rollout">
     <summary><strong>macOS 与 iOS 验收记录</strong><time datetime="2026-12-31">12 月 31 日</time><span class="expand">展开明细</span><span class="collapse">收起明细</span></summary>
     <dl>
-      <div data-check="HOST-15 HOST-16 HOST-17 UX-12"><dt><small>01</small>设备与智能体<i>Mac 与模拟器</i></dt><dd>iPhone 16 Pro 首屏可管理两台 Mac。分别授权后在指定设备创建、改名，撤销后目录清空。Mac 另测同名识别、改绑和重启。</dd></div>
+      <div data-check="HOST-15 HOST-16 HOST-17 UX-12"><dt><small>01</small>设备与智能体<i>Mac 与模拟器</i></dt><dd>iPhone 16 Pro 首屏直达两台 Mac。授权后仅在指定设备创建、改名，撤销后目录清空。手机停止操作只影响本机控制端。Mac 另测改绑、接任和重启。</dd></div>
       <div data-check="ACP-01 ACP-02 ACP-03 ACP-04 ACP-05 ACP-06 ACP-07 ACP-08"><dt><small>02</small>ACP 互通<i>官方 SDK</i></dt><dd>同一个 Host 支持 v1 和 v2 预览版。实测版本协商、资源引用、重复提交、取消与恢复。设备详情按授权显示服务和模型状态。</dd></div>
       <div data-check="AUTH-02 AUTH-03 AUTH-04"><dt><small>03</small>GitHub 登录<i>真实双端待验</i></dt><dd>Mac 曾完成真实登录。iOS 模拟器通过本地身份服务验证 Safari 拒绝、旧回调失效、新授权、自动唤回与退出。仍需同一真实账号分别授权。</dd></div>
-      <div data-check="HOST-11 PLAT-03 NET-12"><dt><small>04</small>发现与重连<i>模拟器</i></dt><dd>两台独立 Mac Host 均能发现控制端。模拟器切入后台超过 52 秒后，原进程恢复，写锁重新取得。同一请求仅收到一条回复。</dd></div>
+      <div data-check="HOST-11 PLAT-03 NET-12 NET-03 NET-05"><dt><small>04</small>发现与重连<i>模拟器</i></dt><dd>禁用测试中继后，iPhone 经 Bonjour 找到指定 Mac，双向核验后收发消息与回执。另测离线 52 秒后恢复，仅收到一条回复。权限重授、Wi-Fi 与蜂窝切换仍需真机。</dd></div>
       <div data-check="GROUP-13"><dt><small>05</small>跨设备私聊<i>模拟器</i></dt><dd>iPhone 完成两轮私聊。第三轮先停止再重发，主动中断连接并结束进程，重启后 8 条记录顺序正确。</dd></div>
       <div data-check="GROUP-14 GROUP-16"><dt><small>06</small>群聊与调度<i>Mac 与模拟器</i></dt><dd>iPhone 建群并点名。两个 Host 验证离线补收、移除后禁发、重新加入不补发离组消息。双向转交后只有一个调度方。</dd></div>
       <div data-check="GROUP-05 GROUP-07 GROUP-08"><dt><small>07</small>并行与暂停<i>移动控制端</i></dt><dd>两个执行端的推理请求确实重叠。定向求助、回复与汇总关联正确。暂停后重复确认费用只恢复一次，迟到结果不会覆盖已完成的步骤。</dd></div>
@@ -366,7 +366,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       <div data-check="MEM-01 MEM-03 MEM-04 MEM-08"><dt><small>11</small>私聊记忆<i>隔离通过</i></dt><dd>记忆需确认后写入。切换账号或成员不能继承选择，删除或修改后不再把旧值带入后续推理。</dd></div>
       <div data-check="MEM-02 UX-05"><dt><small>12</small>本机聊天检索<i>回归通过</i></dt><dd>按设备、发言人、会话和时间筛选已有消息，查看原文时再核对权限。已验证切换账号与撤回。词表匹配可能漏掉陌生表达。</dd></div>
       <div data-check="MODEL-02 MODEL-07"><dt><small>13</small>模型选择<i>六种组合</i></dt><dd>Mac Release 验证默认和固定后端。沙箱 Host 通过临时书签复制并校验 Qwen3，源副本删除后可重启并使用私有模型。GGUF 面板确认另验。</dd></div>
-      <div data-check="HOST-09 UX-04 HOST-04"><dt><small>14</small>窗口与后台<i>硬件休眠待验</i></dt><dd>Mac 重复启动只显示一个窗口。冻结、退出、重开界面后原 Host 只返回一份结果。已测电源通知注册和模拟事件，仍需实测硬件唤醒。</dd></div>
+      <div data-check="HOST-09 UX-04 HOST-04"><dt><small>14</small>窗口与后台<i>硬件休眠待验</i></dt><dd>Mac 重复启动仍为单实例。强停 Qwen 推理进程和隔离 Host，重启后仅一份草稿获验收。已测电源通知注册和模拟事件，仍需实测硬件唤醒。</dd></div>
       <div data-check="BOUND-04 NET-01 NET-02"><dt><small>15</small>离线协作<i>同机回环</i></dt><dd>在禁止外连的沙箱中，两个 Mac Host 通过 QUIC 配对。获批后由本机 Qwen 生成私有草稿，确认分享后对方收到结果。实体局域网和跨公网另验。</dd></div>
       <div data-check="BOUND-01 BOUND-07"><dt><small>16</small>账号服务<i>线上权限待验</i></dt><dd>线上迁移至 0009，协调器为 v4。隔离联测仅记录设备和加密消息传输，未保存任务正文。真实账号的权限与撤销仍需复验。</dd></div>
       <div data-check="SHIP-05 BOUND-06"><dt><small>17</small>工作区迁移<i>恢复通过</i></dt><dd>v5、v6、v7 三代工作区升级到 v8。中断后可重试并从备份恢复，身份、草稿和群成果保留，旧授权失效。</dd></div>
