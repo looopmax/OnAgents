@@ -18,9 +18,9 @@ jobs:
           - target: macos
             runner: xcode-27
           - target: ios
-            runner: xcode-27
+            runner: macos-26
           - target: ios-simulator
-            runner: xcode-27
+            runner: macos-26
           - target: windows
             runner: windows-2025
           - target: linux
@@ -55,8 +55,8 @@ jobs:
           rustup update stable
           rustup default stable
           rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-      - name: Select Xcode 27+ for Apple builds
-        if: runner.os == 'macOS'
+      - name: Select Xcode 27+ for Apple release builds
+        if: matrix.runner == 'xcode-27'
         run: |
           set -euo pipefail
           python3 tool/select_apple_xcode.py --min-major 27 --apply
@@ -94,7 +94,7 @@ jobs:
             grep -Fx "OnAgents/$file" "$RUNNER_TEMP/linux-files"
           done
           sha256sum ./*.tar.gz > SHA256SUMS
-      - name: Build and verify Android preview APKs
+      - name: Build and verify Android arm64-v8a preview APK
         if: matrix.target == 'android'
         env:
           ONAGENTS_ANDROID_PACKAGE: preview
@@ -104,18 +104,18 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
-          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+          rustup target add aarch64-linux-android
           flutter config --jdk-dir="$JAVA_HOME"
           (
             cd apps/client
             flutter pub get --enforce-lockfile
-            flutter build apk --release --split-per-abi --no-pub
+            flutter build apk --release --target-platform android-arm64 --split-per-abi --no-pub
           )
-          ./tool/check_android_apks.sh
+          ./tool/check_android_apks.sh arm64-v8a
           mkdir -p dist/native/android
-          cp apps/client/build/app/outputs/flutter-apk/app-{armeabi-v7a,arm64-v8a,x86_64}-release.apk dist/native/android/
+          cp apps/client/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/native/android/
           cd dist/native/android
-          sha256sum ./*.apk > SHA256SUMS
+          sha256sum app-arm64-v8a-release.apk > SHA256SUMS
       - name: Build and verify Apple or Windows candidate
         if: runner.os != 'Linux'
         run: python tool/package_native.py ${{ matrix.target }}

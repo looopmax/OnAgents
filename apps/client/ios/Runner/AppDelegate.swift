@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import OSLog
 @preconcurrency import UserNotifications
 
 private func workspaceDirectory() throws -> URL {
@@ -23,11 +24,24 @@ private func workspaceDirectory() throws -> URL {
 
 @MainActor
 private final class Suspension {
+  private static let log = Logger(subsystem: "dev.looopmax.onagents", category: "Workspace")
   private var task = UIBackgroundTaskIdentifier.invalid
+  var active: Bool { task != .invalid }
 
   init() {
     task = UIApplication.shared.beginBackgroundTask(withName: "Close workspace") { [weak self] in
+      Self.log.error("Workspace background allowance expired")
       self?.finish()
+    }
+    if !active { Self.log.error("Workspace background allowance unavailable") }
+  }
+
+  func close(_ harness: ForegroundHarness) {
+    let start = ProcessInfo.processInfo.systemUptime
+    harness.leave { [self] in
+      finish()
+      let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+      Self.log.info("Workspace close finished in \(ms, privacy: .public) ms")
     }
   }
 
@@ -75,6 +89,7 @@ final class SceneDelegate: FlutterSceneDelegate {
   private static let harness = ForegroundHarness(systemName: { UIDevice.current.name }) { try workspaceDirectory() }
   private static weak var owner: SceneDelegate?
   private var channel: FlutterMethodChannel?
+  private var suspension: Suspension?
   private var github: GitHubChannel?
   private var notifications: SystemNotificationBridge?
 
@@ -125,11 +140,33 @@ final class SceneDelegate: FlutterSceneDelegate {
     Self.harness.enter()
   }
 
+  // Reserve time before backgrounding, but keep the writer open through
+  // transient interruptions such as the system sign-in confirmation.
+  override func sceneWillResignActive(_ scene: UIScene) {
+    if Self.owner === self && suspension?.active != true { suspension = Suspension() }
+    super.sceneWillResignActive(scene)
+  }
+
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    suspension?.finish()
+    suspension = nil
+    super.sceneDidBecomeActive(scene)
+  }
+
   private func retire() {
-    guard Self.owner === self else { return }
+    let reserved = suspension
+    suspension = nil
+    guard Self.owner === self else {
+      reserved?.finish()
+      return
+    }
     Self.owner = nil
-    let suspension = Suspension()
-    Self.harness.leave { suspension.finish() }
+    // The completion retains its own allowance across a rapid foreground return.
+    if let reserved, reserved.active {
+      reserved.close(Self.harness)
+    } else {
+      Suspension().close(Self.harness)
+    }
   }
 
   override func sceneWillEnterForeground(_ scene: UIScene) {

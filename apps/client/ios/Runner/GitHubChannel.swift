@@ -1,5 +1,5 @@
 import Flutter
-import SafariServices
+import AuthenticationServices
 import Security
 
 struct SessionKeychain {
@@ -50,10 +50,25 @@ struct SessionKeychain {
 }
 
 @MainActor
-final class GitHubChannel: NSObject, SFSafariViewControllerDelegate {
+private final class LoginAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+  let window: UIWindow
+
+  init(_ window: UIWindow) {
+    self.window = window
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    window
+  }
+}
+
+@MainActor
+final class GitHubChannel: NSObject {
   private let channel: FlutterMethodChannel
   private weak var controller: FlutterViewController?
-  private var browser: SFSafariViewController?
+  private var browser: ASWebAuthenticationSession?
+  // The system keeps only a weak reference to its presentation provider.
+  private var anchor: LoginAnchor?
   private let storage = DispatchQueue(label: "dev.looopmax.onagents.login")
   private let session = SessionKeychain(service: "dev.looopmax.onagents.github.v1")
 
@@ -75,26 +90,36 @@ final class GitHubChannel: NSObject, SFSafariViewControllerDelegate {
     switch call.method {
     case "open":
       guard browser == nil, let host = controller, host.presentedViewController == nil,
+        let window = host.viewIfLoaded?.window,
         let raw = call.arguments as? String, let url = GitHubURL.authorization(raw)
       else {
         return result(invalid)
       }
-      // The app stays foreground while the loopback listener receives PKCE.
-      // Safari owns GitHub's UI and cookies. No WebView or URL extraction.
-      let sheet = SFSafariViewController(url: url)
-      sheet.delegate = self
-      sheet.modalPresentationStyle = .fullScreen
-      browser = sheet
-      host.present(sheet, animated: true)
+      // The existing Dart listener validates the fixed HTTP loopback redirect.
+      // Never register a broad "http" scheme or intercept the authorization code.
+      let context = LoginAnchor(window)
+      let login = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) {
+        [weak self, weak context] _, _ in
+        Task { @MainActor in
+          // A previous cancellation can finish after a new login has started.
+          guard let self, let context, self.anchor === context else { return }
+          self.browser = nil
+          self.anchor = nil
+          self.channel.invokeMethod("browserClosed", arguments: nil)
+        }
+      }
+      login.presentationContextProvider = context
+      login.prefersEphemeralWebBrowserSession = false
+      anchor = context
+      browser = login
+      guard login.start() else {
+        closeBrowser()
+        return result(FlutterError(code: "browser", message: nil, details: nil))
+      }
       result(nil)
     case "closeBrowser":
-      if let current = browser {
-        browser = nil
-        current.delegate = nil
-        current.dismiss(animated: true) { result(nil) }
-      } else {
-        result(nil)
-      }
+      closeBrowser()
+      result(nil)
     case "read":
       guard (call.arguments as? String) == "session" else { return result(invalid) }
       credential(result) { try $0.read() }
@@ -131,18 +156,15 @@ final class GitHubChannel: NSObject, SFSafariViewControllerDelegate {
     }
   }
 
-  func detach() {
-    channel.setMethodCallHandler(nil)
-    browser?.delegate = nil
-    browser?.dismiss(animated: false)
+  private func closeBrowser() {
+    let current = browser
     browser = nil
+    anchor = nil
+    current?.cancel()
   }
 
-  nonisolated func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-    Task { @MainActor [weak self] in
-      guard let self = self, controller === self.browser else { return }
-      self.browser = nil
-      self.channel.invokeMethod("browserClosed", arguments: nil)
-    }
+  func detach() {
+    channel.setMethodCallHandler(nil)
+    closeBrowser()
   }
 }

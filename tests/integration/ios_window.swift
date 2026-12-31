@@ -64,6 +64,23 @@ final class Window: XCTestCase {
     print("AX audit completed: sufficientElementDescription, trait, contrast, textClipped")
   }
 
+  func testContinueLogin() throws {
+    // Only approve this disposable simulator's loopback login fixture.
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let prompt = springboard.alerts.firstMatch
+    let alert = prompt.waitForExistence(timeout: 12) ? prompt : app.alerts.firstMatch
+    guard alert.exists else { throw NSError(domain: "No login confirmation", code: 1) }
+    let text = alert.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " ")
+    guard text.localizedCaseInsensitiveContains("OnAgents"), text.contains("127.0.0.1") else {
+      throw NSError(domain: "Not the fixture sign-in alert", code: 2)
+    }
+    let button = alert.buttons.matching(NSPredicate(
+      format: "label IN %@", ["Continue", "继续", "繼續"]
+    )).firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 3))
+    button.tap()
+  }
+
   func testDenyNotifications() throws {
     // This runs only for the fresh simulator created by the peer fixture.
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")

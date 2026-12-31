@@ -103,16 +103,16 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
-| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已在 iPhone 和 iPad 模拟器完成 Xcode 链接、安装、Safari 回跳、钥匙串、应用重启与窗口恢复。正式账号、真机锁屏和签名分发待验证 |
+| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 旧版已在 iPhone 和 iPad 模拟器完成 Xcode 链接、安装、Safari 回跳、钥匙串、应用重启与窗口恢复。正式账号、真机锁屏和签名分发待验证 |
 | 鸿蒙 | ARM64 Rust 库和同一 C 接口 | [OpenHarmony ARM64 HAP](ohos.md) 已链接。单例 UIAbility 经 ArkTS、N-API 收发字节。待商业版 SDK、签名、真机回环登录和系统安全存储验证 |
 
 三端都在工程中注册了生产通道。Android 使用独立服务进程。iOS 与鸿蒙通过各自的原生队列在前台持有 Harness，不承诺 UI 进程被回收后继续在本机执行。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
 
 ### iOS 构建和验收
 
-iOS 使用 `FlutterSceneDelegate`。Apple 90725 规则要求自 2027 年 4 月起上传 App Store Connect 的包必须使用 **iOS 27 SDK（Xcode 27）或更高版本**构建。本工程已具备 Xcode 27 构建要求：UIScene 生命周期已接入（`UIApplicationSceneManifest` + `SceneDelegate`），最低部署版本为 iOS 15.0（Xcode 27 下限也是 iOS 15.0）。CI 的 iOS 构建使用 `xcode-27` runner 标签（对应 macOS 27 镜像，非 `macos-27`），并通过 `tool/select_apple_xcode.py` 避开 RC 版本选择正式版 Xcode 27+，上传前由 `tool/check_apple_sdk.py` 校验归档的 `DTSDKName` 与 `DTXcode`，详见[发布验收](release.md#apple-sdk-最低版本与-90725-门禁)。构建工具的 Flutter 版本需支持 Xcode 27（`3.50.4` 及以上，最低部署目标 15.0；Flutter 3.41 的 13.0 部署目标不兼容 Xcode 27）。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。退到后台只借用系统时间完成关闭，不保持网络常驻。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
+iOS 使用 `FlutterSceneDelegate`。Apple 90725 规则要求自 2027 年 4 月起上传 App Store Connect 的包必须使用 **iOS 27 SDK（Xcode 27）或更高版本**构建。本工程已具备 Xcode 27 构建要求：UIScene 生命周期已接入（`UIApplicationSceneManifest` + `SceneDelegate`），最低部署版本为 iOS 15.0（Xcode 27 下限也是 iOS 15.0）。CI 中 `macos` 发布构建使用 `xcode-27` runner 标签并通过 `tool/select_apple_xcode.py` 选择正式版 Xcode 27+，上传前由 `tool/check_apple_sdk.py` 校验归档的 `DTSDKName` 与 `DTXcode`；预览版 `ios` 真机构建与 `ios-simulator` 模拟器构建在 `macos-26` runner 上执行，详见[发布验收](release.md#apple-sdk-最低版本与-90725-门禁)。构建工具的 Flutter 版本需支持 Xcode 27（`3.50.4` 及以上，最低部署目标 15.0）。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。窗口即将失去活跃状态时预申请短时后台执行时间；系统登录确认等短暂中断不会关闭工作区，重新活跃时结束申请；真正进入后台后，在串行队列中关闭工作区、释放写锁，完成或到期时结束对应的后台任务，不保持网络常驻。可在系统日志中按子系统 `dev.looopmax.onagents` 和类别 `Workspace` 查看申请失败、到期及关闭耗时。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
 
-原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。使用系统 Safari 页面。客户端核验授权结果后关闭授权页，自动回到工作台。关闭页面会同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
+原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。iPhone 和 iPad 通过系统的非临时会话 `ASWebAuthenticationSession` 打开授权页，可复用浏览器中有效的 GitHub 网页登录状态。仅在 GitHub Mobile 中登录无法保证免登录。授权结果仍通过上述回环地址返回。客户端核验授权结果后关闭授权页，自动回到工作台。关闭页面会同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
 
 在 macOS 安装 Xcode 27 或以上（上传 App Store Connect 的最低要求）、Flutter 3.50.4、Rust 1.85 或以上和 `protoc`。默认使用内置的 OnAgents 公开配置。需要切换项目时，可用 `tool/client_config.py` 校验配置，再给 Flutter 传入 `--dart-define-from-file`。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
 
@@ -128,7 +128,7 @@ flutter build ios --release --no-codesign
 
 #### 模拟器与 macOS 联测
 
-先按上面的步骤生成普通模拟器构建，再回到仓库根目录。桌面 Host 依赖 Rust 1.88 或更新版本。下列命令会新建并清理专属模拟器，测试用应用标识为 `dev.looopmax.onagents.uitest`，不会覆盖日常使用的客户端。请留出回环端口 53682，不要同时启动两轮授权测试。
+先按上面的步骤生成普通模拟器构建，再回到仓库根目录。需要 Ruby 的 `xcodeproj` 来运行 XCUITest。测试仅确认隔离模拟器里 OnAgents 对回环站点的登录提示，并用短时测试 Cookie 检查重新授权时的网页状态复用。桌面 Host 依赖 Rust 1.88 或更新版本。下列命令会新建并清理专属模拟器，测试用应用标识为 `dev.looopmax.onagents.uitest`，不会覆盖日常使用的客户端。请留出回环端口 53682，不要同时启动两轮授权测试。
 
 ```sh
 target=$(rustc -vV | awk '/^host:/ {print $2}')
@@ -138,6 +138,12 @@ python3 tool/check_ios_peers.py --upgrade
 ```
 
 使用 `--model` 选择已安装的模拟器机型。带 `--upgrade` 时，工具在独立的 Xcode 构建目录生成两个构建号递增的调试包。检查签名后直接覆盖安装，中间不执行卸载，重新打开应用并核对本机身份、钥匙串、消息和草稿。
+
+#### 系统授权与后台恢复验证
+
+2026-12-31 使用 iPhone 17 模拟器（iOS 27.3）和隔离的 HTTPS 站点验证非临时系统会话。中断后旧回调被拒绝，拒绝授权后的下一次登录带回了本站设置的短时 Cookie。PKCE 兑换、钥匙串恢复和退出后的冷启动均通过。此测试没有访问真实 GitHub 账户。
+
+在远端处理消息时切到系统设置，工作区关闭日志记录 526 毫秒。两把写锁均在后台释放，52 秒后返回保持原进程并重新取得写锁，只收到一次回复。这是一次模拟器观测，不能判定真机上的终止原因。
 
 #### iPhone 设备管理与覆盖升级
 
@@ -177,6 +183,8 @@ python3 tool/check_ios_peers.py --upgrade --model iPad-Pro-11-inch-M4-8GB --nati
 在 iPadOS 26 及以上，应用使用 [UIKit 窗口布局引导](https://developer.apple.com/videos/play/wwdc2025/282/) 按窗口控制钮的实际位置补充顶部安全区。这样小窗导航能收到系统点击，全宽时无需固定留白。
 
 ![iPad 系统窗口内通过点击展开同账号设备导航](screenshots/ios-ipad-navigation.png)
+
+以下联测记录和流程图对应旧版 `SFSafariViewController`，未验证新版系统会话能否复用 GitHub 网页登录状态。
 
 测试连接两个同一测试账号的 macOS Host 和一个独立账号的 Host。系统 Safari 页面、应用回调、Keychain、Flutter 操作、SQLite 和桌面进程是真实执行的。身份提供方、目录、中继和推理在回环地址模拟。用于测试 HTTPS 的临时根证书只装进本次创建的模拟器。
 

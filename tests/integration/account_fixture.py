@@ -436,8 +436,10 @@ class AccountFixture:
             self._safari_access.clear()
             self._safari_counts = {"denied": 0, "issued": 0, "exchanged": 0, "logged_out": 0}
             if interrupt_first:
-                self._safari_counts.update(interrupted=0, rejected_old=0)
+                self._safari_counts.update(interrupted=0, rejected_old=0, reused_cookie=0)
         seen: set[str] = set()
+        # A short-lived marker for the disposable browser only. No account data.
+        marker = "oa_session_probe=" + secrets.token_hex(12)
         delayed_code = secrets.token_urlsafe(32)
         fixture = self
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -451,6 +453,8 @@ class AccountFixture:
                 self.send_response(status)
                 if location is not None:
                     self.send_header("Location", location)
+                    if interrupt_first and "error=access_denied" in location:
+                        self.send_header("Set-Cookie", marker + "; Path=/auth; Max-Age=180; Secure; HttpOnly; SameSite=Lax")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
@@ -485,6 +489,8 @@ class AccountFixture:
                     else:
                         code = secrets.token_urlsafe(32)
                         fixture._safari_codes[code] = challenge
+                        if interrupt_first and marker in self.headers.get("Cookie", "").split("; "):
+                            fixture._safari_counts["reused_cookie"] += 1
                         fixture._safari_counts["issued"] += 1
                         location = query["redirect_to"][0] + "?" + urlencode({"code": code})
                 self._reply(302, location)
