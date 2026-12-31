@@ -205,18 +205,20 @@ impl Host {
         {
             return Err("请先处理此成员或任务正在进行的操作。".into());
         }
-        let grant = if cmd.directory_bookmark.is_empty() {
-            None
+        let (dir, grant) = if cmd.directory_bookmark.is_empty() {
+            (std::borrow::Cow::Borrowed(cmd.directory.as_str()), None)
         } else if cmd.directory.is_empty()
             || cmd.kind() == AccessKind::AccessWeb
             || cmd.directory_bookmark.len() > 16 * 1024
         {
             return Err(INVALID.into());
         } else {
-            Some(bookmark::resolve(&cmd.directory_bookmark, &cmd.directory)?)
+            let dir = bookmark::selection_path(&cmd.directory);
+            let grant = bookmark::resolve(&cmd.directory_bookmark, &dir)?;
+            (dir, Some(grant))
         };
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
-        let (receipt, plan) = Plan::prepare(scope, cmd, id, |dir, name| {
+        let (receipt, plan) = Plan::prepare(scope, cmd, &dir, id, |dir, name| {
             store.check_unreviewed_tool(&scope.key, |old_dir, old_name| {
                 plan::same_file_target(dir, name, old_dir, old_name)
             })

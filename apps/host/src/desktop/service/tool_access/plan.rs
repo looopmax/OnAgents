@@ -140,6 +140,7 @@ impl Plan {
     pub(super) fn prepare(
         scope: &Scope,
         cmd: &ToolAccessCommand,
+        directory: &str,
         id: &str,
         check_mutation: impl FnOnce(&str, &str) -> Result<(), String>,
     ) -> Result<(AccessReceipt, Self), String> {
@@ -169,7 +170,7 @@ impl Plan {
             ..Default::default()
         };
         if kind == AccessWeb {
-            if !cmd.directory.is_empty() {
+            if !directory.is_empty() {
                 return Err(INVALID.into());
             }
             let url = web::validate(&cmd.target)?;
@@ -189,7 +190,7 @@ impl Plan {
             AccessRemove => ModeOfUse::Remove,
             _ => ModeOfUse::Read,
         };
-        let dir = location(scope, &cmd.directory)?;
+        let dir = location(scope, directory)?;
         if mode != ModeOfUse::Read {
             check_mutation(dir, &cmd.target)?;
         }

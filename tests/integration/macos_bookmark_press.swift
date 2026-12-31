@@ -40,7 +40,11 @@ repeat {
   // The native app already checked the exact directory and sheet parent.
   // Apple exposes remote Open panels through AX hit-testing. Query only the
   // bottom action row of the two verified fixture-owned WindowServer IDs.
-  guard let bounds = frame(sheet), frame(parent) != nil else { exit(3) }
+  guard let bounds = frame(sheet), frame(parent) != nil else {
+    // WindowServer can publish the sheet before it finishes appearing.
+    Thread.sleep(forTimeInterval: 0.1)
+    continue
+  }
   for dx in [35, 65, 95, 130] {
     for dy in [18, 30, 40] {
       var hit: AXUIElement?

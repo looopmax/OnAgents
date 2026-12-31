@@ -4,6 +4,16 @@
 use core_foundation::{base::TCFType, data::CFData, url::*};
 const DENIED: &str = "所选目录的访问权限已失效，请通过系统窗口重新选择。";
 
+// NSOpenPanel can return /tmp or /var while the bookmark resolves under
+// /private. Expand only these two system aliases. Never follow a user link
+// or simplify traversal components before the no-follow open.
+pub(super) fn selection_path(path: &str) -> std::borrow::Cow<'_, str> {
+    if matches!(path, "/tmp" | "/var") || path.starts_with("/tmp/") || path.starts_with("/var/") {
+        return format!("/private{path}").into();
+    }
+    path.into()
+}
+
 pub(super) struct Grant(#[cfg(target_os = "macos")] CFURL);
 
 // SAFETY: each grant exclusively owns an immutable CFURL under the create
@@ -72,6 +82,30 @@ pub(super) fn resolve(_: &[u8], _: &str) -> Result<Grant, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_expands_known_system_aliases_at_component_boundaries() {
+        use super::selection_path;
+        for path in [
+            "/tmp",
+            "/tmp/dir",
+            "/var",
+            "/var/folders/abc",
+            "/tmp/../other",
+        ] {
+            assert_eq!(selection_path(path), format!("/private{path}"));
+        }
+        for path in [
+            "/private/tmp/a",
+            "/tmp-files",
+            "/variable",
+            "/Volumes/data/tmp",
+            "tmp/a",
+            "",
+        ] {
+            assert_eq!(selection_path(path), path);
+        }
+    }
+
     #[test]
     fn unrecognized_bookmark_cannot_authorize_a_path() {
         assert!(super::resolve(b"bad", "/private/tmp").is_err());
