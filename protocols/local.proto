@@ -1295,4 +1295,10 @@ message ModelReport {
   bool can_install = 16;
   bool can_stop = 17;
   bool engine = 18;
+  // One execution device, signed-in owner only, newest 512 inference records.
+  bool usage_ready = 19;
+  uint32 recent_calls = 20;
+  uint64 input_tokens = 21;
+  uint64 output_tokens = 22;
+  uint32 missing_usage = 23;
 }

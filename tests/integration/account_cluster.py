@@ -94,6 +94,16 @@ def main():
             if model:
                 destination = homes[name] / ".local/share/onagents"
                 destination.mkdir(parents=True, mode=0o700)
+                if os.environ.get("ONAGENTS_TEST_MODEL_SWITCH") == "1":
+                    # Exercise the Host's real resume, validation and activation
+                    # path without contacting the model registry or editing the input.
+                    partial = destination / "download.partial"
+                    shutil.copyfile(model, partial)
+                    partial.chmod(0o600)
+                    if partial.stat().st_size != 1_107_409_472:
+                        raise ValueError("The test requires the complete bundled GGUF")
+                    configure(name)
+                    continue
                 shutil.copyfile(model, destination / "Qwen3-1.7B-Q4_K_M.gguf")
                 provider = destination / "model-provider.json"
                 provider.write_text(json.dumps({"mode": "local_gguf"}))

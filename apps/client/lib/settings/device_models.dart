@@ -207,6 +207,13 @@ class _DeviceModelsState extends State<_DeviceModels> {
               '模型文件 ${view.received ~/ (1024 * 1024)} / ${view.size ~/ (1024 * 1024)} MiB\nAPI · ${view.apiReady ? "已配置" : "未配置"}\n默认使用${view.apiDefault ? " API" : "本机模型"} · ${view.running ? "推理中" : "空闲"}\n可用内存 ${view.memoryMib} MiB · 可用磁盘 ${view.diskMib} MiB\n本机推理需要 ${view.requiredMemoryMib} MiB 内存',
               style: type(13, height: 1.6),
             ),
+            Text(
+              view.usageReady
+                  ? '本账号在这台设备最近 ${view.recentCalls} 次推理（最多 512 次）\n输入 ${view.inputTokens} · 输出 ${view.outputTokens} token'
+                        '${view.missingUsage > 0 ? " · ${view.missingUsage} 次缺少用量" : ""}'
+                  : '本账号的推理用量暂不可用',
+              style: type(13, height: 1.55),
+            ),
             if (DeviceModels.mutations.contains(view.scope))
               Align(
                 alignment: Alignment.centerLeft,

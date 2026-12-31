@@ -4480,6 +4480,11 @@ const ModelReport$json = {
     {'1': 'can_install', '3': 16, '4': 1, '5': 8, '10': 'canInstall'},
     {'1': 'can_stop', '3': 17, '4': 1, '5': 8, '10': 'canStop'},
     {'1': 'engine', '3': 18, '4': 1, '5': 8, '10': 'engine'},
+    {'1': 'usage_ready', '3': 19, '4': 1, '5': 8, '10': 'usageReady'},
+    {'1': 'recent_calls', '3': 20, '4': 1, '5': 13, '10': 'recentCalls'},
+    {'1': 'input_tokens', '3': 21, '4': 1, '5': 4, '10': 'inputTokens'},
+    {'1': 'output_tokens', '3': 22, '4': 1, '5': 4, '10': 'outputTokens'},
+    {'1': 'missing_usage', '3': 23, '4': 1, '5': 13, '10': 'missingUsage'},
   ],
 };
 
@@ -4496,4 +4501,7 @@ final $typed_data.Uint8List modelReportDescriptor = $convert.base64Decode(
     'c2tNaWISHQoKbWVtb3J5X21pYhgOIAEoDVIJbWVtb3J5TWliEi4KE3JlcXVpcmVkX21lbW9yeV'
     '9taWIYDyABKA1SEXJlcXVpcmVkTWVtb3J5TWliEh8KC2Nhbl9pbnN0YWxsGBAgASgIUgpjYW5J'
     'bnN0YWxsEhkKCGNhbl9zdG9wGBEgASgIUgdjYW5TdG9wEhYKBmVuZ2luZRgSIAEoCFIGZW5naW'
-    '5l');
+    '5lEh8KC3VzYWdlX3JlYWR5GBMgASgIUgp1c2FnZVJlYWR5EiEKDHJlY2VudF9jYWxscxgUIAEo'
+    'DVILcmVjZW50Q2FsbHMSIQoMaW5wdXRfdG9rZW5zGBUgASgEUgtpbnB1dFRva2VucxIjCg1vdX'
+    'RwdXRfdG9rZW5zGBYgASgEUgxvdXRwdXRUb2tlbnMSIwoNbWlzc2luZ191c2FnZRgXIAEoDVIM'
+    'bWlzc2luZ1VzYWdl');

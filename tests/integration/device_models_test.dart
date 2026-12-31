@@ -20,11 +20,16 @@ void main() {
   testWidgets(
     'remote model read, switch and stop over real authenticated Hosts',
     (t) async {
-      final process = await Process.start('python3', [
-        '-B',
-        'account_cluster.py',
-        File(ui.env['OA_TEST_HOST']!).absolute.path,
-      ]);
+      final real = ui.env['ONAGENTS_TEST_GGUF']?.isNotEmpty ?? false;
+      final process = await Process.start(
+        'python3',
+        [
+          '-B',
+          'account_cluster.py',
+          File(ui.env['OA_TEST_HOST']!).absolute.path,
+        ],
+        environment: {'ONAGENTS_TEST_MODEL_SWITCH': '1'},
+      );
       final errors = process.stderr.listen(stderr.add);
       final output = StreamIterator(
         process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
@@ -102,6 +107,8 @@ void main() {
         expect(snapshot.state, ok);
         expect(snapshot.size, greaterThan(1000000000));
         expect(snapshot.apiReady, isTrue);
+        expect(snapshot.usageReady, isTrue);
+        expect(snapshot.recentCalls, 0);
         expect(snapshot.apiDefault, isTrue);
         expect(snapshot.toString(), isNot(contains('http')));
         await show(a, const Size(375, 760));
@@ -115,7 +122,86 @@ void main() {
         stdout.writeln('PASS phone model resource panel');
         await t.pumpWidget(const SizedBox.shrink());
         await t.pumpAndSettle();
-        await control({'action': 'fixture-local-default'});
+        if (real) {
+          expect(snapshot.engine, isTrue);
+          expect(snapshot.stage, InstallStage.MISSING);
+          expect(snapshot.canInstall, isTrue);
+          await grants.perform(
+            allow,
+            scope: ModelAction.MODEL_INSTALL,
+            confirmed: true,
+            previous: await grants.perform(ModelAction.MODEL_ACCESS),
+          );
+          final installation = await remote.perform(read);
+          expect(
+            (await remote.perform(
+              ModelAction.MODEL_INSTALL,
+              previous: installation,
+              confirmed: true,
+            )).state,
+            ModelState.MODEL_APPLIED,
+          );
+          final installed = await until<ModelReport>(
+            'Host validation and activation',
+            () async {
+              final status = await remote.perform(read);
+              return status.installing ? null : status;
+            },
+            seconds: 150,
+          );
+          expect(installed.stage, InstallStage.READY);
+          expect(installed.received, installed.size);
+          expect(installed.scope, ModelAction.MODEL_READ);
+          stdout.writeln(
+            'PASS staged GGUF installed through remote command, verified, test generation complete, Host ready',
+          );
+          expect(snapshot.received, snapshot.size);
+          await grants.perform(
+            allow,
+            scope: ModelAction.MODEL_USE_LOCAL,
+            confirmed: true,
+            previous: await grants.perform(ModelAction.MODEL_ACCESS),
+          );
+          final permission = await remote.perform(read);
+          final result = await remote.perform(
+            ModelAction.MODEL_USE_LOCAL,
+            previous: permission,
+            confirmed: true,
+          );
+          expect(result.state, ModelState.MODEL_APPLIED);
+          expect((await remote.perform(read)).apiDefault, isFalse);
+          final agent = await findAgent(a, '审阅');
+          final thread = 'remote/${agent.id}';
+          await a.send(thread, '请用一句话说明月亮为什么会发光。', id: a.newId());
+          final message = await until<ChatMessage>(
+            'GGUF inference after switching the Host',
+            () async {
+              final history = await a.read(thread);
+              return history.pending == 0 && history.messages.length == 2
+                  ? history.messages.last
+                  : null;
+            },
+            seconds: 150,
+          );
+          expect(message.state, ChatState.POSTED);
+          expect(message.author, thread);
+          expect(message.text.trim(), isNotEmpty);
+          expect(await control({'action': 'inferences'}), 0);
+          final usage = await remote.perform(read);
+          expect(usage.usageReady, isTrue);
+          expect(usage.recentCalls, 1);
+          expect(usage.missingUsage, 0);
+          expect(usage.inputTokens.toInt(), greaterThan(0));
+          expect(usage.outputTokens.toInt(), greaterThan(0));
+          stdout.writeln(
+            'PASS account-only GGUF usage ${usage.inputTokens} input, ${usage.outputTokens} output',
+          );
+          stdout.writeln(
+            'PASS B verified ${snapshot.received} bytes, A selected local GGUF and received ${message.text.trim().runes.length} characters from B, zero API calls',
+          );
+        } else {
+          await control({'action': 'fixture-local-default'});
+        }
         await grants.perform(
           allow,
           scope: use,
@@ -167,7 +253,9 @@ void main() {
           ModelState.MODEL_APPLIED,
         );
         await control({'action': 'release'});
-        expect((await remote.perform(read)).running, isFalse);
+        final afterStop = await remote.perform(read);
+        expect(afterStop.running, isFalse);
+        expect(afterStop.missingUsage, greaterThanOrEqualTo(1));
         await grants.perform(ModelAction.MODEL_REVOKE);
         expect((await remote.perform(read)).state, denied);
         stdout.writeln(

@@ -380,6 +380,12 @@ fn safe(report: &ModelReport) -> bool {
                 && (report.scope() == ModelRead || change(report.scope()))
                 && InstallStage::try_from(report.stage).is_ok()
                 && report.received <= report.size
+                && report.recent_calls <= 512
+                && report.missing_usage <= report.recent_calls
+                && (report.usage_ready
+                    || (report.recent_calls == 0
+                        && report.input_tokens == 0
+                        && report.output_tokens == 0))
                 && (!report.installing || report.size > 0)
         }
         ModelApplied | ModelDenied | ModelFailed | ModelChanged => report == &state(report.state()),
