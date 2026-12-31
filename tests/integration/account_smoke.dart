@@ -15,6 +15,7 @@ import 'inspection_smoke.dart';
 part 'offline_smoke.dart';
 part 'resume_smoke.dart';
 part 'soak_smoke.dart';
+part 'archive_smoke.dart';
 
 Future<T> until<T>(
   String label,
@@ -85,6 +86,7 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
 
 Future<void> main(List<String> args) async {
   final resumeOnly = args.length == 2 && args.first == '--resume-only';
+  final backupOnly = args.length == 2 && args.first == '--archive-only';
   final groupRevisionOnly =
       args.length == 2 && args.first == '--group-revision-only';
   final offline = args.length == 2 && args.first == '--offline';
@@ -115,12 +117,14 @@ Future<void> main(List<String> args) async {
       '-B',
       'account_cluster.py',
       File(
-        offline || soak || groupRevisionOnly || resumeOnly
+        offline || soak || groupRevisionOnly || resumeOnly || backupOnly
             ? args.last
             : args.single,
       ).absolute.path,
     ],
-    environment: soak
+    environment: backupOnly
+        ? {"ONAGENTS_TEST_ARCHIVES": "1", "ONAGENTS_TEST_POSTGREST": "1"}
+        : soak
         ? {
             'ONAGENTS_TEST_SOAK': '1',
             'ONAGENTS_TEST_POSTGREST': '1',
@@ -160,6 +164,10 @@ Future<void> main(List<String> args) async {
     final a = client('A'), b = client('B'), c = client('C');
     if (resumeOnly) {
       await exerciseResume(a, b, c, control);
+      return;
+    }
+    if (backupOnly) {
+      await exerciseArchives(a, b, c, control);
       return;
     }
     if (groupRevisionOnly) {

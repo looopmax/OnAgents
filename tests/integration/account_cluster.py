@@ -10,6 +10,8 @@ import tempfile
 import time
 
 from account_audit import AccountAudit
+import sqlite3
+from contextlib import closing
 from account_fixture import ANON_KEY, AccountFixture
 from inference_fixture import InferenceFixture
 
@@ -31,6 +33,9 @@ def main():
         from postgrest_fixture import PostgrestFixture
         fixture = PostgrestFixture
     audit = AccountAudit()
+    if os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+        for marker in ("合成成果第1版","合成成果第2版","不得导出的私密指令","未发送的私稿", "01"*32, "02"*32):
+            audit.protect("private archive", marker)
     for category, marker in (
         ("agent instructions", "仅供本机使用的指令"),
         ("hidden name", "未公开的名称"),
@@ -131,7 +136,25 @@ def main():
         for line in sys.stdin:
             request = json.loads(line)
             action = request["action"]
-            if action == "controller":
+            if action == "archive_reconnect" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+                # Exercise the live Edge and PostgREST with both original JWTs.
+                result={}
+                for name in ("A","B"):
+                    headers={"Authorization":"Bearer "+sessions[name]["access_token"],"Content-Type":"application/json"}
+                    status, payload=fx.request(fx._edge,"POST","/functions/v1/coordinator",headers,b'{"action":"net.whoami"}')
+                    _, visible=fx.request(fx._rest,"GET","/devices?revoked_at=is.null&select=id",headers,None)
+                    result[name]={"edge":status,"directory":len(visible)}
+                result["reregistration_rejected"]=fx.revocation_observed.wait(8)
+            elif action == "archive_seed" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+                db = homes["A"] / ".local/share/onagents/conversations.sqlite3"
+                with closing(sqlite3.connect(db, timeout=4)) as conn:
+                    for n in [1,2]:
+                        seq = conn.execute("insert into chat_messages(owner,thread,created,author,name,body) values(?,?,?,?,?,?)",
+                          (owners["A"],"group/archive",100+n,"writer","主编",f"合成成果第{n}版")).lastrowid
+                        conn.execute("insert into goal_links values(?,?,?,?,?)",(owners["A"],"group/archive",seq,"artifact",n))
+                    conn.commit()
+                result=True
+            elif action == "controller":
                 owner = "other" if request.get("other") else "shared"
                 profile = fx.sign_in(Path(tmp) / "controller" / owner, owner)
                 if owner == "shared":
@@ -201,8 +224,6 @@ def main():
             elif action == "seed_legacy":
                 result = fx.seed_legacy(request["device"])
             elif action == "completed_phone_turn":
-                from contextlib import closing
-                import sqlite3
                 db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
                 with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
                     result = conn.execute(
@@ -211,8 +232,6 @@ def main():
                         (request["turn"], request["phone"], request["answer"]),
                     ).fetchone()[0]
             elif action == "chat_queue":
-                from contextlib import closing
-                import sqlite3
                 db = homes[request["host"]] / ".local/share/onagents/conversations.sqlite3"
                 with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
                     result = conn.execute("select count(*) from chat_outbox where kind='agent-chat-v1'").fetchone()[0]

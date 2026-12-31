@@ -36,3 +36,16 @@ Future<bool> saveMarkdown(String name, String text) async {
   ).saveTo(location.path);
   return true;
 }
+
+const _archiveType = XTypeGroup(
+  label: 'OnAgents 加密备份',
+  extensions: ['onabackup'],
+);
+
+Future<String?> chooseArchiveDestination() async => (await getSaveLocation(
+  suggestedName: 'OnAgents-${DateTime.now().millisecondsSinceEpoch}.onabackup',
+  acceptedTypeGroups: const [_archiveType],
+))?.path;
+
+Future<String?> chooseArchiveSource() async =>
+    (await openFile(acceptedTypeGroups: const [_archiveType]))?.path;

@@ -5,6 +5,7 @@ import "agent_ui.proto";
 // Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 enum Operation {
   SYNC = 0;
+  ACCOUNT_BACKUP = 220; // Owner-local, never accepted by peers or tools.
   SAVE_MEMBER = 1;
   IMPORT_MODEL = 2;
   DOWNLOAD_MODEL = 3;
@@ -30,7 +31,22 @@ enum Operation {
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
   MANAGE_HARNESSES = 150; // Local IPC. Peers receive only typed, scoped management requests.
 }
+enum ArchiveAction { ARCHIVE_LIST = 0; ARCHIVE_CREATE = 1; ARCHIVE_RESTORE = 2; ARCHIVE_READ = 3; ARCHIVE_ROTATE = 4; }
+message ArchiveControl {
+  ArchiveAction action = 1; string owner = 2; string path = 3; string archive_id = 4;
+  string recovery_code = 5; string new_code = 6; uint32 offset = 7; bool retire_origin = 8;
+}
+message ArchiveEntry {
+  string kind = 1; string thread = 2; string title = 3; string body = 4;
+  string member = 5; uint32 sequence = 6; string goal_id = 7; uint32 version = 8; uint32 created = 9;
+}
+message ArchiveContents { repeated ArchiveEntry entries = 1; }
+message ArchiveResult {
+  string archive_id = 1; repeated ArchiveEntry entries = 2; uint32 total = 3; repeated string restored_ids = 4;
+  string origin_device = 5; bool can_retire_origin = 6;
+}
 message Command {
+  ArchiveControl archive = 220;
   reserved 100; // Existing v3 interoperability fixtures send an unknown varint here.
   InferenceRunLimits execution_limits = 102; // A new local START may wait for capacity.
   InferenceQueueControl queue_control = 101;
@@ -408,6 +424,7 @@ message Model {
 // Supported host integrations, independent of installation or current activity.
 // This guides the UI only. The Harness still checks every command.
 message HostCapabilities {
+  bool account_backup = 220;
   bool inference = 1;
   bool model_management = 2;
   bool nearby_discovery = 3;
@@ -483,6 +500,7 @@ message Snapshot {
   AcpService acp = 19; // Absent on controllers and older Hosts.
 }
 message Reply {
+  ArchiveResult archive = 220;
   uint32 version = 1;
   string error = 2;
   Snapshot snapshot = 3;

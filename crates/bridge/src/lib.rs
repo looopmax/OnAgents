@@ -3,8 +3,9 @@
 #![forbid(unsafe_code)]
 use onagents_core::{
     wire::{
-        ChatSearch, Command, ConversationAction, ConversationCommand, DeviceNameCommand,
-        HostControl, InspectionCommand, LinkFrame, Operation, Reply, ResumeEdit,
+        ArchiveAction, ArchiveControl, ChatSearch, Command, ConversationAction,
+        ConversationCommand, DeviceNameCommand, HostControl, InspectionCommand, LinkFrame,
+        Operation, Reply, ResumeEdit,
     },
     PROTOCOL_VERSION,
 };
@@ -68,6 +69,58 @@ impl Request {
             return Err("设备管理操作不可混用。".into());
         }
         Ok(Some((op, &self.digest)))
+    }
+
+    pub fn archive(&self) -> Result<Option<&ArchiveControl>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::AccountBackup as i32 && cmd.archive.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.archive.as_ref().ok_or("缺少备份操作。")?;
+        let hex =
+            |value: &str, size| value.len() == size && value.bytes().all(|c| c.is_ascii_hexdigit());
+        let code = hex(&op.recovery_code, 64);
+        let file = !op.path.is_empty() && op.archive_id.is_empty();
+        let saved = op.path.is_empty() && hex(&op.archive_id, 32);
+        let edit = !op.new_code.is_empty() || op.retire_origin;
+        let allowed = match op.action() {
+            ArchiveAction::ArchiveList => {
+                op.path.is_empty()
+                    && op.archive_id.is_empty()
+                    && op.recovery_code.is_empty()
+                    && !edit
+                    && op.offset == 0
+            }
+            ArchiveAction::ArchiveCreate | ArchiveAction::ArchiveRestore => {
+                file && code && !edit && op.offset == 0
+            }
+            ArchiveAction::ArchiveRead => saved && code && !edit,
+            ArchiveAction::ArchiveRotate => {
+                saved && code && hex(&op.new_code, 64) && op.offset == 0
+            }
+        };
+        if !allowed
+            || cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || op.owner.is_empty()
+            || op.owner.len() > 64
+            || op.path.len() > 4096
+            || op.archive_id.len() > 32
+            || op.recovery_code.len() > 64
+            || op.new_code.len() > 64
+            || ArchiveAction::try_from(op.action).is_err()
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::AccountBackup as i32,
+                    archive: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的备份操作。".into());
+        }
+        Ok(Some(op))
     }
 
     // Peer display names have a separate route. Reject every mixed command

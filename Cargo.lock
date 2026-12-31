@@ -1766,12 +1766,14 @@ dependencies = [
  "onagents-tools",
  "prost",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

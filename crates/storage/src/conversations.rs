@@ -6,6 +6,7 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+mod archive;
 mod briefs;
 mod citations;
 pub mod device_name;

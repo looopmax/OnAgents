@@ -29,6 +29,7 @@ def apply() -> None:
         if len(matches) != 1:
             raise SystemExit(f"Missing or ambiguous coordinator migration {number}.")
         args.extend(["-f", str(matches[0])])
+    args.extend(["-f", str(MIGRATIONS / "20261231001100_archive_recovery.sql")])
     subprocess.run(args, env=env, check=True)
 
 

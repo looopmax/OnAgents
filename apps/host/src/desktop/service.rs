@@ -1,4 +1,5 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
+mod backup;
 mod chat;
 mod harnesses;
 mod inspection;
@@ -422,6 +423,7 @@ impl Host {
             host_inspection: true,
             device_naming: true,
             harness_management: true,
+            account_backup: true,
             task_tools: true,
             device_only: true,
         });
@@ -1327,6 +1329,9 @@ impl Host {
         let cmd = request.command();
         if let Some((op, digest)) = request.harness()? {
             return self.manage_harnesses(op, &cmd.command_id, digest).await;
+        }
+        if let Some(op) = request.archive()? {
+            return self.account_backup(op).await;
         }
         if cmd.operation() == Operation::InferenceQueue || cmd.queue_control.is_some() {
             return self.control_workspace_queue(request);

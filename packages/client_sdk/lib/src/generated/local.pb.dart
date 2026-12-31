@@ -22,6 +22,451 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 export 'local.pbenum.dart';
 
+class ArchiveControl extends $pb.GeneratedMessage {
+  factory ArchiveControl({
+    ArchiveAction? action,
+    $core.String? owner,
+    $core.String? path,
+    $core.String? archiveId,
+    $core.String? recoveryCode,
+    $core.String? newCode,
+    $core.int? offset,
+    $core.bool? retireOrigin,
+  }) {
+    final result = create();
+    if (action != null) result.action = action;
+    if (owner != null) result.owner = owner;
+    if (path != null) result.path = path;
+    if (archiveId != null) result.archiveId = archiveId;
+    if (recoveryCode != null) result.recoveryCode = recoveryCode;
+    if (newCode != null) result.newCode = newCode;
+    if (offset != null) result.offset = offset;
+    if (retireOrigin != null) result.retireOrigin = retireOrigin;
+    return result;
+  }
+
+  ArchiveControl._();
+
+  factory ArchiveControl.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ArchiveControl.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArchiveControl',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<ArchiveAction>(1, _omitFieldNames ? '' : 'action',
+        enumValues: ArchiveAction.values)
+    ..aOS(2, _omitFieldNames ? '' : 'owner')
+    ..aOS(3, _omitFieldNames ? '' : 'path')
+    ..aOS(4, _omitFieldNames ? '' : 'archiveId')
+    ..aOS(5, _omitFieldNames ? '' : 'recoveryCode')
+    ..aOS(6, _omitFieldNames ? '' : 'newCode')
+    ..aI(7, _omitFieldNames ? '' : 'offset', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(8, _omitFieldNames ? '' : 'retireOrigin')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveControl clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveControl copyWith(void Function(ArchiveControl) updates) =>
+      super.copyWith((message) => updates(message as ArchiveControl))
+          as ArchiveControl;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ArchiveControl create() => ArchiveControl._();
+  @$core.override
+  ArchiveControl createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ArchiveControl getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArchiveControl>(create);
+  static ArchiveControl? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ArchiveAction get action => $_getN(0);
+  @$pb.TagNumber(1)
+  set action(ArchiveAction value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAction() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAction() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get owner => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set owner($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasOwner() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearOwner() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get path => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set path($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPath() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPath() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get archiveId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set archiveId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasArchiveId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearArchiveId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get recoveryCode => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set recoveryCode($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRecoveryCode() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRecoveryCode() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get newCode => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set newCode($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasNewCode() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearNewCode() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get offset => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set offset($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasOffset() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearOffset() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get retireOrigin => $_getBF(7);
+  @$pb.TagNumber(8)
+  set retireOrigin($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasRetireOrigin() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearRetireOrigin() => $_clearField(8);
+}
+
+class ArchiveEntry extends $pb.GeneratedMessage {
+  factory ArchiveEntry({
+    $core.String? kind,
+    $core.String? thread,
+    $core.String? title,
+    $core.String? body,
+    $core.String? member,
+    $core.int? sequence,
+    $core.String? goalId,
+    $core.int? version,
+    $core.int? created,
+  }) {
+    final result = create();
+    if (kind != null) result.kind = kind;
+    if (thread != null) result.thread = thread;
+    if (title != null) result.title = title;
+    if (body != null) result.body = body;
+    if (member != null) result.member = member;
+    if (sequence != null) result.sequence = sequence;
+    if (goalId != null) result.goalId = goalId;
+    if (version != null) result.version = version;
+    if (created != null) result.created = created;
+    return result;
+  }
+
+  ArchiveEntry._();
+
+  factory ArchiveEntry.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ArchiveEntry.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArchiveEntry',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'kind')
+    ..aOS(2, _omitFieldNames ? '' : 'thread')
+    ..aOS(3, _omitFieldNames ? '' : 'title')
+    ..aOS(4, _omitFieldNames ? '' : 'body')
+    ..aOS(5, _omitFieldNames ? '' : 'member')
+    ..aI(6, _omitFieldNames ? '' : 'sequence', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(7, _omitFieldNames ? '' : 'goalId')
+    ..aI(8, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..aI(9, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveEntry clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveEntry copyWith(void Function(ArchiveEntry) updates) =>
+      super.copyWith((message) => updates(message as ArchiveEntry))
+          as ArchiveEntry;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ArchiveEntry create() => ArchiveEntry._();
+  @$core.override
+  ArchiveEntry createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ArchiveEntry getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArchiveEntry>(create);
+  static ArchiveEntry? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get kind => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set kind($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get thread => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set thread($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasThread() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearThread() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get title => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set title($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTitle() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTitle() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get body => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set body($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasBody() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearBody() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get member => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set member($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMember() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMember() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get sequence => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set sequence($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasSequence() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearSequence() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get goalId => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set goalId($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasGoalId() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearGoalId() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get version => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set version($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasVersion() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearVersion() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.int get created => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set created($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasCreated() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearCreated() => $_clearField(9);
+}
+
+class ArchiveContents extends $pb.GeneratedMessage {
+  factory ArchiveContents({
+    $core.Iterable<ArchiveEntry>? entries,
+  }) {
+    final result = create();
+    if (entries != null) result.entries.addAll(entries);
+    return result;
+  }
+
+  ArchiveContents._();
+
+  factory ArchiveContents.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ArchiveContents.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArchiveContents',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..pPM<ArchiveEntry>(1, _omitFieldNames ? '' : 'entries',
+        subBuilder: ArchiveEntry.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveContents clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveContents copyWith(void Function(ArchiveContents) updates) =>
+      super.copyWith((message) => updates(message as ArchiveContents))
+          as ArchiveContents;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ArchiveContents create() => ArchiveContents._();
+  @$core.override
+  ArchiveContents createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ArchiveContents getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArchiveContents>(create);
+  static ArchiveContents? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<ArchiveEntry> get entries => $_getList(0);
+}
+
+class ArchiveResult extends $pb.GeneratedMessage {
+  factory ArchiveResult({
+    $core.String? archiveId,
+    $core.Iterable<ArchiveEntry>? entries,
+    $core.int? total,
+    $core.Iterable<$core.String>? restoredIds,
+    $core.String? originDevice,
+    $core.bool? canRetireOrigin,
+  }) {
+    final result = create();
+    if (archiveId != null) result.archiveId = archiveId;
+    if (entries != null) result.entries.addAll(entries);
+    if (total != null) result.total = total;
+    if (restoredIds != null) result.restoredIds.addAll(restoredIds);
+    if (originDevice != null) result.originDevice = originDevice;
+    if (canRetireOrigin != null) result.canRetireOrigin = canRetireOrigin;
+    return result;
+  }
+
+  ArchiveResult._();
+
+  factory ArchiveResult.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ArchiveResult.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ArchiveResult',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'archiveId')
+    ..pPM<ArchiveEntry>(2, _omitFieldNames ? '' : 'entries',
+        subBuilder: ArchiveEntry.create)
+    ..aI(3, _omitFieldNames ? '' : 'total', fieldType: $pb.PbFieldType.OU3)
+    ..pPS(4, _omitFieldNames ? '' : 'restoredIds')
+    ..aOS(5, _omitFieldNames ? '' : 'originDevice')
+    ..aOB(6, _omitFieldNames ? '' : 'canRetireOrigin')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveResult clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ArchiveResult copyWith(void Function(ArchiveResult) updates) =>
+      super.copyWith((message) => updates(message as ArchiveResult))
+          as ArchiveResult;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ArchiveResult create() => ArchiveResult._();
+  @$core.override
+  ArchiveResult createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ArchiveResult getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ArchiveResult>(create);
+  static ArchiveResult? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get archiveId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set archiveId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasArchiveId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearArchiveId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<ArchiveEntry> get entries => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.int get total => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set total($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTotal() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTotal() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<$core.String> get restoredIds => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $core.String get originDevice => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set originDevice($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOriginDevice() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOriginDevice() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get canRetireOrigin => $_getBF(5);
+  @$pb.TagNumber(6)
+  set canRetireOrigin($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCanRetireOrigin() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCanRetireOrigin() => $_clearField(6);
+}
+
 class Command extends $pb.GeneratedMessage {
   factory Command({
     $core.int? version,
@@ -50,6 +495,7 @@ class Command extends $pb.GeneratedMessage {
     InferenceQueueControl? queueControl,
     InferenceRunLimits? executionLimits,
     HarnessCommand? harness,
+    ArchiveControl? archive,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -78,6 +524,7 @@ class Command extends $pb.GeneratedMessage {
     if (queueControl != null) result.queueControl = queueControl;
     if (executionLimits != null) result.executionLimits = executionLimits;
     if (harness != null) result.harness = harness;
+    if (archive != null) result.archive = archive;
     return result;
   }
 
@@ -134,6 +581,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: InferenceRunLimits.create)
     ..aOM<HarnessCommand>(150, _omitFieldNames ? '' : 'harness',
         subBuilder: HarnessCommand.create)
+    ..aOM<ArchiveControl>(220, _omitFieldNames ? '' : 'archive',
+        subBuilder: ArchiveControl.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -405,6 +854,17 @@ class Command extends $pb.GeneratedMessage {
   void clearHarness() => $_clearField(150);
   @$pb.TagNumber(150)
   HarnessCommand ensureHarness() => $_ensure(25);
+
+  @$pb.TagNumber(220)
+  ArchiveControl get archive => $_getN(26);
+  @$pb.TagNumber(220)
+  set archive(ArchiveControl value) => $_setField(220, value);
+  @$pb.TagNumber(220)
+  $core.bool hasArchive() => $_has(26);
+  @$pb.TagNumber(220)
+  void clearArchive() => $_clearField(220);
+  @$pb.TagNumber(220)
+  ArchiveControl ensureArchive() => $_ensure(26);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3521,6 +3981,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? deviceOnly,
     $core.bool? deviceNaming,
     $core.bool? harnessManagement,
+    $core.bool? accountBackup,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3533,6 +3994,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
     if (deviceNaming != null) result.deviceNaming = deviceNaming;
     if (harnessManagement != null) result.harnessManagement = harnessManagement;
+    if (accountBackup != null) result.accountBackup = accountBackup;
     return result;
   }
 
@@ -3560,6 +4022,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(8, _omitFieldNames ? '' : 'deviceOnly')
     ..aOB(9, _omitFieldNames ? '' : 'deviceNaming')
     ..aOB(150, _omitFieldNames ? '' : 'harnessManagement')
+    ..aOB(220, _omitFieldNames ? '' : 'accountBackup')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3670,6 +4133,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasHarnessManagement() => $_has(9);
   @$pb.TagNumber(150)
   void clearHarnessManagement() => $_clearField(150);
+
+  @$pb.TagNumber(220)
+  $core.bool get accountBackup => $_getBF(10);
+  @$pb.TagNumber(220)
+  set accountBackup($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(220)
+  $core.bool hasAccountBackup() => $_has(10);
+  @$pb.TagNumber(220)
+  void clearAccountBackup() => $_clearField(220);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -4563,6 +5035,7 @@ class Reply extends $pb.GeneratedMessage {
     InspectionResult? inspection,
     DeviceNameResult? deviceName,
     HarnessDirectory? harness,
+    ArchiveResult? archive,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -4574,6 +5047,7 @@ class Reply extends $pb.GeneratedMessage {
     if (inspection != null) result.inspection = inspection;
     if (deviceName != null) result.deviceName = deviceName;
     if (harness != null) result.harness = harness;
+    if (archive != null) result.archive = archive;
     return result;
   }
 
@@ -4606,6 +5080,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: DeviceNameResult.create)
     ..aOM<HarnessDirectory>(150, _omitFieldNames ? '' : 'harness',
         subBuilder: HarnessDirectory.create)
+    ..aOM<ArchiveResult>(220, _omitFieldNames ? '' : 'archive',
+        subBuilder: ArchiveResult.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4718,6 +5194,17 @@ class Reply extends $pb.GeneratedMessage {
   void clearHarness() => $_clearField(150);
   @$pb.TagNumber(150)
   HarnessDirectory ensureHarness() => $_ensure(8);
+
+  @$pb.TagNumber(220)
+  ArchiveResult get archive => $_getN(9);
+  @$pb.TagNumber(220)
+  set archive(ArchiveResult value) => $_setField(220, value);
+  @$pb.TagNumber(220)
+  $core.bool hasArchive() => $_has(9);
+  @$pb.TagNumber(220)
+  void clearArchive() => $_clearField(220);
+  @$pb.TagNumber(220)
+  ArchiveResult ensureArchive() => $_ensure(9);
 }
 
 class DeviceNameCommand extends $pb.GeneratedMessage {
