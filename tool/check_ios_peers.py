@@ -230,7 +230,8 @@ def window_driver(root, device, *, log_name="ipad-window.log"):
 
     def gesture(case):
         with log.open("a") as output:
-            run(*command, "test-without-building", f"-only-testing:Window/Window/{case}",
+            run(*command, "test-without-building", "-collect-test-diagnostics", "never",
+                f"-only-testing:Window/Window/{case}",
                 cwd=folder, stdout=output, stderr=subprocess.STDOUT, timeout=95)
 
     return gesture
@@ -238,7 +239,7 @@ def window_driver(root, device, *, log_name="ipad-window.log"):
 
 def exercise(device, root, host, previous=None, *, tablet=False, native_windows=False,
              remote_models=False, deny_notifications=False, attachments=False):
-    automation = window_driver(root, device) if native_windows or deny_notifications else None
+    automation = window_driver(root, device)
     gesture = automation if native_windows else None
 
     def install(app):
@@ -264,6 +265,14 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
         config = request("safari", cert=str(root / "tls.pem"), key=str(root / "tls.key"),
                          interrupt_first=True)
         require(config["owner"] == peers["owners"]["A"], "account fixture mismatch")
+        def continue_login(counter):
+            # iOS may reuse a previous confirmation. Do not tap unrelated UI.
+            for _ in range(12):
+                if request("safari_status")[counter]:
+                    return
+                time.sleep(0.25)
+            automation("testContinueLogin")
+
         expected = {
             "interrupt": ["authorizing"],
             "fresh": ["stale-callback", "denied", "directory", "private"],
@@ -322,6 +331,8 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             (documents / "fixture.json").write_text(json.dumps(dict(config, phase=phase)))
             launch = sim("launch", "--terminate-running-process", device, BUNDLE)
             pid = int(launch.rsplit(":", 1)[1])
+            if phase == "fresh":
+                continue_login("rejected_old")
 
             def await_state(state):
                 timeout = time.monotonic() + 18
@@ -356,6 +367,7 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                     seen.append(stage)
                     require(seen == checkpoints[:len(seen)], "unexpected device checkpoint")
                     if stage == "authorizing":
+                        continue_login("interrupted")
                         while not request("safari_status")["interrupted"]:
                             require(time.monotonic() < limit, "Safari did not open")
                             time.sleep(0.3)
@@ -490,6 +502,8 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                     if stage == "manager-revoked":
                         print("PASS  iOS management directory cleared on revocation")
                     (documents / f"ack-{stage}").touch()
+                    if stage in ("stale-callback", "denied"):
+                        continue_login("denied" if stage == "stale-callback" else "issued")
             except Exception:
                 print("Fixture counts", request("safari_status"), flush=True)
                 screenshot("failure")
@@ -506,7 +520,7 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
         print("PASS  both desktop accounts renewed after phone logout and host restart")
         counts = request("safari_status")
         require(counts == dict(interrupted=1, rejected_old=1, denied=1, issued=1,
-                               exchanged=1, logged_out=1),
+                               exchanged=1, logged_out=1, reused_cookie=1),
                 f"unexpected Safari flow: {counts}")
         audit = request("account_audit")
         # The directory observes only device publications and opaque live frames.
@@ -514,7 +528,7 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
         require(not audit["violations"] and audit["frames"] > 0 and audit["rows"] == 0
                 and set(audit["observed"]) == {"device", "sealed live frame"},
                 f"unexpected account activity: {audit}")
-        print("PASS  Safari termination, old callback rejection, denial, fresh PKCE, Keychain restore/logout, DM, draft, mention, "
+        print("PASS  System browser cookie reuse, termination, old callback rejection, denial, fresh PKCE, Keychain restore/logout, DM, draft, mention, "
               "goal, revision, acceptance, ACP v1/v2, both names after restart. Loopback fixtures.", counts, audit)
 
 
