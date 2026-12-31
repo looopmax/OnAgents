@@ -12,6 +12,12 @@ class AcpDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (controller) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text('这台设备仅用于控制，未提供 ACP 服务。', style: type(13, color: subtle)),
+      );
+    }
     final info = service;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -24,7 +30,7 @@ class AcpDetails extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('ACP 服务', style: type(14, weight: FontWeight.w600)),
-              if (!controller && info != null)
+              if (info != null)
                 Text(
                   info.modelReady ? '默认模型已配置' : '默认模型未就绪',
                   style: type(13, color: info.modelReady ? teal : subtle),
@@ -32,11 +38,8 @@ class AcpDetails extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 5),
-          if (controller || info == null)
-            Text(
-              controller ? '这台设备仅用于控制，未提供 ACP 服务。' : '暂未获取 ACP 服务信息。',
-              style: type(13, color: subtle),
-            )
+          if (info == null)
+            Text('暂未获取 ACP 服务信息。', style: type(13, color: subtle))
           else ...[
             Text(
               '${info.title} · ${info.version}',

@@ -625,129 +625,156 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
         ];
       case SettingsSection.devices:
+        final controller =
+            session.view?.capabilities.deviceOnly == true &&
+            !session.supportsInference;
+        final system = [
+          if (device?.platform.isNotEmpty == true) device!.platform,
+          if (device?.architecture.isNotEmpty == true) device!.architecture,
+        ].join(' · ');
         return [
-          SettingsBlock('这台设备', [
-            SettingsRow(
-              '设备名称',
-              '用于在设备列表中识别本机',
-              value: state.device,
-              action: session.online ? () => widget.devices(context) : null,
-            ),
-            SettingsRow(
-              '系统',
-              device?.architecture ?? '',
-              value: device?.platform ?? '未知',
-            ),
-            SettingsRow(
-              '本机 Harness',
-              manage && session.supportsInference
-                  ? '${state.book.harnessCount == 0 ? 1 : state.book.harnessCount} 个服务 · ${state.book.agents.length} 个智能体'
-                  : session.embedded
-                  ? '随应用进入前台，独立进程运行'
-                  : '关闭窗口后服务仍可运行',
-              key: const ValueKey('local-harnesses'),
-              action: manage && session.supportsInference
-                  ? () => showHarnessManager(context, state)
-                  : null,
-              value: state.localStatus,
-              valueColor: session.online ? teal : amber,
-            ),
-            AcpDetails(
-              service: session.online && session.view?.hasAcp() == true
-                  ? session.view!.acp
-                  : null,
-              controller:
-                  session.view?.capabilities.deviceOnly == true &&
-                  !session.supportsInference,
-            ),
-          ]),
-          SettingsBlock('已关联设备', [
-            if (state.hasDirectory)
+          SettingsBlock(
+            '这台设备',
+            [
               SettingsRow(
-                '同账号设备目录',
-                state.directoryPaused
-                    ? '正在重连。本机对话和草稿仍可用，恢复后需手动发送。'
-                    : '使用同一 GitHub 账号登录后，设备和开放的智能体会自动出现。',
-                value: !state.online
-                    ? '未连接'
-                    : state.directoryReady
-                    ? '已同步'
-                    : state.directoryPaused
-                    ? '重连中'
-                    : '同步中',
-                valueColor: state.directoryReady ? teal : amber,
-              ),
-            if (devices.isEmpty &&
-                (!state.hasDirectory || state.directoryReady))
-              const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
-            for (final other in devices)
-              SettingsRow(
-                other.name,
-                manage && other.account != null
-                    ? '${other.platform} · ${other.agents.length} 个智能体'
-                    : other.details,
-                key: ValueKey('settings-host-${other.id}'),
-                control:
-                    other.account != null &&
-                        (manage || canNameDevice(state, other.account!))
-                    ? Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            other.status,
-                            style: type(
-                              14,
-                              color: other.busy
-                                  ? amber
-                                  : other.online
-                                  ? teal
-                                  : subtle,
-                            ),
-                          ),
-                          if (manage)
-                            IconButton(
-                              key: ValueKey('manage-host-${other.id}'),
-                              tooltip: 'Harness 与智能体',
-                              onPressed: () => showHarnessManager(
-                                context,
-                                state,
-                                other.account!,
-                              ),
-                              icon: const Icon(LucideIcons.serverCog, size: 17),
-                            ),
-                          if (canNameDevice(state, other.account!))
-                            IconButton(
-                              tooltip: '修改设备名称',
-                              onPressed: () => editDeviceName(
-                                context,
-                                state,
-                                other.account!,
-                              ),
-                              icon: const Icon(LucideIcons.pencil, size: 16),
-                            ),
-                        ],
-                      )
+                state.device,
+                system,
+                compact: true,
+                key: const ValueKey('local-device'),
+                action: session.online && session.view?.hasDevice() == true
+                    ? () => widget.devices(context)
                     : null,
-                value: other.status,
-                action:
-                    session.online &&
-                        session.view?.capabilities.hostInspection == true &&
-                        other.account != null
-                    ? () => showHostStatus(context, state, other.account!)
+              ),
+              if (!controller)
+                SettingsRow(
+                  '本机 Harness',
+                  manage && session.supportsInference
+                      ? '${state.book.harnessCount == 0 ? 1 : state.book.harnessCount} 个服务 · ${state.book.agents.length} 个智能体'
+                      : session.embedded
+                      ? '随应用进入前台，独立进程运行'
+                      : '关闭窗口后服务仍可运行',
+                  compact: true,
+                  key: const ValueKey('local-harnesses'),
+                  action: manage && session.supportsInference
+                      ? () => showHarnessManager(context, state)
+                      : null,
+                  value: state.localStatus,
+                  valueColor: session.online ? teal : amber,
+                ),
+              AcpDetails(
+                service: session.online && session.view?.hasAcp() == true
+                    ? session.view!.acp
                     : null,
-                valueColor: other.busy
-                    ? amber
-                    : other.online
-                    ? teal
-                    : subtle,
+                controller: controller,
               ),
-            if (!session.embedded)
-              SettingsRow(
-                '管理设备',
-                '管理直连配对、暂停或撤销直连',
-                action: session.online ? () => widget.devices(context) : null,
-              ),
-          ]),
+            ],
+            action: controller
+                ? Text(
+                    state.localStatus,
+                    style: type(13, color: session.online ? teal : amber),
+                  )
+                : null,
+          ),
+          SettingsBlock(
+            '已关联设备',
+            [
+              if (state.directoryPaused)
+                const SettingsRow(
+                  '正在重连',
+                  '本机对话和草稿仍可用，恢复后需手动发送。',
+                  compact: true,
+                ),
+              if (devices.isEmpty &&
+                  (!state.hasDirectory || state.directoryReady))
+                const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
+              for (final other in devices)
+                SettingsRow(
+                  other.name,
+                  manage && other.account != null
+                      ? [
+                          if (other.platform.isNotEmpty) other.platform,
+                          '${other.agents.length} 个智能体',
+                        ].join(' · ')
+                      : other.details,
+                  compact: true,
+                  key: ValueKey('settings-host-${other.id}'),
+                  control:
+                      other.account != null &&
+                          (manage || canNameDevice(state, other.account!))
+                      ? Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              other.status,
+                              style: type(
+                                14,
+                                color: other.busy
+                                    ? amber
+                                    : other.online
+                                    ? teal
+                                    : subtle,
+                              ),
+                            ),
+                            if (manage)
+                              IconButton(
+                                key: ValueKey('manage-host-${other.id}'),
+                                tooltip: 'Harness 与智能体',
+                                onPressed: () => showHarnessManager(
+                                  context,
+                                  state,
+                                  other.account!,
+                                ),
+                                icon: const Icon(
+                                  LucideIcons.serverCog,
+                                  size: 17,
+                                ),
+                              ),
+                            if (canNameDevice(state, other.account!))
+                              IconButton(
+                                tooltip: '修改设备名称',
+                                onPressed: () => editDeviceName(
+                                  context,
+                                  state,
+                                  other.account!,
+                                ),
+                                icon: const Icon(LucideIcons.pencil, size: 16),
+                              ),
+                          ],
+                        )
+                      : null,
+                  value: other.status,
+                  action:
+                      session.online &&
+                          session.view?.capabilities.hostInspection == true &&
+                          other.account != null
+                      ? () => showHostStatus(context, state, other.account!)
+                      : null,
+                  valueColor: other.busy
+                      ? amber
+                      : other.online
+                      ? teal
+                      : subtle,
+                ),
+              if (!session.embedded)
+                SettingsRow(
+                  '管理设备',
+                  '管理直连配对、暂停或撤销直连',
+                  action: session.online ? () => widget.devices(context) : null,
+                ),
+            ],
+            action: state.hasDirectory
+                ? Text(
+                    !state.online
+                        ? '未连接'
+                        : state.directoryReady
+                        ? '已同步'
+                        : state.directoryPaused
+                        ? '重连中'
+                        : '同步中',
+                    style: type(13, color: state.directoryReady ? teal : amber),
+                  )
+                : null,
+          ),
           SettingsBlock('服务操作', [
             if (session.online)
               SettingsRow(

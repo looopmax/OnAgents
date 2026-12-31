@@ -46,8 +46,10 @@ class SettingsRow extends StatelessWidget {
     this.icon,
     this.control,
     this.valueColor,
+    this.compact = false,
   });
   final String title, caption;
+  final bool compact;
   final String? value;
   final Color? valueColor;
   final VoidCallback? action;
@@ -88,12 +90,18 @@ class SettingsRow extends StatelessWidget {
     return InkWell(
       onTap: action,
       borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        constraints: compact ? const BoxConstraints(minHeight: 44) : null,
+        padding: EdgeInsets.symmetric(vertical: compact ? 7 : 12),
         child: LayoutBuilder(
           builder: (context, limits) {
+            final inline =
+                compact &&
+                limits.maxWidth >= 292 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 17;
             final stack =
-                limits.maxWidth < 380 &&
+                !inline &&
+                (limits.maxWidth < 380 || compact && limits.maxWidth < 480) &&
                 (value != null || control != null && control is! Switch);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -109,10 +117,10 @@ class SettingsRow extends StatelessWidget {
                 ),
                 if (!stack &&
                     (control != null || action != null || value != null)) ...[
-                  const SizedBox(width: 18),
+                  SizedBox(width: compact ? 8 : 18),
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: limits.maxWidth * .44,
+                      maxWidth: limits.maxWidth * (inline ? .48 : .44),
                     ),
                     child: trailing,
                   ),

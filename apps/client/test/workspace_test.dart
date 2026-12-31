@@ -1023,6 +1023,70 @@ void main() {
   final query = find.byKey(const ValueKey('query-host-status'));
   final shareStatus = find.byKey(const ValueKey('share-host-status'));
 
+  testWidgets('手机首屏展示两台设备的管理与改名入口，窄屏保留操作', (t) async {
+    final link = _withRemoteEditor();
+    link.snapshot.device = DeviceProfile(
+      name: '随身手机',
+      platform: 'iOS',
+      architecture: 'aarch64',
+    );
+    link.snapshot.capabilities
+      ..inference = false
+      ..accountLink = true
+      ..harnessManagement = true
+      ..deviceNaming = true
+      ..hostInspection = true;
+    final first = 'a' * 64;
+    final second = 'b' * 64;
+    link.directory.localDeviceId = 'phone';
+    link.directory.devices.first
+      ..hostId = first
+      ..name = '书房 Mac'
+      ..platform = 'macOS';
+    link.directory.devices.add(
+      AccountDevice(
+        id: 'laptop',
+        hostId: second,
+        name: '工作室 Mac',
+        platform: 'macOS',
+        online: true,
+      ),
+    );
+    await _start(t, link, size: const Size(390, 780));
+    await _tap(t, find.byTooltip('打开导航'));
+    await _tap(t, _settings);
+    await _tap(t, find.text('设备与 Harness').first);
+    expect(find.text('随身手机'), findsOneWidget);
+    expect(find.text('iOS · aarch64'), findsOneWidget);
+    expect(find.text('已同步'), findsOneWidget);
+    expect(find.textContaining('仅用于控制'), findsOneWidget);
+    expect(find.byKey(const ValueKey('local-harnesses')), findsNothing);
+    for (final id in [first, second]) {
+      final row = find.byKey(ValueKey('settings-host-$id'));
+      final manage = find.byKey(ValueKey('manage-host-$id'));
+      final rename = find.descendant(
+        of: row,
+        matching: find.byTooltip('修改设备名称'),
+      );
+      expect(manage.hitTestable(), findsOneWidget);
+      expect(rename.hitTestable(), findsOneWidget);
+      expect(t.getCenter(manage).dy, t.getCenter(rename).dy);
+      expect(t.getSize(row).height, lessThan(86));
+      expect(t.getSize(manage).shortestSide, greaterThanOrEqualTo(44));
+    }
+    t.view.physicalSize = const Size(320, 568);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(ValueKey('manage-host-$second')));
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('manage-host-$second')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(link.inspections, isEmpty);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
   Future<void> openStatus(
     WidgetTester t,
     _ChatLink link, {
