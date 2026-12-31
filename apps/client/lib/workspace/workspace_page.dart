@@ -371,8 +371,11 @@ class _WorkspacePageState extends State<WorkspacePage>
     return LayoutBuilder(
       builder: (context, limits) {
         final compact = limits.maxWidth < 570;
+        final scaledHeader = 48 * MediaQuery.textScalerOf(context).scale(1) + 8;
         return Container(
-          height: phone ? 66 : 76,
+          height: (phone ? 60.0 : 68.0) > scaledHeader
+              ? (phone ? 60.0 : 68.0)
+              : scaledHeader,
           padding: EdgeInsets.symmetric(horizontal: phone ? 7 : 22),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: line)),

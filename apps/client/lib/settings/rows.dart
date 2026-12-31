@@ -9,13 +9,13 @@ class SettingsBlock extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 33),
+    padding: const EdgeInsets.only(top: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 13),
+            padding: const EdgeInsets.only(bottom: 9),
             child: Row(
               children: [
                 Expanded(
@@ -60,7 +60,7 @@ class SettingsRow extends StatelessWidget {
       children: [
         Text(title, style: type(15, weight: FontWeight.w600)),
         if (caption.isNotEmpty) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(caption, style: type(13, color: subtle, height: 1.6)),
         ],
       ],
@@ -89,7 +89,7 @@ class SettingsRow extends StatelessWidget {
       onTap: action,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: LayoutBuilder(
           builder: (context, limits) {
             final stack =

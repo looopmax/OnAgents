@@ -238,7 +238,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 padding,
                                 16,
                                 padding,
-                                20,
+                                16,
                               ),
                               itemCount: rows.length + 1,
                               itemBuilder: (context, i) {
@@ -281,7 +281,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                         if (showDate)
                                           Padding(
                                             padding: const EdgeInsets.only(
-                                              bottom: 18,
+                                              bottom: 12,
                                             ),
                                             child: Text(
                                               DateUtils.isSameDay(
@@ -343,7 +343,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     padding,
                     4,
                     padding,
-                    tight ? 6 : 23,
+                    tight ? 6 : 16,
                   ),
                   child: _composer(compact, tight),
                 ),
@@ -361,24 +361,24 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     final group = state.group;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (a != null)
-              Avatar(a.member.avatar, size: 73)
+              Avatar(a.member.avatar, size: 64)
             else if (remote != null)
-              Avatar(remote.avatar, size: 73)
+              Avatar(remote.avatar, size: 64)
             else if (group != null)
               AvatarStack([
                 for (final id in group.agentIds.take(3))
                   state.findAgent(id)?.member.avatar ?? 0,
               ], size: 52),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               a?.member.name ?? remote?.name ?? group?.name ?? '',
               textAlign: TextAlign.center,
-              style: type(22, weight: FontWeight.w700),
+              style: type(20, weight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
             Text(
@@ -437,7 +437,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
         ? m.avatar
         : author?.member.avatar ?? m.avatar;
     return Padding(
-      padding: EdgeInsets.only(bottom: state.prefs.compact ? 12 : 23),
+      padding: EdgeInsets.only(bottom: state.prefs.compact ? 10 : 18),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
