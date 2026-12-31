@@ -23,6 +23,7 @@ pub(super) struct Program {
     pub args: Vec<String>,
     pub libraries: Vec<PathBuf>,
     pub electron: bool,
+    pub private_server: bool,
     pub backend: Option<(&'static str, PathBuf, bool)>,
 }
 fn executable(p: &Path) -> bool {
@@ -54,6 +55,7 @@ fn direct(p: PathBuf, args: &[&str]) -> Option<Program> {
         args: args.iter().map(|s| s.to_string()).collect(),
         libraries: vec![],
         electron: false,
+        private_server: false,
         backend: None,
     })
 }
@@ -115,7 +117,9 @@ pub(super) fn find(id: &str) -> Option<Program> {
             ]
             .into_iter()
             .find(|p| executable(p))?;
-            direct(exe, &["acp"])
+            let mut p = direct(exe, &["acp"])?;
+            p.private_server = id == "opencode";
+            Some(p)
         }
         "commandcode" => {
             let lib = home.join(".bun/install/global/node_modules/command-code");
@@ -240,7 +244,11 @@ pub(super) fn spawn(
 (allow signal (target self))
 "#,
     );
-    if network {
+    if p.private_server {
+        // OpenCode 2.7 launches its own "serve --stdio --port 0" process.
+        // Kernel rules forbid listening outside localhost (even for real turns).
+        policy.push_str("(allow network-bind network-inbound (local ip \"localhost:*\"))\n(allow network-outbound (remote ip \"localhost:*\"))\n");
+    } else if network {
         policy.push_str("(allow network-outbound (remote tcp))\n");
     }
     if let Some((_, path, script)) = &p.backend {
@@ -285,6 +293,18 @@ pub(super) fn spawn(
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .process_group(0);
+    if p.private_server {
+        use std::io::Read;
+        let mut random = [0u8; 32];
+        fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut random))
+            .map_err(|_| "无法保护本机私有服务。")?;
+        let secret = random
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        cmd.env("OPENCODE_SERVER_PASSWORD", secret);
+    }
     if let Some((var, path, script)) = &p.backend {
         cmd.env(var, path);
         if *script {

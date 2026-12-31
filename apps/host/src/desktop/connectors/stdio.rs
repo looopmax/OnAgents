@@ -66,6 +66,11 @@ impl Drop for Link {
     }
 }
 impl Link {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(super) fn pid(&self) -> u32 {
+        self.child.id().expect("active ACP child")
+    }
+
     pub async fn open(p: &launch::Program, version: u8, network: bool) -> Result<Self, String> {
         let dir = tempfile::Builder::new()
             .prefix("onagents-acp-")

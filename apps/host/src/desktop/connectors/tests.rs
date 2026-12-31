@@ -37,6 +37,7 @@ fn fixture(version: &str) -> (tempfile::TempDir, tempfile::TempDir, launch::Prog
         ],
         libraries: vec![code.path().canonicalize().unwrap(), toolchain],
         electron: false,
+        private_server: false,
         backend: None,
     };
     (code, secret, program)
@@ -131,4 +132,67 @@ async fn installed_programs_initialize_without_a_user_workspace() {
         successes > 0,
         "No installed ACP program completed initialize"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires the local OpenCode CLI; checks only initialize and anonymous API status"]
+async fn installed_opencode_uses_a_private_loopback_listener() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::{SocketAddr, TcpStream},
+    };
+    let p = launch::find("opencode").expect("OpenCode installed");
+    let link = stdio::Link::open(&p, 1, false).await.unwrap();
+    let pid = link.pid().to_string();
+    let children = Command::new("/usr/bin/pgrep")
+        .args(["-P", &pid])
+        .output()
+        .unwrap();
+    let pids = std::iter::once(pid.as_str())
+        .chain(
+            std::str::from_utf8(&children.stdout)
+                .unwrap()
+                .split_whitespace(),
+        )
+        .collect::<Vec<_>>()
+        .join(",");
+    let report = Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-a", "-p", &pids, "-iTCP", "-sTCP:LISTEN", "-Fn"])
+        .output()
+        .unwrap();
+    let sockets = std::str::from_utf8(&report.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.strip_prefix('n'))
+        .map(|s| {
+            s.parse::<SocketAddr>()
+                .expect("listener must have an explicit binding")
+        })
+        .collect::<Vec<_>>();
+    assert!(!sockets.is_empty());
+    for addr in &sockets {
+        assert!(addr.ip().is_loopback());
+        let mut stream = TcpStream::connect_timeout(addr, Duration::from_secs(2)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        stream
+            .write_all(b"HEAD /api HTTP/1.0\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut status = String::new();
+        BufReader::new(stream).read_line(&mut status).unwrap();
+        assert!(status.starts_with("HTTP/1.1 401") || status.starts_with("HTTP/1.0 401"));
+    }
+    drop(link);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while sockets
+            .iter()
+            .any(|addr| TcpStream::connect_timeout(addr, Duration::from_millis(75)).is_ok())
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("standalone listener survived connection shutdown");
+    println!("OpenCode ACP v1 initialized; all listeners loopback, API returned 401 anonymously, child listener closed after drop");
 }
