@@ -30,7 +30,8 @@ enum Operation {
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
 }
 message Command {
-  InferenceRunLimits execution_limits = 100; // A new local START may wait for capacity.
+  reserved 100; // Existing v3 interoperability fixtures send an unknown varint here.
+  InferenceRunLimits execution_limits = 102; // A new local START may wait for capacity.
   InferenceQueueControl queue_control = 101;
   uint32 version = 1;
   string command_id = 2;

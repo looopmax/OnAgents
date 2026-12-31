@@ -47,8 +47,8 @@ class Command extends $pb.GeneratedMessage {
     TaskTools? tools,
     $core.String? expectedRecipient,
     DeviceNameCommand? deviceName,
-    InferenceRunLimits? executionLimits,
     InferenceQueueControl? queueControl,
+    InferenceRunLimits? executionLimits,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -74,8 +74,8 @@ class Command extends $pb.GeneratedMessage {
     if (tools != null) result.tools = tools;
     if (expectedRecipient != null) result.expectedRecipient = expectedRecipient;
     if (deviceName != null) result.deviceName = deviceName;
-    if (executionLimits != null) result.executionLimits = executionLimits;
     if (queueControl != null) result.queueControl = queueControl;
+    if (executionLimits != null) result.executionLimits = executionLimits;
     return result;
   }
 
@@ -126,10 +126,10 @@ class Command extends $pb.GeneratedMessage {
     ..aOS(22, _omitFieldNames ? '' : 'expectedRecipient')
     ..aOM<DeviceNameCommand>(23, _omitFieldNames ? '' : 'deviceName',
         subBuilder: DeviceNameCommand.create)
-    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
-        subBuilder: InferenceRunLimits.create)
     ..aOM<InferenceQueueControl>(101, _omitFieldNames ? '' : 'queueControl',
         subBuilder: InferenceQueueControl.create)
+    ..aOM<InferenceRunLimits>(102, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -369,27 +369,27 @@ class Command extends $pb.GeneratedMessage {
   @$pb.TagNumber(23)
   DeviceNameCommand ensureDeviceName() => $_ensure(22);
 
-  @$pb.TagNumber(100)
-  InferenceRunLimits get executionLimits => $_getN(23);
-  @$pb.TagNumber(100)
-  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
-  @$pb.TagNumber(100)
-  $core.bool hasExecutionLimits() => $_has(23);
-  @$pb.TagNumber(100)
-  void clearExecutionLimits() => $_clearField(100);
-  @$pb.TagNumber(100)
-  InferenceRunLimits ensureExecutionLimits() => $_ensure(23);
-
   @$pb.TagNumber(101)
-  InferenceQueueControl get queueControl => $_getN(24);
+  InferenceQueueControl get queueControl => $_getN(23);
   @$pb.TagNumber(101)
   set queueControl(InferenceQueueControl value) => $_setField(101, value);
   @$pb.TagNumber(101)
-  $core.bool hasQueueControl() => $_has(24);
+  $core.bool hasQueueControl() => $_has(23);
   @$pb.TagNumber(101)
   void clearQueueControl() => $_clearField(101);
   @$pb.TagNumber(101)
-  InferenceQueueControl ensureQueueControl() => $_ensure(24);
+  InferenceQueueControl ensureQueueControl() => $_ensure(23);
+
+  @$pb.TagNumber(102)
+  InferenceRunLimits get executionLimits => $_getN(24);
+  @$pb.TagNumber(102)
+  set executionLimits(InferenceRunLimits value) => $_setField(102, value);
+  @$pb.TagNumber(102)
+  $core.bool hasExecutionLimits() => $_has(24);
+  @$pb.TagNumber(102)
+  void clearExecutionLimits() => $_clearField(102);
+  @$pb.TagNumber(102)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(24);
 }
 
 class HostControl extends $pb.GeneratedMessage {

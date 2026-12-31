@@ -614,7 +614,7 @@ const Command$json = {
   '2': [
     {
       '1': 'execution_limits',
-      '3': 100,
+      '3': 102,
       '4': 1,
       '5': 11,
       '6': '.onagents.local.v3.InferenceRunLimits',
@@ -734,11 +734,14 @@ const Command$json = {
       '10': 'deviceName'
     },
   ],
+  '9': [
+    {'1': 100, '2': 101},
+  ],
 };
 
 /// Descriptor for `Command`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
-    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZCABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
+    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZiABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
     '5JbmZlcmVuY2VSdW5MaW1pdHNSD2V4ZWN1dGlvbkxpbWl0cxJNCg1xdWV1ZV9jb250cm9sGGUg'
     'ASgLMigub25hZ2VudHMubG9jYWwudjMuSW5mZXJlbmNlUXVldWVDb250cm9sUgxxdWV1ZUNvbn'
     'Ryb2wSGAoHdmVyc2lvbhgBIAEoDVIHdmVyc2lvbhIdCgpjb21tYW5kX2lkGAIgASgJUgljb21t'
@@ -759,7 +762,7 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'Y3Rpb24SMgoFdG9vbHMYFSABKAsyHC5vbmFnZW50cy5sb2NhbC52My5UYXNrVG9vbHNSBXRvb2'
     'xzEi0KEmV4cGVjdGVkX3JlY2lwaWVudBgWIAEoCVIRZXhwZWN0ZWRSZWNpcGllbnQSRQoLZGV2'
     'aWNlX25hbWUYFyABKAsyJC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VOYW1lQ29tbWFuZFIKZG'
-    'V2aWNlTmFtZQ==');
+    'V2aWNlTmFtZUoECGQQZQ==');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
