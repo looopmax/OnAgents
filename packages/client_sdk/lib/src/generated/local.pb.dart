@@ -50,6 +50,7 @@ class Command extends $pb.GeneratedMessage {
     InferenceQueueControl? queueControl,
     InferenceRunLimits? executionLimits,
     HarnessCommand? harness,
+    ToolAccessCommand? toolAccess,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -78,6 +79,7 @@ class Command extends $pb.GeneratedMessage {
     if (queueControl != null) result.queueControl = queueControl;
     if (executionLimits != null) result.executionLimits = executionLimits;
     if (harness != null) result.harness = harness;
+    if (toolAccess != null) result.toolAccess = toolAccess;
     return result;
   }
 
@@ -134,6 +136,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: InferenceRunLimits.create)
     ..aOM<HarnessCommand>(150, _omitFieldNames ? '' : 'harness',
         subBuilder: HarnessCommand.create)
+    ..aOM<ToolAccessCommand>(260, _omitFieldNames ? '' : 'toolAccess',
+        subBuilder: ToolAccessCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -405,6 +409,17 @@ class Command extends $pb.GeneratedMessage {
   void clearHarness() => $_clearField(150);
   @$pb.TagNumber(150)
   HarnessCommand ensureHarness() => $_ensure(25);
+
+  @$pb.TagNumber(260)
+  ToolAccessCommand get toolAccess => $_getN(26);
+  @$pb.TagNumber(260)
+  set toolAccess(ToolAccessCommand value) => $_setField(260, value);
+  @$pb.TagNumber(260)
+  $core.bool hasToolAccess() => $_has(26);
+  @$pb.TagNumber(260)
+  void clearToolAccess() => $_clearField(260);
+  @$pb.TagNumber(260)
+  ToolAccessCommand ensureToolAccess() => $_ensure(26);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3521,6 +3536,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? deviceOnly,
     $core.bool? deviceNaming,
     $core.bool? harnessManagement,
+    $core.bool? scopedTools,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -3533,6 +3549,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
     if (deviceNaming != null) result.deviceNaming = deviceNaming;
     if (harnessManagement != null) result.harnessManagement = harnessManagement;
+    if (scopedTools != null) result.scopedTools = scopedTools;
     return result;
   }
 
@@ -3560,6 +3577,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(8, _omitFieldNames ? '' : 'deviceOnly')
     ..aOB(9, _omitFieldNames ? '' : 'deviceNaming')
     ..aOB(150, _omitFieldNames ? '' : 'harnessManagement')
+    ..aOB(260, _omitFieldNames ? '' : 'scopedTools')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3670,6 +3688,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasHarnessManagement() => $_has(9);
   @$pb.TagNumber(150)
   void clearHarnessManagement() => $_clearField(150);
+
+  @$pb.TagNumber(260)
+  $core.bool get scopedTools => $_getBF(10);
+  @$pb.TagNumber(260)
+  set scopedTools($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(260)
+  $core.bool hasScopedTools() => $_has(10);
+  @$pb.TagNumber(260)
+  void clearScopedTools() => $_clearField(260);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -4563,6 +4590,7 @@ class Reply extends $pb.GeneratedMessage {
     InspectionResult? inspection,
     DeviceNameResult? deviceName,
     HarnessDirectory? harness,
+    ToolAccessReply? toolAccess,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -4574,6 +4602,7 @@ class Reply extends $pb.GeneratedMessage {
     if (inspection != null) result.inspection = inspection;
     if (deviceName != null) result.deviceName = deviceName;
     if (harness != null) result.harness = harness;
+    if (toolAccess != null) result.toolAccess = toolAccess;
     return result;
   }
 
@@ -4606,6 +4635,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: DeviceNameResult.create)
     ..aOM<HarnessDirectory>(150, _omitFieldNames ? '' : 'harness',
         subBuilder: HarnessDirectory.create)
+    ..aOM<ToolAccessReply>(260, _omitFieldNames ? '' : 'toolAccess',
+        subBuilder: ToolAccessReply.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4718,6 +4749,543 @@ class Reply extends $pb.GeneratedMessage {
   void clearHarness() => $_clearField(150);
   @$pb.TagNumber(150)
   HarnessDirectory ensureHarness() => $_ensure(8);
+
+  @$pb.TagNumber(260)
+  ToolAccessReply get toolAccess => $_getN(9);
+  @$pb.TagNumber(260)
+  set toolAccess(ToolAccessReply value) => $_setField(260, value);
+  @$pb.TagNumber(260)
+  $core.bool hasToolAccess() => $_has(9);
+  @$pb.TagNumber(260)
+  void clearToolAccess() => $_clearField(260);
+  @$pb.TagNumber(260)
+  ToolAccessReply ensureToolAccess() => $_ensure(9);
+}
+
+class ToolAccessCommand extends $pb.GeneratedMessage {
+  factory ToolAccessCommand({
+    $core.String? owner,
+    $core.String? agentId,
+    $core.int? taskId,
+    $core.int? revision,
+    AccessAction? action,
+    $core.String? receipt,
+    AccessKind? kind,
+    $core.String? directory,
+    $core.String? target,
+    $core.String? text,
+    $core.int? seconds,
+  }) {
+    final result = create();
+    if (owner != null) result.owner = owner;
+    if (agentId != null) result.agentId = agentId;
+    if (taskId != null) result.taskId = taskId;
+    if (revision != null) result.revision = revision;
+    if (action != null) result.action = action;
+    if (receipt != null) result.receipt = receipt;
+    if (kind != null) result.kind = kind;
+    if (directory != null) result.directory = directory;
+    if (target != null) result.target = target;
+    if (text != null) result.text = text;
+    if (seconds != null) result.seconds = seconds;
+    return result;
+  }
+
+  ToolAccessCommand._();
+
+  factory ToolAccessCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ToolAccessCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ToolAccessCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'owner')
+    ..aOS(2, _omitFieldNames ? '' : 'agentId')
+    ..aI(3, _omitFieldNames ? '' : 'taskId', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aE<AccessAction>(5, _omitFieldNames ? '' : 'action',
+        enumValues: AccessAction.values)
+    ..aOS(6, _omitFieldNames ? '' : 'receipt')
+    ..aE<AccessKind>(7, _omitFieldNames ? '' : 'kind',
+        enumValues: AccessKind.values)
+    ..aOS(8, _omitFieldNames ? '' : 'directory')
+    ..aOS(9, _omitFieldNames ? '' : 'target')
+    ..aOS(10, _omitFieldNames ? '' : 'text')
+    ..aI(11, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolAccessCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolAccessCommand copyWith(void Function(ToolAccessCommand) updates) =>
+      super.copyWith((message) => updates(message as ToolAccessCommand))
+          as ToolAccessCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ToolAccessCommand create() => ToolAccessCommand._();
+  @$core.override
+  ToolAccessCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ToolAccessCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ToolAccessCommand>(create);
+  static ToolAccessCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get owner => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set owner($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOwner() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOwner() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get agentId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set agentId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAgentId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAgentId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get taskId => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set taskId($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTaskId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTaskId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get revision => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set revision($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRevision() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRevision() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  AccessAction get action => $_getN(4);
+  @$pb.TagNumber(5)
+  set action(AccessAction value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAction() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAction() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get receipt => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set receipt($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasReceipt() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearReceipt() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  AccessKind get kind => $_getN(6);
+  @$pb.TagNumber(7)
+  set kind(AccessKind value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasKind() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearKind() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get directory => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set directory($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasDirectory() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearDirectory() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get target => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set target($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTarget() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTarget() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get text => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set text($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasText() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearText() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get seconds => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set seconds($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasSeconds() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearSeconds() => $_clearField(11);
+}
+
+class AccessReceipt extends $pb.GeneratedMessage {
+  factory AccessReceipt({
+    $core.String? id,
+    AccessKind? kind,
+    AccessPhase? phase,
+    $core.int? created,
+    $core.int? expires,
+    $core.String? actor,
+    $core.String? target,
+    $core.String? location,
+    $core.String? impact,
+    $core.String? recipient,
+    $core.int? bytes,
+    $core.int? seconds,
+    $core.int? timeoutSeconds,
+    $core.String? command,
+    $core.String? recovery,
+    $core.String? issue,
+    $core.int? revision,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (kind != null) result.kind = kind;
+    if (phase != null) result.phase = phase;
+    if (created != null) result.created = created;
+    if (expires != null) result.expires = expires;
+    if (actor != null) result.actor = actor;
+    if (target != null) result.target = target;
+    if (location != null) result.location = location;
+    if (impact != null) result.impact = impact;
+    if (recipient != null) result.recipient = recipient;
+    if (bytes != null) result.bytes = bytes;
+    if (seconds != null) result.seconds = seconds;
+    if (timeoutSeconds != null) result.timeoutSeconds = timeoutSeconds;
+    if (command != null) result.command = command;
+    if (recovery != null) result.recovery = recovery;
+    if (issue != null) result.issue = issue;
+    if (revision != null) result.revision = revision;
+    return result;
+  }
+
+  AccessReceipt._();
+
+  factory AccessReceipt.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AccessReceipt.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AccessReceipt',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aE<AccessKind>(2, _omitFieldNames ? '' : 'kind',
+        enumValues: AccessKind.values)
+    ..aE<AccessPhase>(3, _omitFieldNames ? '' : 'phase',
+        enumValues: AccessPhase.values)
+    ..aI(4, _omitFieldNames ? '' : 'created', fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'expires', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(6, _omitFieldNames ? '' : 'actor')
+    ..aOS(7, _omitFieldNames ? '' : 'target')
+    ..aOS(8, _omitFieldNames ? '' : 'location')
+    ..aOS(9, _omitFieldNames ? '' : 'impact')
+    ..aOS(10, _omitFieldNames ? '' : 'recipient')
+    ..aI(11, _omitFieldNames ? '' : 'bytes', fieldType: $pb.PbFieldType.OU3)
+    ..aI(12, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..aI(13, _omitFieldNames ? '' : 'timeoutSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOS(14, _omitFieldNames ? '' : 'command')
+    ..aOS(15, _omitFieldNames ? '' : 'recovery')
+    ..aOS(16, _omitFieldNames ? '' : 'issue')
+    ..aI(17, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccessReceipt clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AccessReceipt copyWith(void Function(AccessReceipt) updates) =>
+      super.copyWith((message) => updates(message as AccessReceipt))
+          as AccessReceipt;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AccessReceipt create() => AccessReceipt._();
+  @$core.override
+  AccessReceipt createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AccessReceipt getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AccessReceipt>(create);
+  static AccessReceipt? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  AccessKind get kind => $_getN(1);
+  @$pb.TagNumber(2)
+  set kind(AccessKind value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  AccessPhase get phase => $_getN(2);
+  @$pb.TagNumber(3)
+  set phase(AccessPhase value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPhase() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPhase() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get created => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set created($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCreated() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCreated() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get expires => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set expires($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasExpires() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearExpires() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get actor => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set actor($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasActor() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearActor() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get target => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set target($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTarget() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTarget() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get location => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set location($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasLocation() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearLocation() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get impact => $_getSZ(8);
+  @$pb.TagNumber(9)
+  set impact($core.String value) => $_setString(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasImpact() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearImpact() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get recipient => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set recipient($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasRecipient() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearRecipient() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get bytes => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set bytes($core.int value) => $_setUnsignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasBytes() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearBytes() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.int get seconds => $_getIZ(11);
+  @$pb.TagNumber(12)
+  set seconds($core.int value) => $_setUnsignedInt32(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasSeconds() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearSeconds() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  $core.int get timeoutSeconds => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set timeoutSeconds($core.int value) => $_setUnsignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasTimeoutSeconds() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearTimeoutSeconds() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  $core.String get command => $_getSZ(13);
+  @$pb.TagNumber(14)
+  set command($core.String value) => $_setString(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasCommand() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearCommand() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $core.String get recovery => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set recovery($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasRecovery() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearRecovery() => $_clearField(15);
+
+  @$pb.TagNumber(16)
+  $core.String get issue => $_getSZ(15);
+  @$pb.TagNumber(16)
+  set issue($core.String value) => $_setString(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasIssue() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearIssue() => $_clearField(16);
+
+  @$pb.TagNumber(17)
+  $core.int get revision => $_getIZ(16);
+  @$pb.TagNumber(17)
+  set revision($core.int value) => $_setUnsignedInt32(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasRevision() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearRevision() => $_clearField(17);
+}
+
+class ToolAccessReply extends $pb.GeneratedMessage {
+  factory ToolAccessReply({
+    $core.String? workspace,
+    $core.Iterable<AccessReceipt>? items,
+    $core.String? receipt,
+    $core.String? mediaType,
+    $core.List<$core.int>? content,
+  }) {
+    final result = create();
+    if (workspace != null) result.workspace = workspace;
+    if (items != null) result.items.addAll(items);
+    if (receipt != null) result.receipt = receipt;
+    if (mediaType != null) result.mediaType = mediaType;
+    if (content != null) result.content = content;
+    return result;
+  }
+
+  ToolAccessReply._();
+
+  factory ToolAccessReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ToolAccessReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ToolAccessReply',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'workspace')
+    ..pPM<AccessReceipt>(2, _omitFieldNames ? '' : 'items',
+        subBuilder: AccessReceipt.create)
+    ..aOS(3, _omitFieldNames ? '' : 'receipt')
+    ..aOS(4, _omitFieldNames ? '' : 'mediaType')
+    ..a<$core.List<$core.int>>(
+        5, _omitFieldNames ? '' : 'content', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolAccessReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ToolAccessReply copyWith(void Function(ToolAccessReply) updates) =>
+      super.copyWith((message) => updates(message as ToolAccessReply))
+          as ToolAccessReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ToolAccessReply create() => ToolAccessReply._();
+  @$core.override
+  ToolAccessReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ToolAccessReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ToolAccessReply>(create);
+  static ToolAccessReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get workspace => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set workspace($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasWorkspace() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearWorkspace() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<AccessReceipt> get items => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get receipt => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set receipt($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReceipt() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReceipt() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get mediaType => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set mediaType($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMediaType() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMediaType() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.List<$core.int> get content => $_getN(4);
+  @$pb.TagNumber(5)
+  set content($core.List<$core.int> value) => $_setBytes(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasContent() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearContent() => $_clearField(5);
 }
 
 class DeviceNameCommand extends $pb.GeneratedMessage {
