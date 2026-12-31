@@ -444,6 +444,7 @@
           <h1>macOS 与 iOS 开发实况</h1>
           <p class="lede" id="focus">正在读取本机进度…</p>
           <div class="evidence" role="group" aria-label="实测截图">
+            <a href="/progress.html#stage-1">设备与智能体管理</a>
             <a href="/progress.html#stage-6">iPhone 与 iPad 实测</a>
             <a href="/progress.html#stage-4">Qwen 群任务与验收</a>
             <a href="/progress.html#stage-3">离线与恢复</a>
@@ -549,6 +550,10 @@
                   下载中: "run",
                   修复中: "hold",
                   待验证: "wait",
+                  部分验证: "wait",
+                  本机通过: "wait",
+                  复测中: "run",
+                  集成回归中: "run",
                   待开发: "idle",
                   待授权: "wait",
                   待联测: "wait",
@@ -673,7 +678,7 @@
           rows("checks", s.checks || []);
           rows("teams", s.teams || []);
           el("wave").textContent =
-            (s.checks || []).filter((x) => x[1] === "已通过").length +
+            (s.checks || []).filter(([, state]) => ["已通过", "实测通过"].includes(state)).length +
             " / " +
             (s.checks || []).length +
             " 已通过";
@@ -692,7 +697,7 @@
               "已完成 " + done,
               "待验证 " + verify,
               "待办 " + (total - done - verify - hold),
-              "受阻 " + hold,
+              "暂缓 " + hold,
             ].map((x) => make("span", x)),
           );
           el("updated").textContent = "更新于 " + timestamp(s.updated);

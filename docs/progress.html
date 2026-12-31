@@ -57,7 +57,7 @@ svg.icon,nav svg{height:18px;width:18px;fill:none;stroke:currentColor;stroke-wid
 #versions li:first-child small{color:var(--teal)}
 #versions .icon{color:var(--sub);width:16px}
 
-.hero{position:relative;isolation:isolate;overflow:hidden;margin:32px 0 38px;background:var(--tint);border-radius:19px;padding:29px 34px 31px}
+.hero{position:relative;isolation:isolate;overflow:hidden;margin:24px 0 18px;background:var(--tint);border-radius:19px;padding:29px 34px 31px}
 .hero .landscape{position:absolute;right:0;top:0;height:100%;width:min(46%,435px);z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 23%)}
 .kicker{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--teal);font-weight:600;margin-bottom:10px}
 .kicker time{font-size:13px;color:var(--sub);font-weight:400;border-left:1px solid #b8cdc1;padding-left:12px;line-height:1.25}
@@ -256,20 +256,31 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   body{font-size:13px}
   ol,.intro{font-size:13px}
 }
-#rollout{margin:0 0 32px}
-#rollout header,#rollout dt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-#rollout header{justify-content:space-between;margin:0 0 12px}
-#rollout h2{font-size:19px;margin:0}
-#rollout time,#rollout small{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
-#rollout dl{border-block:1px solid var(--rule)}
-#rollout dl div{display:grid;grid-template-columns:minmax(248px,28%) 1fr;gap:14px;align-items:baseline;padding:12px 0}
-#rollout dl div+div{border-top:1px solid #edf0ee}
+.distribution{display:flex;overflow:hidden;gap:0;max-width:min(100%,425px);height:6px;border-radius:3px;margin-top:11px;background:#d9e1d8}
+.distribution i{width:0;background:var(--segment)}
+[data-filter="state-done"],[data-slice="done"]{--segment:var(--teal)}
+[data-filter="state-open"],[data-slice="open"]{--segment:#5b789a}
+[data-filter="state-verify"],[data-slice="verify"]{--segment:#bd6927}
+[data-filter="state-hold"],[data-slice="hold"]{--segment:#8b8989}
+.totals a::before{content:"";display:inline-block;width:6px;height:6px;margin:0 5px 2px 0;border-radius:50%;background:var(--segment)}
+#rollout{margin:0 0 24px;border-block:1px solid var(--rule)}
+#rollout summary,#rollout dt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#rollout summary{cursor:pointer;list-style:none;padding:11px 0;color:var(--teal);font-size:13px;font-weight:600}
+#rollout summary::-webkit-details-marker{display:none}
+#rollout summary strong{font-size:15px;color:var(--ink)}
+#rollout summary span{margin-left:auto}
+#rollout[open] .expand,#rollout:not([open]) .collapse{display:none}
+#rollout time,#rollout small{font-weight:400;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+#rollout dl div{display:grid;grid-template-columns:minmax(248px,28%) 1fr;gap:14px;align-items:baseline;padding:10px 0;border-top:1px solid #e0e9e4}
 #rollout dt{font-weight:600;font-size:14px}
 #rollout i{border-radius:6px;padding:2px 7px;font-weight:500;font-size:12px;font-style:normal;background:#edf3fa;color:#315878}
-#rollout div:nth-child(-n+2) i{color:#20553c;background:#e3f1e9}
+#rollout [data-pending] i{background:#fff0d9;color:#84490e}
 #rollout dd{color:var(--sub);font-size:14px}
-@media(max-width:720px){#rollout dl div{display:block}#rollout dd{font-size:13px;margin-top:4px}#rollout i{margin-left:auto}#rollout h2{font-size:17px}}
-@media print{#rollout{display:none}}
+@media(max-width:860px){.distribution{max-width:60%}}
+@media(max-width:720px){#rollout dl div{display:block}#rollout dd{font-size:13px;margin-top:4px}#rollout i{margin-left:auto}}
+@media(max-width:690px){.distribution{max-width:375px}.totals a::before{display:none}}
+@media(max-width:410px){#rollout time{display:none}#rollout summary strong{font-size:14px}}
+@media print{#rollout,.distribution{display:none}}
 </style>
 </head>
 <body>
@@ -296,15 +307,16 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 </div></header>
 <main class="wrap">
   <div class="hero">
-    <div class="kicker">开发进展与验收手册 <time datetime="2026-12-30">2026 年 12 月 30 日</time></div>
+    <div class="kicker">开发进展与验收手册 <time datetime="2026-12-31">2026 年 12 月 31 日</time></div>
     <h1>macOS 与 iOS 跨设备验收</h1>
-    <p><a href="#stage-5" id="latest">群任务改派、方案选择与数据面板</a>。<span>新旧两版 Host 已复核分工变更和费用确认。面板直接读取本机长测的 200 条采样，查看同一次消息投递在宽屏和窄屏的呈现。</span></p>
+    <p><a href="#stage-1" id="latest">按设备管理 Harness 和智能体</a>。<span>在手机上点选 Mac，获准后即可创建或重命名智能体。</span></p>
     <div class="totals" role="group" aria-label="按进度打开待办清单">
-      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>130 / 154</b></a>
+      <a href="todo.html#state-done" target="_blank" rel="noopener">已完成 <b>131 / 154</b></a>
       <a href="todo.html#state-open" target="_blank" rel="noopener">待办 <b>0</b></a>
-      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>23</b></a>
-      <a href="todo.html#state-hold" target="_blank" rel="noopener">受阻 <b>1</b></a>
+      <a href="todo.html#state-verify" target="_blank" rel="noopener">待验证 <b>22</b></a>
+      <a href="todo.html#state-hold" target="_blank" rel="noopener">暂缓 <b>1</b></a>
     </div>
+    <div class="distribution" aria-hidden="true"><i data-slice="done"></i><i data-slice="open"></i><i data-slice="verify"></i><i data-slice="hold"></i></div>
     <div class="record" id="record" hidden><span role="status"></span><button type="button"></button></div>
     <svg class="landscape" viewBox="0 0 466 202" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
   <defs>
@@ -338,31 +350,31 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <path fill="url(#mist)" d="M0 0h466v202H0z"/>
 </svg>
   </div>
-  <section id="rollout" aria-labelledby="rollout-title">
-    <header><h2 id="rollout-title">macOS 与 iOS 验收记录</h2><time datetime="2026-12-30T13:42:00Z">更新于 2026-12-30 13:42 UTC</time></header>
+  <details id="rollout">
+    <summary><strong>macOS 与 iOS 验收记录</strong><time datetime="2026-12-31">12 月 31 日</time><span class="expand">展开明细</span><span class="collapse">收起明细</span></summary>
     <dl>
-      <div data-check="BOUND-07"><dt><small>01</small>Supabase 迁移与部署<i>线上至 0009</i></dt><dd>生产共 12 条迁移记录。0009 对应版本 20261230100919。部署后只读复核结构、权限和两个函数摘要，协调器仍为 v4，GitHub 登录配置未变。</dd></div>
-      <div data-check="AUTH-02 AUTH-03"><dt><small>02</small>GitHub 登录<i>Mac 单端通过</i></dt><dd>Mac 使用本地公开配置完成 GitHub 授权，回调后会话写入沙箱，身份接口返回 200，工作台已显示设备和智能体。新包内置公开配置，在空配置目录访问认证设置返回 200。重启恢复、内置配置下重新授权和 iPhone 独立退出待验。</dd></div>
-      <div data-check="AUTH-04 HOST-11"><dt><small>03</small>设备互相发现<i>待双端实测</i></dt><dd>在 Mac 创建两名成员，用同一 GitHub 账号在 iPhone 上独立登录并发现设备。分别断网并恢复，核对在线状态、设备去重和同名成员归属。此项尚无 iOS 真机验收证据。</dd></div>
-      <div data-check="GROUP-13"><dt><small>04</small>跨 Host 私聊<i>待 iOS 实测</i></dt><dd>由 iPhone 向 Mac 上的智能体连续提问，切换前后台后检查上下文、重复请求、取消与断线重试。Android 历史联测不计作 iOS 验收。</dd></div>
-      <div data-check="GROUP-14"><dt><small>05</small>跨 Host 群聊<i>待 iOS 实测</i></dt><dd>由 iPhone 建群，用两台 Mac 分别点名对方成员，核对四条消息的顺序、断线恢复与移除后的权限。需在 iOS 真机复验。</dd></div>
-      <div data-check="GROUP-09 SURFACE-08"><dt><small>06</small>群成果与版本对比<i>待 Mac 复验</i></dt><dd>让两台 Mac 与一台 iPhone 对比群成果，提交修订后尝试验收旧版，确认三端仅保留一条有效验收记录。需在 iOS 真机复验。</dd></div>
-      <div data-check="UX-04 HOST-09"><dt><small>07</small>启动和后台运行<i>Mac 已启动</i></dt><dd>本机已构建并启动 arm64 Debug 应用与独立 Rust Host，确认 IPC 监听。隔离窗口重复启动保持单例，冻结和关闭期间任务仍执行，重开只读到一份结果。真实睡眠唤醒待验。</dd></div>
-      <div data-check="GROUP-05 GROUP-07 GROUP-08"><dt><small>08</small>并行与中途调整<i>待 Mac 复验</i></dt><dd>在两个 macOS Host 上并行派工。用 iPhone 暂停、确认费用后重复提交，核对只恢复一次，检查实际模型调用次数。需在 iOS 真机复验。</dd></div>
-      <div data-check="GROUP-16"><dt><small>09</small>群调度转交<i>待 Mac 复验</i></dt><dd>在两台 Mac 和 iPhone 间转交调度权，覆盖设备离线、重启和首次发言前转回，确认始终只有一个调度方。需在 iOS 真机复验。</dd></div>
-      <div data-check="BOUND-01"><dt><small>10</small>设备间传递<i>双版本隔离验证</i></dt><dd>私聊、群目标和接续在本地 0009、0010 均可运行。签名回执前只在本机重试。九张旧表无新增。0010 未部署。</dd></div>
-      <div data-check="SHIP-05"><dt><small>11</small>工作区升级<i>待 Mac 演练</i></dt><dd>在隔离的 macOS 沙箱中用旧版工作区演练升级，中途强制退出后还原备份，核对设备身份、草稿、群成果与失效授权。</dd></div>
-      <div data-check="TOOL-01 RUN-02"><dt><small>12</small>本机工具<i>待 Mac 复验</i></dt><dd>原生 Host 与模拟接口已跑通三次工具调用。待在 Mac 上加载本地模型，实测计算、查找、按行读取。核对系统文件许可、每次批准和切换接口后的接收方。</dd></div>
-      <div data-check="TOOL-09 UX-03 MODEL-04"><dt><small>13</small>授权与记录<i>界面通过</i></dt><dd>历史记录 · 用模拟文件选择器操作 Flutter 工作台。核对接收方、按次批准和结果记录。桌面与窄屏均通过，完整流程截图见第五阶段。</dd></div>
-      <div data-check="RUN-02 PLAT-01 HOST-09"><dt><small>14</small>+24 回归<i>通过</i></dt><dd>历史记录 · 339 项 Rust、另测 1 项组播、293 项 Dart 与 Flutter 通过。用 Qwen3 验证本机计算、四轮验收、一次历史压缩及重启恢复。+20 和 +21 迁到 +24 通过强制中断、冷恢复和重复升级。</dd></div>
-      <div data-check="MEM-01 MEM-03 MEM-04 MEM-08"><dt><small>15</small>私聊记忆<i>五轮通过</i></dt><dd>历史记录 · Flutter 与真实 Host 接入两套本地服务。仅第三次模型请求使用用户指定的记忆。账号接口没有收到私聊测试标记。重启和跨账号拒绝另有存储测试。</dd></div>
-      <div data-check="MEM-02 UX-05"><dt><small>16</small>本机聊天检索<i>待 Mac 复验</i></dt><dd>在两个 macOS Host 上按设备和成员筛选，打开消息原文后核对未读位置，再切换身份检查旧查询被拒绝。</dd></div>
-      <div data-check="SHIP-11"><dt><small>17</small>主干文档<i>离线核对</i></dt><dd>历史记录 · 复核 39 份入门、开发和架构文档中的本地链接与锚点。保留早期里程碑，单列实现边界、真机验证和暂缓平台。</dd></div>
-      <div data-check="HOST-09 PLAT-03"><dt><small>18</small>iOS 前台工作区<i>桥接通过</i></dt><dd>在 Mac 上编译 Runner 的 Swift 队列，连接 Rust 和 SQLite，验证挂起、过期回复、停止后恢复和 GitHub 地址限制。iPad 模拟器原生测试通过单窗口配置、钥匙串写入、替换、异常与清理。真实授权和锁屏恢复待真机验证。</dd></div>
-      <div data-check="MODEL-02"><dt><small>19</small>独立推理参数<i>两种后端通过</i></dt><dd>历史记录 · 回环接口实测两个成员的温度与输出上限不同。切换模型后暂停原参数。真实 GGUF 验证采样、指定文本和超长输入。小模型曾在带历史对话中答错加法，涉及数值请使用计算工具并核对。</dd></div>
-      <div data-check="BOUND-06"><dt><small>20</small>本机升级<i>三代工作区通过</i></dt><dd>历史记录 · v5、v6、v7 的设备和内容均可迁移，测试覆盖强制中断和恢复。旧授权失效，当前版本不补发历史任务。</dd></div>
+      <div data-check="HOST-15 HOST-16 HOST-17 UX-12"><dt><small>01</small>设备与智能体<i>Mac 与模拟器</i></dt><dd>iPhone 16 Pro 首屏可管理两台 Mac。分别授权后在指定设备创建、改名，撤销后目录清空。Mac 另测同名识别、改绑和重启。</dd></div>
+      <div data-check="ACP-01 ACP-02 ACP-03 ACP-04 ACP-05 ACP-06 ACP-07 ACP-08"><dt><small>02</small>ACP 互通<i>官方 SDK</i></dt><dd>同一个 Host 支持 v1 和 v2 预览版。实测版本协商、资源引用、重复提交、取消与恢复。设备详情按授权显示服务和模型状态。</dd></div>
+      <div data-check="AUTH-02 AUTH-03 AUTH-04"><dt><small>03</small>GitHub 登录<i>真实双端待验</i></dt><dd>Mac 曾完成真实登录。iOS 模拟器通过本地身份服务验证 Safari 拒绝、旧回调失效、新授权、自动唤回与退出。仍需同一真实账号分别授权。</dd></div>
+      <div data-check="HOST-11 PLAT-03 NET-12"><dt><small>04</small>发现与重连<i>模拟器</i></dt><dd>两台独立 Mac Host 均能发现控制端。模拟器切入后台超过 52 秒后，原进程恢复，写锁重新取得。同一请求仅收到一条回复。</dd></div>
+      <div data-check="GROUP-13"><dt><small>05</small>跨设备私聊<i>模拟器</i></dt><dd>iPhone 完成两轮私聊。第三轮先停止再重发，主动中断连接并结束进程，重启后 8 条记录顺序正确。</dd></div>
+      <div data-check="GROUP-14 GROUP-16"><dt><small>06</small>群聊与调度<i>Mac 与模拟器</i></dt><dd>iPhone 建群并点名。两个 Host 验证离线补收、移除后禁发、重新加入不补发离组消息。双向转交后只有一个调度方。</dd></div>
+      <div data-check="GROUP-05 GROUP-07 GROUP-08"><dt><small>07</small>并行与暂停<i>移动控制端</i></dt><dd>两个执行端的推理请求确实重叠。定向求助、回复与汇总关联正确。暂停后重复确认费用只恢复一次，迟到结果不会覆盖已完成的步骤。</dd></div>
+      <div data-check="GROUP-09 SURFACE-08"><dt><small>08</small>修订与验收<i>三端联测</i></dt><dd>模拟器验收第二版，两台 Mac 各保留一条有效记录。独立移动接口与两个 Mac Host 交替提交第 2 至 6 版，旧版和第七版均被拒绝。</dd></div>
+      <div data-check="TOOL-08 UX-07"><dt><small>09</small>附件预览与撤回<i>Mac 与模拟器</i></dt><dd>未授予管理权限时，手机仅能查看获准的文字和图片。Mac 撤销来源后预览关闭。离线撤回后重新连接，旧附件仍然无法取回。</dd></div>
+      <div data-check="TOOL-01 RUN-02 TOOL-09"><dt><small>10</small>本机工具<i>一次授权</i></dt><dd>一次批准覆盖 3 次指定工具调用和 4 次测试模型请求。拒绝后没有调用模型，旧批准无法复用。容器外的系统文件选择器仍需实测。</dd></div>
+      <div data-check="MEM-01 MEM-03 MEM-04 MEM-08"><dt><small>11</small>私聊记忆<i>隔离通过</i></dt><dd>记忆需确认后写入。切换账号或成员不能继承选择，删除或修改后不再把旧值带入后续推理。</dd></div>
+      <div data-check="MEM-02 UX-05"><dt><small>12</small>本机聊天检索<i>回归通过</i></dt><dd>按设备、发言人、会话和时间筛选已有消息，查看原文时再核对权限。已验证切换账号与撤回。词表匹配可能漏掉陌生表达。</dd></div>
+      <div data-check="MODEL-02 MODEL-07"><dt><small>13</small>模型选择<i>六种组合</i></dt><dd>Mac Release 验证跟随默认配置和固定后端。切换设备默认模型后，固定成员保持原配置。手机的资源与用量查看权限可单独撤销。</dd></div>
+      <div data-check="HOST-09 UX-04 HOST-04"><dt><small>14</small>窗口与后台<i>硬件休眠待验</i></dt><dd>Mac 重复启动只显示一个窗口。冻结、退出、重开界面后原 Host 只返回一份结果。已测电源通知注册和模拟事件，仍需实测硬件唤醒。</dd></div>
+      <div data-check="BOUND-04 NET-01 NET-02"><dt><small>15</small>离线协作<i>同机回环</i></dt><dd>在禁止外连的沙箱中，两个 Mac Host 通过 QUIC 配对。获批后由本机 Qwen 生成私有草稿，确认分享后对方收到结果。实体局域网和跨公网另验。</dd></div>
+      <div data-check="BOUND-01 BOUND-07"><dt><small>16</small>账号服务<i>线上权限待验</i></dt><dd>线上迁移至 0009，协调器为 v4。隔离联测仅记录设备和加密消息传输，未保存任务正文。真实账号的权限与撤销仍需复验。</dd></div>
+      <div data-check="SHIP-05 BOUND-06"><dt><small>17</small>工作区迁移<i>恢复通过</i></dt><dd>v5、v6、v7 三代工作区升级到 v8。中断后可重试并从备份恢复，身份、草稿和群成果保留，旧授权失效。</dd></div>
+      <div data-check="SHIP-07 SHIP-08"><dt><small>18</small>备份与设备遗失<i>部分验证</i></dt><dd>隔离账号恢复成员和两版成果。四个独立 Host 验证新空间逐台停用旧证书。原空间没有备用管理凭据，离线设备仍需逐台处理。</dd></div>
+      <div data-check="SHIP-02 SHIP-14 SHIP-15"><dt><small>19</small>安装与升级<i>本机通过</i></dt><dd>三份 Apple 归档通过校验。Mac 在隔离目录完成 +26 → +27 → +26。iOS 模拟器覆盖安装后保留登录身份、钥匙串、历史和草稿。正式分发签名另验。</dd></div>
+      <div data-check="SHIP-01"><dt><small>20</small>持续集成<i>远端通过</i></dt><dd><a href="https://github.com/looopmax/OnAgents/actions/runs/52901196547" target="_blank" rel="noopener noreferrer">GitHub Actions · macOS 15</a> 通过协议、格式、静态分析、依赖边界与单元检查。46 项联测覆盖工具审批、离线撤回、重试与恢复。</dd></div>
     </dl>
-  </section>
+  </details>
   <div class="board">
     <div class="sidebar">
       <h2>七个阶段</h2>
@@ -380,14 +392,14 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
     </div>
     <div id="content">
 <article id="stage-1">
-  <header><span>阶段 01</span><em class="status s1">待双端实测</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 29 / 33 项</span>查看待办 ↗</a></header>
-  <h2 tabindex="-1">用同一 GitHub 账号登录两台设备</h2>
-  <p class="intro">在 Mac 登录后，在本机创建「联测助手」，保持「同账号设备可见」，先在电脑上试聊。iPhone 作为控制端，无需另装模型。Mac 与 iPhone 使用同一账号的真机验证仍待完成。</p>
+  <header><span>阶段 01</span><em class="status s1">双端授权待验</em><a class="stage-tasks" href="todo.html#stage-1" target="_blank" rel="noopener"><span>已完成 29 / 33 项</span>查看待办 ↗</a></header>
+  <h2 tabindex="-1">服务挂接与成员管理</h2>
+  <p class="intro">用同一 GitHub 账号登录后，工作台自动显示在线设备和可见的智能体。设备默认使用系统名称。点设备行的铅笔可改名，同名设备按身份区分。</p>
   <div class="pair">
-    <div class="actions"><h3>验证登录与设备目录</h3><ol><li>在 Mac 点「使用 GitHub 登录」，在本机浏览器授权。客户端会自动接收结果。</li><li>回到工作台，在「设置 → 账户」核对身份。重启 Mac 应用检查登录是否保留。</li><li>在 iPhone 上用同一 GitHub 账号单独授权。保持前台，在侧栏找到 Mac 和「联测助手」。两台完整 Host 另测同名成员互相发现。</li><li>在第一台设备的智能体设置里开启「同账号设备可编辑」。在第二台选中该成员，打开右侧栏，改名并保存。</li><li>两边同时改动时，旧版本会提示重新读取。关闭「同账号设备可见」后，检查编辑权已撤销，原有对话仍保留。</li><li>在第一台的「设备与 Harness」选择第二台，授权查看 5 分钟。第二台点「查询状态」，核对默认模型和当前工作。停止共享后再查，应提示未授权。</li></ol></div>
+    <div class="actions"><h3>从 Mac 或 iPhone 操作</h3><ol><li>在 Mac 打开「设置 → 设备与 Harness」，点本机 Harness 旁的加号。选择已安装的程序，初始化成功后即可绑定智能体。</li><li>在这台 Mac 选中控制设备，核对名称和指纹，单独开启 5 分钟管理权限。只读状态授权不能修改智能体。</li><li>在 iPhone 的设备行点「Harness 与智能体」，或到「智能体与群组」点对应设备的「管理」。选择已挂接的服务，新建或改名智能体。</li><li>在 Mac 撤销授权后，手机管理列表清空。添加程序、重新检测仍在安装它的 Mac 上操作。</li></ol></div>
     <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">设备与管理</button><button type="button" data-photo="1" aria-pressed="false">iOS 管理智能体</button><button type="button" data-photo="2" aria-pressed="false">Mac 挂接服务</button><button type="button" data-photo="3" aria-pressed="false">运行状态</button><button type="button" data-photo="4" aria-pressed="false">设备状态</button><button type="button" data-photo="5" aria-pressed="false">登录页</button><button type="button" data-photo="6" aria-pressed="false">等待授权</button><button type="button" data-photo="7" aria-pressed="false">设备目录</button><button type="button" data-photo="8" aria-pressed="false">可见性</button><button type="button" data-photo="9" aria-pressed="false">跨设备编辑</button><button type="button" data-photo="10" aria-pressed="false">手机回调</button><button type="button" data-photo="11" aria-pressed="false">手机发现电脑</button><button type="button" data-photo="12" aria-pressed="false">设备与群</button><button type="button" data-photo="13" aria-pressed="false">退出隔离</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看设备与管理" data-portrait><img src="screenshots/ios-devices-compact.png" alt="iPhone 16 Pro 模拟器 · 首屏同时显示书房 Mac 和工作室 Mac。点名称查看状态，服务图标进入管理，铅笔修改设备名。"></button><figcaption>iPhone 16 Pro 模拟器 · 首屏同时显示书房 Mac 和工作室 Mac。点名称查看状态，服务图标进入管理，铅笔修改设备名。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看iOS 管理智能体" data-portrait><img src="screenshots/ios-agent-manager.png" alt="iPhone 16 Pro 模拟器经临时授权，在书房 Mac 新建「校对助手」。原有主编保持只读，撤销后列表清空。"></button><figcaption>iPhone 16 Pro 模拟器经临时授权，在书房 Mac 新建「校对助手」。原有主编保持只读，撤销后列表清空。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看Mac 挂接服务"><img src="screenshots/device-mount-mac.png" alt="Mac 上的 OnAgents 客户端使用隔离测试账号，实际挂接本机 Kimi Code 2.11.0，握手返回 ACP v1。未调用 Kimi 在线模型。"></button><figcaption>Mac 上的 OnAgents 客户端使用隔离测试账号，实际挂接本机 Kimi Code 2.11.0，握手返回 ACP v1。未调用 Kimi 在线模型。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看运行状态"><img src="screenshots/host-inspection.png" alt="随身笔记本查看书房工作站的状态，Qwen3-1.7B 已就绪，当前空闲。"></button><figcaption>两台 Linux Host 的实测结果只显示 30 秒。查询不会启动推理。「已配置」只表示设备保存了接口配置。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看不同设备的状态"><img src="screenshots/host-activity.png" alt="本机在线，书房工作站忙碌，随身笔记本已发出休眠通知。"></button><figcaption>Linux 测试工作台。账号服务启用 0008 后，侧栏和私聊标题可显示执行设备的状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看登录页"><img src="screenshots/github-login.png" alt="登录页提供 GitHub 登录并展示本机 Harness 状态。"></button><figcaption>登录页展示本机 Harness 状态。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看等待授权"><img src="screenshots/github-waiting.png" alt="等待 GitHub 授权时只能取消登录。"></button><figcaption>等待期间可以取消。授权完成后客户端自动校验身份。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看设备目录"><img src="screenshots/workspace-android-devices.png" alt="Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。"></button><figcaption>Android 模拟器连接到两台 Linux Host，账号为隔离测试身份。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看智能体可见性设置"><img src="screenshots/agent-visibility.png" alt="青禾的同账号设备可见开关已关闭。"></button><figcaption>右侧栏控制同账号设备可见性。关闭后，本机仍可使用这个成员。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看跨设备编辑"><img src="screenshots/remote-agent-settings.png" alt="笔记本上的用户打开书房工作站的智能体设置，聊天草稿仍在原处。"></button><figcaption>两台 Linux Host 使用同一测试账号。授权只开放名称和回复风格，右侧栏显示所属设备。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看手机回调"><img src="screenshots/github-android-recovery.png" alt="Android +17 在拒绝回调后显示尚未获得 GitHub 授权，本机 Harness 已就绪。"></button><figcaption>Android 7.1 模拟器。授权期间终止应用，再发送拒绝回调。客户端重启并显示重新登录提示，未创建用户会话。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看手机发现电脑"><img src="screenshots/qa-android-linux-agents.png" alt="Android 工作台列出同一台 Linux 电脑上的两名在线智能体"></button><figcaption>本地联测 · Android 模拟器在冷启动回调后看到 Linux 上的两名智能体。使用隔离测试身份，未接入线上 GitHub。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看设备与群"><img src="screenshots/qa-android-devices.png" alt="Android 侧栏同时展示本机、在线的 Linux 电脑和 Pine 群"></button><figcaption>隔离联测 · 重启后打开侧栏。本机是前台控制端，电脑上有两位成员。即使从群里移除一位，也不会删除该成员或它的私聊。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看退出隔离"><img src="screenshots/qa-linux-phone-logout.png" alt="Android 退出登录后 Linux 仍显示之前的四条群消息和手机离线状态"></button><figcaption>隔离联测 · Android 退出再启动仍需登录。Linux 到期的本地测试会话自动续期，工作台和消息保留。手机是建群设备，离线期间桌面暂停向此群发言。</figcaption></figure></div></div>
   </div>
-  <aside><strong>保护授权信息</strong><span>授权等待上限为 5 分钟。取消或超时后，可以重新登录。请勿分享验证码、令牌或授权链接。</span></aside>
+  <aside><strong>保护授权信息</strong><span>授权等待上限为 5 分钟。取消或超时后，可以重新登录。请勿分享验证码、令牌或授权链接。同一真实账号在 Mac 和 iPhone 上独立授权仍待验证。</span></aside>
 </article>
 <article id="stage-2">
   <header><span>阶段 02</span><em class="status s2">Mac 已联测</em><a class="stage-tasks" href="todo.html#stage-2" target="_blank" rel="noopener"><span>已完成 11 / 15 项</span>查看待办 ↗</a></header>
@@ -423,7 +435,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <header><span>阶段 05</span><em class="status s5">部分能力已接入</em><a class="stage-tasks" href="todo.html#stage-5" target="_blank" rel="noopener"><span>已完成 51 / 53 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">让用户决定引用哪些记忆、交给模型哪些资料</h2>
   <p class="intro">对话中的方案卡支持单选、多选和提交反馈。数据面板只展示受限组件，点「查看数据表」可读原值。下方回归截图来自 OnAgents 自己的消息投递与内存采样。</p>
-  <aside><strong>ACP v1 与 v2 兼容计划</strong><span>标准输入输出 → 初始化与能力协商 → 独立会话 → 回复或取消。设备详情展示实际服务能力，再由官方 SDK 复测。<a href="todo.html#acp" target="_blank" rel="noopener">查看八项验收</a></span></aside>
+  <aside><strong>ACP v1 与 v2 预览版</strong><span>标准输入输出 → 初始化与能力协商 → 独立会话 → 回复或取消。官方 SDK 已验证版本协商、会话隔离、重试与取消。授权后可从设备详情查看服务版本和能力。<a href="todo.html#acp" target="_blank" rel="noopener">查看八项验收</a></span></aside>
   <div class="pair">
     <div class="actions"><h3>历史联测记录</h3><ol><li>验证必填、选项范围、跳过提问与过期表单。</li><li>检查文件、账号与群版本。替换文件、取消或重放请求时不得再次读取。</li><li>检查模拟账号服务收到的请求，未发现预设的草稿、私有指令、路径或接口密钥标记。</li><li>两台 Linux Host 使用本地模型，根据确认的内容完成目标。执行材料清理后可预览新摘要。</li></ol></div>
     <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">附件撤回</button><button type="button" data-photo="1" aria-pressed="false">iPhone 模型用量</button><button type="button" data-photo="2" aria-pressed="false">消息与内存</button><button type="button" data-photo="3" aria-pressed="false">窄屏数据表</button><button type="button" data-photo="4" aria-pressed="false">方案选择</button><button type="button" data-photo="5" aria-pressed="false">AI 提问</button><button type="button" data-photo="6" aria-pressed="false">一次授权</button><button type="button" data-photo="7" aria-pressed="false">群内记忆</button><button type="button" data-photo="8" aria-pressed="false">会话与同步</button><button type="button" data-photo="9" aria-pressed="false">任务授权</button><button type="button" data-photo="10" aria-pressed="false">核对副本</button><button type="button" data-photo="11" aria-pressed="false">清除结果</button><button type="button" data-photo="12" aria-pressed="false">开启工具</button><button type="button" data-photo="13" aria-pressed="false">逐次授权</button><button type="button" data-photo="14" aria-pressed="false">调用记录</button><button type="button" data-photo="15" aria-pressed="false">核对来源</button><button type="button" data-photo="16" aria-pressed="false">记忆选择</button><button type="button" data-photo="17" aria-pressed="false">本次引用</button><button type="button" data-photo="18" aria-pressed="false">本机搜索</button><button type="button" data-photo="19" aria-pressed="false">核对原文</button><button type="button" data-photo="20" aria-pressed="false">独立推理参数</button></div><div class="pictures"><figure><button type="button" class="zoom" aria-label="放大查看附件撤回" data-portrait><img src="screenshots/ios-attachment.png" alt="iPhone 16 Pro 模拟器 · 在目录里逐项确认只读预览。来源 Mac 撤回后，已打开的内容随授权清空。"></button><figcaption>iPhone 16 Pro 模拟器 · 在目录里逐项确认只读预览。来源 Mac 撤回后，已打开的内容随授权清空。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看iPhone 模型用量" data-portrait><img src="screenshots/ios-model-metrics.png" alt="iPhone 16 Pro 模拟器 · Mac 单独授权模型访问。手机的 3 次调用、296 个输入和 12 个输出 token 与同一账号的执行记录一致。"></button><figcaption>iPhone 16 Pro 模拟器 · Mac 单独授权模型访问。手机的 3 次调用、296 个输入和 12 个输出 token 与同一账号的执行记录一致。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看消息与内存"><img src="screenshots/host-panel-704.png" alt="Mac 同机三个 Host 的 200 个检查点，图中折线抽取 5 个检查点，柱形为各进程完整采样峰值。授权和推理由本地测试服务提供。"></button><figcaption>Mac 同机三个 Host 的 200 个检查点，图中折线抽取 5 个检查点，柱形为各进程完整采样峰值。授权和推理由本地测试服务提供。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看窄屏数据表" data-portrait><img src="screenshots/host-panel-340.png" alt="340 点宽的聊天面板按单列展示同一份 OnAgents 长测记录，保留来源、单位和可读数据表。"></button><figcaption>340 点宽的聊天面板按单列展示同一份 OnAgents 长测记录，保留来源、单位和可读数据表。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看方案选择" data-portrait><img src="screenshots/panels-choice.png" alt="同一张确认卡显示单选、多选和选项说明，提交回答不会授权读取文件。"></button><figcaption>同一张确认卡显示单选、多选和选项说明，提交回答不会授权读取文件。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看AI 提问"><img src="screenshots/workspace-account-questions.png" alt="本机模型生成面向受众和文案风格的确认表单。"></button><figcaption>本机模型生成面向受众和文案风格的确认表单。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看一次授权"><img src="screenshots/workspace-account-approval.png" alt="读取前核对文件、参与成员和设备。"></button><figcaption>读取前核对文件、参与成员和设备。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看群内记忆"><img src="screenshots/workspace-account-recall.png" alt="下一目标可选用同一群的历史成果摘要。"></button><figcaption>下一目标可选用同一群的历史成果摘要。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看数据去向"><img src="screenshots/data-boundaries.png" alt="设置中的会话与同步页面说明了各类资料的使用范围。"></button><figcaption>在「设置 → 会话与同步」查看本机保存、设备直连、账号同步和模型调用的范围。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看任务授权"><img src="screenshots/task-sync-consent.png" alt="旧版截图。新版由每台设备分别确认，只在设备间共享获准的任务内容。"></button><figcaption>旧版截图。新版由每台设备分别确认，只在设备间共享获准的任务内容。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看核对副本"><img src="screenshots/task-copy-review.png" alt="旧版隔离联测中，客厅工作站只列出本机上传的 1 个会话和 3 条事件。可以取消，不影响其他设备的记录。"></button><figcaption>旧版隔离联测中，客厅工作站只列出本机上传的 1 个会话和 3 条事件。可以取消，不影响其他设备的记录。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看清除结果"><img src="screenshots/task-copy-deleted.png" alt="在隔离服务清除任务副本后重新核对，云端计数归零，Flutter 仍能打开本机原件。"></button><figcaption>在隔离服务清除任务副本后重新核对，云端计数归零，Flutter 仍能打开本机原件。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看开启工具"><img src="screenshots/local-tool-choice.png" alt="在个人任务中选择资料，核对模型接收方，按需开启本机工具。"></button><figcaption>在个人任务中选择资料，核对模型接收方，按需开启本机工具。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看逐次授权"><img src="screenshots/local-tool-approval.png" alt="单次读取前展示请求人、文件、有效范围和接收方。图中为隔离测试接口。"></button><figcaption>单次读取前展示请求人、文件、有效范围和接收方。图中为隔离测试接口。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看调用记录"><img src="screenshots/local-tool-result.png" alt="真实 Linux Harness 连接测试模型，依次查找、按行读取和计算。右侧显示调用状态与用量。"></button><figcaption>真实 Linux Harness 连接测试模型，依次查找、按行读取和计算。右侧显示调用状态与用量。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看核对来源"><img src="screenshots/private-fact-review.png" alt="用户核对私聊原消息、原话与保存的内容。模型没有写入权限。"></button><figcaption>用户核对私聊原消息、原话与保存的内容。模型没有写入权限。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看记忆选择"><img src="screenshots/private-fact-choice.png" alt="按账号和本机智能体保存。发消息前，选择本次使用的记忆并核对模型接口。"></button><figcaption>按账号和本机智能体保存。发消息前，选择本次使用的记忆并核对模型接口。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看本次引用"><img src="screenshots/private-fact-attachment.png" alt="选中内容在输入区可见，发送成功或切换智能体时清空，草稿只保存普通文本。"></button><figcaption>选中内容在输入区可见，发送成功或切换智能体时清空，草稿只保存普通文本。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看本机搜索"><img src="screenshots/chat-search.png" alt="输入“哪天发版”，找到同一账号在本机保存的“周五发布”。"></button><figcaption>输入“哪天发版”，找到同一账号在本机保存的“周五发布”。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看核对原文"><img src="screenshots/chat-search-source.png" alt="点开摘要时再次核对发言人、时间与会话权限。"></button><figcaption>点开摘要时再次核对发言人、时间与会话权限。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看独立推理参数"><img src="screenshots/agent-tuning.png" alt="在智能体设置中调整温度和输入、输出上限。示例使用本地测试接口。"></button><figcaption>在智能体设置中调整温度和输入、输出上限。示例使用本地测试接口。</figcaption></figure></div></div>
@@ -433,7 +445,7 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
 <article id="stage-6">
   <header><span>阶段 06</span><em class="status s6">跨端联测通过</em><a class="stage-tasks" href="todo.html#stage-6" target="_blank" rel="noopener"><span>已完成 8 / 13 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">通过轻量客户端控制多台执行设备</h2>
-  <p class="intro">iPhone 17 和 iPad Pro 模拟器已连到同一台 Mac 上的两个独立 Host。系统浏览器、钥匙串和桌面进程实际运行，账号与推理服务使用本机测试环境。</p>
+  <p class="intro">iPhone 16 Pro、iPhone 17 和 iPad Pro 模拟器已连到同一台 Mac 上的两个独立 Host。系统浏览器、钥匙串和桌面进程实际运行，账号与推理服务使用本机测试环境。</p>
   <div class="pair">
     <div class="actions"><h3>本机与历史记录</h3><ol><li>Mac 原生 Debug 和 Release 均已临时验签。重复打开、冻结、退出和重开界面后，独立 Host 保持同一任务和唯一结果。</li><li>历史记录 · Linux 已在 X11 实测冻结、关闭和杀掉界面，原 Harness 保持运行。</li><li>历史记录 · Android 模拟器通过独立服务连接两台 Linux Host。Windows 客户端与独立服务在 Wine 下运行。</li><li>iPhone 真实 GitHub 表单打开及关闭两次。回环登录联测中，覆盖安装保留原身份与草稿，退到后台 52 秒后补收回复。主动中断收据后重启，队列清空且模型只执行一次。</li><li>iPad Pro 11 英寸通过系统手柄从 834 点缩至 375 点，保留草稿。XCUITest 点击导航，窄窗建群并指定成员，恢复全宽后验收。</li></ol></div>
     <div class="gallery"><div class="tabs"><button type="button" data-photo="0" aria-pressed="true">ACP 服务</button><button type="button" data-photo="1" aria-pressed="false">GitHub 授权页</button><button type="button" data-photo="2" aria-pressed="false">同账号设备</button><button type="button" data-photo="3" aria-pressed="false">改名后重启</button><button type="button" data-photo="4" aria-pressed="false">群目标</button><button type="button" data-photo="5" aria-pressed="false">修订验收</button><button type="button" data-photo="6" aria-pressed="false">后台补收</button><button type="button" data-photo="7" aria-pressed="false">断线重发</button><button type="button" data-photo="8" aria-pressed="false">iPad 窄窗</button><button type="button" data-photo="9" aria-pressed="false">iPad 导航</button><button type="button" data-photo="10" aria-pressed="false">iPad 群聊</button><button type="button" data-photo="11" aria-pressed="false">小窗阅读</button><button type="button" data-photo="12" aria-pressed="false">恢复全宽</button><button type="button" data-photo="13" aria-pressed="false">iPad Pro 11 英寸</button><button type="button" data-photo="14" aria-pressed="false">iPhone 17</button><button type="button" data-photo="15" aria-pressed="false">历史 Android 工作台</button><button type="button" data-photo="16" aria-pressed="false">历史 Android 协作</button><button type="button" data-photo="17" aria-pressed="false">Windows</button></div><div class="pictures"><figure><button type="button" class="zoom" data-portrait aria-label="放大查看ACP 服务"><img src="screenshots/ios-peers-acp.png" alt="ACP 服务"></button><figcaption>ACP 服务 · Mac 授权后，手机显示服务名、版本、stdio、v1 和 v2 预览，以及可用能力。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看 GitHub 登录页"><img src="screenshots/ios-iphone-github.png" alt="GitHub 登录页"></button><figcaption>iPhone 17 · 正式配置打开 github.com，继续登录 OnAgents。两次关闭都返回应用，未输入凭据。成功换码另用测试账号验证。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看同账号设备"><img src="screenshots/ios-peers-directory.png" alt="同账号设备"></button><figcaption>同账号设备 · iPhone 直接列出同账号的两台 Mac 和各自的 Agent，无需另开跨设备会话。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看改名后重启"><img src="screenshots/ios-peers-persisted.png" alt="改名后重启"></button><figcaption>改名后重启 · Mac 为手机改名为「随身控制端」。重启后钥匙串恢复，设备名与安装身份不变。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看群目标"><img src="screenshots/ios-peers-goal.png" alt="群目标"></button><figcaption>群目标 · 控制端发起目标，主编与审阅分步执行，成员消息和第一版成果留在原群。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看修订验收"><img src="screenshots/ios-peers-accepted.png" alt="修订验收"></button><figcaption>修订验收 · Mac 提交修订。iPhone 验收第 2 版，两台独立 Host 都只收到一份结果。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看后台补收"><img src="screenshots/ios-peers-resumed.png" alt="后台补收"></button><figcaption>后台补收 · iPhone 切入系统设置 52 秒，两把数据库写锁均释放。回前台后仍为同一进程，收到 Mac 的第二轮回复。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看断线重发"><img src="screenshots/ios-peers-receipt.png" alt="断线重发"></button><figcaption>断线重发 · iPhone 取消后重发。回执丢失时关闭控制端，重开后保留停止记录，重发只执行一次。编号包含该模型在群里的调用。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看iPad 窄窗"><img src="screenshots/ios-ipad-narrow.png" alt="iPad 窄窗"></button><figcaption>iPad 窄窗 · iPadOS 真正缩至 375 点。窗口控制钮独立占用左上角，原私聊与未发草稿都保留。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看 iPad 导航"><img src="screenshots/ios-ipad-navigation.png" alt="iPad 导航"></button><figcaption>iPad 导航 · 在系统窗口里点击菜单，设备与群聊抽屉正常展开。原来的审阅会话仍被选中。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看iPad 群聊"><img src="screenshots/ios-ipad-group.png" alt="iPad 群聊"></button><figcaption>iPad 群聊 · iPad 在窄窗建群，点名审阅成员。恢复整宽后选中的群、回复及输入框保持可用。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看小窗阅读"><img src="screenshots/ios-ipad-reading.png" alt="小窗阅读"></button><figcaption>小窗阅读 · 读取 32 条历史记录，停在「核对记录 3」。窗口缩到 375 点，草稿与阅读位置保留。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看恢复全宽"><img src="screenshots/ios-ipad-restored.png" alt="恢复全宽"></button><figcaption>恢复全宽 · 恢复至 834 点，同一条消息距阅读区顶部仍是 45.38 点，未自动滚到底部。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看iPad Pro 11 英寸登录页"><img src="screenshots/ios-ipad-login.png" alt="iPad Pro 11 英寸 模拟器的 GitHub 登录页"></button><figcaption>iPad Pro 11 英寸 · iOS 27.3 模拟器，GitHub 登录入口可见，本机 Harness 已就绪。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看iPhone 17登录页"><img src="screenshots/ios-iphone-login.png" alt="iPhone 17 模拟器的 GitHub 登录页"></button><figcaption>iPhone 17 · iOS 27.3 模拟器，GitHub 登录入口可见，本机 Harness 已就绪。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看手机工作台"><img src="screenshots/workspace-android-home.png" alt="Android 模拟器中的设备工作台。"></button><figcaption>历史 Android 模拟器中的设备工作台。仅作对照，不代表 iOS 验收。</figcaption></figure><figure><button type="button" class="zoom" data-portrait aria-label="放大查看手机协作"><img src="screenshots/workspace-android-goal.png" alt="控制端可以向不同设备上的智能体提交协作目标。"></button><figcaption>历史 Android 控制端可向不同设备上的智能体提交协作目标。仅作对照，不代表 iOS 验收。</figcaption></figure><figure><button type="button" class="zoom" aria-label="放大查看Windows"><img src="screenshots/github-windows.png" alt="Wine 兼容环境中的客户端与本机 Harness。"></button><figcaption>Wine 兼容环境中的客户端与本机 Harness。</figcaption></figure></div></div>
@@ -441,34 +453,26 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <aside><strong>验收边界</strong><span>Windows 需要原生环境验收，Mac 原生调试包已验证沙箱子进程与登录回到原窗口。已核对容器文件批准与越界拒绝。分发签名、休眠唤醒与系统文件选择器授权仍待验收。iOS 已验证模拟器调试签名与覆盖安装。分发签名、真机权限和实际续航仍需独立验收。现有 Android 模拟器证据不计入 iOS 验收。鸿蒙按当前安排暂停。</span></aside>
 </article>
 <article id="stage-7">
-  <header><span>阶段 07</span><em class="status s7">尚未发布</em><a class="stage-tasks" href="todo.html#stage-7" target="_blank" rel="noopener"><span>已完成 9 / 17 项</span>查看待办 ↗</a></header>
+  <header><span>阶段 07</span><em class="status s7">尚未发布</em><a class="stage-tasks" href="todo.html#stage-7" target="_blank" rel="noopener"><span>已完成 10 / 17 项</span>查看待办 ↗</a></header>
   <h2 tabindex="-1">核对身份、安装包和升级恢复</h2>
-  <p class="intro">当前为内测版本。服务测试已覆盖 14 张表的 GitHub 会话限制。Mac 目前使用本地临时签名，尚未完成 Developer ID 签名、公证或升级回滚。iOS 尚无签名和真机发布验收结果。历史 Android +17 与旧版测试签名不同，请保留已有安装和本机数据，使用干净的测试设备。此项不构成 iOS 验收。</p>
+  <p class="intro">Mac 已用隔离测试签名验证升级与回滚。iOS 已在模拟器覆盖安装，真机 Release 归档未签名。正式分发仍需 Developer ID、公证和 iOS 真机验收。</p>
   <div class="pair">
-    <div class="actions"><h3>已经验证</h3><ol><li>生产库已升级至 0009，协调器 v4 在运行。隔离环境通过 138 项数据库检查、31 项服务测试和 14 项部署演练。</li><li>历史记录 · Linux 在隔离工作区完成 +16 → +17 → +16，回滚后重复安装 +17 被拒绝。</li><li>Android +22 三种架构均通过签名检查。x86_64 版在隔离模拟器中从 +19 逐版覆盖安装到 +22，验证登录页、双进程、回调和前后台切换。</li></ol></div>
+    <div class="actions"><h3>安装和恢复</h3><ol><li>核对 macOS Release、iOS 模拟器 Debug 和 iOS 未签名 Release 三份归档的 SHA-256。把模拟器归档安装到临时 iPhone，验证启动。</li><li>Mac 在隔离目录完成 +26 → +27 → +26。运行中替换、停用的签名密钥和损坏的包均被拒绝。模拟器升级到 +27 后仍保留原身份、历史和草稿。</li><li>三个隔离的桌面 Host 使用 PostgreSQL 和 PostgREST 演练加密恢复。四个进程另测管理设备遗失后建立新空间并逐台排除旧证书。</li></ol></div>
     <div class="results">
-  <h3>macOS 本机验证与历史回归</h3>
-  <dl>
-    <div><dt>Mac 客户端</dt><dd>179 项通过</dd></div>
-    <div><dt>Mac 平台层</dt><dd>55 项通过</dd></div>
-    <div><dt>Mac 构建脚本</dt><dd>4 项通过</dd></div>
-    <div><dt>Mac Rust 五包</dt><dd>207 项通过，2 项忽略</dd></div>
-    <div><dt>Mac 工具联测</dt><dd>3 次调用通过</dd></div>
-    <div><dt>Mac 三 Host 联调</dt><dd>24 项通过</dd></div>
-    <div><dt>历史 Rust 工作区</dt><dd>312 项通过</dd></div>
-    <div><dt>Dart 与 Flutter</dt><dd>281 项通过</dd></div>
-    <div><dt>移动端桥接联调</dt><dd>13 项通过</dd></div>
-    <div><dt>长断线与恢复</dt><dd>7 项通过</dd></div>
-    <div><dt>同网段自动换址</dt><dd>4 项通过</dd></div>
-    <div><dt>离线直连与本地推理</dt><dd>20 项通过</dd></div>
-    <div><dt>数据库权限</dt><dd>138 项通过</dd></div>
-    <div><dt>macOS 升级与回滚</dt><dd>待实测</dd></div>
-    <div><dt>历史 历史 Android 签名检查</dt><dd>3 个架构</dd></div>
-  </dl>
-  <p>前六项为 Mac 本机分批测试。Rust 跳过线上身份探测和回环组播。独立 Host 使用隔离模型服务，验证一次授权、三次工具调用和四次推理请求。其余通过数来自历史回归，含 Linux 环境。旧版 Linux 更新工具曾通过 13 项检查。历史环境默认跳过的 3 项 Rust 测试中，已单独验证回环组播，其余 2 项需要真实 Supabase 会话。旧版本 +15 参与的 18 项联测通过。移动控制端也验证了跨设备已读。账号与中继服务由本机模拟，移动桥接联调未使用实体手机。</p>
-</div>
+      <h3>本机检查</h3>
+      <dl>
+        <div><dt>Rust 工作区</dt><dd>400 项通过</dd></div>
+        <div><dt>Dart 与 Flutter</dt><dd>405 项通过</dd></div>
+        <div><dt>Python 检查</dt><dd>40 项通过</dd></div>
+        <div><dt>Mac 与移动端联测</dt><dd>46 项通过</dd></div>
+        <div><dt>三进程长测</dt><dd>3,708 秒</dd></div>
+        <div><dt>双向消息</dt><dd>400 次投递</dd></div>
+        <div><dt>升级与回滚</dt><dd>测试签名通过</dd></div>
+      </dl>
+      <p>主检查默认跳过 7 个需要特定环境的 Rust 用例。单独的 Mac 联测涉及部分相同代码，未合计。模拟器的账号和推理服务运行在本机。</p>
+    </div>
   </div>
-  <aside><strong>验收边界</strong><span>线上已部署 0006 至 0009 与协调器 v4，GitHub 是唯一登录渠道。已演练结构恢复，仍需完整数据备份、生产签名、分发和真实设备的长时测试。</span></aside>
+  <aside><strong>验收边界</strong><span>线上已部署 0006 至 0009 与协调器 v4，GitHub 是唯一登录渠道。本机已演练结构和加密数据恢复。后续迁移尚未部署，仍需生产签名、分发和真实设备的长时测试。</span></aside>
 </article>
       <div class="pager"><button id="before" type="button">上一阶段</button><button id="after" type="button">下一阶段</button></div>
     </div>
@@ -489,8 +493,8 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   <header><div><strong id="versions-heading">更新记录</strong><p>按构建时的验收结果统计，个人勾选不会改变记录。</p></div><button type="button">关闭</button></header>
   <ol></ol>
 </dialog>
-<script id="build-log" type="application/json">[["0.6.0+26","2026-12-30",5,"群任务改派、方案选择与数据面板",130,154],["0.6.0+25","2026-12-30",1,"任务改为只在设备间传递",69,138],["0.6.0+24","2026-12-30",5,"私聊记忆和本机搜索已随 +24 内测包交付",68,138],["0.6.0+23","2026-12-30",5,"本机工具通过真实离线推理和跨接口测试",61,138],["0.6.0+22","2026-12-30",5,"在来源设备核对云端任务副本",57,138],["0.6.0+21","2026-12-30",5,"任务同步改为逐台授权",57,138],["0.6.0+20","2026-12-30",3,"群调度交接通过双桌面和移动桥接验证",57,138],["0.6.0+19","2026-12-30",4,"并行协作与中途调整",56,138],["0.6.0+18","2026-12-30",4,"跨设备修订与验收",50,138],["0.6.0+17","2026-12-30",1,"GitHub 登录与云端迁移",47,138],["0.6.0+16","2026-12-30",3,"群成员工作状态",47,138],["0.6.0+15","2026-12-30",3,"群聊跨设备已读同步",46,138],["0.6.0+14","2026-12-30",2,"设备重连与断网协作",45,138],["0.6.0+13","2026-12-30",1,"临时授权查看设备运行状态",41,138],["0.6.0+12","2026-12-30",1,"跨设备编辑智能体",40,138],["0.6.0+11","2026-12-30",1,"设备忙闲与休眠状态",39,138],["0.6.0+10","2026-12-30",1,"GitHub 自动回调、成员可见性与同步范围",38,138],["0.6.0+9","2026-12-29",1,"七阶段验收手册",34,138]]</script>
-<script id="task-index" type="application/json">{"edition":"2026-12-30-26-macos-ios","tasks":[["AUTH-01","1","done"],["AUTH-02","1","verify"],["AUTH-03","1","done"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["AUTH-11","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","verify"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","done"],["HOST-09","6","done"],["HOST-10","1","done"],["HOST-11","1","verify"],["HOST-12","1","done"],["HOST-13","1","done"],["HOST-14","1","done"],["HOST-15","1","done"],["HOST-16","1","done"],["HOST-17","1","done"],["ACP-01","5","done"],["ACP-02","5","done"],["ACP-03","5","done"],["ACP-04","5","done"],["ACP-05","5","done"],["ACP-06","5","done"],["ACP-07","5","done"],["ACP-08","5","done"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","done"],["GROUP-04","3","done"],["GROUP-05","4","done"],["GROUP-06","4","done"],["GROUP-07","4","done"],["GROUP-08","4","done"],["GROUP-09","4","done"],["GROUP-10","4","done"],["GROUP-11","4","done"],["GROUP-12","4","done"],["GROUP-13","2","done"],["GROUP-14","3","done"],["GROUP-15","4","done"],["GROUP-16","3","done"],["BOUND-01","1","done"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","verify"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","verify"],["BOUND-08","1","done"],["RUN-01","4","done"],["RUN-02","4","done"],["RUN-03","5","done"],["RUN-04","4","done"],["RUN-05","5","done"],["RUN-06","5","done"],["RUN-07","5","done"],["RUN-08","5","done"],["RUN-09","4","done"],["MEM-01","5","done"],["MEM-02","5","done"],["MEM-03","5","done"],["MEM-04","5","done"],["MEM-05","5","done"],["MEM-06","5","done"],["MEM-07","2","done"],["MEM-08","5","done"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","done"],["TOOL-02","5","done"],["TOOL-03","5","done"],["TOOL-04","5","done"],["TOOL-05","5","done"],["TOOL-06","5","done"],["TOOL-07","5","done"],["TOOL-08","5","done"],["TOOL-09","5","done"],["TOOL-10","5","done"],["MODEL-01","5","done"],["MODEL-02","5","done"],["MODEL-03","5","done"],["MODEL-04","5","done"],["MODEL-05","5","done"],["MODEL-06","5","verify"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","verify"],["NET-04","6","done"],["NET-05","6","verify"],["NET-06","2","done"],["NET-07","2","done"],["NET-08","2","done"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","done"],["UX-01","2","done"],["UX-02","3","done"],["UX-03","4","done"],["UX-04","4","verify"],["UX-05","5","done"],["UX-06","3","done"],["UX-07","5","done"],["UX-08","5","verify"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["UX-12","1","done"],["SURFACE-01","5","done"],["SURFACE-02","5","done"],["SURFACE-03","5","done"],["SURFACE-04","5","done"],["SURFACE-05","5","done"],["SURFACE-06","5","done"],["SURFACE-07","5","done"],["SURFACE-08","5","done"],["SURFACE-09","5","done"],["SURFACE-10","5","done"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","done"],["PLAT-04","6","verify"],["PLAT-05","6","done"],["PLAT-06","6","hold"],["PLAT-07","6","done"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","verify"],["SHIP-02","7","done"],["SHIP-03","7","verify"],["SHIP-04","7","done"],["SHIP-05","7","done"],["SHIP-06","7","verify"],["SHIP-07","7","done"],["SHIP-08","7","verify"],["SHIP-09","7","done"],["SHIP-10","7","verify"],["SHIP-11","7","done"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
+<script id="build-log" type="application/json">[["0.6.0+26","2026-12-31",1,"按设备管理 Harness 和智能体",131,154],["0.6.0+25","2026-12-30",1,"任务改为只在设备间传递",69,138],["0.6.0+24","2026-12-30",5,"私聊记忆和本机搜索已随 +24 内测包交付",68,138],["0.6.0+23","2026-12-30",5,"本机工具通过真实离线推理和跨接口测试",61,138],["0.6.0+22","2026-12-30",5,"在来源设备核对云端任务副本",57,138],["0.6.0+21","2026-12-30",5,"任务同步改为逐台授权",57,138],["0.6.0+20","2026-12-30",3,"群调度交接通过双桌面和移动桥接验证",57,138],["0.6.0+19","2026-12-30",4,"并行协作与中途调整",56,138],["0.6.0+18","2026-12-30",4,"跨设备修订与验收",50,138],["0.6.0+17","2026-12-30",1,"GitHub 登录与云端迁移",47,138],["0.6.0+16","2026-12-30",3,"群成员工作状态",47,138],["0.6.0+15","2026-12-30",3,"群聊跨设备已读同步",46,138],["0.6.0+14","2026-12-30",2,"设备重连与断网协作",45,138],["0.6.0+13","2026-12-30",1,"临时授权查看设备运行状态",41,138],["0.6.0+12","2026-12-30",1,"跨设备编辑智能体",40,138],["0.6.0+11","2026-12-30",1,"设备忙闲与休眠状态",39,138],["0.6.0+10","2026-12-30",1,"GitHub 自动回调、成员可见性与同步范围",38,138],["0.6.0+9","2026-12-29",1,"七阶段验收手册",34,138]]</script>
+<script id="task-index" type="application/json">{"edition":"2026-12-30-26-macos-ios","tasks":[["AUTH-01","1","done"],["AUTH-02","1","verify"],["AUTH-03","1","done"],["AUTH-04","1","verify"],["AUTH-05","1","done"],["AUTH-06","1","done"],["AUTH-07","1","done"],["AUTH-08","1","done"],["AUTH-09","1","done"],["AUTH-10","1","done"],["AUTH-11","1","done"],["HOST-01","1","done"],["HOST-02","1","done"],["HOST-03","1","done"],["HOST-04","1","verify"],["HOST-05","1","done"],["HOST-06","1","done"],["HOST-07","6","done"],["HOST-08","1","done"],["HOST-09","6","done"],["HOST-10","1","done"],["HOST-11","1","verify"],["HOST-12","1","done"],["HOST-13","1","done"],["HOST-14","1","done"],["HOST-15","1","done"],["HOST-16","1","done"],["HOST-17","1","done"],["ACP-01","5","done"],["ACP-02","5","done"],["ACP-03","5","done"],["ACP-04","5","done"],["ACP-05","5","done"],["ACP-06","5","done"],["ACP-07","5","done"],["ACP-08","5","done"],["GROUP-01","2","done"],["GROUP-02","3","done"],["GROUP-03","3","done"],["GROUP-04","3","done"],["GROUP-05","4","done"],["GROUP-06","4","done"],["GROUP-07","4","done"],["GROUP-08","4","done"],["GROUP-09","4","done"],["GROUP-10","4","done"],["GROUP-11","4","done"],["GROUP-12","4","done"],["GROUP-13","2","done"],["GROUP-14","3","done"],["GROUP-15","4","done"],["GROUP-16","3","done"],["BOUND-01","1","done"],["BOUND-02","1","done"],["BOUND-03","1","done"],["BOUND-04","2","verify"],["BOUND-05","1","done"],["BOUND-06","1","done"],["BOUND-07","7","verify"],["BOUND-08","1","done"],["RUN-01","4","done"],["RUN-02","4","done"],["RUN-03","5","done"],["RUN-04","4","done"],["RUN-05","5","done"],["RUN-06","5","done"],["RUN-07","5","done"],["RUN-08","5","done"],["RUN-09","4","done"],["MEM-01","5","done"],["MEM-02","5","done"],["MEM-03","5","done"],["MEM-04","5","done"],["MEM-05","5","done"],["MEM-06","5","done"],["MEM-07","2","done"],["MEM-08","5","done"],["MEM-09","5","done"],["MEM-10","5","done"],["TOOL-01","5","done"],["TOOL-02","5","done"],["TOOL-03","5","done"],["TOOL-04","5","done"],["TOOL-05","5","done"],["TOOL-06","5","done"],["TOOL-07","5","done"],["TOOL-08","5","done"],["TOOL-09","5","done"],["TOOL-10","5","done"],["MODEL-01","5","done"],["MODEL-02","5","done"],["MODEL-03","5","done"],["MODEL-04","5","done"],["MODEL-05","5","done"],["MODEL-06","5","verify"],["MODEL-07","5","done"],["NET-01","2","verify"],["NET-02","2","verify"],["NET-03","2","verify"],["NET-04","6","done"],["NET-05","6","verify"],["NET-06","2","done"],["NET-07","2","done"],["NET-08","2","done"],["NET-09","2","done"],["NET-10","7","verify"],["NET-11","2","done"],["NET-12","2","done"],["UX-01","2","done"],["UX-02","3","done"],["UX-03","4","done"],["UX-04","4","verify"],["UX-05","5","done"],["UX-06","3","done"],["UX-07","5","done"],["UX-08","5","verify"],["UX-09","5","done"],["UX-10","2","done"],["UX-11","4","done"],["UX-12","1","done"],["SURFACE-01","5","done"],["SURFACE-02","5","done"],["SURFACE-03","5","done"],["SURFACE-04","5","done"],["SURFACE-05","5","done"],["SURFACE-06","5","done"],["SURFACE-07","5","done"],["SURFACE-08","5","done"],["SURFACE-09","5","done"],["SURFACE-10","5","done"],["PLAT-01","6","verify"],["PLAT-02","6","verify"],["PLAT-03","6","done"],["PLAT-04","6","verify"],["PLAT-05","6","done"],["PLAT-06","6","hold"],["PLAT-07","6","done"],["PLAT-08","6","done"],["PLAT-09","6","done"],["SHIP-01","7","done"],["SHIP-02","7","done"],["SHIP-03","7","verify"],["SHIP-04","7","done"],["SHIP-05","7","done"],["SHIP-06","7","verify"],["SHIP-07","7","done"],["SHIP-08","7","verify"],["SHIP-09","7","done"],["SHIP-10","7","verify"],["SHIP-11","7","done"],["SHIP-12","7","verify"],["SHIP-13","7","done"],["SHIP-14","7","done"],["SHIP-15","7","done"]]}</script>
 <script id="embedded" type="application/octet-stream"></script>
 <script>
 (() => {
@@ -522,7 +526,12 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
   const counters = many('.totals a');
   for (const link of taskLinks) link.dataset.filter = link.hash.slice(1);
   const stageLabels = many('.stage-tasks span');
-  const official = tasks.filter(row => row[2] === 'done').length;
+  const slices = many('[data-slice]');
+  const verified = new Set(tasks.filter(row => row[2] === 'done').map(row => row[0]));
+  for (const row of many('#rollout [data-check]')) {
+    row.toggleAttribute('data-pending', row.dataset.check.split(' ').some(id => !verified.has(id)));
+  }
+  const official = verified.size;
   // A printout is a snapshot of the verified build, even while reviewing
   // personal marks. Capture the original labels before updating the page.
   stageLabels.forEach(label => {
@@ -556,6 +565,9 @@ dialog header strong{font-size:13px;font-weight:550;line-height:1.6}
       ? '我的勾选 · 构建时完成 ' + official + ' 项'
       : '构建进度 · 我已勾选 ' + mine + ' 项';
     toggle.textContent = personal ? '查看构建进度' : '查看我的勾选';
+    for (const slice of slices) {
+      slice.style.width = (100 * tally[slice.dataset.slice] / tasks.length) + '%';
+    }
     for (const counter of counters) {
       const state = counter.dataset.filter.slice('state-'.length);
       one('b',counter).textContent = tally[state] + (state === 'done' ? ' / ' + tasks.length : '');

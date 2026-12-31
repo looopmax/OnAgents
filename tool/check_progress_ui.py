@@ -40,6 +40,28 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         mine = f"{done + 1} / {len(tasks)}"
         expect(amount).to_have_text(official)
         expect(page.locator('#record')).to_be_hidden()
+
+        def check_bar(completed):
+            bar = page.locator('.distribution')
+            expect(bar).to_be_visible()
+            fraction = bar.evaluate("""el => el.querySelector('[data-slice=done]')
+                .getBoundingClientRect().width / el.getBoundingClientRect().width""")
+            assert abs(fraction - completed / len(tasks)) < .001
+
+        check_bar(done)
+        details = page.locator('#rollout')
+        summary = details.locator('summary')
+        expect(details.locator('dl')).to_be_hidden()
+        summary.click()
+        expect(details.locator('dl')).to_be_visible()
+        assert details.evaluate('el => el.scrollWidth <= el.clientWidth')
+        verdict = {key: status == 'done' for key, _, status in tasks}
+        for refs, pending in details.locator('[data-check]').evaluate_all(
+            "rows => rows.map(r => [r.dataset.check, r.hasAttribute('data-pending')])"
+        ):
+            assert pending == any(not verdict[key] for key in refs.split())
+        summary.press("Enter")
+        expect(details.locator('dl')).to_be_hidden()
         builds = json.loads(page.locator('#build-log').text_content())
         log = page.locator('#versions')
         page.locator('.updates').click()
@@ -123,6 +145,7 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         expect(sheet.locator('.task:visible')).to_have_count(len(stage) - complete)
         sheet.locator(row + ' input').check()
         expect(amount).to_have_text(mine)
+        check_bar(done + 1)
         expect(link.locator('span')).to_have_text(f"已勾选 {complete + 1} / {len(stage)} 项")
         if offline:
             page.emulate_media(media='print')
@@ -146,6 +169,7 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         toggle = page.locator('#record button')
         toggle.click()
         expect(amount).to_have_text(official)
+        check_bar(done)
         published = show(link)
         expect(published.locator('.task:visible')).to_have_count(len(stage) - complete)
         expect(published.locator(row + ' input')).to_be_disabled()

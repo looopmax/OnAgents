@@ -28,6 +28,9 @@ def check(browser, origin, screenshot):
         data = status.json()
         totals = data["totals"]
         expect(page.locator("#numbers")).to_contain_text("已完成 " + str(totals["done"]))
+        expect(page.locator("#numbers")).to_contain_text("暂缓 " + str(totals.get("hold", 0)))
+        passed = sum(row[1] in ("已通过", "实测通过") for row in data["checks"])
+        expect(page.locator("#wave")).to_have_text(f"{passed} / {len(data['checks'])} 已通过")
         expect(page.locator("#traffic")).to_contain_text(str(data["soak"]["turns"]))
         expect(page.locator("#teams .row")).to_have_count(len(data["teams"]))
         if screenshot:
@@ -40,8 +43,11 @@ def check(browser, origin, screenshot):
         expect(page.locator("#live")).to_contain_text("已断开", timeout=10000)
         expect(page.locator("#chart polyline")).to_have_count(3)
         page.unroute("**/status.json")
-        page.route("**/status.json", lambda route: route.fulfill(json={**data, "live": False}))
+        sample = [[label, label, ""] for label in ("实测通过", "本机通过", "部分验证", "已通过")]
+        page.route("**/status.json", lambda route: route.fulfill(json={**data, "live": False, "checks": sample}))
         expect(page.locator("#live")).to_contain_text("快照", timeout=10000)
+        expect(page.locator("#wave")).to_have_text("2 / 4 已通过")
+        expect(page.locator("#checks .tag.wait")).to_have_count(2)
         page.unroute("**/status.json")
         page.set_viewport_size({"width": 1280, "height": 860})
         page.goto(origin + "todo.html")
@@ -75,7 +81,12 @@ def check(browser, origin, screenshot):
         page.unroute("**/todo.html")
         page.unroute("**/status.json")
         page.goto(origin)
-        expect(page.locator(".evidence a")).to_have_count(3)
+        expect(page.locator(".evidence a")).to_have_count(4)
+        page.locator('.evidence a[href$="#stage-1"]').click()
+        expect(page.locator("#stage-1")).to_be_visible()
+        expect(page.locator("#stage-1 figure:visible img")).to_have_count(1)
+        expect(page.locator("#rollout dl")).to_be_hidden()
+        page.go_back()
         page.locator('.evidence a[href$="#stage-6"]').click()
         expect(page.locator("#stage-6")).to_be_visible()
         for number in (6, 4, 3, 5, 2, 1):
