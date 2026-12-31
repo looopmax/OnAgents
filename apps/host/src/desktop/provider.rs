@@ -95,6 +95,57 @@ impl ModelProviderConfig {
             .unwrap_or_default()
     }
 
+    pub(super) fn switch(&self, path: &Path, external: bool) -> Result<(), String> {
+        use onagents_credentials::{Kind, Secret, Store, System};
+        const CHANGED: &str = "模型配置已变化，请重新确认。";
+        let check = |raw: Option<&[u8]>| {
+            let current = raw
+                .map(serde_json::from_slice::<Self>)
+                .transpose()
+                .map_err(|_| CHANGED)?
+                .unwrap_or_default();
+            if current != *self {
+                return Err(CHANGED.to_owned());
+            }
+            Ok(())
+        };
+        let next = Self {
+            mode: if external { "openai" } else { "local_gguf" }.into(),
+            ..self.clone()
+        };
+        let bytes = Secret::new(serde_json::to_vec(&next).map_err(|_| CHANGED)?);
+        if onagents_credentials::enabled() {
+            return Store::new(Kind::Provider, &System).write_if(path, Some(&bytes), check);
+        }
+        // Isolated CLI and non-Apple Hosts use the existing 0600 file.
+        use std::io::Write;
+        let raw = match fs::read(path) {
+            Ok(value) => Some(Secret::new(value)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            _ => return Err(CHANGED.into()),
+        };
+        check(raw.as_ref().map(|v| v.as_slice()))?;
+        let temp = path.with_extension(format!("{}.switch", std::process::id()));
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut output = options.open(&temp).map_err(|_| CHANGED)?;
+        if output
+            .write_all(&bytes)
+            .and_then(|_| output.sync_all())
+            .and_then(|_| fs::rename(&temp, path))
+            .is_err()
+        {
+            let _ = fs::remove_file(temp);
+            return Err(CHANGED.into());
+        }
+        Ok(())
+    }
+
     pub fn is_openai(&self) -> bool {
         self.mode == "openai"
     }

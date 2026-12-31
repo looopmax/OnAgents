@@ -42,6 +42,7 @@ const Operation$json = {
     {'1': 'INSPECT_HOST', '2': 21},
     {'1': 'INFERENCE_QUEUE', '2': 100},
     {'1': 'DEVICE_NAME', '2': 22},
+    {'1': 'DEVICE_MODELS', '2': 240},
     {'1': 'MANAGE_HARNESSES', '2': 150},
   ],
 };
@@ -55,7 +56,7 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
     'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
     'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORkVSRU5DRV9RVUVVRRBkEg8KC0RFVk'
-    'lDRV9OQU1FEBYSFQoQTUFOQUdFX0hBUk5FU1NFUxCWAQ==');
+    'lDRV9OQU1FEBYSEgoNREVWSUNFX01PREVMUxDwARIVChBNQU5BR0VfSEFSTkVTU0VTEJYB');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -661,6 +662,51 @@ final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
     'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBxINCglMSU'
     '5LX0xJVkUQCBISCg5MSU5LX1BPTExfTElWRRAJEhMKD0xJTktfUkVTRVRfTElWRRAK');
 
+@$core.Deprecated('Use modelActionDescriptor instead')
+const ModelAction$json = {
+  '1': 'ModelAction',
+  '2': [
+    {'1': 'MODEL_NONE', '2': 0},
+    {'1': 'MODEL_ACCESS', '2': 1},
+    {'1': 'MODEL_ALLOW', '2': 2},
+    {'1': 'MODEL_REVOKE', '2': 3},
+    {'1': 'MODEL_POLL', '2': 4},
+    {'1': 'MODEL_READ', '2': 5},
+    {'1': 'MODEL_INSTALL', '2': 6},
+    {'1': 'MODEL_USE_LOCAL', '2': 7},
+    {'1': 'MODEL_USE_API', '2': 8},
+    {'1': 'MODEL_STOP', '2': 9},
+  ],
+};
+
+/// Descriptor for `ModelAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List modelActionDescriptor = $convert.base64Decode(
+    'CgtNb2RlbEFjdGlvbhIOCgpNT0RFTF9OT05FEAASEAoMTU9ERUxfQUNDRVNTEAESDwoLTU9ERU'
+    'xfQUxMT1cQAhIQCgxNT0RFTF9SRVZPS0UQAxIOCgpNT0RFTF9QT0xMEAQSDgoKTU9ERUxfUkVB'
+    'RBAFEhEKDU1PREVMX0lOU1RBTEwQBhITCg9NT0RFTF9VU0VfTE9DQUwQBxIRCg1NT0RFTF9VU0'
+    'VfQVBJEAgSDgoKTU9ERUxfU1RPUBAJ');
+
+@$core.Deprecated('Use modelStateDescriptor instead')
+const ModelState$json = {
+  '1': 'ModelState',
+  '2': [
+    {'1': 'MODEL_UNKNOWN', '2': 0},
+    {'1': 'MODEL_PENDING', '2': 1},
+    {'1': 'MODEL_ALLOWED', '2': 2},
+    {'1': 'MODEL_DENIED', '2': 3},
+    {'1': 'MODEL_EXPIRED', '2': 4},
+    {'1': 'MODEL_CHANGED', '2': 5},
+    {'1': 'MODEL_APPLIED', '2': 6},
+    {'1': 'MODEL_FAILED', '2': 7},
+  ],
+};
+
+/// Descriptor for `ModelState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List modelStateDescriptor = $convert.base64Decode(
+    'CgpNb2RlbFN0YXRlEhEKDU1PREVMX1VOS05PV04QABIRCg1NT0RFTF9QRU5ESU5HEAESEQoNTU'
+    '9ERUxfQUxMT1dFRBACEhAKDE1PREVMX0RFTklFRBADEhEKDU1PREVMX0VYUElSRUQQBBIRCg1N'
+    'T0RFTF9DSEFOR0VEEAUSEQoNTU9ERUxfQVBQTElFRBAGEhAKDE1PREVMX0ZBSUxFRBAH');
+
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
   '1': 'Command',
@@ -794,6 +840,14 @@ const Command$json = {
       '6': '.onagents.local.v3.HarnessCommand',
       '10': 'harness'
     },
+    {
+      '1': 'device_models',
+      '3': 240,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ModelCommand',
+      '10': 'deviceModels'
+    },
   ],
   '9': [
     {'1': 100, '2': 101},
@@ -824,7 +878,8 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'xzEi0KEmV4cGVjdGVkX3JlY2lwaWVudBgWIAEoCVIRZXhwZWN0ZWRSZWNpcGllbnQSRQoLZGV2'
     'aWNlX25hbWUYFyABKAsyJC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VOYW1lQ29tbWFuZFIKZG'
     'V2aWNlTmFtZRI8CgdoYXJuZXNzGJYBIAEoCzIhLm9uYWdlbnRzLmxvY2FsLnYzLkhhcm5lc3ND'
-    'b21tYW5kUgdoYXJuZXNzSgQIZBBl');
+    'b21tYW5kUgdoYXJuZXNzEkUKDWRldmljZV9tb2RlbHMY8AEgASgLMh8ub25hZ2VudHMubG9jYW'
+    'wudjMuTW9kZWxDb21tYW5kUgxkZXZpY2VNb2RlbHNKBAhkEGU=');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1679,6 +1734,7 @@ const HostCapabilities$json = {
     {'1': 'task_tools', '3': 7, '4': 1, '5': 8, '10': 'taskTools'},
     {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
     {'1': 'device_naming', '3': 9, '4': 1, '5': 8, '10': 'deviceNaming'},
+    {'1': 'model_control', '3': 240, '4': 1, '5': 8, '10': 'modelControl'},
     {
       '1': 'harness_management',
       '3': 150,
@@ -1697,8 +1753,8 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
     'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
     'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5EiMKDWRldmljZV9uYW1pbmcYCSAB'
-    'KAhSDGRldmljZU5hbWluZxIuChJoYXJuZXNzX21hbmFnZW1lbnQYlgEgASgIUhFoYXJuZXNzTW'
-    'FuYWdlbWVudA==');
+    'KAhSDGRldmljZU5hbWluZxIkCg1tb2RlbF9jb250cm9sGPABIAEoCFIMbW9kZWxDb250cm9sEi'
+    '4KEmhhcm5lc3NfbWFuYWdlbWVudBiWASABKAhSEWhhcm5lc3NNYW5hZ2VtZW50');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -2050,6 +2106,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.HarnessDirectory',
       '10': 'harness'
     },
+    {
+      '1': 'device_models',
+      '3': 240,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ModelReport',
+      '10': 'deviceModels'
+    },
   ],
 };
 
@@ -2063,7 +2127,8 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'sSQwoKaW5zcGVjdGlvbhgHIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25SZXN1'
     'bHRSCmluc3BlY3Rpb24SRAoLZGV2aWNlX25hbWUYCCABKAsyIy5vbmFnZW50cy5sb2NhbC52My'
     '5EZXZpY2VOYW1lUmVzdWx0UgpkZXZpY2VOYW1lEj4KB2hhcm5lc3MYlgEgASgLMiMub25hZ2Vu'
-    'dHMubG9jYWwudjMuSGFybmVzc0RpcmVjdG9yeVIHaGFybmVzcw==');
+    'dHMubG9jYWwudjMuSGFybmVzc0RpcmVjdG9yeVIHaGFybmVzcxJECg1kZXZpY2VfbW9kZWxzGP'
+    'ABIAEoCzIeLm9uYWdlbnRzLmxvY2FsLnYzLk1vZGVsUmVwb3J0UgxkZXZpY2VNb2RlbHM=');
 
 @$core.Deprecated('Use deviceNameCommandDescriptor instead')
 const DeviceNameCommand$json = {
@@ -4031,3 +4096,108 @@ final $typed_data.Uint8List linkDeliveryDescriptor = $convert.base64Decode(
     'CgxMaW5rRGVsaXZlcnkSHwoLZGVsaXZlcnlfaWQYASABKAlSCmRlbGl2ZXJ5SWQSIAoMdG9fZG'
     'V2aWNlX2lkGAIgASgJUgp0b0RldmljZUlkEhIKBGtpbmQYAyABKAlSBGtpbmQSFgoGc2VhbGVk'
     'GAQgASgMUgZzZWFsZWQSEAoDdHRsGAUgASgNUgN0dGw=');
+
+@$core.Deprecated('Use modelCommandDescriptor instead')
+const ModelCommand$json = {
+  '1': 'ModelCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'action',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ModelAction',
+      '10': 'action'
+    },
+    {
+      '1': 'scope',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ModelAction',
+      '10': 'scope'
+    },
+    {'1': 'request_id', '3': 6, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'token', '3': 7, '4': 1, '5': 9, '10': 'token'},
+    {'1': 'confirmed', '3': 8, '4': 1, '5': 8, '10': 'confirmed'},
+  ],
+};
+
+/// Descriptor for `ModelCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List modelCommandDescriptor = $convert.base64Decode(
+    'CgxNb2RlbENvbW1hbmQSFAoFb3duZXIYASABKAlSBW93bmVyEhsKCWRldmljZV9pZBgCIAEoCV'
+    'IIZGV2aWNlSWQSFwoHaG9zdF9pZBgDIAEoCVIGaG9zdElkEjYKBmFjdGlvbhgEIAEoDjIeLm9u'
+    'YWdlbnRzLmxvY2FsLnYzLk1vZGVsQWN0aW9uUgZhY3Rpb24SNAoFc2NvcGUYBSABKA4yHi5vbm'
+    'FnZW50cy5sb2NhbC52My5Nb2RlbEFjdGlvblIFc2NvcGUSHQoKcmVxdWVzdF9pZBgGIAEoCVIJ'
+    'cmVxdWVzdElkEhQKBXRva2VuGAcgASgJUgV0b2tlbhIcCgljb25maXJtZWQYCCABKAhSCWNvbm'
+    'Zpcm1lZA==');
+
+@$core.Deprecated('Use modelReportDescriptor instead')
+const ModelReport$json = {
+  '1': 'ModelReport',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ModelState',
+      '10': 'state'
+    },
+    {'1': 'request_id', '3': 2, '4': 1, '5': 9, '10': 'requestId'},
+    {
+      '1': 'scope',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ModelAction',
+      '10': 'scope'
+    },
+    {'1': 'seconds', '3': 4, '4': 1, '5': 13, '10': 'seconds'},
+    {'1': 'token', '3': 5, '4': 1, '5': 9, '10': 'token'},
+    {'1': 'api_ready', '3': 6, '4': 1, '5': 8, '10': 'apiReady'},
+    {'1': 'api_default', '3': 7, '4': 1, '5': 8, '10': 'apiDefault'},
+    {'1': 'running', '3': 8, '4': 1, '5': 8, '10': 'running'},
+    {'1': 'installing', '3': 9, '4': 1, '5': 8, '10': 'installing'},
+    {
+      '1': 'stage',
+      '3': 10,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.InstallStage',
+      '10': 'stage'
+    },
+    {'1': 'received', '3': 11, '4': 1, '5': 13, '10': 'received'},
+    {'1': 'size', '3': 12, '4': 1, '5': 13, '10': 'size'},
+    {'1': 'disk_mib', '3': 13, '4': 1, '5': 13, '10': 'diskMib'},
+    {'1': 'memory_mib', '3': 14, '4': 1, '5': 13, '10': 'memoryMib'},
+    {
+      '1': 'required_memory_mib',
+      '3': 15,
+      '4': 1,
+      '5': 13,
+      '10': 'requiredMemoryMib'
+    },
+    {'1': 'can_install', '3': 16, '4': 1, '5': 8, '10': 'canInstall'},
+    {'1': 'can_stop', '3': 17, '4': 1, '5': 8, '10': 'canStop'},
+    {'1': 'engine', '3': 18, '4': 1, '5': 8, '10': 'engine'},
+  ],
+};
+
+/// Descriptor for `ModelReport`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List modelReportDescriptor = $convert.base64Decode(
+    'CgtNb2RlbFJlcG9ydBIzCgVzdGF0ZRgBIAEoDjIdLm9uYWdlbnRzLmxvY2FsLnYzLk1vZGVsU3'
+    'RhdGVSBXN0YXRlEh0KCnJlcXVlc3RfaWQYAiABKAlSCXJlcXVlc3RJZBI0CgVzY29wZRgDIAEo'
+    'DjIeLm9uYWdlbnRzLmxvY2FsLnYzLk1vZGVsQWN0aW9uUgVzY29wZRIYCgdzZWNvbmRzGAQgAS'
+    'gNUgdzZWNvbmRzEhQKBXRva2VuGAUgASgJUgV0b2tlbhIbCglhcGlfcmVhZHkYBiABKAhSCGFw'
+    'aVJlYWR5Eh8KC2FwaV9kZWZhdWx0GAcgASgIUgphcGlEZWZhdWx0EhgKB3J1bm5pbmcYCCABKA'
+    'hSB3J1bm5pbmcSHgoKaW5zdGFsbGluZxgJIAEoCFIKaW5zdGFsbGluZxI1CgVzdGFnZRgKIAEo'
+    'DjIfLm9uYWdlbnRzLmxvY2FsLnYzLkluc3RhbGxTdGFnZVIFc3RhZ2USGgoIcmVjZWl2ZWQYCy'
+    'ABKA1SCHJlY2VpdmVkEhIKBHNpemUYDCABKA1SBHNpemUSGQoIZGlza19taWIYDSABKA1SB2Rp'
+    'c2tNaWISHQoKbWVtb3J5X21pYhgOIAEoDVIJbWVtb3J5TWliEi4KE3JlcXVpcmVkX21lbW9yeV'
+    '9taWIYDyABKA1SEXJlcXVpcmVkTWVtb3J5TWliEh8KC2Nhbl9pbnN0YWxsGBAgASgIUgpjYW5J'
+    'bnN0YWxsEhkKCGNhbl9zdG9wGBEgASgIUgdjYW5TdG9wEhYKBmVuZ2luZRgSIAEoCFIGZW5naW'
+    '5l');

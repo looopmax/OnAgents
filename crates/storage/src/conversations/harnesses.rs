@@ -2,6 +2,7 @@
 //! device, through a separate short-lived, fingerprint-bound management grant.
 use super::*;
 mod exchange;
+pub mod models;
 mod registry;
 use exchange::*;
 use HarnessAction::*;

@@ -5,7 +5,7 @@ use onagents_network::live::Input;
 use onagents_storage::{account_message, TASK_EVENT, TASK_FOLLOWUP};
 
 impl Host {
-    pub(super) fn process_mail(&mut self) -> Result<(), String> {
+    pub(super) async fn process_mail(&mut self) -> Result<(), String> {
         let (Some((_, owner)), Some(sync), Ok(links)) =
             (&self.account_user_key, &self.supabase, &self.links)
         else {
@@ -64,7 +64,12 @@ impl Host {
                         }
                         kind if account_message(kind) => {
                             if !store.received_live(&owner, &msg.from, &msg.id, kind)? {
-                                self.receive_chat(&msg)?;
+                                if kind == onagents_storage::MODEL_KIND {
+                                    self.receive_models(&owner, &roster, &msg.from, &msg.body)
+                                        .await?;
+                                } else {
+                                    self.receive_chat(&msg)?;
+                                }
                                 self.chats
                                     .as_ref()
                                     .map_err(Clone::clone)?

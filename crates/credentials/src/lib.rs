@@ -221,15 +221,33 @@ impl<'a> Store<'a> {
     }
 
     pub fn write(&self, path: &Path, value: Option<&[u8]>) -> Result<(), String> {
+        self.write_if(path, value, |_| Ok(()))
+    }
+
+    /// Read, validate and publish under the same advisory lock as the app.
+    /// A stale owner confirmation must never replace a newer credential.
+    pub fn write_if(
+        &self,
+        path: &Path,
+        value: Option<&[u8]>,
+        check: impl FnOnce(Option<&[u8]>) -> Result<(), String>,
+    ) -> Result<(), String> {
         self.locked(path, |before| {
             let old = before
                 .as_deref()
                 .map(|b| self.reference(b))
                 .transpose()?
                 .flatten();
-            if let Some(id) = &old {
-                self.vault.get(self.kind.service(), id)?;
-            }
+            let protected = old
+                .as_ref()
+                .map(|id| self.vault.get(self.kind.service(), id))
+                .transpose()?;
+            check(
+                protected
+                    .as_deref()
+                    .or(before.as_deref())
+                    .map(Vec::as_slice),
+            )?;
             if let Some(new) = value {
                 self.publish(new, |reference| {
                     replace(path, reference)?;
