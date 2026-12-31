@@ -25,10 +25,10 @@ class SettingsBlock extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(),
+          Divider(),
         ],
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(),
+          if (i > 0) Divider(),
           children[i],
         ],
       ],
@@ -45,11 +45,11 @@ class SettingsRow extends StatelessWidget {
     this.action,
     this.icon,
     this.control,
-    this.valueColor = subtle,
+    this.valueColor,
   });
   final String title, caption;
   final String? value;
-  final Color valueColor;
+  final Color? valueColor;
   final VoidCallback? action;
   final Widget? icon, control;
 
@@ -74,14 +74,14 @@ class SettingsRow extends StatelessWidget {
               Flexible(
                 child: Text(
                   value!,
-                  style: type(14, color: valueColor),
+                  style: type(14, color: valueColor ?? subtle),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 2,
                 ),
               ),
             if (action != null) ...[
               const SizedBox(width: 9),
-              const Icon(LucideIcons.chevronRight, size: 16, color: muted),
+              Icon(LucideIcons.chevronRight, size: 16, color: muted),
             ],
           ],
         );

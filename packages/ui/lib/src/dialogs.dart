@@ -49,7 +49,7 @@ Future<T?> panel<T>(
                     constraints: BoxConstraints(
                       maxHeight: bounds.maxHeight * .65,
                     ),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(bottom: BorderSide(color: line)),
                     ),
                     padding: short
@@ -76,7 +76,7 @@ Future<T?> panel<T>(
                         IconButton(
                           tooltip: '关闭',
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(LucideIcons.x),
+                          icon: Icon(LucideIcons.x),
                         ),
                       ],
                     ),

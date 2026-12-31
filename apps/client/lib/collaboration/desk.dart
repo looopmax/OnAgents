@@ -79,7 +79,7 @@ class _DeskState extends State<CollaborationDesk> {
             ),
             child: Column(
               children: [
-                const Icon(LucideIcons.inbox, size: 28, color: teal),
+                Icon(LucideIcons.inbox, size: 28, color: teal),
                 const SizedBox(height: 12),
                 Text(
                   filter == 1
@@ -101,7 +101,7 @@ class _DeskState extends State<CollaborationDesk> {
             ),
           ),
         for (final row in items) ...[
-          const Divider(),
+          Divider(),
           _DeliveryRow(
             row,
             select: session.sending
@@ -110,7 +110,7 @@ class _DeskState extends State<CollaborationDesk> {
           ),
         ],
         if (items.isNotEmpty) ...[
-          const Divider(),
+          Divider(),
           const SizedBox(height: 14),
           Text('本机最多保留 7 天的协作记录。', style: type(12, color: subtle)),
         ],

@@ -43,8 +43,8 @@ class GoalReviewProgress extends StatelessWidget {
     return Container(
       key: const ValueKey('goal-review-progress'),
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xfff5f5ef),
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(bottom: BorderSide(color: line)),
       ),
       child: Row(

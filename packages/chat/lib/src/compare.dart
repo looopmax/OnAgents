@@ -83,7 +83,9 @@ class _TextColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = previous ? const Color(0xffffedd7) : tint;
+    final fill = previous
+        ? Theme.of(context).colorScheme.tertiaryContainer
+        : tint;
     final color = previous ? amber : accent;
     final count = changed.where((b) => b).length;
     return DecoratedBox(

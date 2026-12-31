@@ -244,9 +244,9 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
         _status == AgentSettingsState.SETTINGS_EXPIRED;
     final showFields = _original != null && (_available || _dirty);
     return Material(
-      color: const Color(0xfffbfcfa),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: line)),
         ),
         child: SafeArea(
@@ -267,13 +267,13 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                       IconButton(
                         tooltip: '关闭侧栏',
                         onPressed: widget.close,
-                        icon: const Icon(LucideIcons.x),
+                        icon: Icon(LucideIcons.x),
                       ),
                     ],
                   ),
                 ),
               ),
-              const Divider(height: 1),
+              Divider(height: 1),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(22, 22, 22, 14),
@@ -297,10 +297,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                               const SizedBox(height: 4),
                               Row(
                                 children: [
-                                  const Icon(
-                                    LucideIcons.monitorSmartphone,
-                                    size: 15,
-                                  ),
+                                  Icon(LucideIcons.monitorSmartphone, size: 15),
                                   const SizedBox(width: 5),
                                   Expanded(
                                     child: Text(
@@ -357,7 +354,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                           ),
                         ],
                       ),
-                      const Divider(),
+                      Divider(),
                       const SizedBox(height: 14),
                     ],
                     Row(
@@ -404,7 +401,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                   ],
                 ),
               ),
-              const Divider(height: 1),
+              Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 17,
@@ -414,7 +411,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                   children: [
                     TextButton.icon(
                       onPressed: !_waiting && _available ? _reload : null,
-                      icon: const Icon(LucideIcons.refreshCw, size: 15),
+                      icon: Icon(LucideIcons.refreshCw, size: 15),
                       label: const Text('重新读取'),
                     ),
                     const Spacer(),

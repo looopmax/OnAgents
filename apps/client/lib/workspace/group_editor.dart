@@ -196,11 +196,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                     padding: const EdgeInsets.only(top: 12, bottom: 2),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.devices_other,
-                          size: 15,
-                          color: forest,
-                        ),
+                        Icon(Icons.devices_other, size: 15, color: forest),
                         const SizedBox(width: 7),
                         Expanded(
                           child: Text(
@@ -277,7 +273,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                       key: ValueKey('group-controller-${device.id}'),
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      secondary: const Icon(Icons.devices_outlined, size: 20),
+                      secondary: Icon(Icons.devices_outlined, size: 20),
                       title: Text(widget.state.accountDeviceLabel(device)),
                       subtitle: Text(device.reachable() ? '在线' : '离线'),
                       value: controllers.contains(device.id),

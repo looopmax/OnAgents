@@ -318,7 +318,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                           backgroundColor: forest,
                                           foregroundColor: Colors.white,
                                         ),
-                                        icon: const Icon(
+                                        icon: Icon(
                                           LucideIcons.arrowDown,
                                           size: 16,
                                         ),
@@ -476,8 +476,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                       ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
                       : EdgeInsets.zero,
                   decoration: me
-                      ? const BoxDecoration(
-                          color: Color(0xffe7f3e9),
+                      ? BoxDecoration(
+                          color: tint,
                           borderRadius: BorderRadius.only(
                             topLeft: Radius.circular(16),
                             topRight: Radius.circular(4),
@@ -503,7 +503,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                     if (to != null)
                                       TextSpan(
                                         text: '@${to.member.name}  ',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           color: forest,
                                         ),
@@ -536,7 +536,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     m.resultGoalId.isNotEmpty &&
                     m.resultVersion > 0)
                   TextButton.icon(
-                    icon: const Icon(LucideIcons.fileText, size: 15),
+                    icon: Icon(LucideIcons.fileText, size: 15),
                     onPressed: () => _openResult(m),
                     label: Text('查看第 ${m.resultVersion} 版成果'),
                   ),
@@ -560,7 +560,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     !m.author.startsWith('remote/'))
                   TextButton.icon(
                     onPressed: widget.models,
-                    icon: const Icon(LucideIcons.cpu, size: 15),
+                    icon: Icon(LucideIcons.cpu, size: 15),
                     label: const Text('检查模型'),
                   ),
               ],
@@ -587,7 +587,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
       spans.add(
         TextSpan(
           text: match.group(1),
-          style: const TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       );
       start = match.end;
@@ -715,7 +715,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
           ),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(17),
             border: Border.all(color: const Color(0xffccdad0)),
             boxShadow: const [
@@ -824,7 +824,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                             if (compact)
                               IconButton(
                                 tooltip: '提交目标',
-                                icon: const Icon(LucideIcons.flag, size: 17),
+                                icon: Icon(LucideIcons.flag, size: 17),
                                 onPressed: state.canStartGoal
                                     ? () => editGoal(context, state)
                                     : null,
@@ -834,7 +834,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 onPressed: state.canStartGoal
                                     ? () => editGoal(context, state)
                                     : null,
-                                icon: const Icon(LucideIcons.flag, size: 15),
+                                icon: Icon(LucideIcons.flag, size: 15),
                                 label: const Text('提交目标'),
                               ),
                           ],
@@ -856,19 +856,19 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                         !state.isGroupGuest &&
                         !state.goalActive)
                       IconButton.filled(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         onPressed: state.ready ? state.cancel : null,
                         tooltip: '停止生成',
-                        icon: const Icon(LucideIcons.square, size: 16),
+                        icon: Icon(LucideIcons.square, size: 16),
                       )
                     else
                       IconButton.filled(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.surface,
                         onPressed: draft.text.trim().isEmpty || !_canSend
                             ? null
                             : _send,
                         tooltip: '发送消息',
-                        icon: const Icon(LucideIcons.arrowUp, size: 21),
+                        icon: Icon(LucideIcons.arrowUp, size: 21),
                       ),
                   ],
                 ),

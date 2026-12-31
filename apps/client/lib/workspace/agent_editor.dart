@@ -161,9 +161,9 @@ class AgentEditorState extends State<AgentEditor> {
             state.session.view?.apiDefault == true);
     final available = state.session.supportsInference;
     return Material(
-      color: const Color(0xfffbfcfa),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: line)),
         ),
         child: SafeArea(
@@ -172,7 +172,7 @@ class AgentEditorState extends State<AgentEditor> {
               Container(
                 height: 76,
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: line)),
                 ),
                 child: Row(
@@ -186,7 +186,7 @@ class AgentEditorState extends State<AgentEditor> {
                     IconButton(
                       tooltip: '关闭侧栏',
                       onPressed: widget.close,
-                      icon: const Icon(LucideIcons.x),
+                      icon: Icon(LucideIcons.x),
                     ),
                   ],
                 ),
@@ -214,7 +214,7 @@ class AgentEditorState extends State<AgentEditor> {
                               const SizedBox(height: 4),
                               Row(
                                 children: [
-                                  const Icon(LucideIcons.laptop, size: 15),
+                                  Icon(LucideIcons.laptop, size: 15),
                                   const SizedBox(width: 5),
                                   Expanded(
                                     child: Text(
@@ -231,7 +231,7 @@ class AgentEditorState extends State<AgentEditor> {
                         ),
                         IconButton(
                           tooltip: '编辑名称和头像',
-                          icon: const Icon(LucideIcons.pencil, size: 16),
+                          icon: Icon(LucideIcons.pencil, size: 16),
                           onPressed: () =>
                               setState(() => editingName = !editingName),
                         ),
@@ -324,7 +324,7 @@ class AgentEditorState extends State<AgentEditor> {
                     const SizedBox(height: 9),
                     Row(
                       children: [
-                        const Icon(LucideIcons.cpu, size: 16),
+                        Icon(LucideIcons.cpu, size: 16),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
@@ -344,7 +344,7 @@ class AgentEditorState extends State<AgentEditor> {
                     ),
                     if (available && state.book.hasModelOptions()) ...[
                       const SizedBox(height: 14),
-                      const Divider(),
+                      Divider(),
                       AgentInferenceControls(
                         profile: limitsFor(state.book.modelOptions, backend),
                         selection: tuning,
@@ -356,7 +356,7 @@ class AgentEditorState extends State<AgentEditor> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    const Divider(),
+                    Divider(),
                     Row(
                       children: [
                         Expanded(
@@ -376,7 +376,7 @@ class AgentEditorState extends State<AgentEditor> {
                       ],
                     ),
                     if (state.book.supportsAccountVisibility) ...[
-                      const Divider(),
+                      Divider(),
                       SwitchListTile(
                         key: const ValueKey('account-visibility'),
                         contentPadding: EdgeInsets.zero,
@@ -418,7 +418,7 @@ class AgentEditorState extends State<AgentEditor> {
                               : null,
                         ),
                     ],
-                    const Divider(),
+                    Divider(),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       child: Row(
@@ -444,7 +444,7 @@ class AgentEditorState extends State<AgentEditor> {
                     style: type(13, color: danger),
                   ),
                 ),
-              const Divider(),
+              Divider(),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 17,

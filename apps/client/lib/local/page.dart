@@ -171,7 +171,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ).copyWith(letterSpacing: -.7),
                     ),
                   ),
-                  const Label('本机', fg: navText, bg: Color(0x20ffffff)),
+                  Label('本机', fg: navText, bg: Color(0x20ffffff)),
                 ],
               ),
             ),
@@ -184,7 +184,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: FilledButton.icon(
                         onPressed: session.sending ? null : () => compose(),
-                        icon: const Icon(LucideIcons.plus, size: 19),
+                        icon: Icon(LucideIcons.plus, size: 19),
                         label: const Text('新任务'),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xffd7efdc),
@@ -195,7 +195,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                   if (view != null) ...[
                     _Nav(
                       leading: member == null
-                          ? const Icon(LucideIcons.userPlus, color: navText)
+                          ? Icon(LucideIcons.userPlus, color: navText)
                           : Avatar(member.avatar, size: 34),
                       title: member?.name ?? '创建成员',
                       trailing: LucideIcons.edit3,
@@ -207,7 +207,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                     if (view.hasDevice())
                       _Nav(
                         key: const ValueKey('devices'),
-                        leading: const Icon(
+                        leading: Icon(
                           LucideIcons.monitorSmartphone,
                           color: navText,
                           size: 22,
@@ -230,7 +230,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     if (session.supportsModels)
                       _Nav(
-                        leading: const Icon(LucideIcons.cpu, color: navText),
+                        leading: Icon(LucideIcons.cpu, color: navText),
                         title: '本地模型',
                         trailing:
                             (view.hasLocalModel()
@@ -245,7 +245,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     _Nav(
                       key: const ValueKey('model-provider'),
-                      leading: const Icon(LucideIcons.settings, color: navText),
+                      leading: Icon(LucideIcons.settings, color: navText),
                       title: '模型接口设置',
                       caption: view.apiDefault ? '当前使用 API' : '当前使用本机模型',
                       trailing: LucideIcons.chevronRight,
@@ -284,7 +284,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                   session.sending || view.teams.length >= 16
                                   ? null
                                   : () => configure(),
-                              icon: const Icon(LucideIcons.plus, size: 18),
+                              icon: Icon(LucideIcons.plus, size: 18),
                               color: navText,
                               disabledColor: const Color(0x55ffffff),
                             ),
@@ -294,7 +294,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       if (view.teams.isEmpty)
                         _Nav(
                           title: '创建第一个小组',
-                          leading: const Icon(
+                          leading: Icon(
                             LucideIcons.users,
                             size: 20,
                             color: navText,
@@ -329,7 +329,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                     view.pendingByTeam.containsKey(team.id)
                                 ? null
                                 : () => configure(team),
-                            icon: const Icon(LucideIcons.edit3, size: 15),
+                            icon: Icon(LucideIcons.edit3, size: 15),
                             color: navSecondary,
                             disabledColor: const Color(0x55ffffff),
                           ),
@@ -384,10 +384,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                 : () => session.refresh(
                                     page: session.offset - 40,
                                   ),
-                            icon: const Icon(
-                              LucideIcons.chevronLeft,
-                              color: navText,
-                            ),
+                            icon: Icon(LucideIcons.chevronLeft, color: navText),
                             tooltip: '上一页',
                           ),
                           Text(
@@ -400,7 +397,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                 : () => session.refresh(
                                     page: session.offset + 40,
                                   ),
-                            icon: const Icon(
+                            icon: Icon(
                               LucideIcons.chevronRight,
                               color: navText,
                             ),
@@ -410,7 +407,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                   ] else
                     _Nav(
-                      leading: const Icon(LucideIcons.monitor, color: navText),
+                      leading: Icon(LucideIcons.monitor, color: navText),
                       title: '本机工作台',
                       selected: true,
                       onTap: closeMenu,
@@ -420,11 +417,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             ),
             if (widget.onSignOut != null)
               ListTile(
-                leading: const Icon(LucideIcons.github, color: navText),
+                leading: Icon(LucideIcons.github, color: navText),
                 title: Text('GitHub 账户', style: type(14, color: navText)),
                 trailing: IconButton(
                   tooltip: '退出登录',
-                  icon: const Icon(LucideIcons.logOut, color: navText),
+                  icon: Icon(LucideIcons.logOut, color: navText),
                   onPressed: () async {
                     closeMenu();
                     if (await confirm(
@@ -450,7 +447,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     return Container(
       height: 76,
       padding: EdgeInsets.only(left: compact ? 8 : 28, right: compact ? 8 : 22),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: line)),
       ),
       child: Row(
@@ -458,13 +455,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
           if (Navigator.of(context).canPop())
             IconButton(
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(LucideIcons.arrowLeft),
+              icon: Icon(LucideIcons.arrowLeft),
               tooltip: '返回会话',
             ),
           if (compact)
             IconButton(
               onPressed: () => scaffold.currentState?.openDrawer(),
-              icon: const Icon(LucideIcons.menu),
+              icon: Icon(LucideIcons.menu),
               tooltip: '打开导航',
             ),
           if ((task != null || group != null) && !compact) ...[
@@ -516,18 +513,18 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
               IconButton(
                 onPressed: () => showDevices(context, session),
                 tooltip: '我的设备',
-                icon: const Icon(LucideIcons.monitorSmartphone, size: 20),
+                icon: Icon(LucideIcons.monitorSmartphone, size: 20),
               ),
             if (compact && session.ready && session.view!.hasMember())
               IconButton(
                 onPressed: () => compose(),
-                icon: const Icon(LucideIcons.plus),
+                icon: Icon(LucideIcons.plus),
                 tooltip: '新任务',
               ),
             if (!compact && session.supportsModels)
               TextButton.icon(
                 onPressed: () => modelSettings(context, session),
-                icon: const Icon(LucideIcons.cpu, size: 17),
+                icon: Icon(LucideIcons.cpu, size: 17),
                 label: Text(
                   session.ready
                       ? session.view!.model.name.split(' · ').first
@@ -537,7 +534,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             const SizedBox(width: 6),
             IconButton(
               onPressed: session.sending ? null : stop,
-              icon: const Icon(LucideIcons.power, size: 19),
+              icon: Icon(LucideIcons.power, size: 19),
               tooltip: '停止本机服务',
             ),
           ],
@@ -590,7 +587,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                             ),
                             IconButton(
                               onPressed: session.clearError,
-                              icon: const Icon(LucideIcons.x, size: 17),
+                              icon: Icon(LucideIcons.x, size: 17),
                               tooltip: '关闭提示',
                             ),
                           ],

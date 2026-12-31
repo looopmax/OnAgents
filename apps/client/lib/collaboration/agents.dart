@@ -43,7 +43,7 @@ Future<void> manageAgents(
             ),
           const SizedBox(height: 14),
           for (final card in d.collaboration.local) ...[
-            const Divider(),
+            Divider(),
             _AgentTile(
               card,
               subtitle: card.group.isEmpty ? '本机成员' : card.group,
@@ -137,7 +137,7 @@ class Agents extends StatelessWidget {
                     m,
                     subtitle:
                         '${hosts[m.hostId]!.name} · ${hosts[m.hostId]!.platform}',
-                    action: const Icon(LucideIcons.chevronRight, size: 17),
+                    action: Icon(LucideIcons.chevronRight, size: 17),
                   ),
                 ),
             ],
@@ -212,7 +212,7 @@ class Agents extends StatelessWidget {
           ),
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Divider(),
+          Divider(),
           const SizedBox(height: 22),
           Text('其他设备', style: type(16, weight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -236,7 +236,7 @@ class Agents extends StatelessWidget {
                 onPressed: session.sending || d.paused
                     ? null
                     : () => composeDirect(context, session, d, m),
-                icon: const Icon(LucideIcons.send, size: 17, color: forest),
+                icon: Icon(LucideIcons.send, size: 17, color: forest),
                 style: IconButton.styleFrom(
                   backgroundColor: tint,
                   shape: const CircleBorder(),
@@ -249,7 +249,7 @@ class Agents extends StatelessWidget {
               onPressed: session.sending
                   ? null
                   : () => _search(context, d, peers, hosts),
-              icon: const Icon(LucideIcons.search, size: 16),
+              icon: Icon(LucideIcons.search, size: 16),
               label: Text('查看全部 ${peers.length} 位'),
             ),
         ],

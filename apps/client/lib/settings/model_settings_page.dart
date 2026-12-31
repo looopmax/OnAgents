@@ -285,7 +285,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ),
           ),
         ]),
-        const Divider(),
+        Divider(),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.symmetric(vertical: 15),
@@ -336,7 +336,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ),
           ],
         ),
-        const Divider(),
+        Divider(),
         const SizedBox(height: 24),
         Text(
           '测试连接只会发送一条简短的测试消息，服务商可能计费。',
@@ -378,7 +378,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       title: Text('模型与推理', style: type(15, weight: FontWeight.w600)),
