@@ -1,0 +1,53 @@
+name: OnAgents checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      NO_PROXY: 'localhost,127.0.0.1,::1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.41.0'
+          channel: stable
+      - name: Prepare compilers and isolated test tools
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+          command -v protoc || brew install protobuf
+          dart pub global activate protoc_plugin 24.0.0
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+          python3 -m pip install 'cryptography>=45,<52'
+      - name: Require exact protobuf bindings
+        run: ./tool/check_protos.sh
+      - name: Formatting, dependency boundaries, static checks and tests
+        run: ./tool/check.sh --skip-ohos
+      - name: Mac bundle, approvals and fault recovery
+        run: |
+          set -euo pipefail
+          ./tool/check_macos_local.sh
+          ./tool/check_controller.sh
+          python3 -m unittest discover -s tool -p 'test_native*.py'
+          python3 -m unittest discover -s tool -p 'test_summarize_soak.py'
+          python3 -m unittest discover -s tests/integration -p 'test_*.py'
