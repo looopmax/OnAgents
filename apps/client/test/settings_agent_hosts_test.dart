@@ -1,4 +1,5 @@
-import 'dart:ui' show Tristate;
+import 'dart:typed_data';
+import 'dart:ui' show Tristate, SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +148,7 @@ void main() {
     );
     await t.pumpWidget(
       MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
         home: SettingsPage(
           state: state,
           initial: SettingsSection.devices,
@@ -158,6 +160,33 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    final view = find.byKey(const ValueKey(SettingsSection.devices));
+    final scroll = t.getSemantics(find.bySemanticsLabel('设备与 Harness，设置详情'));
+    final position = t
+        .state<ScrollableState>(
+          find.descendant(of: view, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    expect(scroll.label, '设备与 Harness，设置详情');
+    expect(scroll.scrollExtentMin, 0);
+    expect(scroll.scrollExtentMax, position.maxScrollExtent);
+    expect(scroll.flagsCollection.hasImplicitScrolling, isTrue);
+    Future<void> perform(SemanticsAction action, [Object? value]) async {
+      expect(scroll.getSemanticsData().hasAction(action), isTrue);
+      scroll.owner!.performAction(scroll.id, action, value);
+      await t.pumpAndSettle();
+      expect(scroll.scrollPosition, position.pixels);
+    }
+
+    await perform(SemanticsAction.scrollUp);
+    expect(position.pixels, greaterThan(0));
+    await perform(SemanticsAction.scrollDown);
+    expect(position.pixels, 0);
+    await perform(
+      SemanticsAction.scrollToOffset,
+      Float64List.fromList([0, 80]),
+    );
+    expect(position.pixels, 80);
     for (final peer in [first, second]) {
       final row = find.byKey(ValueKey('settings-host-${peer.hostId}'));
       final manage = find.byKey(ValueKey('manage-host-${peer.hostId}'));

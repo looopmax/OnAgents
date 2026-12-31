@@ -47,6 +47,12 @@ final class Window: XCTestCase {
     }
     let buttons = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "书房 Mac"))
     XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 12))
+    let region = app.scrollViews["设备与 Harness，设置详情"]
+    if !region.waitForExistence(timeout: 8) {
+      print(app.debugDescription)
+      XCTFail("Named settings scroll region missing")
+    }
+    if region.exists { print("AX settings region: \(region.label)") }
     if !buttons.element(boundBy: 3).isHittable {
       app.swipeUp()
     }

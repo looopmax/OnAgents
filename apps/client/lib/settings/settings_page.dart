@@ -16,6 +16,7 @@ import 'harness_manager.dart';
 import 'model_overview.dart';
 import 'notification_settings.dart';
 import 'rows.dart';
+import 'settings_scroll.dart';
 import 'task_sync.dart';
 
 enum SettingsSection {
@@ -185,37 +186,40 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ),
                               ),
                             Expanded(
-                              child: SingleChildScrollView(
+                              child: SettingsScroll(
                                 key: ValueKey(section),
-                                padding: EdgeInsets.fromLTRB(
-                                  compact ? 18 : 44,
-                                  compact ? 12 : 48,
-                                  compact ? 18 : 44,
-                                  28,
-                                ),
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 730,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Text(
-                                          section.title,
-                                          style: type(
-                                            24,
-                                            weight: FontWeight.w700,
+                                title: section.title,
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    compact ? 18 : 44,
+                                    compact ? 12 : 48,
+                                    compact ? 18 : 44,
+                                    28,
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 730,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Text(
+                                            section.title,
+                                            style: type(
+                                              24,
+                                              weight: FontWeight.w700,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          section.caption,
-                                          style: type(14, color: subtle),
-                                        ),
-                                        ..._details(),
-                                      ],
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            section.caption,
+                                            style: type(14, color: subtle),
+                                          ),
+                                          ..._details(),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),

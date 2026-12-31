@@ -578,12 +578,17 @@ def main():
             if args.accessibility_audit:
                 case = "testSettingsAudit"
                 status = folder / "status.json"
-                wait_for(lambda: status.exists() and json.loads(status.read_text())["event"] == "display",
-                         "Missing Flutter display metrics")
-                display = json.loads(status.read_text())
-                print("Flutter display:", display, flush=True)
-                require(display["dark"] and display["contrast"] and display["size"] > 16,
-                        "Flutter did not receive the requested iOS display settings")
+                # Flutter can receive the contrast event after its initial frame.
+                def display_ready():
+                    if not status.exists():
+                        return False
+                    display = json.loads(status.read_text())
+                    if display["event"] != "display":
+                        return False
+                    return display["dark"] and display["contrast"] and display["size"] > 16
+
+                wait_for(display_ready, "Flutter did not receive the requested iOS display settings")
+                print("Flutter display:", json.loads(status.read_text()), flush=True)
             inspect(case)
             result = (OUTPUT / "accessibility.log").read_text()
             require(case in result and "Executed 1 test, with 0 failures" in result,
