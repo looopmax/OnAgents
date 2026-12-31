@@ -124,3 +124,60 @@ python3 -B check_workspace_upgrade.py /path/to/previous/OnAgents/onagents-host /
 演练创建两个未向账号公开的智能体、一条未发送草稿、一项验收任务和同一群成果的两个版本。只有第 2 版已验收。准备好数据后直接终止旧进程，保留 WAL。测试在新进程完成备份但尚未提交迁移时强制终止，再启动完成升级。核对旧版拒绝读取新库、新版可在第二次强制退出后重启。恢复阶段另用同一时刻的完整停机快照，将其中的工作区文件替换为独立备份，先在旧版读取再执行升级。检查设备标识、成员资料、授权、草稿、会话、群消息、成果版本和模型调用计数。
 
 这项演练覆盖进程异常退出。断电导致存储介质损坏、线上数据库恢复与密钥轮换需另外验证。自动生成的 `workspace.vN-*.sqlite3` 只含任务库，无法单独恢复整台设备。恢复时先停止所有客户端与 Harness，保留当前目录的完整副本，按同一快照恢复会话库、设备身份和工作区。不要将来自其他时间点的 WAL、共享内存文件或回滚日志与独立备份混用。恢复旧备份可能重新带回过往授权，联网前应先核对授权和设备撤销状态。
+
+## macOS 签名来源、升级与回退
+
+macOS 管理工具将整套桌面客户端和 Host 存入当前用户的私有安装目录。用户从该目录的 `current.app` 打开当前版本。每个构建保存在独立目录，升级或回退通过一次原子重命名切换入口。现有手工安装的应用继续使用原路径。首次启用前，由发布方通过独立可信渠道交付更新工具、通道和根公钥。
+
+```mermaid
+flowchart LR
+  A[离线根密钥] --> B[签发带代次和期限的发布公钥名单]
+  B --> C[验证发布清单及完整应用摘要]
+  C --> D[Apple 签名与机器兼容性检查]
+  D --> E[临时 Host 读取合成工作区]
+  E --> F[原子切换 current.app]
+  F --> G[按当前密钥政策验证上一版并回退]
+```
+
+macOS 预览与正式通道分别使用根公钥、发布密钥与安装目录。预览通道接受通过应用完整性检查的临时 Apple 代码签名，并要求有效的发布签名。正式通道在相同基础上要求 Apple 签发的 Developer ID Application、名单内指定的 Team ID、已公证代码要求及 Gatekeeper 的执行评估。签名机上的正式 PEM 私钥必须加密、仅属主可读，签名时单独注入 `ONAGENTS_RELEASE_PASSPHRASE`。交付物只含公钥、签名清单、策略和应用。[Apple 代码签名要求](https://developer.apple.com/library/archive/technotes/tn2206/_index.html) · [Apple 软件公证](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+### 签发、安装和轮换
+
+以下示例使用预览通道。预先准备仓库外的根私钥和发布私钥，以及各自对应的公开 PEM。演练使用系统 OpenSSL 生成的 P-256 密钥。正式渠道使用 `--channel stable`，签发策略与版本清单时均加 `--team "$APPLE_TEAM_ID"`。工具使用系统 Python 3、OpenSSL、`codesign`、`lipo`、`ditto` 和 `sandbox-exec`。如果机器不能运行隔离试启动，安装会在切换之前结束。
+
+```sh
+python3 tool/release_macos.py policy --channel preview --epoch 1 \
+  --private-key "$ROOT_KEY" --release-key "$RELEASE_PUB" --output "$POLICY"
+python3 tool/release_macos.py sign --channel preview --schema 8 \
+  --private-key "$RELEASE_KEY" --public-key "$RELEASE_PUB" --app "$APP" --output "$MANIFEST"
+python3 tool/release_macos.py install --channel preview --public-root "$TRUSTED_ROOT_PUB" \
+  --policy "$POLICY" --manifest "$MANIFEST" --app "$APP" --root "$PRIVATE_INSTALL"
+python3 tool/release_macos.py rollback --channel preview --public-root "$TRUSTED_ROOT_PUB" \
+  --policy "$POLICY" --root "$PRIVATE_INSTALL"
+```
+
+应用包、更新清单、策略均可离线交付。根私钥签发新的递增代次，名单可同时包含旧、新两把发布公钥，便于过渡。退役时签发只含新公钥的更高代次。接收方以 `trust` 单独应用，或随下一次 `install` 应用。工具在验证安装包之前持久保存新策略。更低代次、同代不同名单、换根、换通道、已过期签名，以及仅由退役密钥签署的回退包都会被拒绝。离线设备须先收到新策略才能得知密钥已退役。自动切换仅支持发布签名密钥的轮换，顶层信任根变更需要独立核验、重新分发。
+
+首次安装后打开并正常退出一次，让 macOS 建立该应用的容器。之后切换前先完成当前任务、在应用内停止 Host 并退出客户端。工具在切换全程占用与客户端、后台 Host 相同的排他锁。验证会检查产品标识、单调构建号、最低系统版本、客户端与 Host 的架构及当前 Mac 的支持情况。试启动使用临时副本、仅属主可读的空目录、禁用 IP 网络的沙箱与 v3 本地套接字。程序保存合成成员并在升级和回退后用正常的 Host 快照读回，另外检查工作区 schema 和 SQLite 完整性。
+
+回退仅可使用本地保留的上一版、相同工作区 schema、有效且当前仍受信任的签名。回退后最高构建号继续生效。新发修复版本需要更高构建号。遇到源文件改动、签名错误、程序正在运行、schema 降级、试启动失败或切换前的进程中断时，当前应用仍可以从原入口启动。服务端数据、用户工作区灾备、切换前已经运行的其他版本和系统信任根均独立于这个安装目录。
+
+### 2026-12-31 Apple Silicon 隔离演练
+
+```sh
+python3 tool/check_macos_release.py "$OLD_MAC_APP" "$NEW_MAC_APP" \
+  --old-schema 8 --new-schema 8 --gui
+```
+
+在 macOS 27.2.1 的 arm64 机器，旧版来自 `0.6.0+26` 的独立副本，新版 `0.6.0+27` 使用 `70cf02ec4e7b1fdeeb35730d2261a22e3cfde18f` 重新构建 Flutter Release 和 Rust Host。新包保留 arm64 UI 和 Host；二者所需最低系统为 macOS 12。两版完整应用均通过系统深度、严格签名校验。两次升级与一次离线回退覆盖旧钥匙和新钥匙；GUI 路径观察到旧版、新版、回退旧版三个独立 Flutter 窗口。主流程还在写好新版本后、切换入口前实际杀掉更新进程，然后通过发布 CLI 成功重试。
+
+| 样本 | 结果 |
+| --- | --- |
+| +26 → +27 → +26 | 两版 Host 均以 v3 读取同一条合成成员记录，工作区 schema 8、SQLite 完整性正常 |
+| 错误清单签名、错误根、错误通道、过期、包损坏、越界链接、错误 schema | 均被拒绝，原入口保留 |
+| 客户端锁、实际运行的 Host、版本重放、重复回退 | 均被拒绝 |
+| 新策略更换发布密钥、旧策略回放和同代策略冲突 | 新钥匙可用，退役钥匙在安装与回退时均被拒绝 |
+| 候选写入后 SIGKILL、切换重命名注入失败 | 旧入口或当前入口仍完好，重试成功 |
+| 临时 Apple 签名进入正式通道 | 正式代码签名要求拒绝 |
+
+为隔离现有账号和钥匙串，演练的 GUI 副本换为唯一临时标识，移除 URL 回调与内置 Host，连接在临时 HOME 启动的同版 Host。试启动只为 Host 副本重签临时执行身份，产品安装目录仍保存原签名。演练未使用正式 Apple 身份，尚需两版 Developer ID 与公证票据成品、真实离线 Gatekeeper 评估及 Intel Mac 复测。合成成员可读覆盖本次数据样本；其他 schema、已有任务和用户历史按具体版本另行迁移验收。
