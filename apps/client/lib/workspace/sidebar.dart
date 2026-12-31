@@ -3,7 +3,6 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../settings/remote_sessions_page.dart';
 import 'chat_search.dart';
 import 'controller.dart';
 import 'devices.dart';
@@ -20,8 +19,6 @@ class WorkspaceSidebar extends StatefulWidget {
     required this.devices,
     required this.openRemote,
     required this.remote,
-    required this.history,
-    required this.inbox,
     required this.onRemoteDevice,
   });
   final WorkspaceController state;
@@ -33,9 +30,7 @@ class WorkspaceSidebar extends StatefulWidget {
       createGroup,
       openSettings,
       openAccount,
-      devices,
-      history,
-      inbox;
+      devices;
   @override
   State<WorkspaceSidebar> createState() => _SidebarState();
 }
@@ -57,7 +52,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         IconButton(
           tooltip: action,
           onPressed: add,
-          icon: const Icon(LucideIcons.plus, color: navText, size: 18),
+          icon: Icon(LucideIcons.plus, color: navText, size: 18),
         ),
       ],
     ),
@@ -76,7 +71,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
-        color: selected ? const Color(0xffe0f2de) : Colors.transparent,
+        color: selected ? tint : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: key,
@@ -144,10 +139,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
           child: Tooltip(
             message: '同账号目录',
             child: Container(
-              decoration: const BoxDecoration(
-                color: sidebar,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: sidebar, shape: BoxShape.circle),
               padding: const EdgeInsets.all(2),
               child: Icon(LucideIcons.cloud, size: 11, color: navSecondary),
             ),
@@ -176,7 +168,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         : const Color(0xffb8c9c6);
     final open = !collapsed.contains(id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         children: [
           Row(
@@ -293,11 +285,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     padding: EdgeInsets.zero,
                     tooltip: '在本机添加智能体',
                     onPressed: state.ready ? widget.createAgent : null,
-                    icon: const Icon(
-                      LucideIcons.plus,
-                      size: 15,
-                      color: navSecondary,
-                    ),
+                    icon: Icon(LucideIcons.plus, size: 15, color: navSecondary),
                   ),
                 )
               else
@@ -308,7 +296,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
             Container(
               margin: const EdgeInsets.only(left: 13),
               padding: const EdgeInsets.only(left: 12),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(left: BorderSide(color: Color(0x30ffffff))),
               ),
               child: Column(
@@ -364,15 +352,14 @@ class _SidebarState extends State<WorkspaceSidebar> {
 
   @override
   Widget build(BuildContext context) {
-    final hosts = state.session.view?.hosts;
-    final hub = hosts?.collaboration;
+    final hub = state.session.view?.hosts.collaboration;
     return Material(
       color: sidebar,
       child: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 18, 21),
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
               child: Row(
                 children: [
                   const Brand(size: 32, onDark: true),
@@ -381,7 +368,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     child: Text(
                       'OnAgents',
                       style: type(
-                        22,
+                        20,
                         color: Colors.white,
                         weight: FontWeight.w700,
                       ).copyWith(letterSpacing: -.7),
@@ -393,11 +380,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     IconButton(
                       key: const ValueKey('open-chat-search'),
                       tooltip: '搜索聊天记录',
-                      icon: const Icon(
-                        LucideIcons.search,
-                        size: 19,
-                        color: navText,
-                      ),
+                      icon: Icon(LucideIcons.search, size: 19, color: navText),
                       onPressed: !state.online
                           ? null
                           : () async {
@@ -476,27 +459,12 @@ class _SidebarState extends State<WorkspaceSidebar> {
                 ],
               ),
             ),
-            if (hub != null &&
-                hosts!.hasCollaboration() &&
-                (hosts.peers.isNotEmpty || hub.entries.isNotEmpty))
-              _entry(
-                const ValueKey('collaboration'),
-                LucideIcons.messagesSquare,
-                '跨设备协作',
-                widget.inbox,
-              ),
-            _entry(
-              const ValueKey('history'),
-              LucideIcons.history,
-              '任务与记录',
-              widget.history,
-            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(15, 8, 15, 0),
               child: Divider(color: Color(0x33ffffff)),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 11, 12, 12),
+              padding: const EdgeInsets.fromLTRB(12, 7, 10, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -522,26 +490,6 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       ),
                     ),
                   ),
-                  if (state.book.hasTaskSync() && !state.session.embedded)
-                    IconButton(
-                      key: const ValueKey('remote-sessions-entry'),
-                      tooltip: '跨设备会话',
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const RemoteSessionsPage(),
-                        ),
-                      ),
-                      icon: const Icon(
-                        LucideIcons.cloud,
-                        size: 18,
-                        color: navText,
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 34,
-                        height: 34,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
                   const SizedBox(width: 4),
                   Container(
                     width: 1,
@@ -553,11 +501,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     key: const ValueKey('settings'),
                     onPressed: widget.openSettings,
                     style: TextButton.styleFrom(foregroundColor: navText),
-                    icon: const Icon(
-                      LucideIcons.settings,
-                      size: 18,
-                      color: navText,
-                    ),
+                    icon: Icon(LucideIcons.settings, size: 18, color: navText),
                     label: const Text('设置'),
                   ),
                 ],
@@ -568,27 +512,4 @@ class _SidebarState extends State<WorkspaceSidebar> {
       ),
     );
   }
-
-  Widget _entry(Key key, IconData icon, String title, VoidCallback action) =>
-      InkWell(
-        key: key,
-        onTap: action,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 10),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: navSecondary),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  title,
-                  style: type(13, color: navText),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
 }

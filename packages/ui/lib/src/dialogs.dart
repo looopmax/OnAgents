@@ -13,48 +13,85 @@ Future<T?> panel<T>(
   return showDialog<T>(
     context: context,
     builder: (context) {
-      final short = MediaQuery.sizeOf(context).height < 520;
-      return Dialog(
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: short ? 8 : 24,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: short
-                    ? const EdgeInsets.fromLTRB(22, 2, 12, 2)
-                    : const EdgeInsets.fromLTRB(22, 15, 12, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: type(20, weight: FontWeight.bold),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(LucideIcons.x),
-                    ),
-                  ],
+      final media = MediaQuery.of(context);
+      final short = media.size.height < 520;
+      // iOS keyboard transitions can report a negative inset for a frame.
+      // Dialog adds the inset to its animated padding, which must stay
+      // non-negative. Keep a stable subtree so a focused form is not reset.
+      final insets = media.viewInsets;
+      return MediaQuery(
+        data: insets.isNonNegative
+            ? media
+            : media.copyWith(
+                viewInsets: EdgeInsets.fromLTRB(
+                  insets.left.clamp(0.0, double.infinity),
+                  insets.top.clamp(0.0, double.infinity),
+                  insets.right.clamp(0.0, double.infinity),
+                  insets.bottom.clamp(0.0, double.infinity),
                 ),
               ),
-              const Divider(),
-              Flexible(
-                child: scrollBody
-                    ? SingleChildScrollView(
-                        padding: const EdgeInsets.all(22),
-                        child: content,
-                      )
-                    : content,
+        child: Dialog(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: short ? 8 : 24,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: LayoutBuilder(
+              builder: (context, bounds) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // iOS can temporarily leave less space than the close
+                  // button alone. Keep the header bounded through that frame
+                  // without replacing the focused form or moving its state.
+                  Container(
+                    constraints: BoxConstraints(
+                      maxHeight: bounds.maxHeight * .65,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: line)),
+                    ),
+                    padding: short
+                        ? const EdgeInsets.fromLTRB(22, 2, 12, 2)
+                        : const EdgeInsets.fromLTRB(22, 15, 12, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          // Keep space for the form even if the title alone
+                          // exceeds the keyboard-reduced height.
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: bounds.maxHeight * .4,
+                            ),
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: Text(
+                                title,
+                                style: type(20, weight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: () => Navigator.pop(context),
+                          icon: Icon(LucideIcons.x),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: scrollBody
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.all(22),
+                            child: content,
+                          )
+                        : content,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );

@@ -55,6 +55,33 @@ Future<Reply> ok(String socket, Command cmd) async {
   return reply;
 }
 
+/// A running Host caches its provider. Wait for this fixture's exact origin
+/// before capturing an approval binding or sending a command that may run.
+Future<Reply> waitForFixtureProvider(String socket, String baseUrl) async {
+  final uri = Uri.parse(baseUrl);
+  check(
+    uri.scheme == 'http' && uri.host == '127.0.0.1' && uri.hasPort,
+    'fixture must be loopback',
+  );
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  do {
+    try {
+      final reply = await send(socket, command(Operation.SYNC));
+      check(reply.error.isEmpty, 'failed to load the fixture provider');
+      final snapshot = reply.snapshot;
+      if (snapshot.taskRecipient.external &&
+          snapshot.taskRecipient.label == uri.origin) {
+        check(snapshot.model.error.isEmpty, 'fixture model unavailable');
+        return reply;
+      }
+    } on HarnessUnavailable {
+      // The standalone Host may still be binding its private socket.
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+  } while (DateTime.now().isBefore(deadline));
+  throw TimeoutException('Host did not select the fixture provider');
+}
+
 Future<Reply> waitFor(
   String socket,
   bool Function(Reply) done,

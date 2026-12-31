@@ -2,6 +2,10 @@
 
 这里是桌面进程适配器（[Linux 与 macOS](src/desktop)）。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、受约束文件读取、局域网发现和 llama.cpp 工作进程（macOS 默认构建未开启推理特性）。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。可选的[设备发现](../../docs/devices.md)短时收发局域网组播，未配对设备没有远程调用权限。
 
+## 连接 ACP 客户端
+
+独立构建的 `onagents-host --acp` 使用官方 Rust SDK 协商 v1 或预览版 v2。服务使用标准输入输出，接受文本与资源链接。当前会话和回放记录只存在于进程内存。macOS 应用包内的辅助进程依赖沙箱继承，终端和编辑器应选择独立构建的可执行文件。见 [启动步骤、兼容范围与 SDK 复验](../../docs/acp.md)。
+
 ## 多 Host 互联
 
 [个人空间](../../docs/hosts.md)由本机 Linux Host 持有一份 `Links`，通过独立的 `hosts.sqlite3` 保存设备证书、私钥、成员关系和已验证地址。信任库使用单独的写锁和 `0600` 权限，不做额外加密。普通单机启动不开空间监听。管理设备在已有成员或发出邀请时监听可信局域网 UDP 47719，暂停时释放。成员设备仅在主动开放智能体后监听同一端口。[直连投递](../../docs/delivery.md)仅接受有界文本，本机用户逐条授权执行并审核回传。消息、草稿与状态保存在同一信任库。对等端无法提交本机命令。
@@ -10,7 +14,7 @@
 
 解压整个目录并打开 `onagents`。客户端自动连接或启动本机 Harness，登录页显示连接状态。通过 GitHub 登录后即可创建智能体并下载或导入模型。关闭窗口会保留服务，需停止时进入「设置 → 设备与 Harness」。详见[工作台](../../docs/workspace.md)、[执行循环](../../docs/agent-loop.md)和[重构验证记录](../../docs/refactor-results.md)。
 
-以下命令仅供开发。从仓库根目录运行，需要 Python 3.11+、Flutter、Rust 1.85+、protoc、Clang 和 libclang、CMake、Ninja、C/C++ 编译器以及 [Linux 客户端依赖](../client/README.md)。首次构建会编译 llama.cpp。内存紧张时可降低并行度。
+以下命令仅供开发。从仓库根目录运行，需要 Python 3.11+、Flutter、Rust 1.88+、protoc、Clang 和 libclang、CMake、Ninja、C/C++ 编译器以及 [Linux 客户端依赖](../client/README.md)。首次构建会编译 llama.cpp。内存紧张时可降低并行度。
 
 ```sh
 CMAKE_BUILD_PARALLEL_LEVEL=3 CARGO_BUILD_JOBS=3 python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json

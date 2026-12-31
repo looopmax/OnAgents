@@ -343,6 +343,21 @@ fn guest_post_is_accepted_once_and_never_overwrites_home_draft_or_selection() {
 }
 
 #[test]
+fn private_model_hints_are_not_published_to_group_participants() {
+    let (mut a, mut b) = (Device::new("A"), Device::new("B"));
+    a.create(&["writer", "remote/agent-B"], 0).unwrap();
+    let job = a.say("问题", "writer").unwrap().unwrap();
+    a.db.finish(&job, Err(onagents_core::model_hint::RATE_LIMIT.into()))
+        .unwrap();
+    for item in a.sent() {
+        assert!(b.accept("A", &item));
+    }
+    assert_eq!(a.texts(), b.texts());
+    assert_eq!(b.view().messages[1].state(), ChatState::ReplyFailed);
+    assert!(!b.texts()[1].contains("429"));
+}
+
+#[test]
 fn removal_is_read_only_and_cannot_be_bypassed_by_a_late_post() {
     let (mut a, mut b) = (Device::new("A"), Device::new("B"));
     a.create(&["writer", "remote/agent-B"], 0).unwrap();
@@ -527,7 +542,10 @@ fn remote_goal_keeps_a_valid_context_after_many_short_group_posts() {
     assert!(task.history.iter().all(|m| m.text != "第0条"));
 }
 
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+#[cfg(any(
+    target_os = "macos",
+    all(target_os = "linux", not(target_env = "ohos"))
+))]
 mod reviewed {
     use super::*;
     use onagents_scheduler::brief::Selection;
@@ -571,7 +589,9 @@ mod reviewed {
         let mut a = Device::new("A");
         a.create(&["writer", "remote/agent-B"], 0).unwrap();
         let temporary = tempfile::tempdir().unwrap();
-        let path = temporary.path().join("private.txt");
+        // macOS may return /var or /tmp aliases for the sandbox root.
+        // Resolve only the fixture root. Selection must still reject links.
+        let path = temporary.path().canonicalize().unwrap().join("private.txt");
         fs::write(&path, "仅限本次的样本").unwrap();
         let mut cmd = prepare(&mut a, path.to_str().unwrap(), "prepare");
         cmd.allow_files = false;
@@ -628,10 +648,11 @@ mod reviewed {
         let mut a = Device::new("A");
         a.create(&["writer", "remote/agent-B"], 0).unwrap();
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("notes.md");
+        let root = temp.path().canonicalize().unwrap();
+        let path = root.join("notes.md");
         fs::write(&path, "允许的资料").unwrap();
         let cmd = prepare(&mut a, path.to_str().unwrap(), "prep-a");
-        let replacement = temp.path().join("replacement.md");
+        let replacement = root.join("replacement.md");
         fs::write(&replacement, "更换的资料").unwrap();
         fs::rename(&replacement, &path).unwrap();
         assert!(a
@@ -841,6 +862,7 @@ mod reviewed {
 
 mod execution;
 mod handoff;
+mod notes;
 mod reading;
 
 fn decision(goal: &ChatGoal, change: Option<&str>) -> ConversationCommand {
@@ -930,6 +952,41 @@ fn revision_and_acceptance_follow_the_home_version_exactly_once() {
             .query_row("SELECT count(*) FROM goal_memory", [], |r| r.get(0))
             .unwrap();
     assert_eq!(n, 1);
+}
+
+#[test]
+fn six_editions_is_the_limit_and_stale_decisions_leave_the_goal_unchanged() {
+    let (mut a, mut b) = completed_goal();
+
+    for version in 2..=6 {
+        let current = b.view().goal.unwrap();
+        assert_eq!(current.editions.len() as u32, version - 1);
+        b.apply(decision(&current, Some(&format!("第{version}版修订"))))
+            .unwrap();
+        deliver(&mut b, &mut a);
+        a.poll();
+        let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(job.text.contains(&format!("第{version}版修订")));
+        a.db.finish(&job, Ok(format!("第{version}版成果"))).unwrap();
+        assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+        deliver(&mut a, &mut b);
+        assert_eq!(a.view().goal.unwrap().editions.len() as u32, version);
+        assert_eq!(b.view().goal.unwrap().editions.len() as u32, version);
+    }
+
+    let before_a = a.view().goal.unwrap();
+    let before_b = b.view().goal.unwrap();
+    let mut stale = decision(&before_b, Some("使用过期版次"));
+    stale.goal_version = 5;
+    assert!(b.apply(stale).is_err());
+    assert_eq!(a.view().goal.unwrap(), before_a);
+    assert_eq!(b.view().goal.unwrap(), before_b);
+
+    assert!(b
+        .apply(decision(&before_b, Some("第七版不应创建")))
+        .is_err());
+    assert_eq!(a.view().goal.unwrap(), before_a);
+    assert_eq!(b.view().goal.unwrap(), before_b);
 }
 
 #[test]

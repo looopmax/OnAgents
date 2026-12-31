@@ -13,10 +13,17 @@ const _workingStages = {
 };
 
 class LocalSession {
-  LocalSession(this.transport, {this.requireDeviceOnly = false});
+  LocalSession(this.transport, {this.requireDeviceOnly = false}) {
+    if (transport case DeviceProfileChangeSource source) {
+      _deviceProfileSubscription = source.deviceProfileChanges.listen(
+        _applyDeviceProfile,
+      );
+    }
+  }
   final bool requireDeviceOnly;
   final LocalTransport transport;
   final _changes = StreamController<void>.broadcast();
+  StreamSubscription<DeviceProfile>? _deviceProfileSubscription;
 
   /// Listen for invalidations and read the current snapshot from this session.
   Stream<void> get changes => _changes.stream;
@@ -59,6 +66,7 @@ class LocalSession {
   int? _legacyVersion;
   bool get legacy => _legacyVersion != null;
   String error = '';
+  bool lastStartQueued = false;
   Snapshot? view;
   int offset = 0;
   int _selected = 0;
@@ -195,6 +203,19 @@ class LocalSession {
       online = false;
       _stopped = embedded;
     }
+  }
+
+  void _applyDeviceProfile(DeviceProfile profile) {
+    final current = view;
+    if (_disposed ||
+        current == null ||
+        !current.hasDevice() ||
+        profile.id != current.device.id ||
+        profile.revision <= current.device.revision) {
+      return;
+    }
+    view = current.deepCopy()..device = profile.deepCopy();
+    _notify();
   }
 
   /// The primary client probes first. Only a missing listener permits one
@@ -389,6 +410,7 @@ class LocalSession {
     Member? member,
     Team? team,
     String? text,
+    List<int> modelBookmark = const [],
     List<String>? paths,
     String? expectedActivity,
     bool requestInput = false,
@@ -397,7 +419,16 @@ class LocalSession {
     UiEvent? uiEvent,
     DeviceProfile? device,
     HostControl? hosts,
+    InferenceRunLimits? executionLimits,
+    InferenceQueueControl? queueControl,
   }) async {
+    if (modelBookmark.isNotEmpty &&
+        (op != Operation.IMPORT_MODEL ||
+            text == null ||
+            text.isEmpty ||
+            modelBookmark.length > 16 * 1024)) {
+      throw ArgumentError('模型授权无效，请重新选择 GGUF 文件。');
+    }
     if (!online || sending || _disposed) return false;
     if (op == Operation.MANAGE_HOSTS &&
         (view?.hasHosts() != true ||
@@ -418,12 +449,15 @@ class LocalSession {
       revision: device?.revision ?? target?.row.revision,
       deviceId: device?.id,
       hosts: hosts,
+      executionLimits: executionLimits,
+      queueControl: queueControl,
       draftVersion: target?.drafts.lastOrNull?.version,
       member: member,
       team: op == Operation.START && team != null
           ? Team(id: team.id, revision: team.revision)
           : team,
       text: text,
+      modelBookmark: modelBookmark.isEmpty ? null : modelBookmark,
       paths: paths,
       expectedActivity: expectedActivity,
       requestInput: requestInput,
@@ -437,7 +471,12 @@ class LocalSession {
       final reply = await transport.request(command);
       if (!_current(generation)) return false;
       _update(reply);
-      if (reply.error.isEmpty && op == Operation.START) offset = 0;
+      if (reply.error.isEmpty && op == Operation.START) {
+        offset = 0;
+        lastStartQueued = reply.snapshot.inferenceQueue.rows.any(
+          (r) => r.id == command.commandId && r.taskId == 0,
+        );
+      }
       return reply.error.isEmpty;
     } catch (_) {
       if (!_current(generation)) return false;
@@ -459,6 +498,7 @@ class LocalSession {
     _disposed = true;
     if (embedded) (transport as ForegroundTransport).pauseSync();
     _timer?.cancel();
+    unawaited(_deviceProfileSubscription?.cancel());
     unawaited(_changes.close());
   }
 }

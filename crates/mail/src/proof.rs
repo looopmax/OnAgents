@@ -117,42 +117,48 @@ pub struct Identity {
 const BAD_KEY: &str = "设备签名身份无效。";
 impl Identity {
     pub fn load_or_create(path: &Path) -> Result<Self, String> {
-        let contents = crate::keys::load_or_create(path, || {
-            let mut secret = Zeroizing::new([0u8; 32]);
-            getrandom::getrandom(secret.as_mut()).map_err(|_| BAD_KEY)?;
-            let key = SigningKey::from_slice(secret.as_ref()).map_err(|_| BAD_KEY)?;
-            let spki =
-                SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).map_err(|_| BAD_KEY)?;
-            let valid =
-                Validity::from_now(Duration::from_secs(10 * 365 * 86400)).map_err(|_| BAD_KEY)?;
-            let name = Name::from_str("CN=OnAgents").map_err(|_| BAD_KEY)?;
-            let cert = CertificateBuilder::new(
-                Profile::Root,
-                SerialNumber::from(1u32),
-                valid,
-                name,
-                spki,
-                &key,
-            )
-            .map_err(|_| BAD_KEY)?
-            .build::<DerSignature>()
-            .map_err(|_| BAD_KEY)?
-            .to_der()
-            .map_err(|_| BAD_KEY)?;
-            let mut value = Zeroizing::new(Vec::with_capacity(32 + cert.len()));
-            value.extend_from_slice(secret.as_ref());
-            value.extend_from_slice(&cert);
-            Ok(value)
-        })?;
-        if !(33..=32 + MAX_CERT).contains(&contents.len()) {
-            return Err(BAD_KEY.into());
-        }
-        let key = SigningKey::from_slice(&contents[..32]).map_err(|_| BAD_KEY)?;
-        let cert = contents[32..].to_vec();
-        if verifier(&cert).as_ref() != Some(key.verifying_key()) {
-            return Err(BAD_KEY.into());
-        }
-        Ok(Self { key, cert })
+        crate::keys::load_or_create(
+            onagents_credentials::Kind::Signing,
+            path,
+            || {
+                let mut secret = Zeroizing::new([0u8; 32]);
+                getrandom::getrandom(secret.as_mut()).map_err(|_| BAD_KEY)?;
+                let key = SigningKey::from_slice(secret.as_ref()).map_err(|_| BAD_KEY)?;
+                let spki = SubjectPublicKeyInfoOwned::from_key(*key.verifying_key())
+                    .map_err(|_| BAD_KEY)?;
+                let valid = Validity::from_now(Duration::from_secs(10 * 365 * 86400))
+                    .map_err(|_| BAD_KEY)?;
+                let name = Name::from_str("CN=OnAgents").map_err(|_| BAD_KEY)?;
+                let cert = CertificateBuilder::new(
+                    Profile::Root,
+                    SerialNumber::from(1u32),
+                    valid,
+                    name,
+                    spki,
+                    &key,
+                )
+                .map_err(|_| BAD_KEY)?
+                .build::<DerSignature>()
+                .map_err(|_| BAD_KEY)?
+                .to_der()
+                .map_err(|_| BAD_KEY)?;
+                let mut value = Zeroizing::new(Vec::with_capacity(32 + cert.len()));
+                value.extend_from_slice(secret.as_ref());
+                value.extend_from_slice(&cert);
+                Ok(value)
+            },
+            |contents| {
+                if !(33..=32 + MAX_CERT).contains(&contents.len()) {
+                    return Err(BAD_KEY.into());
+                }
+                let key = SigningKey::from_slice(&contents[..32]).map_err(|_| BAD_KEY)?;
+                let cert = contents[32..].to_vec();
+                if verifier(&cert).as_ref() != Some(key.verifying_key()) {
+                    return Err(BAD_KEY.into());
+                }
+                Ok(Self { key, cert })
+            },
+        )
     }
     pub fn fingerprint(&self) -> String {
         fingerprint(&self.cert)

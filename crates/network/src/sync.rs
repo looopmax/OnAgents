@@ -382,6 +382,12 @@ impl AccountSync {
     }
 
     pub fn tick(&mut self, links: &mut Links) {
+        if links.requires_manual_pairing() {
+            // Late NAT events cannot complete an automatic membership request
+            // after the owner retired a lost manager.
+            self.join_punch = None;
+            self.pending_consume = None;
+        }
         while let Ok(event) = self.event_rx.try_recv() {
             match event {
                 BgEvent::DirectoryPaused => self.roster.pause(),
@@ -509,6 +515,12 @@ impl AccountSync {
             }
         }
 
+        if view.requires_manual_pairing {
+            // A fresh address hint above is for the already-pinned manager.
+            // Directory, chat and established links still work. This local
+            // pairing invitation stays private and admission is owner-only.
+            return;
+        }
         if let Some(jp) = self.join_punch.as_mut() {
             if jp.started.elapsed() > self.join_punch_timeout {
                 let jp = self.join_punch.take().unwrap();
@@ -1425,6 +1437,8 @@ mod tests {
     }
 
     fn serve_conn(mut stream: std::net::TcpStream, state: Arc<Mutex<MockState>>) {
+        // The listener polls for shutdown, the HTTP reader waits for data.
+        stream.set_nonblocking(false).unwrap();
         let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
         let mut data = Vec::new();
         let mut buf = [0u8; 2048];
@@ -1780,6 +1794,59 @@ mod tests {
         assert!(sync_a.owned_cert_set().contains(&b.view().host_id));
         assert!(mock.state.lock().unwrap().consume_count >= 1);
         assert!(!a.punched_peer_ids().is_empty() || !b.punched_peer_ids().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn retirement_keeps_pairing_manual_with_account_discovery_active() {
+        let mock = MockSupabase::start();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut new = test_node("new", &tmp);
+        let other = test_node("other", &tmp);
+        let lost_id = other.view().host_id;
+        new.control(&HostControl {
+            expected_change: new.view().change,
+            action: HostAction::RetireLostManager.into(),
+            host_id: lost_id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+        let (session, path, _dir) = test_session(&mock, "new", false);
+        let mut sync =
+            AccountSync::open(&new, &test_profile("new"), session, &path, fast_config()).unwrap();
+        assert!(sync.auto_join && sync.auto_invite);
+        // A punch completion or account invite from before local retirement
+        // must not re-establish the old relationship on the next tick.
+        sync.join_punch = Some(JoinPunch {
+            code: "old-offer".into(),
+            manager_cert: lost_id.clone(),
+            invite_id: "old-id".into(),
+            started: Instant::now(),
+            last_retry: Instant::now(),
+        });
+        sync.pending_consume = Some(("old-id".into(), lost_id.clone()));
+        sync.tick(&mut new);
+        assert!(sync.join_punch.is_none() && sync.pending_consume.is_none());
+        let offer = HostControl {
+            action: HostAction::CreateInvite.into(),
+            expected_change: new.view().change,
+            ..Default::default()
+        };
+        new.control(&offer).unwrap();
+        let code = new.view().invitation;
+        assert!(!code.is_empty());
+        // The account heartbeat still registers this Host. Its local offer
+        // must stay private throughout subsequent scheduling cycles.
+        let end = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < end {
+            sync.tick(&mut new);
+            new.tick().await;
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        let st = mock.state.lock().unwrap();
+        assert!(!st.devices.is_empty());
+        assert!(st.invites.is_empty() && st.consume_count == 0);
+        assert_eq!(new.view().invitation, code);
+        assert!(new.view().pending.is_none() && new.view().peers.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

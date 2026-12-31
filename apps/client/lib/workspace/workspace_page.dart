@@ -7,7 +7,6 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/compose.dart';
-import '../collaboration/desk.dart';
 import '../collaboration/detail.dart';
 import '../collaboration/status.dart';
 import '../devices/devices.dart';
@@ -50,24 +49,65 @@ class _WorkspacePageState extends State<WorkspacePage>
   bool showEditor = false;
   bool showMembers = false;
   bool drawerOpen = false;
+  final _observedGroupTails = <String, int>{};
+  bool _notificationBaselineReady = false;
+  SystemNotifications get _notifications => SystemNotifications.instance;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    state.addListener(_considerUnreadNotification);
+    unawaited(_notifications.refresh());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState status) {
+    if (status == AppLifecycleState.resumed) {
+      unawaited(state.restoreSelection().catchError((Object _) {}));
+    }
     if (status == AppLifecycleState.inactive ||
         status == AppLifecycleState.hidden) {
       unawaited(state.flushDraft());
+    } else if (status == AppLifecycleState.resumed) {
+      unawaited(_notifications.refresh());
+    }
+  }
+
+  void _considerUnreadNotification() {
+    if (!state.loaded) return;
+    final tails = state.book.groupTails;
+    if (!_notificationBaselineReady) {
+      _observedGroupTails
+        ..clear()
+        ..addAll(tails);
+      _notificationBaselineReady = true;
+      return;
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final readingForeground =
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        (ModalRoute.isCurrentOf(context) ?? false) &&
+        !drawerOpen &&
+        !showEditor &&
+        !showMembers &&
+        remote == null;
+    for (final entry in tails.entries) {
+      final oldTail = _observedGroupTails[entry.key] ?? 0;
+      _observedGroupTails[entry.key] = entry.value;
+      if (entry.value <= oldTail ||
+          (state.book.unread[entry.key] ?? 0) == 0 ||
+          readingForeground && state.selected == entry.key) {
+        continue;
+      }
+      unawaited(_notifications.notifyUnread(entry.key, entry.value));
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    state.removeListener(_considerUnreadNotification);
     state.dispose();
     super.dispose();
   }
@@ -177,50 +217,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     if (!state.session.online || state.session.view?.hasDevice() != true) {
       return;
     }
-    showDevices(from, widget.session, openSpace: () => _inbox(from));
-  }
-
-  void _inbox(BuildContext from) {
-    closeMenu();
-    if (!state.session.online ||
-        state.session.view?.hosts.hasCollaboration() != true) {
-      return;
-    }
-    panel<void>(
-      from,
-      '跨设备协作',
-      StreamBuilder<void>(
-        stream: state.session.changes,
-        builder: (context, _) => state.session.online
-            ? SizedBox(
-                height: MediaQuery.sizeOf(from).height * .66,
-                child: CollaborationDesk(
-                  state.session,
-                  create: () {
-                    Navigator.of(context).pop();
-                    if (from != this.context && Navigator.of(from).canPop()) {
-                      Navigator.of(from).pop();
-                    }
-                    unawaited(agentPanel());
-                  },
-                ),
-              )
-            : const Text('本机服务未连接'),
-      ),
-      width: 860,
-      scrollBody: false,
-    );
-  }
-
-  void tasks() {
-    closeMenu();
-    unawaited(state.flushDraft());
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => LocalPage(session: state.session),
-      ),
-    );
+    showDevices(from, widget.session);
   }
 
   Future<void> _openRemote(AgentCard agent) async {
@@ -247,8 +244,6 @@ class _WorkspacePageState extends State<WorkspacePage>
     },
     openRemote: _openRemote,
     remote: remote,
-    history: tasks,
-    inbox: () => _inbox(context),
     onRemoteDevice: (peer) {
       closeMenu();
       _openDevices(context);
@@ -262,7 +257,11 @@ class _WorkspacePageState extends State<WorkspacePage>
       // Older v3 and task-only embeddings retain the existing workspace.
       final view = widget.session.view;
       if (view != null && !view.capabilities.conversations) {
-        return LocalPage(session: widget.session, onSignOut: widget.onSignOut);
+        return LocalPage(
+          session: widget.session,
+          onSignOut: widget.onSignOut,
+          workspace: state,
+        );
       }
       return LayoutBuilder(
         builder: (context, limits) {
@@ -309,6 +308,9 @@ class _WorkspacePageState extends State<WorkspacePage>
             },
             child: Scaffold(
               key: scaffold,
+              // The active dialog handles its own keyboard insets. Resizing the
+              // obscured thread as well can leave less room than the composer.
+              resizeToAvoidBottomInset: ModalRoute.isCurrentOf(context) ?? true,
               drawer: drawer,
               onDrawerChanged: (open) => setState(() => drawerOpen = open),
               body: Stack(
@@ -327,7 +329,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                               _header(phone),
                               if (state.error.isNotEmpty)
                                 Material(
-                                  color: const Color(0xfffff4e6),
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.errorContainer,
                                   child: Padding(
                                     padding: const EdgeInsets.only(left: 14),
                                     child: Row(
@@ -341,10 +345,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                                         IconButton(
                                           tooltip: '关闭提示',
                                           onPressed: state.clearError,
-                                          icon: const Icon(
-                                            LucideIcons.x,
-                                            size: 16,
-                                          ),
+                                          icon: Icon(LucideIcons.x, size: 16),
                                         ),
                                       ],
                                     ),
@@ -418,10 +419,13 @@ class _WorkspacePageState extends State<WorkspacePage>
     return LayoutBuilder(
       builder: (context, limits) {
         final compact = limits.maxWidth < 570;
+        final scaledHeader = 48 * MediaQuery.textScalerOf(context).scale(1) + 8;
         return Container(
-          height: phone ? 66 : 76,
+          height: (phone ? 60.0 : 68.0) > scaledHeader
+              ? (phone ? 60.0 : 68.0)
+              : scaledHeader,
           padding: EdgeInsets.symmetric(horizontal: phone ? 7 : 22),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: line)),
           ),
           child: Row(
@@ -429,7 +433,7 @@ class _WorkspacePageState extends State<WorkspacePage>
               if (phone)
                 IconButton(
                   tooltip: '打开导航',
-                  icon: const Icon(LucideIcons.menu),
+                  icon: Icon(LucideIcons.menu),
                   onPressed: () => scaffold.currentState?.openDrawer(),
                 ),
               if (avatar != null)
@@ -464,7 +468,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                 IconButton(
                   tooltip: '设备详情',
                   onPressed: () => _openDevices(context),
-                  icon: const Icon(LucideIcons.monitorSmartphone),
+                  icon: Icon(LucideIcons.monitorSmartphone),
                 )
               else if (state.isRemote) ...[
                 if (state.directoryReady &&
@@ -474,7 +478,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                     tooltip: '发起群聊',
                     onPressed: () =>
                         groupPanel(initial: state.findAgent(state.selected)),
-                    icon: const Icon(LucideIcons.users),
+                    icon: Icon(LucideIcons.users),
                   ),
                 IconButton(
                   tooltip: '智能体设置',
@@ -492,12 +496,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                   IconButton(
                     tooltip: '发起群聊',
                     onPressed: () => groupPanel(initial: a),
-                    icon: const Icon(LucideIcons.users),
+                    icon: Icon(LucideIcons.users),
                   )
                 else
                   OutlinedButton.icon(
                     onPressed: () => groupPanel(initial: a),
-                    icon: const Icon(LucideIcons.users, size: 17),
+                    icon: Icon(LucideIcons.users, size: 17),
                     label: const Text('发起群聊'),
                   ),
                 const SizedBox(width: 6),
@@ -531,13 +535,13 @@ class _WorkspacePageState extends State<WorkspacePage>
                   IconButton(
                     tooltip: '群组设置',
                     onPressed: () => groupPanel(group: g),
-                    icon: const Icon(LucideIcons.settings),
+                    icon: Icon(LucideIcons.settings),
                   ),
               ] else
                 IconButton(
                   tooltip: '设置',
                   onPressed: settings,
-                  icon: const Icon(LucideIcons.settings),
+                  icon: Icon(LucideIcons.settings),
                 ),
             ],
           ),
@@ -567,7 +571,6 @@ class _WorkspacePageState extends State<WorkspacePage>
         key: ValueKey(state.selected),
         state: state,
         models: models,
-        tasks: tasks,
       );
     }
     return WorkspaceWelcome(
@@ -625,7 +628,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   },
                 ),
         ),
-        const Divider(),
+        Divider(),
         Padding(
           padding: const EdgeInsets.all(18),
           child: Wrap(

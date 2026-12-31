@@ -40,6 +40,28 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         mine = f"{done + 1} / {len(tasks)}"
         expect(amount).to_have_text(official)
         expect(page.locator('#record')).to_be_hidden()
+
+        def check_bar(completed):
+            bar = page.locator('.distribution')
+            expect(bar).to_be_visible()
+            fraction = bar.evaluate("""el => el.querySelector('[data-slice=done]')
+                .getBoundingClientRect().width / el.getBoundingClientRect().width""")
+            assert abs(fraction - completed / len(tasks)) < .001
+
+        check_bar(done)
+        details = page.locator('#rollout')
+        summary = details.locator('summary')
+        expect(details.locator('dl')).to_be_hidden()
+        summary.click()
+        expect(details.locator('dl')).to_be_visible()
+        assert details.evaluate('el => el.scrollWidth <= el.clientWidth')
+        verdict = {key: status == 'done' for key, _, status in tasks}
+        for refs, pending in details.locator('[data-check]').evaluate_all(
+            "rows => rows.map(r => [r.dataset.check, r.hasAttribute('data-pending')])"
+        ):
+            assert pending == any(not verdict[key] for key in refs.split())
+        summary.press("Enter")
+        expect(details.locator('dl')).to_be_hidden()
         builds = json.loads(page.locator('#build-log').text_content())
         log = page.locator('#versions')
         page.locator('.updates').click()
@@ -104,12 +126,26 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
             else:
                 checklist.close()
 
+        # The protocol link lives inside the stage text. A downloaded guide
+        # must resolve it without a neighbouring todo.html file.
+        picker = page.locator('#phase')
+        if picker.is_visible():
+            picker.select_option("5")
+        else:
+            page.locator('a[data-id="5"]').click()
+        acp = show(page.locator('#stage-5 aside a[href$="#acp"]'))
+        expect(acp.locator('#acp .task:visible')).to_have_count(8)
+        expect(acp.locator('.module:visible')).to_have_count(1)
+        close(acp)
+        page.locator('#home').click()
+
         link = page.locator('#stage-1 .stage-tasks')
         sheet = show(link)
         expect(sheet.locator('select#stage')).to_have_value("1")
         expect(sheet.locator('.task:visible')).to_have_count(len(stage) - complete)
         sheet.locator(row + ' input').check()
         expect(amount).to_have_text(mine)
+        check_bar(done + 1)
         expect(link.locator('span')).to_have_text(f"已勾选 {complete + 1} / {len(stage)} 项")
         if offline:
             page.emulate_media(media='print')
@@ -133,6 +169,7 @@ def check(browser, document: str, origin: str, width: int, offline: bool):
         toggle = page.locator('#record button')
         toggle.click()
         expect(amount).to_have_text(official)
+        check_bar(done)
         published = show(link)
         expect(published.locator('.task:visible')).to_have_count(len(stage) - complete)
         expect(published.locator(row + ' input')).to_be_disabled()
@@ -188,7 +225,11 @@ def main():
         worker.start()
         try:
             with sync_playwright() as driver:
-                browser = driver.chromium.launch(executable_path=shutil.which("chromium"))
+                executable = shutil.which("chromium") or shutil.which("google-chrome")
+                mac = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+                browser = driver.chromium.launch(
+                    executable_path=executable or (str(mac) if mac.exists() else None)
+                )
                 for width in (1380, 390):
                     for offline in (True, False):
                         check(browser, document, origin, width, offline)

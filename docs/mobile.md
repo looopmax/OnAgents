@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 - [客户端 SDK](../packages/client_sdk/lib/src/session.dart)负责命令 ID、回执校验、界面订阅与前后台切换。它没有 Flutter、JNI 或文件系统依赖。
-- [平台适配](../packages/platform/lib/src/foreground.dart)只在已接入原生端的 Android 客户端选择移动通道。Linux 继续使用账户内 Unix 套接字。两条路径都使用 [local.proto](../protocols/local.proto) v3 原始正文。
+- [平台适配](../packages/platform/lib/src/foreground.dart)为 iOS、Android、Windows 和鸿蒙选择原生消息通道。macOS 和 Linux 使用用户目录下的 Unix 套接字。两条路径都使用 [local.proto](../protocols/local.proto) v3 原始正文。
 - [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。主线程只处理可见性、绑定和回执。串行 IPC 队列等待 [Binder 连接](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessBinding.kt)，跨引擎保持发送顺序。连接意外指向本地对象时拒绝调用。
 - [服务](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt)在[清单](../apps/client/android/app/src/main/AndroidManifest.xml)中设为非导出。只有[服务端](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessEndpoint.kt)加载 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。[IHarness.aidl](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl)传递最多 64 KiB 的命令。`exchange` 执行一次并返回长度。客户端用 `read` 每次拉取最多 48 KiB，整条回执不超过 1 MiB。每次读取都检查凭据和偏移，新命令或新凭据会使上一条回执失效。服务不会持锁等待 UI 消费数据。
 - [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
@@ -103,7 +103,7 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
-| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已接入单窗口场景、系统钥匙串和构建阶段。仍需用 Xcode 链接及安装，验证系统授权回调、锁屏、分屏、系统终止 |
+| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已在 iPhone 和 iPad 模拟器完成 Xcode 链接、安装、Safari 回跳、钥匙串、应用重启与窗口恢复。正式账号、真机锁屏和签名分发待验证 |
 | 鸿蒙 | ARM64 Rust 库和同一 C 接口 | [OpenHarmony ARM64 HAP](ohos.md) 已链接。单例 UIAbility 经 ArkTS、N-API 收发字节。待商业版 SDK、签名、真机回环登录和系统安全存储验证 |
 
 三端都在工程中注册了生产通道。Android 使用独立服务进程。iOS 与鸿蒙通过各自的原生队列在前台持有 Harness，不承诺 UI 进程被回收后继续在本机执行。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
@@ -112,22 +112,108 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 iOS 使用 Flutter 3.41 的 `FlutterSceneDelegate`。应用只声明一个窗口。首次进入前台时启动共享队列和写入者，窗口断开或进入后台时撤回所有权。退到后台只借用系统时间完成关闭，不保持网络常驻。旧窗口的回调不能覆盖新窗口。工作区放在 Application Support，启用首次解锁保护并从备份排除。此队列与 Flutter 仍在同一进程，远端已经接到的任务不依赖手机界面。
 
-原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。使用系统 Safari 页面，关闭页面时同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
+原生登录只接受 GitHub、S256 PKCE 和 `http://127.0.0.1:53682/auth/callback`。使用系统 Safari 页面。客户端核验授权结果后关闭授权页，自动回到工作台。关闭页面会同时取消监听。应用被回收后需要重新发起尚未完成的授权。会话放在仅限本机解锁时读取的 Keychain 项，退出时删除。App 不保存 GitHub 密码。
 
-在 macOS 安装 Xcode、Flutter 3.41、Rust 1.85 或以上和 `protoc`。构建配置只允许项目根地址及公开的发布密钥。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
+在 macOS 安装 Xcode、Flutter 3.41、Rust 1.85 或以上和 `protoc`。默认使用内置的 OnAgents 公开配置。需要切换项目时，可用 `tool/client_config.py` 校验配置，再给 Flutter 传入 `--dart-define-from-file`。先从仓库根目录执行下列命令。Xcode 中的 [Harness 构建阶段](../tool/build_ios_harness.sh) 会使用当前 SDK 和体系结构分别构建含 SQLite 的正式库。模拟器和真机库不会混合。
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-config=$(python3 tool/client_config.py "$ONAGENTS_AUTH_CONFIG")
 cd apps/client
 flutter pub get --enforce-lockfile
-flutter build ios --simulator --debug --dart-define-from-file="$config"
-flutter build ios --release --no-codesign --dart-define-from-file="$config"
+flutter build ios --simulator --debug
+flutter build ios --release --no-codesign
 ```
 
-在 Xcode 的 RunnerTests 中验证单窗口声明和独立测试项的 Keychain 新建、替换、错误处理及清空。再使用签名的测试设备检查首次登录、取消、换号、恢复、退后台和切断网络后的行为。
+在 Xcode 的 RunnerTests 中验证单窗口声明和独立测试项的 Keychain 新建、替换、错误处理及清空。本轮 iOS 验收使用本机模拟器。分发签名、真机设备名称权限和实际待机耗电需要后续独立验证。
 
-Linux 或 macOS 可运行 `tool/check_ios_bridge.sh`。该检查编译 Runner 实际使用的 [Swift 队列](../apps/client/ios/Runner/Harness.swift)及 [GitHub 地址检查](../apps/client/apple/GitHubURL.swift)，链接本机 Rust 与 SQLite，跑完停止、重启、恢复、失效回执和 URL 拒绝测试。对 UIKit 文件只作语法解析。真实 iOS 链接、安装和系统权限仍需上面的 Apple 环境。
+#### 模拟器与 macOS 联测
+
+先按上面的步骤生成普通模拟器构建，再回到仓库根目录。桌面 Host 依赖 Rust 1.88 或更新版本。下列命令会新建并清理专属模拟器，测试用应用标识为 `dev.looopmax.onagents.uitest`，不会覆盖日常使用的客户端。请留出回环端口 53682，不要同时启动两轮授权测试。
+
+```sh
+target=$(rustc -vV | awk '/^host:/ {print $2}')
+cargo build --locked --target "$target" -p onagents-host
+(cd tests/integration && flutter pub get --enforce-lockfile)
+python3 tool/check_ios_peers.py --upgrade
+```
+
+使用 `--model` 选择已安装的模拟器机型。带 `--upgrade` 时，工具在独立的 Xcode 构建目录生成两个构建号递增的调试包。检查签名后直接覆盖安装，中间不执行卸载，重新打开应用并核对本机身份、钥匙串、消息和草稿。
+
+#### iPhone 设备管理与覆盖升级
+
+在已安装 iOS 27.3 模拟器和 iPhone 16 Pro 机型的 Mac 上，本轮使用以下组合复测。拒绝系统通知弹窗由 XCUITest 操作，需要 Ruby 的 `xcodeproj`。
+
+```sh
+python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --upgrade \
+  --attachments --remote-models --deny-notifications
+```
+
+在[紧凑设备列表](screenshots/ios-devices-compact.png)选中一台 Mac，先确认只读状态不能开启管理。由执行端单独授权后，在[管理面板](screenshots/ios-agent-manager.png)创建和重命名智能体。核对另一台 Mac 的成员不变、撤权后列表清空。图文预览、模型用量和智能体管理分别授权。测试完成后删除临时模拟器。
+
+#### 附近的 Mac 与本地网络权限
+
+在「我的设备」中打开「附近的 Mac」，点「查找附近的 Mac」。选中同账号设备，核对完整指纹后连接。设备名称只用于识别候选项。已知设备也要重新核验身份，直连中断时可继续使用账号实时通道。
+
+```sh
+(cd packages/platform && flutter test --no-pub test/nearby_test.dart)
+python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --nearby
+```
+
+两项测试分别检查权限事件与模拟器数据传输。`--nearby` 关闭测试中继，验证 Bonjour 发现、签名核对、指定 Mac 收到消息及回执。请与上面的授权测试分开运行。
+
+[Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) 说明模拟器不支持本地网络隐私控制。权限弹窗和恢复流程请用实体 iPhone 验证。
+
+1. 让已登录的 iPhone 和 Mac 接入同一 Wi-Fi。由用户发起查找，拒绝本地网络访问。确认扫描停止，出现「打开设置」和「重新检查」，不会反复弹窗。
+2. 打开设置并允许 OnAgents 使用本地网络，回到应用。核对目标 Mac 的指纹，确认出现「已验证身份 · 局域网直连」。发送一条消息并核对只收到一份结果。
+3. 切到后台再返回，验证重新发现与身份核验。换网时检查原消息是否按原编号恢复。记录是否直连成功，不能只依据实时通道收到消息来判定。
+
+#### iPhone 设置页无障碍
+
+先按上文生成普通模拟器构建，在 Mac 上安装 Ruby `xcodeproj` 和对应的 iOS 模拟器。从仓库根目录分别运行下列命令。每次使用两台同名 Mac 的离线测试数据，自动创建并清理专属模拟器，无需登录或启动桌面 Host。
+
+```sh
+python3 tool/check_ios_peers.py --model iPhone-16-Pro --accessibility
+python3 tool/check_ios_peers.py --model iPhone-16-Pro --accessibility-audit
+python3 tool/check_ios_peers.py --model iPad-Pro-11-inch-M4-8GB --accessibility-audit
+```
+
+第一条命令用 XCTest 按系统无障碍树顺序核对两台设备的管理和改名按钮，四个按钮各自带设备标识且均可点击。后两条命令在深色、提高对比度和 `accessibility-medium` 字号下复查按钮，确认系统能找到「设备与 Harness，设置详情」滚动区域，并审计元素描述、特征、对比度和文字截断。本轮在 iOS 27.3 的 iPhone 16 Pro 和 11 英寸 iPad Pro M4 模拟器上通过了这四项审计。
+
+[设置详情](../apps/client/lib/settings/settings_scroll.dart)由 Flutter 处理滚动手势，向 iOS 暴露具名滚动区域和独立子控件。[组件测试](../apps/client/test/settings_agent_hosts_test.dart)在 320 宽、两倍字号下验证上下翻页和跳转到指定位置。1024 × 768 双栏组件测试确认通过状态栏回顶时，详情栏回到顶部，导航列表保留原位置。真人使用 VoiceOver 连续朗读仍待验证。
+
+#### iPad 窗口和导航
+
+在安装了 iPadOS 窗口模式模拟器、Xcode 26 及以上和 Ruby `xcodeproj` 的 Mac 上，可另跑一次系统窗口测试。本轮使用 11 英寸 iPad Pro M4、iOS 27.3 模拟器。保持默认的竖屏和系统窗口模式。
+
+```sh
+python3 tool/check_ios_peers.py --upgrade --model iPad-Pro-11-inch-M4-8GB --native-windows
+```
+
+[XCUITest](../tests/integration/ios_window.swift) 拖动窗口右下角手柄，在小窗里点击导航按钮，建群、点名后通过系统绿色按钮恢复全宽。[Flutter 测试入口](../apps/client/test_driver/ios_peers.dart) 同时读取原始像素宽度与设备像素比，核对当前会话、输入框、草稿和历史阅读位置。去掉 `--native-windows` 时只调整应用内容区，适合没有系统窗口功能的运行环境。
+
+在 iPadOS 26 及以上，应用使用 [UIKit 窗口布局引导](https://developer.apple.com/videos/play/wwdc2025/282/) 按窗口控制钮的实际位置补充顶部安全区。这样小窗导航能收到系统点击，全宽时无需固定留白。
+
+![iPad 系统窗口内通过点击展开同账号设备导航](screenshots/ios-ipad-navigation.png)
+
+测试连接两个同一测试账号的 macOS Host 和一个独立账号的 Host。系统 Safari 页面、应用回调、Keychain、Flutter 操作、SQLite 和桌面进程是真实执行的。身份提供方、目录、中继和推理在回环地址模拟。用于测试 HTTPS 的临时根证书只装进本次创建的模拟器。
+
+```mermaid
+flowchart LR
+  Web[系统 Safari] -->|PKCE| Phone[iOS 模拟器]
+  Phone -->|同账号私聊和群聊| A[Mac Host A]
+  Phone -->|回复与修订| B[Mac Host B]
+  Phone -->|进入后台| Unlock[释放两把写锁]
+  Unlock -->|同一进程回前台| Receive[重新获取写锁并补收]
+  Receive -->|中断回执后重开| Retry[复用原请求标识并清空队列]
+  Retry -->|本机退出| Login[重开回到登录页]
+  C[不同账号的 Host C] --> Isolated[无会话数据]
+```
+
+![iPhone 在同账号目录发现两个独立桌面 Host](screenshots/ios-peers-directory.png)
+
+![iPhone 接收并验收第二版群成果](screenshots/ios-peers-accepted.png)
+
+Linux 或 macOS 可运行 `tool/check_ios_bridge.sh`。该检查编译 Runner 实际使用的 [Swift 队列](../apps/client/ios/Runner/Harness.swift)及 [GitHub 地址检查](../apps/client/apple/GitHubURL.swift)，链接本机 Rust 与 SQLite，跑完停止、重启、恢复、失效回执和 URL 拒绝测试。对 UIKit 文件只作语法解析。本轮已在 Mac 上通过上述 Swift 桥接检查和 iOS 模拟器双架构链接。模拟器构建不覆盖设备签名与真机权限。
 
 ## 构建和复验
 
@@ -161,7 +247,7 @@ python3 tool/check_android_client.py --check-login
 
 在未登录的模拟器上，`--check-login` 检查唯一登录入口、本机服务就绪状态、独立进程、回跳地址解析及前后台切换。脚本通过 Android 发送一次不含凭据的拒绝授权回跳，确认它不会绕过登录或创建第二个窗口。真实 GitHub 授权、Supabase 回跳白名单和用户身份校验仍须单独验收。
 
-以下工作台检查需要已用 GitHub 登录的测试账户。客户端冷启动后，脚本从左栏「任务与记录」进入原任务页面。
+以下工作台检查需要已用 GitHub 登录的测试账户。客户端冷启动后，脚本验证工作台和本机 Harness 的连接，并可在空工作区中创建成员。
 
 ```sh
 python3 tool/check_android_client.py --create-member

@@ -75,7 +75,7 @@ class _DevicePreviewState extends State<DevicePreview> {
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Label('模拟', fg: amber, bg: Color(0xfffff1de)),
+          Label('模拟', fg: amber, bg: Color(0xfffff1de)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

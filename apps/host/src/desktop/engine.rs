@@ -1,11 +1,13 @@
 //! A single local inference, isolated from the scheduler and any other task.
 //! A dropped future closes the pipe and kills its child, including on timeout.
 use super::generation::Generation;
-use onagents_core::wire::AgentTuning;
+use onagents_core::{model_hint, wire::AgentTuning};
 use onagents_models::*;
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
 use std::{path::Path, time::Duration};
+#[cfg(test)]
+use std::{path::PathBuf, sync::OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Serialize, Deserialize)]
@@ -13,6 +15,27 @@ enum Line {
     Piece(String),
     Done { input: u32, output: u32 },
     Error(String),
+}
+
+#[cfg(test)]
+static TEST_INFERENCE_WORKER: OnceLock<PathBuf> = OnceLock::new();
+
+#[cfg(test)]
+pub(super) fn set_test_inference_worker(path: PathBuf) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("本地测试推理程序不存在。".into());
+    }
+    TEST_INFERENCE_WORKER
+        .set(path)
+        .map_err(|_| "本地测试推理程序已经设置。".into())
+}
+
+fn inference_worker() -> std::io::Result<std::path::PathBuf> {
+    #[cfg(test)]
+    if let Some(path) = TEST_INFERENCE_WORKER.get() {
+        return Ok(path.clone());
+    }
+    std::env::current_exe()
 }
 
 pub async fn test_model(path: &Path) -> Result<(), String> {
@@ -50,7 +73,7 @@ pub(super) async fn infer(
         return Err("请核对本机模型的输入与输出范围。".into());
     }
     let io_error = |_| "本地推理进程不可用，请检查内存与安装包。".to_owned();
-    let mut child = tokio::process::Command::new(std::env::current_exe().map_err(io_error)?)
+    let mut child = tokio::process::Command::new(inference_worker().map_err(io_error)?)
         .env_remove("SUPABASE_ACCESS_TOKEN")
         .env_remove("SUPABASE_SERVICE_ROLE_KEY")
         .env_remove("SUPABASE_DB_URL")
@@ -171,6 +194,8 @@ pub struct SseAccumulator {
     finish_reason: Option<String>,
     pub text: String,
     pub prompt_tokens: u64,
+    reported_input: bool,
+    reported_output: bool,
     pub completion_tokens: u64,
     pub finished: bool,
 }
@@ -309,9 +334,11 @@ impl SseAccumulator {
         if let Some(u) = v.get("usage") {
             if let Some(t) = u.get("prompt_tokens").and_then(|x| x.as_u64()) {
                 self.prompt_tokens = t;
+                self.reported_input = true;
             }
             if let Some(t) = u.get("completion_tokens").and_then(|x| x.as_u64()) {
                 self.completion_tokens = t;
+                self.reported_output = true;
             }
         }
         let mut added = false;
@@ -357,9 +384,9 @@ async fn send_openai_stream(
     }
     let resp = req.send().await.map_err(|e| {
         if e.is_timeout() {
-            "模型接口请求超时，请稍后重试或调整超时设置。".to_string()
+            model_hint::TIMEOUT.to_string()
         } else {
-            "无法连接模型接口，请检查地址与网络后重试。".to_string()
+            model_hint::CONNECT.to_string()
         }
     })?;
     Ok(resp)
@@ -367,10 +394,11 @@ async fn send_openai_stream(
 
 fn model_http_error(status: u16) -> String {
     let hint = match status {
-        300..=399 => "已阻止重定向。请核实模型接口的最终地址。",
-        401 | 403 => "鉴权失败，请检查密钥与模型访问权限。",
-        404 => "未找到模型接口，请核对地址与模型名称。",
-        429 => "模型接口限流，请稍后重试或查看服务额度。",
+        300..=399 => return model_hint::REDIRECT.into(),
+        401 => return model_hint::UNAUTHORIZED.into(),
+        403 => return model_hint::FORBIDDEN.into(),
+        404 => return model_hint::NOT_FOUND.into(),
+        429 => return model_hint::RATE_LIMIT.into(),
         500..=599 => "模型服务暂时不可用，请稍后重试。",
         _ => "请检查模型设置及请求限制后重试。",
     };
@@ -392,8 +420,21 @@ async fn rejects_usage_options(resp: &mut reqwest::Response) -> bool {
 pub async fn infer_openai(
     cfg: &super::provider::ModelProviderConfig,
     call: Call,
-    mut partial: impl FnMut(&str),
+    partial: impl FnMut(&str),
 ) -> Result<Completion, String> {
+    infer_openai_measured(cfg, call, partial)
+        .await
+        .map(|(reply, _)| reply)
+}
+
+/// Completion plus the provider's input and output token counts, when reported.
+pub(super) type MeasuredCompletion = Result<(Completion, Option<(u64, u64)>), String>;
+
+pub(super) async fn infer_openai_measured(
+    cfg: &super::provider::ModelProviderConfig,
+    call: Call,
+    mut partial: impl FnMut(&str),
+) -> MeasuredCompletion {
     use serde_json::json;
     let max_out = cfg
         .tuning
@@ -445,7 +486,7 @@ pub async fn infer_openai(
         let Some(chunk) = resp
             .chunk()
             .await
-            .map_err(|_| "模型响应中断，请检查网络后重试。".to_string())?
+            .map_err(|_| model_hint::INTERRUPTED.to_string())?
         else {
             break;
         };
@@ -482,12 +523,17 @@ pub async fn infer_openai(
         output_est
     })
     .clamp(1, call.mode.limit());
-    Ok(Completion {
-        text: content,
-        input_tokens,
-        output_tokens,
-        turns: vec![],
-    })
+    let measured = (acc.reported_input && acc.reported_output)
+        .then_some((acc.prompt_tokens, acc.completion_tokens));
+    Ok((
+        Completion {
+            text: content,
+            input_tokens,
+            output_tokens,
+            turns: vec![],
+        },
+        measured,
+    ))
 }
 
 #[cfg(feature = "inference")]

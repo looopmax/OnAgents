@@ -46,7 +46,9 @@ void desktopScenario(String title, String program, WorkspaceScenario run) {
       child.stdout.transform(utf8.decoder).transform(const LineSplitter()),
     );
     try {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      debugDefaultTargetPlatformOverride = Platform.isMacOS
+          ? TargetPlatform.macOS
+          : TargetPlatform.linux;
       await ui.fonts();
       await binding.setSurfaceSize(const Size(1280, 860));
       expect(await out.moveNext().timeout(const Duration(seconds: 60)), isTrue);

@@ -79,6 +79,7 @@ class WorkspaceController extends ChangeNotifier {
   bool get remoteUnavailable =>
       isRemote && directoryReady && remoteDevice == null;
   final _drafts = <String, String>{};
+  final _draftBases = <String, String>{};
   final _retries =
       <
         String,
@@ -148,6 +149,10 @@ class WorkspaceController extends ChangeNotifier {
     if (!online) return false;
     if (id.startsWith('remote/')) {
       return directoryReady && _source(id)?.reachable() == true;
+    }
+    final agent = findAgent(id);
+    if (agent != null && agent.harnessId.isNotEmpty && !agentReady(agent)) {
+      return false;
     }
     return group?.homeDeviceId.isNotEmpty != true ||
         findAgent(id)?.hiddenFromAccount == false;
@@ -310,6 +315,13 @@ class WorkspaceController extends ChangeNotifier {
       session.online && session.view?.capabilities.conversations == true;
   bool get generating => selected.isNotEmpty && selected == book.busyThread;
   bool get ready => loaded && online && !reading && !saving;
+  bool agentReady(ChatAgent? value) =>
+      value != null && value.harnessId.isNotEmpty
+      ? session.supportsInference &&
+            online &&
+            book.availableHarnesses.contains(value.harnessId)
+      : modelReady(value?.backend);
+
   bool modelReady(ChatBackend? backend) {
     if (!session.supportsInference || !online) return false;
     return switch (backend) {
@@ -335,16 +347,54 @@ class WorkspaceController extends ChangeNotifier {
   bool get canPrepareGoal =>
       book.supportsGoalReview && !isGroupGuest && canStartGoal;
 
+  GroupMemory? get groupMemory =>
+      selected.startsWith('group/') &&
+          book.thread == selected &&
+          book.supportsGoalReview &&
+          book.hasGroupMemory() &&
+          group?.archived == false &&
+          !isGroupGuest &&
+          book.groupMemory.groupRevision == group?.revision
+      ? book.groupMemory
+      : null;
+
+  Future<bool> saveGroupMemory(String thread, GroupMemory base, String text) {
+    if (thread != selected ||
+        groupMemory != base ||
+        !canEditGroup ||
+        goalActive) {
+      error = '群成员或共享记忆已变化，请重新核对。';
+      return Future.value(false);
+    }
+    final edit = base.deepCopy()..text = text.trim();
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          thread: thread,
+          action: ConversationAction.SET_GROUP_MEMORY,
+          groupMemory: edit,
+        ),
+      ),
+    );
+  }
+
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
+    InferenceRunLimits? limits,
     bool allowConsult = false,
   }) {
     final text = objective.trim();
     if (!canPrepareGoal ||
         text.isEmpty ||
         text.runes.length > 600 ||
-        (!options.ask && !options.recall && options.paths.isEmpty)) {
+        (options.groupMemoryRevision != 0 &&
+            (groupMemory?.revision != options.groupMemoryRevision ||
+                groupMemory!.text.isEmpty)) ||
+        (!options.ask &&
+            !options.recall &&
+            options.paths.isEmpty &&
+            options.groupMemoryRevision == 0)) {
       return Future.value(false);
     }
     final cmd = ConversationCommand(
@@ -352,6 +402,7 @@ class WorkspaceController extends ChangeNotifier {
       thread: selected,
       text: text,
       goalOptions: options.deepCopy(),
+      executionLimits: limits,
       allowConsult: allowConsult,
     );
     return _change(() => client.request(cmd));
@@ -414,20 +465,38 @@ class WorkspaceController extends ChangeNotifier {
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   bool get canStopGoal => ready && goalActive && !isGroupGuest;
 
-  final _goalRetries = <String, ({String text, String id, bool consult})>{};
-  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
+  final _goalRetries =
+      <
+        String,
+        ({String text, String id, bool consult, InferenceRunLimits? limits})
+      >{};
+  Future<bool> startGoal(
+    String objective, {
+    bool allowConsult = false,
+    InferenceRunLimits? limits,
+  }) async {
     final text = objective.trim();
     if (!canStartGoal || text.isEmpty || text.runes.length > 600) return false;
     final thread = selected;
     final last = _goalRetries[thread];
-    final id = last != null && last.text == text && last.consult == allowConsult
+    final id =
+        last != null &&
+            last.text == text &&
+            last.consult == allowConsult &&
+            last.limits == limits
         ? last.id
         : client.newId();
-    _goalRetries[thread] = (text: text, id: id, consult: allowConsult);
+    _goalRetries[thread] = (
+      text: text,
+      id: id,
+      consult: allowConsult,
+      limits: limits?.deepCopy(),
+    );
     final saved = await _change(
       () => client.request(
         ConversationCommand(
           action: ConversationAction.START_GOAL,
+          executionLimits: limits,
           allowConsult: allowConsult,
           thread: thread,
           text: text,
@@ -552,6 +621,22 @@ class WorkspaceController extends ChangeNotifier {
     );
   }
 
+  Future<bool> cancelQueuedGoal(GroupInferenceSlot row) {
+    if (!ready || !book.groupQueue.contains(row)) return Future.value(false);
+    final current = selected;
+    return _change(() async {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.STOP_GOAL,
+          thread: row.thread,
+          goalId: row.goalId,
+          goalVersion: row.generation,
+        ),
+      );
+      return client.read(current);
+    });
+  }
+
   Future<bool> stopGoal() {
     if (!canStopGoal) return Future.value(false);
     final cmd = ConversationCommand(
@@ -575,7 +660,7 @@ class WorkspaceController extends ChangeNotifier {
     if (online != _connected) {
       _connected = online;
       if (online) {
-        unawaited(select(selected));
+        unawaited(select(selected, publish: false));
       } else {
         _generation++;
         _poll?.cancel();
@@ -661,6 +746,28 @@ class WorkspaceController extends ChangeNotifier {
       if (_disposed || !online || generation != _generation) return;
       // A different device may have changed a local Agent while its
       // conversation is open. Refresh the list without replacing the draft.
+      if (next.hasChatResume() &&
+          next.chatResume.selectionVersion.isNotEmpty &&
+          next.chatResume.selectionVersion !=
+              book.chatResume.selectionVersion &&
+          !next.chatResume.conflicts.any((c) => c.kind == 'selection') &&
+          next.lastThread.isNotEmpty &&
+          next.lastThread != selected &&
+          selected.isNotEmpty &&
+          draft.isEmpty &&
+          !_drafts.containsKey(selected) &&
+          !saving) {
+        await select(next.lastThread, publish: false);
+        return;
+      }
+      if (next.hasChatResume() &&
+          next.chatResume.stateVersion != book.chatResume.stateVersion &&
+          selected.isNotEmpty) {
+        final refreshed = await _preview(selected, catalog: next);
+        if (_disposed || generation != _generation || saving) return;
+        _accept(refreshed);
+        _notify();
+      }
       final syncChanged =
           book.hasTaskSync() != next.hasTaskSync() ||
           book.taskSync != next.taskSync ||
@@ -684,6 +791,15 @@ class WorkspaceController extends ChangeNotifier {
           book.clearModelOptions();
         }
       }
+      final adaptersChanged =
+          book.harnessCount != next.harnessCount ||
+          !listEquals(book.availableHarnesses, next.availableHarnesses);
+      if (adaptersChanged) {
+        book.harnessCount = next.harnessCount;
+        book.availableHarnesses
+          ..clear()
+          ..addAll(next.availableHarnesses);
+      }
       final agentsChanged = !listEquals(book.agents, next.agents);
       if (agentsChanged) {
         book.agents
@@ -705,11 +821,21 @@ class WorkspaceController extends ChangeNotifier {
           ..clear()
           ..addAll(next.unread);
       }
+      final selectedTailChanged =
+          next.groupTails[selected] != book.groupTails[selected];
+      final tailsChanged = !mapEquals(book.groupTails, next.groupTails);
+      if (tailsChanged) {
+        book.groupTails
+          ..clear()
+          ..addAll(next.groupTails);
+      }
       if (syncChanged ||
+          adaptersChanged ||
           modelsChanged ||
           agentsChanged ||
           groupsChanged ||
           unreadChanged ||
+          tailsChanged ||
           (next.hasAccountDirectory() && next.accountDirectory != _directory)) {
         _acceptDirectory(next);
         _notify();
@@ -718,7 +844,7 @@ class WorkspaceController extends ChangeNotifier {
           (groupsChanged ||
               transferPending ||
               review != null ||
-              next.groupTails[selected] != book.groupTails[selected] ||
+              selectedTailChanged ||
               (next.unread[selected] ?? 0) > 0 ||
               book.messages.any((m) => m.state == ChatState.PUBLISHING))) {
         await _updateReply();
@@ -740,6 +866,7 @@ class WorkspaceController extends ChangeNotifier {
     ConversationView? catalog,
   }) => client.read(
     thread,
+    preserveSelection: (catalog ?? book).hasChatResume(),
     visibleThrough: (catalog ?? book).groupTails.containsKey(thread) ? 0 : null,
   );
 
@@ -801,6 +928,9 @@ class WorkspaceController extends ChangeNotifier {
 
   void editDraft(String text) {
     if (selected.isEmpty) return;
+    if (book.hasChatResume()) {
+      _draftBases.putIfAbsent(selected, () => book.chatResume.draftBase);
+    }
     _drafts[selected] = text;
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 400), flushDraft);
@@ -813,11 +943,19 @@ class WorkspaceController extends ChangeNotifier {
     if (text == null || !online || thread.isEmpty) return _draftQueue;
     _draftQueue = _draftQueue.then((_) async {
       try {
-        await client.draft(thread, text);
+        final base = _draftBases[thread];
+        final saved = await client.draft(thread, text, base: base);
+        if (_disposed) return;
+        if (saved.hasChatResume()) {
+          _draftBases[thread] = saved.chatResume.draftBase;
+          if (book.thread == thread) book.chatResume = saved.chatResume;
+        }
         if (_drafts[thread] == text) {
           if (book.thread == thread) book.draft = text;
           _drafts.remove(thread);
+          _draftBases.remove(thread);
         }
+        if (book.thread == thread && saved.hasChatResume()) _notify();
       } catch (e) {
         if (_disposed) return;
         error = '草稿暂未保存。${_message(e)}';
@@ -827,7 +965,57 @@ class WorkspaceController extends ChangeNotifier {
     return _draftQueue;
   }
 
-  Future<void> select(String thread) async {
+  Future<void> restoreSelection() async {
+    if (!ready || _drafts.containsKey(selected)) return;
+    final generation = _generation;
+    late final ConversationView next;
+    try {
+      next = await client.read('');
+    } on Object {
+      return;
+    }
+    if (_disposed ||
+        _generation != generation ||
+        !next.hasChatResume() ||
+        next.lastThread.isEmpty ||
+        next.chatResume.conflicts.any((c) => c.kind == 'selection')) {
+      return;
+    }
+    if (next.lastThread != selected) {
+      await select(next.lastThread, publish: false);
+    }
+  }
+
+  Future<bool> changeResume(ResumeEdit edit, {String? thread}) {
+    final target = thread ?? selected;
+    return _change(() async {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.UPDATE_CHAT_RESUME,
+          thread: target,
+          resumeEdit: edit,
+        ),
+      );
+      return _preview(selected);
+    });
+  }
+
+  Future<void> recordPosition(String thread, int sequence) async {
+    if (!ready || !book.hasChatResume() || selected != thread) return;
+    try {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.UPDATE_CHAT_RESUME,
+          thread: thread,
+          resumeEdit: ResumeEdit(operation: 'position', message: sequence),
+        ),
+      );
+    } on Object {
+      /* Local scroll remains usable offline. */
+    }
+  }
+
+  Future<void> select(String thread, {bool publish = true}) async {
     if (_disposed || !online) return;
     final generation = ++_generation;
     final previous = flushDraft();
@@ -859,6 +1047,16 @@ class WorkspaceController extends ChangeNotifier {
         next = await _preview(selected, catalog: next);
       }
       if (generation != _generation || _disposed) return;
+      if (publish && thread.isNotEmpty && next.hasChatResume()) {
+        next = await client.request(
+          ConversationCommand(
+            action: ConversationAction.UPDATE_CHAT_RESUME,
+            thread: thread,
+            resumeEdit: ResumeEdit(operation: 'select'),
+          ),
+        );
+        if (generation != _generation || _disposed) return;
+      }
       _accept(next);
     } catch (e) {
       if (generation == _generation) error = _message(e);
@@ -892,6 +1090,7 @@ class WorkspaceController extends ChangeNotifier {
   Future<bool> _change(
     Future<ConversationView> Function() action, {
     String? after,
+    void Function(Object)? onFailure,
   }) async {
     if (!ready) return false;
     final generation = ++_generation;
@@ -910,7 +1109,13 @@ class WorkspaceController extends ChangeNotifier {
       _accept(next);
       return true;
     } catch (e) {
-      if (generation == _generation) error = _message(e);
+      if (generation == _generation) {
+        if (onFailure == null) {
+          error = _message(e);
+        } else {
+          onFailure(e);
+        }
+      }
       if ((book.pending != 0 ||
               (goalActive && !goal!.paused) ||
               review != null) &&
@@ -1052,7 +1257,7 @@ class WorkspaceController extends ChangeNotifier {
       () => client.request(
         ConversationCommand(
           action: ConversationAction.SAVE_AGENT,
-          editTuning: book.hasModelOptions(),
+          editTuning: value.harnessId.isEmpty && book.hasModelOptions(),
           agent: value,
           thread: thread,
         ),
@@ -1180,6 +1385,64 @@ class WorkspaceController extends ChangeNotifier {
       fact: edit,
     );
     return _change(() => client.request(cmd));
+  }
+
+  /// A citation is a separate user action. Keep the unfinished draft and any
+  /// facts preselected for the ordinary composer out of the outgoing snapshot.
+  CitationSelection? citationFor(ChatSearch query, ChatSearchHit hit) {
+    if (!ready ||
+        selected == query.thread ||
+        selected != book.thread ||
+        !book.supportsSearch ||
+        query.thread != hit.thread ||
+        query.source == 0 ||
+        hit.message.sequence != query.source ||
+        hit.citationStamp.length != 32 ||
+        hit.citationText.isEmpty ||
+        goalActive ||
+        review != null ||
+        generating) {
+      return null;
+    }
+    final selection = CitationSelection(
+      source: query.deepCopy(),
+      stamp: hit.citationStamp,
+    );
+    if (group != null && canEditGroup && canPostGroup) {
+      selection.revision = group!.revision;
+    } else if (isRemote && remoteQueueable && remoteAgent != null) {
+      selection.remote = remoteAgent!.deepCopy();
+    } else if (agent != null && privateFacts != null) {
+      selection.revision = agent!.revision;
+      selection.recipient = privateFacts!.recipient.binding;
+    } else {
+      return null;
+    }
+    return selection;
+  }
+
+  Future<bool> sendCitation(
+    String thread,
+    ChatSearchHit hit,
+    CitationSelection displayed,
+    String id,
+    void Function(Object) onFailure,
+  ) async {
+    if (selected != thread || citationFor(displayed.source, hit) != displayed) {
+      onFailure(const ChatFailure('接收范围已变化，请重新预览。'));
+      return false;
+    }
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.SEND_CITATION,
+          thread: thread,
+          citation: displayed,
+        ),
+        id: id,
+      ),
+      onFailure: onFailure,
+    );
   }
 
   Future<bool> send(String text, {String target = ''}) async {

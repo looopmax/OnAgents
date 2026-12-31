@@ -3,8 +3,9 @@
 #![forbid(unsafe_code)]
 use onagents_core::{
     wire::{
-        ChatSearch, Command, ConversationAction, ConversationCommand, HostControl,
-        InspectionCommand, LinkFrame, Operation, Reply,
+        ArchiveAction, ArchiveControl, ChatSearch, Command, ConversationAction,
+        ConversationCommand, DeviceNameCommand, HostControl, InspectionCommand, LinkFrame,
+        Operation, Reply, ResumeEdit,
     },
     PROTOCOL_VERSION,
 };
@@ -19,6 +20,8 @@ pub const MAX_REPLY: usize = 1024 * 1024;
 /// serializations must not be silently treated as an identical retry.
 pub struct Request {
     command: Command,
+    // Keep the transient local grant out of all domain commands and forwarding.
+    model_bookmark: Vec<u8>,
     digest: [u8; 32],
 }
 
@@ -27,18 +30,207 @@ impl Request {
         if !(1..=MAX_COMMAND).contains(&body.len()) {
             return Err("命令大小超出限制。".into());
         }
-        let command = Command::decode(body).map_err(|_| "命令格式无效。")?;
+        let mut command = Command::decode(body).map_err(|_| "命令格式无效。")?;
         if command.version != PROTOCOL_VERSION {
             return Err("客户端和本机服务版本不兼容。".into());
         }
+        let model_bookmark = std::mem::take(&mut command.model_bookmark);
+        if !model_bookmark.is_empty()
+            && (command.operation != Operation::ImportModel as i32
+                || command.text.is_empty()
+                || model_bookmark.len() > 16 * 1024)
+        {
+            return Err("模型文件授权无效，请重新选择。".into());
+        }
         Ok(Self {
+            model_bookmark,
             command,
             digest: Sha256::digest(body).into(),
         })
     }
 
+    pub fn model_bookmark(&self) -> &[u8] {
+        &self.model_bookmark
+    }
+
+    pub fn digest(&self) -> &[u8; 32] {
+        &self.digest
+    }
+
     pub fn command(&self) -> &Command {
         &self.command
+    }
+
+    pub fn device_models(
+        &self,
+    ) -> Result<Option<(&onagents_core::wire::ModelCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::DeviceModels as i32 && cmd.device_models.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.device_models.as_ref().ok_or("缺少设备模型操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || cmd
+                != &(Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::DeviceModels as i32,
+                    device_models: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("设备模型操作不可混用。".into());
+        }
+        Ok(Some((op, &self.digest)))
+    }
+
+    /// Preview operations must be separate from any local approval or prompt.
+    pub fn attachment(&self) -> Result<Option<&onagents_core::wire::AttachmentCommand>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::DeviceAttachment as i32 && cmd.attachment.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.attachment.as_ref().ok_or("缺少附件操作。")?;
+        if cmd.command_id.len() != 32
+            || !cmd.command_id.bytes().all(|v| v.is_ascii_hexdigit())
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    operation: Operation::DeviceAttachment.into(),
+                    command_id: cmd.command_id.clone(),
+                    attachment: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("附件操作不可混用。".into());
+        }
+        Ok(Some(op))
+    }
+
+    /// A local approval never rides alongside a prompt, adapter selection
+    /// or another peer operation. Its id also names a safe recovery file.
+    pub fn tool_access(&self) -> Result<Option<&onagents_core::wire::ToolAccessCommand>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::ReviewTool as i32 && cmd.tool_access.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.tool_access.as_ref().ok_or("缺少审批操作。")?;
+        if cmd.command_id.len() != 32
+            || !cmd.command_id.bytes().all(|b| b.is_ascii_hexdigit())
+            || cmd
+                != &(Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ReviewTool as i32,
+                    tool_access: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("工具操作不能与其他操作混用。".into());
+        }
+        Ok(Some(op))
+    }
+
+    /// Do not admit mixed task, credential, inspection or peer operations.
+    pub fn harness(
+        &self,
+    ) -> Result<Option<(&onagents_core::wire::HarnessCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::ManageHarnesses as i32 && cmd.harness.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.harness.as_ref().ok_or("缺少设备管理操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || cmd
+                != &(Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ManageHarnesses as i32,
+                    harness: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("设备管理操作不可混用。".into());
+        }
+        Ok(Some((op, &self.digest)))
+    }
+
+    pub fn archive(&self) -> Result<Option<&ArchiveControl>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::AccountBackup as i32 && cmd.archive.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.archive.as_ref().ok_or("缺少备份操作。")?;
+        let hex =
+            |value: &str, size| value.len() == size && value.bytes().all(|c| c.is_ascii_hexdigit());
+        let code = hex(&op.recovery_code, 64);
+        let file = !op.path.is_empty() && op.archive_id.is_empty();
+        let saved = op.path.is_empty() && hex(&op.archive_id, 32);
+        let edit = !op.new_code.is_empty() || op.retire_origin;
+        let allowed = match op.action() {
+            ArchiveAction::ArchiveList => {
+                op.path.is_empty()
+                    && op.archive_id.is_empty()
+                    && op.recovery_code.is_empty()
+                    && !edit
+                    && op.offset == 0
+            }
+            ArchiveAction::ArchiveCreate | ArchiveAction::ArchiveRestore => {
+                file && code && !edit && op.offset == 0
+            }
+            ArchiveAction::ArchiveRead => saved && code && !edit,
+            ArchiveAction::ArchiveRotate => {
+                saved && code && hex(&op.new_code, 64) && op.offset == 0
+            }
+        };
+        if !allowed
+            || cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || op.owner.is_empty()
+            || op.owner.len() > 64
+            || op.path.len() > 4096
+            || op.archive_id.len() > 32
+            || op.recovery_code.len() > 64
+            || op.new_code.len() > 64
+            || ArchiveAction::try_from(op.action).is_err()
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::AccountBackup as i32,
+                    archive: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的备份操作。".into());
+        }
+        Ok(Some(op))
+    }
+
+    // Peer display names have a separate route. Reject every mixed command
+    // before it can be treated as a grant, task, pairing or chat action.
+    pub fn device_name(&self) -> Result<Option<(&DeviceNameCommand, &[u8; 32])>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::DeviceName as i32 && cmd.device_name.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.device_name.as_ref().ok_or("缺少设备名称操作。")?;
+        if cmd.command_id.is_empty()
+            || cmd.command_id.len() > 64
+            || *cmd
+                != (Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::DeviceName as i32,
+                    device_name: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("无效的设备名称操作。".into());
+        }
+        Ok(Some((op, &self.digest)))
     }
 
     /// Host inspection is a local owner command, never an agent tool.
@@ -100,7 +292,34 @@ impl Request {
             ..Default::default()
         };
         match ConversationAction::try_from(op.action).map_err(|_| "未知的会话操作。")? {
+            ConversationAction::UpdateChatResume => {
+                let e = op.resume_edit.as_ref().ok_or("缺少接续操作。")?;
+                let mut local = ResumeEdit {
+                    operation: e.operation.clone(),
+                    ..Default::default()
+                };
+                match e.operation.as_str() {
+                    "drafts" if op.thread.is_empty() => local.allow_drafts = e.allow_drafts,
+                    "select" if !op.thread.is_empty() => {}
+                    "position" if !op.thread.is_empty() => local.message = e.message,
+                    "resolve"
+                        if e.revision.len() <= 4096 && !e.keep.is_empty() && e.keep.len() <= 96 =>
+                    {
+                        local.kind = e.kind.clone();
+                        local.revision = e.revision.clone();
+                        local.keep = e.keep.clone();
+                    }
+                    _ => return Err("无效的接续操作。".into()),
+                }
+                expected.resume_edit = Some(local);
+            }
             ConversationAction::ReadChat => {
+                if op.resume_edit.is_some() {
+                    expected.resume_edit = Some(ResumeEdit {
+                        operation: "preview".into(),
+                        ..Default::default()
+                    })
+                }
                 expected.before = op.before;
                 if op.thread.starts_with("group/") && op.before == 0 {
                     expected.visible_through = op.visible_through;
@@ -132,6 +351,39 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::SendCitation => {
+                let c = op.citation.as_ref().ok_or("请重新预览引用。")?;
+                let src = c.source.as_ref().ok_or("请选择原文。")?;
+                let bound = if op.thread.starts_with("agent/") {
+                    c.remote.is_none()
+                        && c.revision > 0
+                        && c.recipient.len() == 64
+                        && c.recipient.bytes().all(|b| b.is_ascii_hexdigit())
+                } else if op.thread.starts_with("group/") {
+                    c.remote.is_none() && c.revision > 0 && c.recipient.is_empty()
+                } else {
+                    c.revision == 0
+                        && c.recipient.is_empty()
+                        && c.remote.as_ref().is_some_and(|a| {
+                            !a.device_id.is_empty() && op.thread == format!("remote/{}", a.id)
+                        })
+                };
+                if !bound
+                    || !src.is_valid()
+                    || src.source == 0
+                    || src.thread == op.thread
+                    || c.stamp.len() != 32
+                {
+                    return Err("引用内容或接收方有变化，请重新预览。".into());
+                }
+                expected.citation.clone_from(&op.citation);
+            }
+            ConversationAction::SetGroupMemory => {
+                expected.group_memory.clone_from(&op.group_memory);
+                if op.group_memory.is_none() || !op.thread.starts_with("group/") {
+                    return Err("请重新打开群记忆。".into());
+                }
+            }
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {
@@ -163,13 +415,19 @@ impl Request {
             ConversationAction::SavePreferences => expected.preferences.clone_from(&op.preferences),
             ConversationAction::StartGoal => {
                 expected.allow_consult = op.allow_consult;
+                expected.execution_limits.clone_from(&op.execution_limits);
                 expected.text.clone_from(&op.text);
             }
             ConversationAction::AdjustGoal => {
                 expected.goal_id.clone_from(&op.goal_id);
                 expected.adjustment.clone_from(&op.adjustment);
             }
-            ConversationAction::SaveDraft => expected.text.clone_from(&op.text),
+            ConversationAction::SaveDraft => {
+                expected.text.clone_from(&op.text);
+                if op.resume_draft_base.as_ref().is_none_or(|s| s.len() <= 96) {
+                    expected.resume_draft_base.clone_from(&op.resume_draft_base);
+                }
+            }
             ConversationAction::StopGoal => {
                 expected.goal_id.clone_from(&op.goal_id);
                 expected.goal_version = op.goal_version;
@@ -186,6 +444,7 @@ impl Request {
                 expected.text.clone_from(&op.text);
                 expected.goal_options.clone_from(&op.goal_options);
                 expected.allow_consult = op.allow_consult;
+                expected.execution_limits.clone_from(&op.execution_limits);
             }
             ConversationAction::ApproveGoal => {
                 expected.goal_id.clone_from(&op.goal_id);
@@ -311,6 +570,31 @@ pub fn encode_reply(reply: &Reply) -> Vec<u8> {
 mod tests {
     use super::*;
     #[test]
+    fn model_grant_is_bounded_local_import_input_only() {
+        let mut command = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::ImportModel as i32,
+            text: "/tmp/model.gguf".into(),
+            model_bookmark: vec![42; 16 * 1024],
+            ..Default::default()
+        };
+        let request = Request::decode(&command.encode_to_vec()).unwrap();
+        assert_eq!(request.model_bookmark(), command.model_bookmark);
+        assert!(request.command().model_bookmark.is_empty());
+        assert_eq!(request.command().text, command.text);
+        command.model_bookmark.push(0);
+        assert!(Request::decode(&command.encode_to_vec()).is_err());
+        command.model_bookmark.truncate(1);
+        for op in [Operation::DownloadModel, Operation::Start, Operation::Sync] {
+            command.set_operation(op);
+            assert!(Request::decode(&command.encode_to_vec()).is_err());
+        }
+        command.set_operation(Operation::ImportModel);
+        command.text.clear();
+        assert!(Request::decode(&command.encode_to_vec()).is_err());
+    }
+
+    #[test]
     fn receipt_digest_includes_unknown_fields() {
         let mut bytes = Command {
             version: PROTOCOL_VERSION,
@@ -322,6 +606,131 @@ mod tests {
         let b = Request::decode(&bytes).unwrap();
         assert_eq!(a.command(), b.command());
         assert_ne!(a.digest, b.digest);
+    }
+
+    #[test]
+    fn management_refuses_mixed_envelopes_and_invalid_receipts() {
+        let command = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::ManageHarnesses as i32,
+            command_id: "9".repeat(64),
+            harness: Some(Default::default()),
+            ..Default::default()
+        };
+        let parse = |c: &Command| Request::decode(&c.encode_to_vec()).unwrap();
+        let request = parse(&command);
+        let (_, digest) = request.harness().unwrap().unwrap();
+        assert_eq!(digest, request.digest());
+        for invalid in [
+            Command {
+                command_id: String::new(),
+                ..command.clone()
+            },
+            Command {
+                command_id: "A".repeat(65),
+                ..command.clone()
+            },
+            Command {
+                operation: Operation::Sync as i32,
+                ..command.clone()
+            },
+            Command {
+                harness: None,
+                ..command.clone()
+            },
+            Command {
+                inspection: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                conversation: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                device_name: Some(Default::default()),
+                ..command.clone()
+            },
+            Command {
+                text: "side effect".into(),
+                ..command.clone()
+            },
+        ] {
+            assert!(parse(&invalid).harness().is_err());
+        }
+    }
+
+    #[test]
+    fn device_name_is_exclusive_and_requires_a_bounded_receipt() {
+        let parse = |cmd: &Command| Request::decode(&cmd.encode_to_vec()).unwrap();
+        let clean = Command {
+            version: PROTOCOL_VERSION,
+            operation: Operation::DeviceName as i32,
+            command_id: "a".repeat(64),
+            device_name: Some(DeviceNameCommand::default()),
+            ..Default::default()
+        };
+        let request = parse(&clean);
+        let (op, digest) = request.device_name().unwrap().unwrap();
+        assert_eq!(op, clean.device_name.as_ref().unwrap());
+        assert_eq!(digest, &request.digest);
+        assert!(parse(&Command {
+            version: PROTOCOL_VERSION,
+            ..Default::default()
+        })
+        .device_name()
+        .unwrap()
+        .is_none());
+        for invalid in [
+            Command {
+                command_id: String::new(),
+                ..clean.clone()
+            },
+            Command {
+                command_id: "a".repeat(65),
+                ..clean.clone()
+            },
+            Command {
+                device_name: None,
+                ..clean.clone()
+            },
+            Command {
+                operation: Operation::Start as i32,
+                ..clean.clone()
+            },
+            Command {
+                operation: i32::MAX,
+                ..clean.clone()
+            },
+            Command {
+                text: "forged".into(),
+                ..clean.clone()
+            },
+            Command {
+                device_id: "local".into(),
+                ..clean.clone()
+            },
+            Command {
+                inspection: Some(InspectionCommand::default()),
+                ..clean.clone()
+            },
+            Command {
+                conversation: Some(ConversationCommand::default()),
+                ..clean.clone()
+            },
+            Command {
+                account_link: Some(LinkFrame::default()),
+                ..clean.clone()
+            },
+            Command {
+                hosts: Some(HostControl::default()),
+                ..clean.clone()
+            },
+        ] {
+            let request = parse(&invalid);
+            assert!(request.device_name().is_err());
+            assert!(!matches!(request.inspection(), Ok(Some(_))));
+            assert!(!matches!(request.conversation(), Ok(Some(_))));
+        }
     }
 
     #[test]
@@ -344,6 +753,63 @@ mod tests {
         cmd.conversation = None;
         cmd.set_operation(Operation::Start);
         assert!(parse(&cmd).inspection().is_err());
+    }
+
+    #[test]
+    fn citation_binds_a_source_and_one_destination_and_refuses_a_mixed_send() {
+        let accepts = |op: &ConversationCommand| {
+            let request = Command {
+                version: PROTOCOL_VERSION,
+                command_id: "citation".into(),
+                operation: Operation::Conversation.into(),
+                conversation: Some(op.clone()),
+                ..Default::default()
+            };
+            matches!(
+                Request::decode(&request.encode_to_vec())
+                    .unwrap()
+                    .conversation(),
+                Ok(Some(_))
+            )
+        };
+        let mut op = ConversationCommand {
+            action: ConversationAction::SendCitation.into(),
+            owner: "owner".into(),
+            thread: "agent/one".into(),
+            citation: Some(onagents_core::wire::CitationSelection {
+                source: Some(ChatSearch {
+                    text: "核对".into(),
+                    thread: "group/g".into(),
+                    source: 7,
+                    ..Default::default()
+                }),
+                stamp: vec![2; 32],
+                revision: 1,
+                recipient: "a".repeat(64),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(accepts(&op));
+        op.text = "替换".into();
+        assert!(!accepts(&op));
+        op.text.clear();
+        op.set_action(ConversationAction::SendChat);
+        assert!(!accepts(&op));
+        op.set_action(ConversationAction::SendCitation);
+        op.thread = "group/g".into();
+        op.citation.as_mut().unwrap().recipient.clear();
+        assert!(!accepts(&op));
+        op.thread = "group/other".into();
+        assert!(accepts(&op));
+        op.citation
+            .as_mut()
+            .unwrap()
+            .source
+            .as_mut()
+            .unwrap()
+            .before = 9;
+        assert!(!accepts(&op));
     }
 
     #[test]

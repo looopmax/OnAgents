@@ -75,7 +75,7 @@ Future<void> editMember(BuildContext context, LocalSession session) async {
                 session.view!.hosts.collaboration.local.any(
                       (a) => a.slot == 'primary' && a.address.isNotEmpty,
                     )
-                    ? '修改会停止开放这位智能体，使其未完成的跨设备协作失效。'
+                    ? '修改后，这位智能体将不再对配对设备开放，未完成的配对任务会失效。'
                     : '修改只对新任务生效。',
                 style: type(13, color: subtle),
               ),
@@ -129,14 +129,19 @@ class _ModelSettings extends StatelessWidget {
   Future<void> _import(BuildContext context) async {
     try {
       final file = await chooseModel();
-      if (file != null && context.mounted) {
-        await session.submit(Operation.IMPORT_MODEL, text: file);
-      }
+      if (file == null || !context.mounted) return;
+      final bookmark = await scopedFileBookmark(file);
+      if (!context.mounted) return;
+      await session.submit(
+        Operation.IMPORT_MODEL,
+        text: file,
+        modelBookmark: bookmark,
+      );
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法打开文件选择器。')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('未能取得模型文件的访问权限，请重新选择 GGUF 文件。')),
+        );
       }
     }
   }
@@ -291,7 +296,7 @@ class _ModelSettings extends StatelessWidget {
               ),
               FilledButton.icon(
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(LucideIcons.check, size: 18),
+                icon: Icon(LucideIcons.check, size: 18),
                 label: const Text('完成'),
               ),
             ],
@@ -304,14 +309,14 @@ class _ModelSettings extends StatelessWidget {
             children: [
               OutlinedButton.icon(
                 onPressed: canInstall ? () => _import(context) : null,
-                icon: const Icon(LucideIcons.folderOpen, size: 17),
+                icon: Icon(LucideIcons.folderOpen, size: 17),
                 label: const Text('导入 GGUF'),
               ),
               FilledButton.icon(
                 onPressed: canInstall
                     ? () => session.submit(Operation.DOWNLOAD_MODEL)
                     : null,
-                icon: const Icon(LucideIcons.download, size: 17),
+                icon: Icon(LucideIcons.download, size: 17),
                 label: Text(resume ? '继续下载' : '下载模型'),
               ),
             ],
@@ -408,7 +413,7 @@ class LocalSetup extends StatelessWidget {
               Text(_description(), style: type(15, color: subtle)),
               const SizedBox(height: 24),
               if (!on) _connection(context),
-              if (!on && !session.embedded) const Divider(),
+              if (!on && !session.embedded) Divider(),
               // A newly attached engine cannot inspect a stopped workspace.
               if (on || !session.embedded) ...[
                 _Step(
@@ -425,7 +430,7 @@ class LocalSetup extends StatelessWidget {
                       ? () => editMember(context, session)
                       : null,
                 ),
-                const Divider(),
+                Divider(),
               ],
               if (!session.supportsInference && on)
                 Padding(
@@ -498,11 +503,11 @@ class _Step extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         if (done)
-          const Icon(LucideIcons.checkCircle2, color: teal)
+          Icon(LucideIcons.checkCircle2, color: teal)
         else if (tap != null)
           FilledButton(onPressed: tap, child: Text(action))
         else
-          const Icon(LucideIcons.lock, size: 16, color: muted),
+          Icon(LucideIcons.lock, size: 16, color: muted),
       ],
     ),
   );

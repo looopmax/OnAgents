@@ -7,6 +7,8 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
 import '../workspace/devices.dart';
+import 'acp_details.dart';
+import 'harness_manager.dart';
 
 /// An account route is independent of direct pairing. Opening the sheet only
 /// checks the local Harness. Asking the peer is always a separate action.
@@ -223,7 +225,7 @@ class _HostInspectionState extends State<_HostInspection> {
       children: [
         Row(
           children: [
-            const Icon(LucideIcons.monitorSmartphone, size: 24, color: teal),
+            Icon(LucideIcons.monitorSmartphone, size: 24, color: teal),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -249,7 +251,17 @@ class _HostInspectionState extends State<_HostInspection> {
             ),
           ],
         ),
-        const SizedBox(height: 23),
+        if (widget.state.session.view?.capabilities.harnessManagement == true)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => showHarnessManager(context, widget.state, peer),
+              icon: const Icon(LucideIcons.serverCog, size: 16),
+              label: const Text('Harness 与智能体'),
+            ),
+          )
+        else
+          const SizedBox(height: 16),
         const Divider(),
         const SizedBox(height: 6),
         Row(
@@ -262,7 +274,7 @@ class _HostInspectionState extends State<_HostInspection> {
               onPressed: !connected || waiting || busy
                   ? null
                   : () => perform(InspectionAction.REQUEST_HOST_STATUS),
-              icon: const Icon(LucideIcons.refreshCw, size: 15),
+              icon: Icon(LucideIcons.refreshCw, size: 15),
               label: Text(
                 waiting
                     ? '查询中'
@@ -291,6 +303,7 @@ class _HostInspectionState extends State<_HostInspection> {
           ),
           detail('模型接口', info.apiConfigured ? '已配置' : '未配置'),
           detail('当前工作', workload(info.work)),
+          AcpDetails(service: info.hasAcp() ? info.acp : null),
           const SizedBox(height: 6),
         ],
         Text(
@@ -299,7 +312,7 @@ class _HostInspectionState extends State<_HostInspection> {
         ),
         if (canShare) ...[
           const SizedBox(height: 21),
-          const Divider(),
+          Divider(),
           const SizedBox(height: 16),
           Text('允许对方查看本机', style: type(14, weight: FontWeight.w700)),
           const SizedBox(height: 7),

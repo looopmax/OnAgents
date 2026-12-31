@@ -7,8 +7,7 @@ class AppDelegate: FlutterAppDelegate {
     _ sender: NSApplication, hasVisibleWindows flag: Bool
   ) -> Bool {
     guard let window = mainFlutterWindow else { return true }
-    if window.isMiniaturized { window.deminiaturize(nil) }
-    window.makeKeyAndOrderFront(nil)
+    window.restoreMainWindow()
     return false
   }
 
@@ -18,5 +17,12 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
+  }
+}
+
+extension NSWindow {
+  func restoreMainWindow() {
+    if isMiniaturized { deminiaturize(nil) }
+    makeKeyAndOrderFront(nil)
   }
 }

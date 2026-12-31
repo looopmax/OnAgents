@@ -15,10 +15,12 @@ message Invitation {
   bytes manager_certificate = 4;
   bytes ticket = 5; // 256 random bits. Once, in memory only.
   uint64 expires_at = 6;
+  string retired_manager_id = 285; // Public fingerprint for this private recovery invitation only.
 }
 message Claim {
   bytes ticket = 1;
   bytes certificate = 2;
+  string retired_manager_id = 285; // Match the invitation and local retirement. Grants no authority.
 }
 message Presence {
   string membership_id = 1; // New for every admission, independent of Host identity.
@@ -58,6 +60,7 @@ message Roster {
   uint32 trust_version = 2;
   repeated Entry entries = 3;
   uint32 delivery_version = 4; // Zero on presence-only managers.
+  string recovery_manager_id = 286; // Public pin of one predesignated member. No private keys or membership secrets.
 }
 message Response {
   uint32 version = 1;

@@ -8,6 +8,10 @@
 
 本机 `onagents.local.v3` 新增可选 `Snapshot.hosts` 与 `MANAGE_HOSTS`。旧服务缺少该字段时客户端隐藏关联入口。`HostControl.expected_change` 必须来自用户看到的视图。确认和移除要求完整目标指纹，只有加入可以附邀请，只有改址可以附 IPv4。管理操作不写入工作区命令回执，重放时旧版本失效。丢失回执后先刷新，禁止自动重复操作。
 
+支持接任的 Host 通过 `HostDirectory.supports_manager_recovery` 声明能力。管理端用 `SET_RECOVERY_MANAGER` 指定一位已配对成员，以 `CLEAR_RECOVERY_MANAGER` 取消，两次操作都核对完整目标指纹并提升信任版本。成员只接受已认证名册的 `Roster.recovery_manager_id`。同版本不能替换指派。名册未携带该字段时，本机没有接任资格。
+
+只有收到指派并已暂停的成员可发送 `RECOVER_MANAGEMENT`，其中 `host_id` 必须是原管理端完整指纹。事务保留空间编号，停用旧指纹，清除既有成员绑定和临时连接，接任后仍暂停。其余参与者在原空间内执行 `RETIRE_LOST_MANAGER` 后，重新加入同一编号时必须命中最后同步的指派，还需新邀请和双向确认。离线设备可能保留旧名册，详见[管理端遗失处置](../docs/hosts.md)。
+
 `HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
 
 ## 同账号设备状态
@@ -15,6 +19,12 @@
 `INSPECT_HOST` 是独立的本机 IPC 操作。只接受 `InspectionCommand` 与命令 ID。回执只能包含 `InspectionResult` 或错误。发起查询前核对 `HostCapabilities.host_inspection`。`CHECK_HOST_STATUS` 只查本机临时状态，`REQUEST_HOST_STATUS` 创建一个最长等待 40 秒的查询，使用请求 ID 关联回应。状态查询不触发会话选择或模型推理。
 
 `SHARE_HOST_STATUS` 在执行设备上向当前账号内指定的在线设备签发 5 分钟只读授权，绑定双方设备 ID 和查询端证书指纹。`STOP_SHARING_HOST_STATUS` 允许在目录暂停时撤销。移动控制端不签发。查验 `host-status-v1` 的签名、目标、目录时效和权限后，执行端才构造 `HostReport`。报告白名单仅含默认模型显示名、接口与本机推理状态以及工作类型。接收端仅显示对应查询的结果，最长 30 秒。账号切换、退出或重新启动会清理临时状态和待发记录。
+
+## 设备的 Harness 与智能体
+
+`MANAGE_HARNESSES` 由 `HostCapabilities.harness_management` 声明支持，命令、回执与其他操作互斥。内置服务的目录 ID 是 `onagents`，旧版 `ChatAgent.harness_id` 空值也指向此服务。普通保存智能体的命令不能改绑。当前目录的版本和成员版本都由执行端核对。设备上的多份安装、忙闲和连接状态保留在本机，详情由明确发起的管理请求获得。
+
+同账号管理使用独立的 `device-harness-v1` 加密消息。执行端向指定设备签发 300 秒管理权限，绑定当前登录、双方 ID 及对方证书指纹。控制端请求只能使用允许的动作。重新授权会替换旧凭据和远端成员标识。写操作携带授权和已显示的目录版本。首个请求有 30 秒有效期，后续查询仅轮询本地回执。执行端每次重新核对权限、指纹、成员可见性与编辑范围。iOS 只接收回执，不能授权或运行第三方程序。挂接、改绑和撤销步骤见[设备管理](../docs/acp.md)。
 
 ## 本机私聊与群组
 
@@ -77,6 +87,12 @@
 `HostCapabilities.task_tools` 只表示当前服务实现了本机工具。`START.tools` 是单次个人任务的选择，缺省即关闭。`documents` 必须与资料列表是否非空一致。选择文件仍要等用户单独批准。改稿沿用工具范围，读取原件需要新批准。远端命令、表单和小组任务不能打开这个入口。
 
 桌面 Host 在 `Snapshot.task_recipient` 返回接收方显示名、接口标记和本次配置标识。客户端把界面展示的标识放入 `Command.expected_recipient`，适用于 `START`、`APPROVE`、`SUBMIT_INPUT`、`RETRY` 和 `REVISE`。有标识时始终检查。启用工具或批准把资料交给 API 时必须携带有效标识。重启 Host 或修改配置都会让旧标识失效。它不能授予权限，也不包含接口密钥。
+
+`REVIEW_TOOL` 的 `ToolAccessCommand.directory_bookmark` 是可选的临时 macOS 隐式目录书签，只随一次 `PREPARE` 传给 Harness。Runner 在用户完成 NSOpenPanel 选择后创建它；客户端不写入磁盘、不放入列表回执，也不附在后续按 receipt 操作中。用户改目录、换操作或离开当前成员时清空内存中的字节。空目录表示个人工作目录，Web 请求不携带书签。旧客户端与其他平台省略此字段；Harness 将其当作可选输入，并继续执行自己的授权与路径校验。仅有路径文本不代表已经取得子进程访问许可。
+
+单文件选择使用 `ToolAccessCommand.file_bookmark = 13`，与目录书签互斥，限于 `PREPARE` 阶段的预览、计数和排序。文件名、路径和当前文件版本必须匹配，授权不扩展到父目录。写入和删除不能复用该书签。
+
+导入本机模型时，`Command.model_bookmark = 280` 仅允许用于 `IMPORT_MODEL`，最多 16 KiB。Host 打开获准文件后立即释放临时授权，通过已打开的文件描述符校验和复制。重启后只使用私有副本。两个字段均不得出现在同步快照、持久化回执或其他命令里。复验见[macOS 临时授权演练](../tests/integration/macos_bookmark.md)。
 
 `Task.tool_events` 是本地元数据，受每任务 12 次模型调用上限约束。它没有请求正文或结果字段，不作为设备间授权依据。执行规则及复测命令见[工具循环](../docs/agent-loop.md#tools)。
 

@@ -36,6 +36,28 @@ fn view(host: &mut Mobile, token: i64) -> Snapshot {
 }
 
 #[test]
+fn foreground_name_is_refreshed_on_resume_and_explicit_restart() {
+    let dir = tempdir().unwrap();
+    let mut host = Mobile::default();
+    let owner = host
+        .enter_with_device_name(dir.path(), Some("手机甲"))
+        .unwrap();
+    let original = view(&mut host, owner).device.unwrap();
+    assert_eq!(original.name, "手机甲");
+    host.leave(owner).unwrap();
+    let owner = host
+        .enter_with_device_name(dir.path(), Some("手机乙"))
+        .unwrap();
+    assert_eq!(view(&mut host, owner).device.unwrap().name, "手机乙");
+    assert!(send(&mut host, owner, &command(Operation::StopHost, "stop")).stopping);
+    host.restart_with_device_name(owner, Some("手机丙"))
+        .unwrap();
+    let refreshed = view(&mut host, owner).device.unwrap();
+    assert_eq!(refreshed.name, "手机丙");
+    assert_eq!(refreshed.id, original.id);
+}
+
+#[test]
 fn replacing_an_engine_keeps_one_writer_and_rejects_late_calls() {
     let dir = tempdir().unwrap();
     let mut host = Mobile::default();
@@ -48,7 +70,7 @@ fn replacing_an_engine_keeps_one_writer_and_rejects_late_calls() {
     let write = save("late", "迟到的写入").encode_to_vec();
     assert_eq!(host.exchange(first, &write), Err(Error::Inactive));
     assert_eq!(host.enter(tempdir().unwrap().path()), Err(Error::Invalid));
-    assert_eq!(open(dir.path()).err(), Some(Error::Storage));
+    assert_eq!(open(dir.path(), None).err(), Some(Error::Storage));
     let current_view = view(&mut host, current);
     assert_eq!(current_view.device.unwrap(), original);
     assert!(current_view.member.is_none());
@@ -56,7 +78,7 @@ fn replacing_an_engine_keeps_one_writer_and_rejects_late_calls() {
     host.leave(current).unwrap();
     assert_eq!(host.restart(current), Err(Error::Inactive));
     assert_eq!(host.exchange(current, &write), Err(Error::Inactive));
-    assert!(open(dir.path()).is_ok());
+    assert!(open(dir.path(), None).is_ok());
 }
 
 #[test]
@@ -72,7 +94,7 @@ fn suspended_workspace_reopens_without_replaying_or_rebinding_receipts() {
         .unwrap()
         .id;
     host.leave(token).unwrap();
-    let other = open(dir.path()).unwrap();
+    let other = open(dir.path(), None).unwrap();
     assert_eq!(host.enter(dir.path()), Err(Error::Storage));
     assert_eq!(host.restart(token), Err(Error::Inactive));
     drop(other);
@@ -103,12 +125,12 @@ fn only_an_accepted_stop_latches_until_explicit_restart_or_cold_launch() {
     let id = view(&mut host, owner).device.unwrap().id;
     stop.expected_activity.clear();
     assert!(send(&mut host, owner, &stop).stopping);
-    assert!(open(dir.path()).is_ok());
+    assert!(open(dir.path(), None).is_ok());
     host.leave(owner).unwrap();
     let owner = host.enter(dir.path()).unwrap();
     let sync = command(Operation::Sync, "").encode_to_vec();
     assert_eq!(host.exchange(owner, &sync), Err(Error::Stopped));
-    let other = open(dir.path()).unwrap();
+    let other = open(dir.path(), None).unwrap();
     assert_eq!(host.restart(owner), Err(Error::Storage));
     assert_eq!(host.exchange(owner, &sync), Err(Error::Stopped));
     drop(other);
@@ -158,6 +180,10 @@ fn unsupported_capabilities_and_malformed_commands_never_commit() {
             account_link: true,
             device_only: true,
             host_inspection: true,
+            device_naming: true,
+            harness_management: true,
+            model_control: true,
+            device_attachments: true,
             conversations: true,
             ..Default::default()
         })

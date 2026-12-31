@@ -54,9 +54,9 @@ void main() {
     expect(find.text('A short explanation.'), findsOneWidget);
     expect(find.text('An explanatory note.'), findsOneWidget);
     expect(find.text('可选择多项'), findsOneWidget);
-    await tester.tap(find.text('Second'));
-    await tester.tap(find.text('Alpha'));
-    await tester.tap(find.text('Gamma'));
+    await tester.tap(find.byKey(const ValueKey('agent-choice-11-2')));
+    await tester.tap(find.byKey(const ValueKey('agent-choice-12-1')));
+    await tester.tap(find.byKey(const ValueKey('agent-choice-12-3')));
     await tester.ensureVisible(find.text('Second action'));
     await tester.tap(find.text('Second action'));
     await tester.pump();
@@ -126,7 +126,7 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextFormField), 'old value');
-    await tester.tap(find.text('Two'));
+    await tester.tap(find.byKey(const ValueKey('agent-choice-2-2')));
     await tester.tap(find.text('Switch'));
     await tester.pump();
 

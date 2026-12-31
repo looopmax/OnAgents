@@ -6,13 +6,19 @@ import 'dart:io';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
+import 'cluster_driver.dart';
 import 'goal_review_smoke.dart';
+import 'workspace_queue_smoke.dart';
 import 'smoke_support.dart';
 import 'settings_smoke.dart';
 import 'inspection_smoke.dart';
 
 part 'offline_smoke.dart';
+part 'attachment_smoke.dart';
+part 'scoped_tool_smoke.dart';
+part 'resume_smoke.dart';
 part 'soak_smoke.dart';
+part 'archive_smoke.dart';
 
 Future<T> until<T>(
   String label,
@@ -82,15 +88,23 @@ Future<AccountAgent> findAgent(ConversationClient c, String label) =>
     });
 
 Future<void> main(List<String> args) async {
+  final attachmentsOnly = args.length == 2 && args.first == '--attachments';
+  final toolOnly = args.length == 2 && args.first == '--scoped-tools';
+  final resumeOnly = args.length == 2 && args.first == '--resume-only';
+  final backupOnly = args.length == 2 && args.first == '--archive-only';
+  final groupRevisionOnly =
+      args.length == 2 && args.first == '--group-revision-only';
   final offline = args.length == 2 && args.first == '--offline';
   final soak = args.length == 2 && args.first.startsWith('--soak=');
   final seconds = soak ? int.tryParse(args.first.substring(7)) : null;
   if (soak &&
-      (!Platform.isLinux ||
+      (!(Platform.isLinux || Platform.isMacOS) ||
           seconds == null ||
           seconds < 60 ||
           seconds > 14400)) {
-    throw ArgumentError('Use --soak=60..14400 with a Linux desktop Host.');
+    throw ArgumentError(
+      'Use --soak=60..14400 with a Linux or macOS desktop Host.',
+    );
   }
   if (soak &&
       [
@@ -99,7 +113,7 @@ Future<void> main(List<String> args) async {
         'ONAGENTS_TEST_SINGLE_DESKTOP',
       ].any((key) => Platform.environment[key]?.isNotEmpty == true)) {
     throw ArgumentError(
-      'Use the same three Linux Hosts and loopback inference for soak testing.',
+      'Use the same three desktop Hosts and loopback inference for soak testing.',
     );
   }
   final process = await Process.start(
@@ -107,37 +121,33 @@ Future<void> main(List<String> args) async {
     [
       '-B',
       'account_cluster.py',
-      File(offline || soak ? args.last : args.single).absolute.path,
+      File(
+        offline ||
+                soak ||
+                groupRevisionOnly ||
+                resumeOnly ||
+                backupOnly ||
+                toolOnly ||
+                attachmentsOnly
+            ? args.last
+            : args.single,
+      ).absolute.path,
     ],
-    environment: soak
+    environment: backupOnly
+        ? {"ONAGENTS_TEST_ARCHIVES": "1", "ONAGENTS_TEST_POSTGREST": "1"}
+        : soak
         ? {
             'ONAGENTS_TEST_SOAK': '1',
             'ONAGENTS_TEST_POSTGREST': '1',
             'ONAGENTS_TEST_GROUP_MEMBERS': '1',
           }
+        : groupRevisionOnly || toolOnly
+        ? {'ONAGENTS_TEST_GROUP_MEMBERS': '1'}
         : null,
   );
-  final stderrPump = process.stderr
-      .transform(utf8.decoder)
-      .listen(stderr.write);
-  final input = StreamIterator(
-    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
-  );
-  Future<dynamic> response() async {
-    check(
-      await input.moveNext().timeout(const Duration(seconds: 30)),
-      'fixture stopped',
-    );
-    return jsonDecode(input.current);
-  }
-
-  Future<dynamic> control(Map<String, dynamic> request) async {
-    process.stdin.writeln(jsonEncode(request));
-    return response();
-  }
-
-  try {
-    final config = await response() as Map;
+  final cluster = ClusterDriver(process);
+  final control = cluster.request;
+  await cluster.run((config) async {
     final sockets = (config['sockets'] as Map).cast<String, String>();
     final owners = (config['owners'] as Map).cast<String, String>();
     ConversationClient client(String n, {String? owner}) => ConversationClient(
@@ -145,6 +155,40 @@ Future<void> main(List<String> args) async {
       owner ?? owners[n]!,
     );
     final a = client('A'), b = client('B'), c = client('C');
+    if (attachmentsOnly) {
+      await exerciseAttachments(a, b, c, control);
+      return;
+    }
+    if (toolOnly) {
+      await exerciseScopedTools(a, b, sockets['A']!, control);
+      return;
+    }
+    if (resumeOnly) {
+      await exerciseResume(a, b, c, control);
+      return;
+    }
+    if (backupOnly) {
+      await exerciseArchives(a, b, c, control);
+      return;
+    }
+    if (groupRevisionOnly) {
+      await save(a, '主编');
+      await save(b, '审阅');
+      final atB = await findAgent(a, '审阅');
+      await control({'action': 'configure', 'host': 'A'});
+      await until<bool>('Host A provider loaded', () async {
+        final status = await a.transport.request(
+          Command(version: protocolVersion, operation: Operation.SYNC),
+        );
+        return status.snapshot.apiDefault && status.snapshot.apiReady
+            ? true
+            : null;
+      });
+      await exerciseGoalReview(a, b, atB, control);
+      await exerciseGoalReplan(a, b, control);
+      await exerciseWorkspaceQueue(sockets['A']!, control);
+      return;
+    }
     await Future.wait([save(a, '同名编辑'), save(b, '同名编辑'), save(c, '其他用户')]);
     final both = await Future.wait([
       findAgent(a, '同名编辑'),
@@ -482,13 +526,7 @@ Future<void> main(List<String> args) async {
     log(
       'PASS  account requests contain public profile updates and sealed chat envelopes without local-only markers',
     );
-  } finally {
-    await process.stdin.close();
-    await input.cancel();
-    final code = await process.exitCode.timeout(const Duration(seconds: 20));
-    await stderrPump.cancel();
-    check(code == 0, 'cluster exited with $code');
-  }
+  });
 }
 
 Future<void> exerciseDirectoryPause(

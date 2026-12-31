@@ -63,6 +63,7 @@ pub struct Mailbox {
 
 pub struct Reservation {
     pub id: String,
+    pub member_slot: String,
     pub member: Member,
     pub text: String,
 }
@@ -152,12 +153,15 @@ impl Mailbox {
             agent_id: p.id.clone(),
         }
     }
-    fn agent<'a>(&self, local: &Party, catalog: &'a Catalog) -> Option<&'a Member> {
+    fn agent<'a>(&'a self, local: &Party, catalog: &'a Catalog) -> Option<(&'a str, &'a Member)> {
         let (slot, p) = self
             .published
             .iter()
             .find(|(_, p)| self.party(p) == *local)?;
-        Some(&catalog.get(slot).filter(|m| m.digest == p.digest)?.member)
+        Some((
+            slot.as_str(),
+            &catalog.get(slot).filter(|m| m.digest == p.digest)?.member,
+        ))
     }
     pub fn adverts(&self, catalog: &Catalog) -> Vec<Advert> {
         self.published
@@ -361,7 +365,7 @@ impl Mailbox {
                     .ok_or(NO_AGENT)?;
                 let target = routes.resolve(&cmd.target).ok_or(NO_AGENT)?;
                 let (peer_name, peer_agent) = routes.names(&target).ok_or(NO_AGENT)?;
-                let local_agent = self.agent(&origin, catalog).ok_or(NO_AGENT)?.name.clone();
+                let local_agent = self.agent(&origin, catalog).ok_or(NO_AGENT)?.1.name.clone();
                 let header = Header {
                     space_id: scope.space,
                     origin: Some(origin),
@@ -477,7 +481,7 @@ impl Mailbox {
             return Err(INVALID.into());
         }
         let (peer_name, peer_agent) = routes.names(origin).ok_or(INVALID)?;
-        let local_agent = self.agent(target, catalog).ok_or(INVALID)?.name.clone();
+        let local_agent = self.agent(target, catalog).ok_or(INVALID)?.1.name.clone();
         let method = packet.method();
         match method {
             Method::Deliver if valid_body(h, &packet.text) => {}
@@ -594,10 +598,12 @@ impl Mailbox {
             })
             // Pre-upgrade approvals run first in their previous order.
             .min_by_key(|(_, i)| (i.approval_order, i.header.created_at))?;
+        let (member_slot, member) = self.agent(i.local(), catalog)?;
         let run = Reservation {
+            member_slot: member_slot.to_owned(),
             id: id.clone(),
             text: i.text.clone(),
-            member: self.agent(i.local(), catalog)?.clone(),
+            member: member.clone(),
         };
         self.items.get_mut(&run.id)?.transition(Phase::Executing);
         Some(run)

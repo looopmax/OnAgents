@@ -127,7 +127,11 @@ class _State extends WorkspaceController {
   @override
   bool memberOnline(String id) => id != 'remote/c';
   @override
-  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
+  Future<bool> startGoal(
+    String objective, {
+    bool allowConsult = false,
+    InferenceRunLimits? limits,
+  }) async {
     started = objective;
     requestedConsult = allowConsult;
     return true;
@@ -137,6 +141,7 @@ class _State extends WorkspaceController {
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
+    InferenceRunLimits? limits,
     bool allowConsult = false,
   }) async {
     preparedObjective = objective;
@@ -200,7 +205,7 @@ void main() {
     );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('调用预算：4 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：4 次'), findsOneWidget);
     expect(find.textContaining('平板'), findsWidgets);
     expect(find.textContaining('不会授予工具权限'), findsOneWidget);
     expect(find.byKey(const ValueKey('goal-recall')), findsNothing);
@@ -307,7 +312,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
     await tester.tap(find.byKey(const ValueKey('goal-ask-local')));
     await tester.pump();
-    expect(find.textContaining('调用预算：5 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：5 次'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
     await tester.tap(find.byKey(const ValueKey('goal-recall')));
     await tester.pump();
@@ -345,7 +350,7 @@ void main() {
     await t.ensureVisible(allow);
     await t.tap(allow);
     await t.pumpAndSettle();
-    expect(find.textContaining('调用预算：6 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：6 次'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('goal-objective')), '一起规划');
     await t.pumpAndSettle();
     final button = find.byKey(const ValueKey('start-goal'));
@@ -394,6 +399,7 @@ void main() {
             ),
           ],
           assignment: '核验',
+          contract: GoalStepContract(completion: '列出来源'),
           requires: [0],
         ),
         GoalStep(
@@ -435,6 +441,7 @@ void main() {
     expect(find.text('2 项并行中 · 1/4'), findsOneWidget);
     await tap(find.text('分工'));
     expect(find.text('协作 · 进行中'), findsNWidgets(2));
+    expect(find.text('完成条件：列出来源'), findsOneWidget);
     await tap(find.text('执行记录 · 2'));
     expect(find.textContaining('等待超时'), findsOneWidget);
     expect(find.textContaining('等待答复'), findsOneWidget);
@@ -468,9 +475,28 @@ void main() {
     );
     await t.pumpAndSettle();
     expect(t.widget<FilledButton>(submit).onPressed, isNull);
+    await tap(find.byKey(const ValueKey('goal-inputs-2')));
+    await tap(find.text('仅目标与前置产物').last);
+    final condition = find.byKey(const ValueKey('goal-change-completion'));
+    await t.ensureVisible(condition);
+    await t.enterText(condition, '列出日期及其来源');
+    await t.pumpAndSettle();
+    final edits = find.textContaining('目标：核验 → 核验日期');
+    expect(edits, findsOneWidget);
+    final diff = t.widget<Text>(edits).data!;
+    expect(diff, contains('完成条件：列出来源 → 列出日期及其来源'));
+    expect(diff, contains('输入范围：'));
+    expect(diff, contains('负责人：'));
+    expect(find.textContaining('第 1 步 · 小芽\n保留已交付成果'), findsOneWidget);
+    expect(find.textContaining('第 3 步 · 青禾\n按原分工继续'), findsOneWidget);
+    expect(find.textContaining('第 4 步 · 小芽\n使用调整后的前置产物再执行'), findsOneWidget);
+    expect(state.adjusted!.resume, isFalse);
+    expect(t.widget<FilledButton>(submit).onPressed, isNull);
     await tap(fee);
     await tap(submit);
     expect(state.adjusted!.assignment, '核验日期');
+    expect(state.adjusted!.contract.dependenciesOnly, isTrue);
+    expect(state.adjusted!.contract.completion, '列出日期及其来源');
     expect(state.adjusted!.target, 'remote/b');
     expect(state.adjusted!.step, 2);
     expect(state.adjusted!.confirmCost, isTrue);
@@ -767,9 +793,14 @@ void main() {
     );
     await tester.tap(find.text('审核'));
     await tester.pumpAndSettle();
-    for (final label in ['公众', '亲切', '简明', '确认偏好']) {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
+    for (final control in [
+      find.byKey(const ValueKey('agent-choice-1-1')),
+      find.byKey(const ValueKey('agent-choice-2-3')),
+      find.byKey(const ValueKey('agent-choice-2-1')),
+      find.text('确认偏好'),
+    ]) {
+      await tester.ensureVisible(control);
+      await tester.tap(control);
       await tester.pumpAndSettle();
     }
     expect(find.text('邀请对象：公众'), findsOneWidget);

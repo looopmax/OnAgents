@@ -13,6 +13,27 @@ use std::{
 
 static PROCESS: LazyLock<Mutex<Mobile>> = LazyLock::new(Mutex::default);
 const MAX_PATH: usize = 4096;
+const MAX_DEVICE_NAME: usize = 4096;
+
+unsafe fn with_name<T>(
+    name: *const u8,
+    len: usize,
+    call: impl FnOnce(Option<&str>) -> Result<T, Error>,
+) -> Result<T, Error> {
+    if len == 0 {
+        return call(None);
+    }
+    if name.is_null() || len > MAX_DEVICE_NAME {
+        return Err(Error::Invalid);
+    }
+    // SAFETY: the caller lends a bounded readable buffer until call returns.
+    let bytes = unsafe { slice::from_raw_parts(name, len) };
+    let value = std::str::from_utf8(bytes).map_err(|_| Error::Invalid)?;
+    if value.contains('\0') {
+        return Err(Error::Invalid);
+    }
+    call(Some(value))
+}
 
 pub(super) fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> Result<T, Error> {
     let mut host = PROCESS.lock().map_err(|_| Error::Internal)?;
@@ -30,6 +51,19 @@ pub(super) fn guarded<T>(call: impl FnOnce(&mut Mobile) -> Result<T, Error>) -> 
 /// directory must point to directory_len readable bytes during this call.
 #[no_mangle]
 pub unsafe extern "C" fn oa_mobile_v1_enter(directory: *const u8, directory_len: usize) -> i64 {
+    // SAFETY: forwarded directory contract and no optional bytes.
+    unsafe { oa_mobile_v1_enter_with_device_name(directory, directory_len, ptr::null(), 0) }
+}
+
+/// # Safety
+/// Directory and name must be readable for their stated lengths during the call.
+#[no_mangle]
+pub unsafe extern "C" fn oa_mobile_v1_enter_with_device_name(
+    directory: *const u8,
+    directory_len: usize,
+    name: *const u8,
+    name_len: usize,
+) -> i64 {
     if directory.is_null() || !(1..=MAX_PATH).contains(&directory_len) {
         return Error::Invalid as i64;
     }
@@ -40,7 +74,12 @@ pub unsafe extern "C" fn oa_mobile_v1_enter(directory: *const u8, directory_len:
         if path.contains('\0') {
             return Err(Error::Invalid);
         }
-        host.enter(Path::new(path))
+        // SAFETY: name is borrowed from the caller for this synchronous call.
+        unsafe {
+            with_name(name, name_len, |system| {
+                host.enter_with_device_name(Path::new(path), system)
+            })
+        }
     })
     .unwrap_or_else(|error| error as i64)
 }
@@ -53,6 +92,25 @@ pub extern "C" fn oa_mobile_v1_leave(owner: i64) -> i32 {
 #[no_mangle]
 pub extern "C" fn oa_mobile_v1_restart(owner: i64) -> i32 {
     guarded(|host| host.restart(owner)).map_or_else(|error| error as i32, |_| 0)
+}
+
+/// # Safety
+/// Name must be readable for name_len bytes during the call.
+#[no_mangle]
+pub unsafe extern "C" fn oa_mobile_v1_restart_with_device_name(
+    owner: i64,
+    name: *const u8,
+    name_len: usize,
+) -> i32 {
+    guarded(|host| {
+        // SAFETY: name is borrowed from the caller for this synchronous call.
+        unsafe {
+            with_name(name, name_len, |system| {
+                host.restart_with_device_name(owner, system)
+            })
+        }
+    })
+    .map_or_else(|error| error as i32, |_| 0)
 }
 
 /// # Safety

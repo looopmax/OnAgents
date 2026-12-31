@@ -66,6 +66,7 @@ impl ToolLoop {
         } else {
             system.push_str("\n工具预算已用完。请直接给出最终答复，说明无法核实的部分。");
         }
+        system.push_str(engine::panel_hint(goal));
         let mut query = format!("任务：{goal}");
         for (index, text) in self.documents.iter().enumerate() {
             query.push_str(&format!(

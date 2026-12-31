@@ -125,18 +125,26 @@ impl ConversationStore {
         op: &ConversationCommand,
         dir: &GroupDirectory,
     ) -> Result<ConversationView, String> {
-        let q = op.search.as_ref().filter(|q| q.is_valid()).ok_or(INVALID)?;
-        if !key(&op.owner) || op.action() != ConversationAction::SearchChat || !op.thread.is_empty()
-        {
-            return Err(INVALID.into());
-        }
-        let query = Query::new(&q.text);
-        let last = if q.source != 0 {
-            q.source
-        } else {
-            q.before.checked_sub(1).unwrap_or(u32::MAX)
-        };
-        let mut stmt = self.conn.prepare(
+        search(&self.conn, op, dir)
+    }
+}
+
+pub(super) fn search(
+    conn: &Connection,
+    op: &ConversationCommand,
+    dir: &GroupDirectory,
+) -> Result<ConversationView, String> {
+    let q = op.search.as_ref().filter(|q| q.is_valid()).ok_or(INVALID)?;
+    if !key(&op.owner) || op.action() != ConversationAction::SearchChat || !op.thread.is_empty() {
+        return Err(INVALID.into());
+    }
+    let query = Query::new(&q.text);
+    let last = if q.source != 0 {
+        q.source
+    } else {
+        q.before.checked_sub(1).unwrap_or(u32::MAX)
+    };
+    let mut stmt = conn.prepare(
             "SELECT m.seq,m.created,m.author,m.name,m.avatar,m.body,m.state,m.target,m.thread,t.profile,
                   coalesce(g.shared_since,0),coalesce(f.excluded_through,0)
              FROM chat_messages m INDEXED BY chat_by_owner
@@ -145,77 +153,83 @@ impl ConversationStore {
              LEFT JOIN chat_fact_scopes f ON f.owner=m.owner AND f.thread=m.thread
              WHERE m.owner=? AND m.seq BETWEEN ? AND ? ORDER BY m.seq DESC LIMIT ?"
         ).map_err(db)?;
-        let mut rows = stmt
-            .query(params![op.owner, q.source, last, SCAN + 1])
-            .map_err(db)?;
-        let mut scopes = HashMap::new();
-        let mut ranked = Vec::new();
-        let mut results = ChatSearchResults::default();
-        let mut cursor = 0;
-        for i in 0..=SCAN {
-            let Some(row) = rows.next().map_err(db)? else {
-                break;
-            };
-            if i == SCAN || ranked.len() == HITS {
-                results.before = cursor;
-                break;
-            }
-            cursor = row.get(0).map_err(db)?;
-            let thread: String = row.get(8).map_err(db)?;
-            let created: u32 = row.get(1).map_err(db)?;
-            if (!q.thread.is_empty() && thread != q.thread)
-                || row.get::<_, i32>(6).map_err(db)? != ChatState::Posted as i32
-                || cursor <= row.get::<_, u32>(10).map_err(db)?
-                || created < q.since
-                || (q.until != 0 && created >= q.until)
-            {
-                continue;
-            }
-            let scope = match scopes.entry(thread.clone()) {
-                std::collections::hash_map::Entry::Occupied(v) => v.into_mut(),
-                std::collections::hash_map::Entry::Vacant(v) => {
-                    let profile: Vec<u8> = row.get(9).map_err(db)?;
-                    v.insert(Scope::decode(&thread, &profile, dir)?)
-                }
-            };
-            let author: String = row.get(2).map_err(db)?;
-            let Some((title, device)) = scope.as_ref().and_then(|s| s.labels(&author)) else {
-                continue;
-            };
-            if q.author.as_ref().is_some_and(|id| id != &author)
-                || (!q.device_id.is_empty() && device != q.device_id)
-            {
-                continue;
-            }
-            let mut message = message_row(row).map_err(db)?;
-            // Keep the visible original available for literal searches, but
-            // suppress suggestions from a superseded private prompt history.
-            let related = q.related && cursor > row.get::<_, u32>(11).map_err(db)?;
-            let (score, at) = query.find(&message.text, related);
-            if score == 0 {
-                continue;
-            }
-            let truncated = q.source == 0 && excerpt(&mut message.text, at);
-            ranked.push((
-                score,
-                ChatSearchHit {
-                    thread,
-                    title: title.into(),
-                    device_id: device.into(),
-                    message: Some(message),
-                    related: score < 1000,
-                    truncated,
-                },
-            ));
+    let mut rows = stmt
+        .query(params![op.owner, q.source, last, SCAN + 1])
+        .map_err(db)?;
+    let mut scopes = HashMap::new();
+    let mut ranked = Vec::new();
+    let mut results = ChatSearchResults::default();
+    let mut cursor = 0;
+    for i in 0..=SCAN {
+        let Some(row) = rows.next().map_err(db)? else {
+            break;
+        };
+        if i == SCAN || ranked.len() == HITS {
+            results.before = cursor;
+            break;
         }
-        ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-        results.hits = ranked.into_iter().map(|(_, hit)| hit).collect();
-        Ok(ConversationView {
-            search_results: Some(results),
-            supports_search: true,
-            ..Default::default()
-        })
+        cursor = row.get(0).map_err(db)?;
+        let thread: String = row.get(8).map_err(db)?;
+        let created: u32 = row.get(1).map_err(db)?;
+        if (!q.thread.is_empty() && thread != q.thread)
+            || row.get::<_, i32>(6).map_err(db)? != ChatState::Posted as i32
+            || cursor <= row.get::<_, u32>(10).map_err(db)?
+            || created < q.since
+            || (q.until != 0 && created >= q.until)
+        {
+            continue;
+        }
+        let scope = match scopes.entry(thread.clone()) {
+            std::collections::hash_map::Entry::Occupied(v) => v.into_mut(),
+            std::collections::hash_map::Entry::Vacant(v) => {
+                let profile: Vec<u8> = row.get(9).map_err(db)?;
+                v.insert(Scope::decode(&thread, &profile, dir)?)
+            }
+        };
+        let author: String = row.get(2).map_err(db)?;
+        let Some((title, device)) = scope.as_ref().and_then(|s| s.labels(&author)) else {
+            continue;
+        };
+        if q.author.as_ref().is_some_and(|id| id != &author)
+            || (!q.device_id.is_empty() && device != q.device_id)
+        {
+            continue;
+        }
+        let mut message = message_row(row).map_err(db)?;
+        // Keep the visible original available for literal searches, but
+        // suppress suggestions from a superseded private prompt history.
+        let related = q.related && cursor > row.get::<_, u32>(11).map_err(db)?;
+        let (score, at) = query.find(&message.text, related);
+        if score == 0 {
+            continue;
+        }
+        let truncated = q.source == 0 && excerpt(&mut message.text, at);
+        let (citation_stamp, citation_text) = if q.source > 0 {
+            citations::preview(&op.owner, &thread, title, &message)
+        } else {
+            Default::default()
+        };
+        ranked.push((
+            score,
+            ChatSearchHit {
+                thread,
+                title: title.into(),
+                device_id: device.into(),
+                message: Some(message),
+                related: score < 1000,
+                truncated,
+                citation_stamp,
+                citation_text,
+            },
+        ));
     }
+    ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    results.hits = ranked.into_iter().map(|(_, hit)| hit).collect();
+    Ok(ConversationView {
+        search_results: Some(results),
+        supports_search: true,
+        ..Default::default()
+    })
 }
 
 #[cfg(test)]

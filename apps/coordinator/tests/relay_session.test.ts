@@ -104,6 +104,7 @@ class FakeSupabase {
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers);
 
+    if (url.pathname === '/rest/v1/rpc/onagents_github_session') return Response.json(true);
     if (url.pathname === '/auth/v1/user') {
       const auth = headers.get('authorization') ?? '';
       if (auth === `Bearer ${userToken(USER_A)}`) return Response.json(githubUser(USER_A));

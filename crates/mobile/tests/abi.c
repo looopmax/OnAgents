@@ -39,6 +39,15 @@ int main(int argc, char **argv) {
     assert(oa_mobile_v1_enter((const uint8_t *)"a", 0) == OA_MOBILE_INVALID);
     assert(oa_mobile_v1_enter((const uint8_t *)"/a\0b", 4) == OA_MOBILE_INVALID);
     assert(oa_mobile_v1_enter((const uint8_t *)"\xff", 1) == OA_MOBILE_INVALID);
+    const uint8_t *path = (const uint8_t *)argv[1];
+    size_t len = strlen(argv[1]);
+    assert(oa_mobile_v1_enter_with_device_name(path, len, NULL, 1) == OA_MOBILE_INVALID);
+    assert(oa_mobile_v1_enter_with_device_name(path, len, (const uint8_t *)"a\0b", 3)
+           == OA_MOBILE_INVALID);
+    assert(oa_mobile_v1_enter_with_device_name(path, len, (const uint8_t *)"\xff", 1)
+           == OA_MOBILE_INVALID);
+    assert(oa_mobile_v1_restart_with_device_name(0, path, OA_MOBILE_MAX_DEVICE_NAME + 1)
+           == OA_MOBILE_INVALID);
     assert(oa_mobile_v1_leave(0) == OA_MOBILE_INACTIVE);
     assert(read_view(0, reply) == OA_MOBILE_INACTIVE);
 

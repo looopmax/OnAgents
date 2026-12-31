@@ -4,7 +4,7 @@
 
 [当前工程](engineering.md)已将同步的 Rust Harness 与 Tokio 进程分开。Linux 完整包以独立 Host 的形式使用它。0.2.1 起由主客户端自动连接或启动[单例 Harness](harness.md)，通过 SQLite 保留任务，调用随包的 llama.cpp。客户端使用 Flutter。Bun、TypeScript 和 Wasm 仍在独立实验中，使用体验包无需安装它们。
 
-[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。[Android 正式客户端](mobile.md)已将 0.4.2 的同进程桥接迁移到独立服务，仍复用 JNI 和 C ABI。iOS 与鸿蒙已验证移动接口的交叉编译，应用链接和设备验收待完成。下文的 Wasm 实验单独构建。
+[0.4.1 的验证](refactor-results.md)覆盖六个 Rust 目标和 Android 进程内执行。[Android 正式客户端](mobile.md)已将 0.4.2 的同进程桥接迁移到独立服务，仍复用 JNI 和 C ABI。[iOS 正式入口](mobile.md)已链接 Rust 静态库，本轮在 iPhone 和 iPad 模拟器完成前台运行与恢复验证。鸿蒙仅验证移动接口的交叉编译。下文的 Wasm 实验单独构建。
 
 0.6.0 的[跨设备协作](delivery.md)已把成员与收发状态机放在可移植 Rust 库中，QUIC 由可选适配器驱动。本机宿主按能力装配执行、模型和网络，通用 Harness 无需链接 Flutter 或依赖 Bun。
 
@@ -72,7 +72,7 @@ Android 的长时前台服务有启动条件、用途类型和可见通知要求
 | Android 9，API 28，x86_64 | 命令行与应用内两种方式均通过。同一个无网络权限的 APK 先经 JNI 运行 Rust + wasmi，再从应用启动随包的 Bun 子进程运行 TypeScript + Wasm。两条路径各通过 25 组，Bun 正常退出 |
 | Android 11，API 30，x86_64 | 通过 adb 的命令行入口运行 Bun 1.5.0、TypeScript 与 Wasm，25 组输入一致。模拟器安装对照包时系统包管理服务重启，应用内执行未获验证 |
 | Android ARM64 | 构建 API 24 Rust 共享库，打出调试签名测试 APK，通过验签。未做 ARM64 真机运行测试 |
-| iOS ARM64 与 Apple Silicon 模拟器 | 两份 Rust + wasmi 静态库均已交叉编译。检查了 Mach-O 目标与 `_oa_score` 符号。当前环境缺少 Xcode 与 iOS SDK，尚未链接应用、签名或运行 |
+| iOS ARM64 与 Apple Silicon 模拟器 | 两份 Rust + wasmi 静态库均已交叉编译。检查了 Mach-O 目标与 `_oa_score` 符号。该次独立 Wasm 实验环境缺少 Xcode 与 iOS SDK，未链接应用、签名或运行 |
 
 实验禁止客体模块导入文件、网络等能力。Rust 限制每次调用的指令预算、实例数和线性内存，校验输入和输出。指令预算无法替代完整的进程内存、超时或系统权限控制。移动端的后台限制也不会因改用 Wasm 而消失。
 

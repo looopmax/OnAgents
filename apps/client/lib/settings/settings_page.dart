@@ -3,12 +3,20 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../appearance.dart';
 import '../collaboration/agents.dart';
+import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
+import 'acp_details.dart';
+import 'archive.dart';
+import 'device_naming.dart';
 import 'host_inspection.dart';
+import 'harness_manager.dart';
 import 'model_overview.dart';
+import 'notification_settings.dart';
 import 'rows.dart';
+import 'settings_scroll.dart';
 import 'task_sync.dart';
 
 enum SettingsSection {
@@ -35,7 +43,7 @@ enum SettingsSection {
     '设备与 Harness',
     LucideIcons.monitor,
     '查看运行状态与已关联的设备',
-    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权',
+    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权 挂接 ACP Agents 智能体',
   ),
   models(
     '设备与智能体',
@@ -56,7 +64,7 @@ enum SettingsSection {
     '资料与授权',
     LucideIcons.shield,
     '了解智能体可以使用哪些资料',
-    '文件 权限 访问范围 开放',
+    '文件 权限 访问范围 开放 任务同步 记录 共享',
   ),
   sync(
     '数据与隐私',
@@ -65,7 +73,13 @@ enum SettingsSection {
     '查看哪些内容保存在设备上，哪些会发送到其他地方',
     '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端 记忆 隐私',
   ),
-  storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
+  storage(
+    '数据与隐私',
+    '设备存储',
+    LucideIcons.folder,
+    '查看本机资料和存储情况',
+    '磁盘 保存 历史 诊断 故障 导出',
+  );
 
   const SettingsSection(
     this.section,
@@ -133,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
           child: Scaffold(
-            backgroundColor: const Color(0xfff7f8f7),
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: SafeArea(
               child: Row(
                 children: [
@@ -148,8 +162,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     Expanded(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          border: Border.all(color: const Color(0xffe9ebe9)),
+                          color: Theme.of(context).colorScheme.surface,
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                          ),
                           borderRadius: compact
                               ? null
                               : const BorderRadius.horizontal(
@@ -165,45 +181,45 @@ class _SettingsPageState extends State<SettingsPage> {
                                 child: TextButton.icon(
                                   onPressed: () =>
                                       setState(() => showDetail = false),
-                                  icon: const Icon(
-                                    LucideIcons.arrowLeft,
-                                    size: 17,
-                                  ),
+                                  icon: Icon(LucideIcons.arrowLeft, size: 17),
                                   label: const Text('设置'),
                                 ),
                               ),
                             Expanded(
-                              child: SingleChildScrollView(
+                              child: SettingsScroll(
                                 key: ValueKey(section),
-                                padding: EdgeInsets.fromLTRB(
-                                  compact ? 21 : 50,
-                                  compact ? 16 : 68,
-                                  compact ? 21 : 50,
-                                  50,
-                                ),
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 730,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Text(
-                                          section.title,
-                                          style: type(
-                                            26,
-                                            weight: FontWeight.w700,
+                                title: section.title,
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    compact ? 18 : 44,
+                                    compact ? 12 : 48,
+                                    compact ? 18 : 44,
+                                    28,
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 730,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Text(
+                                            section.title,
+                                            style: type(
+                                              24,
+                                              weight: FontWeight.w700,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          section.caption,
-                                          style: type(14, color: subtle),
-                                        ),
-                                        ..._details(),
-                                      ],
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            section.caption,
+                                            style: type(14, color: subtle),
+                                          ),
+                                          ..._details(),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -232,19 +248,23 @@ class _SettingsPageState extends State<SettingsPage> {
         )
         .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 21, 12, 20),
+      // In a split view the iOS status bar should scroll only the detail pane.
+      primary: !compact && Theme.of(context).platform == TargetPlatform.iOS
+          ? false
+          : null,
+      padding: const EdgeInsets.fromLTRB(12, 15, 12, 14),
       children: [
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             key: const ValueKey('settings-back'),
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(LucideIcons.arrowLeft, size: 17),
+            icon: Icon(LucideIcons.arrowLeft, size: 17),
             style: TextButton.styleFrom(foregroundColor: ink),
             label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
           ),
         ),
-        const SizedBox(height: 13),
+        const SizedBox(height: 8),
         TextField(
           controller: search,
           onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
@@ -254,7 +274,7 @@ class _SettingsPageState extends State<SettingsPage> {
           style: type(14),
           decoration: InputDecoration(
             hintText: '搜索设置',
-            prefixIcon: const Icon(LucideIcons.search, size: 16),
+            prefixIcon: Icon(LucideIcons.search, size: 16),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 10,
@@ -268,7 +288,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? null
                 : IconButton(
                     tooltip: '清空搜索',
-                    icon: const Icon(LucideIcons.x, size: 16),
+                    icon: Icon(LucideIcons.x, size: 16),
                     onPressed: () {
                       search.clear();
                       setState(() => query = '');
@@ -276,11 +296,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: Color(0xffdcdfdc)),
+              borderSide: BorderSide(color: Color(0xffdcdfdc)),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: subtle),
+              borderSide: BorderSide(color: subtle),
             ),
           ),
         ),
@@ -312,7 +332,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _label(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(11, 20, 7, 7),
+    padding: const EdgeInsets.fromLTRB(11, 14, 7, 6),
     child: Text(
       label,
       style: type(13, color: muted, weight: FontWeight.w500),
@@ -326,7 +346,7 @@ class _SettingsPageState extends State<SettingsPage> {
     VoidCallback tap, {
     IconData? end,
   }) => Material(
-    color: active ? const Color(0xffe9ebe9) : Colors.transparent,
+    color: active ? tint : Colors.transparent,
     borderRadius: BorderRadius.circular(9),
     child: InkWell(
       borderRadius: BorderRadius.circular(9),
@@ -412,6 +432,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) await widget.onSignOut();
   }
 
+  bool get _controllerOnly =>
+      state.session.view?.capabilities.deviceOnly == true &&
+      !state.session.supportsInference;
+
   Future<void> _stop() async {
     final session = state.session;
     final snapshot = session.view;
@@ -419,13 +443,27 @@ class _SettingsPageState extends State<SettingsPage> {
     final work = [
       if (session.installing) '模型安装',
       if (snapshot.busyTask != 0) '任务 #${snapshot.busyTask}',
-      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '跨设备协作',
+      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '设备间请求处理中',
       if (state.book.pending != 0) '正在生成的聊天回复',
     ];
-    final hint = work.isEmpty
-        ? '停止后无法在这台设备生成回复或接收新的任务。'
-        : '以下工作会被中断，且不会自动重试。\n${work.join('、')}';
-    if (!await confirm(context, '停止本机服务？', hint, '停止服务') || !mounted) return;
+    final controller = _controllerOnly;
+    final hint = [
+      if (controller)
+        '这台设备将停止收发消息和管理其他设备。远程 Mac 的服务不会被关闭。要继续使用，请手动启动本机控制端。'
+      else if (work.isEmpty)
+        '停止后无法在这台设备生成回复或接收新的任务。',
+      if (work.isNotEmpty)
+        controller
+            ? '请重新连接后核对以下工作的进度。\n${work.join('、')}'
+            : '以下工作会被中断，且不会自动重试。\n${work.join('、')}',
+    ].join('\n');
+    final agreed = await confirm(
+      context,
+      controller ? '停止本机控制端？' : '停止本机服务？',
+      hint,
+      controller ? '确认停止' : '停止服务',
+    );
+    if (!agreed || !mounted) return;
     await state.flushDraft();
     await session.submit(
       Operation.STOP_HOST,
@@ -457,7 +495,9 @@ class _SettingsPageState extends State<SettingsPage> {
     agent.member.name,
     agent.role,
     icon: Avatar(agent.member.avatar, size: 34),
-    value: backendLabel(agent.backend),
+    value: agent.harnessId.isEmpty
+        ? backendLabel(agent.backend)
+        : '${agent.harnessId} · ACP',
     action: () {
       Navigator.pop(context);
       widget.manageAgent(agent);
@@ -469,6 +509,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final hosts = session.view?.hosts;
     final device = session.view?.device;
     final devices = state.devices;
+    final manage =
+        session.online && session.view?.capabilities.harnessManagement == true;
     final logout = SettingsBlock('', [
       SettingsRow(
         '退出登录',
@@ -478,7 +520,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: _logout,
           style: TextButton.styleFrom(
             foregroundColor: danger,
-            backgroundColor: const Color(0xffffe9e6),
+            backgroundColor: Theme.of(context).colorScheme.errorContainer,
           ),
           child: const Text('退出'),
         ),
@@ -519,7 +561,7 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsRow(
               state.device,
               device?.platform ?? '本机',
-              icon: const Icon(LucideIcons.laptop),
+              icon: Icon(LucideIcons.laptop),
               value: '已登录',
               valueColor: teal,
             ),
@@ -550,6 +592,21 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.appearance:
         return [
+          SettingsBlock('外观模式', [
+            ListenableBuilder(
+              listenable: appAppearance,
+              builder: (context, _) => SettingsRow(
+                '颜色主题',
+                appAppearance.saved
+                    ? '跟随系统外观，或固定使用浅色、深色'
+                    : '已切换，本次设置暂未保存。请检查设备存储。',
+                control: ThemeModeSelector(
+                  value: appAppearance.mode,
+                  onChanged: appAppearance.setMode,
+                ),
+              ),
+            ),
+          ]),
           SettingsBlock('聊天和导航', [
             _toggle(
               '紧凑模式',
@@ -575,6 +632,7 @@ class _SettingsPageState extends State<SettingsPage> {
               (p, v) => p.hideBadges = !v,
             ),
           ]),
+          NotificationSettings(state: state),
         ];
       case SettingsSection.shortcuts:
         return [
@@ -593,98 +651,248 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
         ];
       case SettingsSection.devices:
+        final controller = _controllerOnly;
+        final system = [
+          if (device?.platform.isNotEmpty == true) device!.platform,
+          if (device?.architecture.isNotEmpty == true) device!.architecture,
+        ].join(' · ');
         return [
-          SettingsBlock('这台设备', [
-            SettingsRow(
-              '设备名称',
-              '用于在设备列表中识别本机',
-              value: state.device,
-              action: session.online ? () => widget.devices(context) : null,
-            ),
-            SettingsRow(
-              '系统',
-              device?.architecture ?? '',
-              value: device?.platform ?? '未知',
-            ),
-            SettingsRow(
-              '本机 Harness',
-              session.embedded ? '随应用进入前台，独立进程运行' : '关闭窗口后服务仍可运行',
-              value: state.localStatus,
-              valueColor: session.online ? teal : amber,
-            ),
-          ]),
-          SettingsBlock('已关联设备', [
-            if (state.hasDirectory)
+          SettingsBlock(
+            '这台设备',
+            [
               SettingsRow(
-                '同账号设备目录',
-                state.directoryPaused
-                    ? '正在重连。本机对话和草稿仍可用，恢复后需手动发送。'
-                    : '使用同一 GitHub 账号登录后，设备和开放的智能体会自动出现。',
-                value: !state.online
-                    ? '未连接'
-                    : state.directoryReady
-                    ? '已同步'
-                    : state.directoryPaused
-                    ? '重连中'
-                    : '同步中',
-                valueColor: state.directoryReady ? teal : amber,
-              ),
-            if (devices.isEmpty &&
-                (!state.hasDirectory || state.directoryReady))
-              const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
-            for (final other in devices)
-              SettingsRow(
-                other.name,
-                other.details,
-                key: ValueKey('settings-host-${other.id}'),
-                value: other.status,
-                action:
-                    session.online &&
-                        session.view?.capabilities.hostInspection == true &&
-                        other.account != null
-                    ? () => showHostStatus(context, state, other.account!)
+                state.device,
+                system,
+                compact: true,
+                key: const ValueKey('local-device'),
+                action: session.online && session.view?.hasDevice() == true
+                    ? () => widget.devices(context)
                     : null,
-                valueColor: other.busy
-                    ? amber
-                    : other.online
-                    ? teal
-                    : subtle,
               ),
-            if (!session.embedded)
-              SettingsRow(
-                '管理设备',
-                '管理直连配对、暂停或撤销直连',
-                action: session.online ? () => widget.devices(context) : null,
-              ),
-          ]),
-          SettingsBlock('服务操作', [
-            if (session.online)
-              SettingsRow(
-                '停止本机服务',
-                '正在执行的工作会中断',
-                control: TextButton(
-                  onPressed: session.sending ? null : _stop,
-                  child: const Text('停止', style: TextStyle(color: danger)),
+              if (!controller)
+                SettingsRow(
+                  '本机 Harness',
+                  manage && session.supportsInference
+                      ? '${state.book.harnessCount == 0 ? 1 : state.book.harnessCount} 个服务 · ${state.book.agents.length} 个智能体'
+                      : session.embedded
+                      ? '随应用进入前台，独立进程运行'
+                      : '关闭窗口后服务仍可运行',
+                  compact: true,
+                  key: const ValueKey('local-harnesses'),
+                  action: manage && session.supportsInference
+                      ? () => showHarnessManager(context, state)
+                      : null,
+                  value: state.localStatus,
+                  valueColor: session.online ? teal : amber,
                 ),
-              )
-            else
-              SettingsRow(
-                '启动本机服务',
-                session.error,
-                control: FilledButton(
-                  onPressed: session.connecting
-                      ? null
-                      : () => session.connect(
-                          restart: session.embedded && session.stopped,
-                        ),
-                  child: const Text('启动'),
-                ),
+              AcpDetails(
+                service: session.online && session.view?.hasAcp() == true
+                    ? session.view!.acp
+                    : null,
+                controller: controller,
               ),
-          ]),
+            ],
+            action: controller
+                ? Text(
+                    state.localStatus,
+                    style: type(13, color: session.online ? teal : amber),
+                  )
+                : null,
+          ),
+          SettingsBlock(
+            '已关联设备',
+            [
+              if (state.directoryPaused)
+                const SettingsRow(
+                  '正在重连',
+                  '本机对话和草稿仍可用，恢复后需手动发送。',
+                  compact: true,
+                ),
+              if (devices.isEmpty &&
+                  (!state.hasDirectory || state.directoryReady))
+                const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
+              for (final other in devices)
+                SettingsRow(
+                  other.peer == null
+                      ? state.accountDeviceLabel(other.account)
+                      : other.name,
+                  manage && other.accountOnline && other.peer == null
+                      ? [
+                          if (other.platform.isNotEmpty) other.platform,
+                          '${other.agents.length} 个智能体',
+                        ].join(' · ')
+                      : other.details,
+                  compact: true,
+                  key: ValueKey('settings-host-${other.id}'),
+                  control:
+                      other.account != null &&
+                          (manage || canNameDevice(state, other.account!))
+                      ? Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              other.status,
+                              style: type(
+                                14,
+                                color: other.busy
+                                    ? amber
+                                    : other.online
+                                    ? teal
+                                    : subtle,
+                              ),
+                            ),
+                            if (manage)
+                              IconButton(
+                                key: ValueKey('manage-host-${other.id}'),
+                                tooltip: 'Harness 与智能体',
+                                onPressed: () => showHarnessManager(
+                                  context,
+                                  state,
+                                  other.account!,
+                                ),
+                                icon: Icon(
+                                  LucideIcons.serverCog,
+                                  semanticLabel:
+                                      '${state.accountDeviceLabel(other.account!)} · ${other.status}',
+                                  size: 17,
+                                ),
+                              ),
+                            if (canNameDevice(state, other.account!))
+                              IconButton(
+                                tooltip: '修改设备名称',
+                                onPressed: () => editDeviceName(
+                                  context,
+                                  state,
+                                  other.account!,
+                                ),
+                                icon: Icon(
+                                  LucideIcons.pencil,
+                                  size: 16,
+                                  semanticLabel: state.accountDeviceLabel(
+                                    other.account!,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
+                      : null,
+                  value: other.status,
+                  action:
+                      session.online &&
+                          session.view?.capabilities.hostInspection == true &&
+                          other.account != null
+                      ? () => showHostStatus(context, state, other.account!)
+                      : null,
+                  valueColor: other.busy
+                      ? amber
+                      : other.online
+                      ? teal
+                      : subtle,
+                ),
+              if (!session.embedded)
+                SettingsRow(
+                  '管理设备',
+                  '管理直连配对、暂停或撤销直连',
+                  action: session.online ? () => widget.devices(context) : null,
+                ),
+            ],
+            action: state.hasDirectory
+                ? Text(
+                    !state.online
+                        ? '未连接'
+                        : state.directoryReady
+                        ? '已同步'
+                        : state.directoryPaused
+                        ? '重连中'
+                        : '同步中',
+                    style: type(13, color: state.directoryReady ? teal : amber),
+                  )
+                : null,
+          ),
+          if (controller && session.online)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: session.sending ? null : _stop,
+                child: Text('停止本机控制端', style: TextStyle(color: danger)),
+              ),
+            )
+          else
+            SettingsBlock(controller ? '本机控制端' : '服务操作', [
+              if (session.online)
+                SettingsRow(
+                  '停止本机服务',
+                  '正在执行的工作会中断',
+                  control: TextButton(
+                    onPressed: session.sending ? null : _stop,
+                    child: Text('停止', style: TextStyle(color: danger)),
+                  ),
+                )
+              else
+                SettingsRow(
+                  controller ? '启动本机控制端' : '启动本机服务',
+                  session.error,
+                  control: FilledButton(
+                    onPressed: session.connecting
+                        ? null
+                        : () => session.connect(
+                            restart: session.embedded && session.stopped,
+                          ),
+                    child: const Text('启动'),
+                  ),
+                ),
+            ]),
         ];
       case SettingsSection.models:
         return [ModelOverview(state: state, agentRow: _agent)];
       case SettingsSection.agents:
+        Widget remoteAgents(AccountDevice peer) {
+          // Only a live account route can be managed. A direct pairing
+          // with the same host has a separate permission scope.
+          final route = devices
+              .where((d) => d.account?.id == peer.id && d.id == peer.hostId)
+              .firstOrNull;
+          final available =
+              manage && peer.platform != 'iOS' && route?.accountOnline == true;
+          final status = route?.syncPending == true
+              ? '待同步'
+              : route?.sleepReported == true
+              ? '休眠'
+              : '离线';
+          return SettingsBlock(
+            state.accountDeviceLabel(peer),
+            [
+              for (final agent in peer.agents)
+                SettingsRow(
+                  agent.name,
+                  agentSuffix(
+                    agent.id,
+                    peer.agents
+                        .where((other) => other.name == agent.name)
+                        .map((other) => other.id),
+                  ),
+                  compact: true,
+                  icon: Avatar(agent.avatar, size: 34),
+                ),
+            ],
+            action: available
+                ? TextButton(
+                    key: ValueKey('manage-agent-host-${peer.id}'),
+                    onPressed: () => showHarnessManager(context, state, peer),
+                    child: Text(
+                      '管理',
+                      semanticsLabel: '管理 ${state.accountDeviceLabel(peer)}',
+                    ),
+                  )
+                : Text(
+                    route == null || route.accountOnline
+                        ? '只读'
+                        : '$status · 只读',
+                    style: type(13, color: subtle),
+                  ),
+          );
+        }
+
         return [
           SettingsBlock('本机智能体', [
             if (state.controlsOtherHosts)
@@ -694,22 +902,7 @@ class _SettingsPageState extends State<SettingsPage> {
             for (final agent in state.book.agents) _agent(agent),
           ]),
           for (final device in state.accountDevices)
-            if (device.agents.isNotEmpty)
-              SettingsBlock(
-                state.memberDeviceLabel('remote/${device.agents.first.id}'),
-                [
-                  for (final agent in device.agents)
-                    SettingsRow(
-                      agent.name,
-                      '请在所属设备上修改智能体和模型设置。',
-                      icon: Avatar(agent.avatar, size: 34),
-                      value: state.memberStatus(
-                        'remote/${agent.id}',
-                        showHostBusy: false,
-                      ),
-                    ),
-                ],
-              ),
+            if (device.agents.isNotEmpty) remoteAgents(device),
           SettingsBlock('群组', [
             if (state.book.groups.isEmpty)
               const SettingsRow('暂无群组', '从工作台的 Groups 创建群组。'),
@@ -729,6 +922,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.permissions:
         return [
+          SettingsBlock('任务数据与隐私', [TaskSyncSettings(state)]),
           SettingsBlock('授权范围', [
             const SettingsRow(
               '私聊和群聊',
@@ -750,13 +944,51 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
-          SettingsBlock('任务与记录', [TaskSyncSettings(state)]),
-          const SettingsBlock('工作台', [
-            SettingsRow(
-              '草稿和聊天记录',
-              '按账户和会话保存在本机。退出登录后仍保留，未发送的草稿不会自动投递。',
-              value: '本机保存',
-            ),
+          if (widget.state.session.view?.capabilities.accountBackup == true)
+            SettingsBlock('加密备份', [
+              SettingsRow(
+                '备份与恢复',
+                '保存本账号已发布的聊天、成员和成果版本，在新设备恢复只读档案。',
+                value: '管理',
+                action: () => openArchives(context, state.client),
+              ),
+            ]),
+          SettingsBlock('工作台', [
+            if (state.book.hasChatResume()) ...[
+              const SettingsRow(
+                '会话接续',
+                '同账号已核验的设备可恢复已有会话的选中对象和阅读位置。私聊正文保存在原设备。',
+              ),
+              SettingsRow(
+                '未发送草稿',
+                '双方都允许时，将已有会话的草稿加密同步到你的同账号设备。草稿不会提交给成员或模型。',
+                control: Switch(
+                  value: state.book.chatResume.draftsEnabled,
+                  onChanged: !state.ready
+                      ? null
+                      : (allow) async {
+                          if (allow &&
+                              !await confirm(
+                                context,
+                                '允许同步未发送草稿？',
+                                '本机草稿可在你同账号下同样开启此项的设备上查看和继续编辑。关闭后停止传输，已收到的本地草稿保留。',
+                                '允许',
+                              )) {
+                            return;
+                          }
+                          await state.changeResume(
+                            ResumeEdit(operation: 'drafts', allowDrafts: allow),
+                            thread: '',
+                          );
+                        },
+                ),
+              ),
+            ] else
+              const SettingsRow(
+                '草稿和聊天记录',
+                '按账户和会话保存在本机。退出登录后仍保留，未发送的草稿不会自动投递。',
+                value: '本机保存',
+              ),
             SettingsRow(
               '远端私聊',
               '在线时实时转发，离线只在发送设备排队，5 分钟后超时。执行端保留最近八轮已完成的问答。',
@@ -817,6 +1049,26 @@ class _SettingsPageState extends State<SettingsPage> {
               '本地模型',
               '查看安装状态和模型大小',
               action: () => _open(SettingsSection.models),
+            ),
+          ]),
+          SettingsBlock('故障排查', [
+            SettingsRow(
+              '诊断报告',
+              '预览并导出本机连接和错误状态',
+              action: () => showDiagnostics(
+                context,
+                DiagnosticReport.capture(
+                  session,
+                  directory: state.directoryPaused
+                      ? DirectoryHealth.paused
+                      : state.directoryReady
+                      ? DirectoryHealth.connected
+                      : state.hasDirectory
+                      ? DirectoryHealth.reconnecting
+                      : DirectoryHealth.unknown,
+                  conversationFailed: state.error.isNotEmpty,
+                ),
+              ),
             ),
           ]),
         ];

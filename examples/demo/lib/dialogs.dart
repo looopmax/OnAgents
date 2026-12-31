@@ -314,7 +314,7 @@ Future<void> preferences(BuildContext context) => panel(
                   style: type(19, weight: FontWeight.bold),
                 ),
               ),
-              const Label('M0 模拟'),
+              Label('M0 模拟'),
             ],
           ),
           const SizedBox(height: 18),

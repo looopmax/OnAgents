@@ -225,12 +225,18 @@ impl ConversationStore {
         if cmd.action() != ConversationAction::PrepareGoal
             || objective.is_empty()
             || !valid_text(&objective, plan::MAX_OBJECTIVE)
-            || (!options.ask && !options.recall && options.paths.is_empty())
+            || (!options.ask
+                && !options.recall
+                && options.paths.is_empty()
+                && options.group_memory_revision == 0)
             || cmd.allow_files
             || cmd.skip_questions
             || cmd.answer.is_some()
         {
             return Err(INVALID.into());
+        }
+        if let Some(limits) = &cmd.execution_limits {
+            goals::admission::validate(limits)?;
         }
         let scope_key = (cmd.owner.clone(), cmd.thread.clone());
         self.retire_expired_reviews();
@@ -251,8 +257,15 @@ impl ConversationStore {
             expires: now().saturating_add(TTL),
             sources: files.manifest(),
             recall: options.recall,
+            group_memory: group_memory::select(
+                &self.conn,
+                &cmd.owner,
+                &cmd.thread,
+                options.group_memory_revision,
+            )?,
             designing: options.ask,
             allow_consult: cmd.allow_consult,
+            execution_limits: cmd.execution_limits,
             ..Default::default()
         };
         if options.recall {
@@ -265,6 +278,17 @@ impl ConversationStore {
                 .or_else(|| members.first())
                 .ok_or("请先在群里加入一位本机智能体。")?;
             let agent: ChatAgent = record(&self.conn, &cmd.owner, &format!("agent/{}", local.0))?;
+            if cmd
+                .execution_limits
+                .as_ref()
+                .is_some_and(|l| l.external_usd_cents.is_some())
+                && !dir.free_local_agents.contains(&agent.id)
+            {
+                return Err(
+                    "本机提问使用的接口费用未知。请选择本机模型、关闭提问或明确允许未知价格。"
+                        .into(),
+                );
+            }
             preview.designer = member(&agent)?.name.clone();
             Some(DesignJob {
                 owner: cmd.owner.clone(),
@@ -356,6 +380,9 @@ impl ConversationStore {
         }
         let g = scope(&self.conn, cmd, dir)?;
         if preview.group_revision != g.revision
+            || (preview.group_memory.is_some()
+                && preview.group_memory
+                    != group_memory::current(&self.conn, &cmd.owner, &cmd.thread)?)
             || snapshot(&self.conn, &cmd.owner, &g)? != review.snapshot
         {
             return Err(CHANGED.into());
@@ -390,7 +417,7 @@ impl ConversationStore {
                     now(),
                     &fingerprint[..],
                     preview.sources.len(),
-                    !preview.memory.is_empty(),
+                    !preview.memory.is_empty() || preview.group_memory.is_some(),
                     cmd.answer.is_some()
                 ],
             )
@@ -406,17 +433,30 @@ impl ConversationStore {
         if documents.len() != review.preview.sources.len() {
             return Err(CHANGED.into());
         }
-        let material = brief::context(&answer, &review.preview.memory, &documents);
+        let note = review
+            .preview
+            .group_memory
+            .as_ref()
+            .map_or("", |item| item.text.as_str());
+        let material = brief::reviewed_context(&answer, &review.preview.memory, note, &documents);
         let start = ConversationCommand {
             action: ConversationAction::StartGoal as i32,
             owner: cmd.owner.clone(),
             thread: cmd.thread.clone(),
             text: review.preview.objective.clone(),
             allow_consult: review.preview.allow_consult,
+            execution_limits: review.preview.execution_limits,
             ..Default::default()
         };
         let tx = self.conn.transaction().map_err(db)?;
-        goals::begin(&tx, &start, id, dir, &g)?;
+        goals::begin_with_preparation(
+            &tx,
+            &start,
+            id,
+            dir,
+            &g,
+            u32::from(!review.preview.designer.is_empty()),
+        )?;
         if !material.is_empty() {
             tx.execute(
                 "INSERT INTO goal_material(owner,thread,goal_id,body) VALUES(?,?,?,?)",

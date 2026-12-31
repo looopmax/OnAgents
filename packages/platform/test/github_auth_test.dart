@@ -36,6 +36,12 @@ class MemoryAuth extends NativeAuth {
   bool hostRefreshes = false;
   Json? stored;
   Json? pending;
+  int foregroundRequests = 0;
+  @override
+  Future<void> signInCompleted() async {
+    foregroundRequests++;
+  }
+
   bool failPendingCleanup = false;
   bool failRemoval = false;
   Future<void> Function()? beforeWrite;
@@ -77,6 +83,11 @@ class MemoryAuth extends NativeAuth {
   Future<({Json pending, Uri callback})?> recover() async => recovered;
 }
 
+class _LateCallbackAuth extends MemoryAuth {
+  @override
+  Future<void> cancel() async {}
+}
+
 // The method-channel double needs a Flutter binding. Exercise real loopback
 // sockets while all Supabase traffic remains on the injected MockClient.
 class _LocalAuthBinding extends AutomatedTestWidgetsFlutterBinding {
@@ -85,6 +96,32 @@ class _LocalAuthBinding extends AutomatedTestWidgetsFlutterBinding {
 }
 
 void main() {
+  test(
+    'missing configuration uses OnAgents, invalid overrides fail closed',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('oa-auth-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/supabase.json');
+      final builtIn = await AuthProject.load(configFile: file);
+      expect(builtIn.origin.host, 'ayfuibribjgawvkhyxpj.supabase.co');
+      expect(builtIn.key, startsWith('sb_publishable_'));
+      await file.writeAsString('{"supabase_url":"https://test.invalid"}');
+      await expectLater(
+        AuthProject.load(configFile: file),
+        throwsA(AuthProblem.unavailable),
+      );
+      await file.writeAsString(
+        jsonEncode({
+          'supabase_url': project.origin.origin,
+          'anon_key': project.key,
+        }),
+      );
+      final override = await AuthProject.load(configFile: file);
+      expect(override.origin, project.origin);
+      expect(override.key, project.key);
+    },
+  );
+
   _LocalAuthBinding();
   late MemoryAuth platform;
   late List<http.Request> calls;
@@ -252,6 +289,7 @@ void main() {
       await platform.opened.future;
       platform.result.complete(platform.redirect.replace(query: 'code=test'));
       await expectLater(signingIn, throwsA(AuthProblem.denied));
+      expect(platform.foregroundRequests, 0);
       expect(platform.stored, isNull);
     },
   );
@@ -265,6 +303,52 @@ void main() {
     expect(platform.pending, isNull);
     expect(calls, isEmpty);
   });
+
+  test(
+    'retry uses an independent PKCE verifier and ignores the late callback',
+    () async {
+      final native = _LateCallbackAuth();
+      final auth = login(native: native);
+      final firstAttempt = expectLater(
+        auth.signIn(),
+        throwsA(AuthProblem.cancelled),
+      );
+      final firstUrl = await native.opened.future;
+      final firstResult = native.result;
+      final firstVerifier = native.pending!['verifier'] as String;
+      await auth.cancel();
+      await firstAttempt;
+      expect(native.foregroundRequests, 0);
+      expect(native.pending, isNull);
+
+      native
+        ..opened = Completer<Uri>()
+        ..result = Completer<Uri>();
+      final secondAttempt = auth.signIn();
+      final secondUrl = await native.opened.future;
+      final secondVerifier = native.pending!['verifier'] as String;
+      expect(secondVerifier, isNot(firstVerifier));
+      expect(
+        secondUrl.queryParameters['code_challenge'],
+        isNot(firstUrl.queryParameters['code_challenge']),
+      );
+
+      firstResult.complete(native.redirect.replace(query: 'code=late'));
+      native.result.complete(native.redirect.replace(query: 'code=current'));
+      await secondAttempt;
+      expect(native.foregroundRequests, 1);
+      final exchange = calls.single;
+      final body = jsonDecode(exchange.body) as Json;
+      expect(body['auth_code'], 'current');
+      expect(body['code_verifier'], secondVerifier);
+      final digest = sha256.convert(utf8.encode(secondVerifier));
+      expect(
+        base64UrlEncode(digest.bytes).replaceAll('=', ''),
+        secondUrl.queryParameters['code_challenge'],
+      );
+      expect(native.stored?['user_id'], 'one');
+    },
+  );
 
   test('cleanup failure cannot leave a hidden signed-in account', () async {
     platform.failPendingCleanup = true;
@@ -307,10 +391,13 @@ void main() {
       platform.beforeCancel = () => releaseClose.future;
       final cancel = auth.cancel();
       final repeat = auth.cancel();
+      await expectLater(auth.signIn(), throwsA(AuthProblem.cancelled));
+      await expectLater(auth.signIn(), throwsA(AuthProblem.cancelled));
       releaseWrite.complete();
       await Future<void>.delayed(Duration.zero);
       releaseClose.complete();
       await Future.wait([cancel, repeat, result]);
+      expect(platform.foregroundRequests, 0);
       expectLocalRevocation('access');
       expect(platform.stored, isNull);
       expect(auth.account, isNull);
@@ -411,6 +498,7 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
         expectLocalRevocation('access');
+        expect(platform.foregroundRequests, 0);
         expect(auth.account, isNull);
         expect(platform.stored, isNull);
       } finally {
@@ -694,16 +782,24 @@ void main() {
     late Completer<Uri> opened;
     late String? callback;
     late int closed;
+    late int activations;
+    Future<void> Function()? onActivate;
 
     setUp(() {
       store = {};
       opened = Completer<Uri>();
       callback = null;
       closed = 0;
+      activations = 0;
+      onActivate = null;
       messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
         switch (call.method) {
           case 'open':
             opened.complete(Uri.parse(call.arguments as String));
+          case 'activate':
+            expect(call.arguments, isNull);
+            activations++;
+            await onActivate?.call();
           case 'closeBrowser':
             closed++;
           case 'save':
@@ -730,6 +826,33 @@ void main() {
     tearDown(() {
       messenger.setMockMethodCallHandler(ChannelAuth.channel, null);
     });
+
+    test(
+      'disposing an old iOS login keeps the current Safari handler',
+      () async {
+        final old = ChannelAuth.ios();
+        final current = ChannelAuth.ios(port: 0);
+        addTearDown(current.dispose);
+        old.dispose();
+        final pending = current.authorize(
+          Uri.https('example.invalid', '/authorize'),
+        );
+        final cancelled = expectLater(
+          pending.timeout(const Duration(seconds: 3)),
+          throwsA(AuthProblem.cancelled),
+        );
+        await opened.future;
+        await messenger.handlePlatformMessage(
+          ChannelAuth.channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('browserClosed'),
+          ),
+          (_) {},
+        );
+        await cancelled;
+        expect(store, isEmpty);
+      },
+    );
 
     for (final cancel in [false, true]) {
       test(
@@ -781,7 +904,7 @@ void main() {
     }
 
     test(
-      'macOS opens the system browser, the desktop Host owns refresh',
+      'macOS activates once after persistence, even if focus is unavailable',
       () async {
         final tmp = await Directory.systemTemp.createTemp('onagents-mac-');
         addTearDown(() => tmp.delete(recursive: true));
@@ -791,6 +914,11 @@ void main() {
         final native = DesktopAuth.macos(directory: tmp, port: port);
         expect(native.hostRefreshes, isTrue);
         final auth = login(native: native);
+        final committed = Completer<String>();
+        onActivate = () async {
+          committed.complete((await native.read())!['user_id'] as String);
+          throw PlatformException(code: 'window-unavailable');
+        };
         final attempt = auth.signIn();
         final launch = await opened.future;
         expect(launch.queryParameters['provider'], 'github');
@@ -804,7 +932,15 @@ void main() {
         );
         expect(response.statusCode, 200);
         await attempt;
+        expect(activations, 1);
+        expect(await committed.future, 'one');
+        expect(auth.account, isNotNull);
         expect((await native.read())!['user_id'], 'one');
+        handler = (request) async =>
+            http.Response.bytes(utf8.encode(jsonEncode(user())), 200);
+        final restored = login(native: native);
+        expect(await restored.restore(), isTrue);
+        expect(activations, 1);
         expect(store, isEmpty);
         expect(closed, 0);
         await auth.signOut();

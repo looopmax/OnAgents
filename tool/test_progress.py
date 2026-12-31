@@ -15,6 +15,15 @@ class ProgressTests(unittest.TestCase):
         cls.guide = (DOCS / "progress.html").read_text(encoding="utf-8")
         cls.tasks = (DOCS / "todo.html").read_text(encoding="utf-8")
 
+    def test_apple_checklist_separates_current_targets_from_legacy_evidence(self):
+        self.assertNotRegex(self.tasks, r"(?i)\b(?:linux|android|apk|wayland|x11)\b")
+        for term in ("macOS", "iOS", "iPhone", "iPad", "Keychain", "Safari"):
+            self.assertIn(term, self.tasks)
+        for task in re.findall(r'<article class="task".*?</article>', self.tasks, re.S):
+            state = re.search(r'data-base="([^"]+)"', task)[1]
+            self.assertIn(f'data-view="{state}"', task)
+            self.assertEqual(' checked>' in task, state == 'done')
+
     def test_guide_matches_checked_in_baseline(self):
         self.assertTrue(
             with_stage_counts(self.guide, self.tasks) == self.guide,

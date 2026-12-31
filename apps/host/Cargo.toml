@@ -2,18 +2,26 @@
 name = "onagents-host"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # Minimum supported by the official ACP SDK.
 publish.workspace = true
 
 # Desktop executors for Linux and macOS.
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+agent-client-protocol = { version = "=5.10.0", features = ["stdio", "unstable_protocol_v2"] }
 onagents-bridge.workspace = true
+prost.workspace = true
 onagents-core.workspace = true
+onagents-credentials.workspace = true
 onagents-models.workspace = true
 onagents-network.workspace = true
 onagents-runtime.workspace = true
 onagents-storage.workspace = true
 onagents-tools = { workspace = true, features = ["linux-files"] }
+tempfile.workspace = true
+ring = "0.17"
+rustix = { version = "1", features = ["fs"] }
+zeroize = "1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 fs2.workspace = true
 libc.workspace = true
 llama-cpp-2 = { version = "=0.1.161", default-features = false, optional = true }
@@ -22,6 +30,9 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "io-util", "time", "process", "fs", "signal"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
 
 # Optional system sleep notifications. Avoid a build-time dependency on
 # the development headers of the host's D-Bus installation.
@@ -46,6 +57,10 @@ windows-sys = { version = "0.61.2", features = [
 [features]
 inference = ["dep:llama-cpp-2"]
 
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+onagents-network = { workspace = true, features = ["test-loopback"] }
+rcgen = { version = "=0.14.7", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+
 [dev-dependencies]
-prost.workspace = true
 tempfile.workspace = true

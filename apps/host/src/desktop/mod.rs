@@ -1,6 +1,10 @@
 //! Linux and macOS process boundary. Only authenticated local peers can send frames.
+mod acp;
 mod activity;
 mod bridge_sync;
+mod connectors;
+#[cfg(target_os = "macos")]
+mod credentials;
 mod engine;
 mod generation;
 mod model;
@@ -129,6 +133,8 @@ fn claim(dir: &Path) -> io::Result<Option<fs::File>> {
     }
 }
 
+const SOCKET_PATH_LIMIT: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+
 // Darwin allows 103 bytes plus a NUL, Linux allows 107. A sandboxed
 // macOS HOME includes Library/Containers/<bundle>/Data. Only shorten the
 // two socket names, keeping the workspace and its exclusive lock stable.
@@ -164,24 +170,32 @@ fn clear_stale_socket(path: &Path) -> io::Result<()> {
     }
 }
 
-async fn serve() -> io::Result<()> {
+fn home_dir() -> io::Result<PathBuf> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::other("请检查主目录设置。"))
+}
+
+fn data_dir(home: &Path) -> io::Result<PathBuf> {
+    let data = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| home.join(".local/share"));
+    private_dir(data.join("onagents"))
+}
+
+async fn serve(open_host: impl FnOnce(PathBuf) -> Result<Host, String>) -> io::Result<()> {
     // All launches from this account rendezvous at one stable address,
     // even if two launchers specify different XDG data roots. Hold the
     // lock for the whole lifetime, including model verification and stop.
-    let home = env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .ok_or_else(|| io::Error::other("请检查主目录设置。"))?;
+    let home = home_dir()?;
     let root = home.join(".local/share");
     let runtime = private_dir(root.join("onagents"))?;
     let Some(_instance) = claim(&runtime)? else {
         return Ok(());
     };
-    let data = env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or(root);
-    let dir = private_dir(data.join("onagents"))?;
+    let dir = data_dir(&home)?;
     // Keep honoring the original data lock for previous versions.
     let _storage = if fs::canonicalize(&runtime)? != fs::canonicalize(&dir)? {
         let Some(lock) = claim(&dir)? else {
@@ -191,14 +205,13 @@ async fn serve() -> io::Result<()> {
     } else {
         None
     };
-    let limit = if cfg!(target_os = "macos") { 103 } else { 107 };
-    let [socket, sync_socket] = socket_paths(&home, limit)?;
+    let [socket, sync_socket] = socket_paths(&home, SOCKET_PATH_LIMIT)?;
     if let Some(parent) = socket.parent().filter(|path| *path != runtime) {
         private_dir(parent.to_owned())?;
     }
     clear_stale_socket(&socket)?;
     clear_stale_socket(&sync_socket)?;
-    let host = Arc::new(Mutex::new(Host::open(dir).map_err(io::Error::other)?));
+    let host = Arc::new(Mutex::new(open_host(dir).map_err(io::Error::other)?));
     let listener = UnixListener::bind(&socket)?;
     let sync_listener = UnixListener::bind(&sync_socket)?;
     let slots = Arc::new(Semaphore::new(16));
@@ -259,6 +272,10 @@ pub(super) fn run() -> io::Result<()> {
     unsafe {
         libc::umask(0o077);
     }
+    #[cfg(target_os = "macos")]
+    if credentials::start()? {
+        return Ok(());
+    }
     #[cfg(feature = "inference")]
     if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--inference-worker")) {
         if let Some(file) = env::args_os().nth(2) {
@@ -266,11 +283,18 @@ pub(super) fn run() -> io::Result<()> {
         }
         return Ok(());
     }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--acp")) {
+        let dir = data_dir(&home_dir()?)?;
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(acp::serve(dir));
+    }
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()?
-        .block_on(serve())
+        .block_on(serve(Host::open))
 }
 
 #[cfg(test)]
@@ -314,3 +338,6 @@ mod endpoint_tests {
         assert_eq!(fs::read(&path).unwrap(), b"owned by the user");
     }
 }
+
+#[cfg(test)]
+mod manager_recovery_fixture;

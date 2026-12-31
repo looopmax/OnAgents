@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import secrets
 import threading
+
+from loopback_server import LoopbackServer
 
 
 class InferenceFixture:
@@ -30,7 +32,7 @@ class InferenceFixture:
         self._last_texts: dict[str, list[str]] = {}
         self._history: dict[str, list[list[str]]] = {}
         self._parameters: dict[str, list[tuple[str, float, int]]] = {}
-        self._server: ThreadingHTTPServer | None = None
+        self._server: LoopbackServer | None = None
         self._thread: threading.Thread | None = None
 
     def __enter__(self) -> "InferenceFixture":
@@ -103,7 +105,10 @@ class InferenceFixture:
                         "actions": ["使用这个偏好"],
                     }, ensure_ascii=False)
                 elif any("你负责群内分工。" in text for text in texts):
-                    answer = "1 | 核对群里的关键事实并解释依据"
+                    if any("根据会议纪要准备一份可核对的简短说明" in text for text in texts):
+                        answer = "1 | 0 | 核对群里的关键事实并解释依据 | 群内上下文 | 列出事实及其依据"
+                    else:
+                        answer = "1 | 核对群里的关键事实并解释依据"
                 if any("核算蓝区座位" in text for text in texts):
                     prompts = texts[-1].count("本轮工具请求：")
                     answer = [
@@ -158,7 +163,7 @@ class InferenceFixture:
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = LoopbackServer(Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name="inference-fixture", daemon=True)

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 case "$(uname -s)" in
   Linux) platform=linux; library=libonagents_mobile.so; libs=(-shared -ldl -lm) ;;
   Darwin) platform=darwin; library=libonagents_mobile.dylib
-    libs=(-dynamiclib -framework Security -framework CoreFoundation -liconv) ;;
+    libs=(-dynamiclib -framework Security -framework CoreFoundation -framework SystemConfiguration -liconv) ;;
   *) echo "Run this check on Linux or macOS." >&2; exit 1 ;;
 esac
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 17 or newer}"

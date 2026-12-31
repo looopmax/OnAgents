@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/local/prompts.dart';
@@ -148,6 +149,22 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  testWidgets('local workspace keeps task history without extra sync entries', (
+    t,
+  ) async {
+    await show(t, MemoryLink(fixture(Stage.REVIEW)));
+
+    expect(find.text('任务记录'), findsOneWidget);
+    expect(find.text('整理本周进展'), findsWidgets);
+    expect(find.byKey(const ValueKey('collaboration')), findsNothing);
+    expect(find.byKey(const ValueKey('remote-sessions')), findsNothing);
+    expect(find.text('跨设备协作'), findsNothing);
+    expect(find.text('跨设备会话'), findsNothing);
+    expect(find.text('任务与记录'), findsNothing);
+
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final size in [const Size(390, 790), const Size(1320, 860)]) {
     testWidgets(
       'tool access and file approvals bind the visible model at $size',
@@ -237,6 +254,22 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'completed task displays a member panel with original draft intact',
+    (t) async {
+      final view = fixture(Stage.REVIEW);
+      const raw =
+          '```onagents-panel\n{"type":"table","title":"月度汇总","source":"示例","columns":["月份","总量"],"rows":[["五月",30]]}\n```';
+      view.selected.drafts.first.text = raw;
+      await show(t, MemoryLink(view));
+      expect(find.text('月度汇总'), findsOneWidget);
+      expect(find.text('成员标注来源 · 示例'), findsOneWidget);
+      expect(find.text('五月'), findsOneWidget);
+      expect(view.selected.drafts.first.text, raw);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('older API hosts cannot silently take a file grant', (t) async {
     final waiting = fixture(Stage.WAITING)..apiDefault = true;
@@ -496,6 +529,52 @@ void main() {
     expect(session.online, isTrue);
     expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
   });
+
+  testWidgets(
+    'model import grants only the chosen file and fails closed',
+    (t) async {
+      const picker = MethodChannel('plugins.flutter.io/file_selector');
+      const tools = MethodChannel('dev.looopmax.onagents/scoped-tools.v1');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final link = MemoryLink(
+        fixture(null)..model.stage = InstallStage.MISSING,
+      );
+      await show(t, link);
+      await tap(t, find.text('选择模型'));
+      const path = '/tmp/synthetic/model.gguf';
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(picker, (call) async => null);
+      messenger.setMockMethodCallHandler(tools, (call) async {
+        calls.add(call);
+        if (calls.length == 1) {
+          throw PlatformException(code: 'denied', message: 'SECRET');
+        }
+        return Uint8List.fromList([1, 4, 8]);
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(picker, null);
+        messenger.setMockMethodCallHandler(tools, null);
+      });
+      final imports = link.requests.where(
+        (c) => c.operation == Operation.IMPORT_MODEL,
+      );
+      await tap(t, find.text('导入 GGUF'));
+      expect(calls, isEmpty);
+      messenger.setMockMethodCallHandler(picker, (call) async => [path]);
+      await tap(t, find.text('导入 GGUF'));
+      expect(imports, isEmpty);
+      expect(find.textContaining('重新选择 GGUF'), findsOneWidget);
+      expect(find.textContaining('SECRET'), findsNothing);
+      await tap(t, find.text('导入 GGUF'));
+      expect(calls.map((c) => c.method), ['fileBookmark', 'fileBookmark']);
+      expect(calls.map((c) => c.arguments), [path, path]);
+      expect(imports.single.text, path);
+      expect(imports.single.modelBookmark, [1, 4, 8]);
+      await t.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets(
     'cold launch starts the harness and leaves model installation to the user',

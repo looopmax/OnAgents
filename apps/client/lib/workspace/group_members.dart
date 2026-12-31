@@ -58,9 +58,9 @@ class _GroupMembersState extends State<GroupMembers> {
     // A mobile controller can own the group without owning an Agent.
     final order = {home, ...hosts.keys, ...group.controllers};
     return Material(
-      color: const Color(0xfffbfcfa),
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: line)),
         ),
         child: SafeArea(
@@ -69,7 +69,7 @@ class _GroupMembersState extends State<GroupMembers> {
               Container(
                 height: MediaQuery.sizeOf(context).width < 795 ? 66 : 76,
                 padding: const EdgeInsetsDirectional.only(start: 22, end: 14),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: line)),
                 ),
                 child: Row(
@@ -85,7 +85,7 @@ class _GroupMembersState extends State<GroupMembers> {
                     IconButton(
                       tooltip: '关闭成员栏',
                       onPressed: widget.close,
-                      icon: const Icon(LucideIcons.x),
+                      icon: Icon(LucideIcons.x),
                     ),
                   ],
                 ),
@@ -105,7 +105,7 @@ class _GroupMembersState extends State<GroupMembers> {
                         ),
                       ),
                     for (final host in order) ...[
-                      if (host != home) const Divider(height: 36, color: line),
+                      if (host != home) Divider(height: 36, color: line),
                       _device(activity, host, home == host),
                       const SizedBox(height: 10),
                       if (hosts[host] == null)

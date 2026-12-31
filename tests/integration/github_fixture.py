@@ -3,9 +3,11 @@
 import base64
 import hashlib
 import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import secrets
 from urllib.parse import parse_qs, urlsplit
+
+from loopback_server import LoopbackServer
 
 RETURN = "http://127.0.0.1:53682/auth/callback"
 USER = {"id": "11111111-1111-4111-8111-111111111111",
@@ -74,6 +76,6 @@ class TestProvider(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 0), TestProvider)
+    server = LoopbackServer(TestProvider)
     print(json.dumps({"supabase_url": f"http://127.0.0.1:{server.server_port}", "anon_key": KEY}), flush=True)
     server.serve_forever()

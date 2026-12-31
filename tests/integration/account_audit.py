@@ -84,7 +84,7 @@ class AccountAudit:
                     payload = b""
                 if not payload:
                     self._violations.add("invalid envelope")
-                elif body.get("kind") in ("agent-chat-v1", "agent-group-v1", "agent-settings-v1", "host-status-v1"):
+                elif body.get("kind") in ("agent-chat-v1", "agent-group-v1", "agent-settings-v1", "host-status-v1", "device-name-v1", "device-harness-v1"):
                     self._observed.add(body["kind"])
                 samples.append(payload)
             for marker, label in self._private.items():

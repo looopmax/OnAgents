@@ -9,8 +9,9 @@ Uint8List snapshot(String name) => Reply(
   snapshot: Snapshot(member: Member(name: name)),
 ).writeToBuffer();
 
-class _Host extends ForegroundTransport {
+class _Host extends ForegroundTransport implements DeviceProfileChangeSource {
   final calls = <Command>[];
+  final profileChanges = StreamController<DeviceProfile>.broadcast(sync: true);
   int restarts = 0;
   int timeouts = 0;
   bool stopped = false;
@@ -18,6 +19,11 @@ class _Host extends ForegroundTransport {
   bool inactive = false;
   Completer<Uint8List>? pending;
   Completer<void>? starting;
+
+  @override
+  Stream<DeviceProfile> get deviceProfileChanges => profileChanges.stream;
+
+  void rename(DeviceProfile profile) => profileChanges.add(profile.deepCopy());
 
   @override
   Future<void> start() async {
@@ -57,7 +63,70 @@ void main() {
     host = _Host();
     session = LocalSession(host);
   });
-  tearDown(() => session.dispose());
+  tearDown(() async {
+    session.dispose();
+    await host.profileChanges.close();
+  });
+
+  test(
+    'device profile events require matching install and newer revision',
+    () async {
+      await session.connect();
+      session.view!.device = DeviceProfile(
+        id: 'install-a',
+        name: '旧名称',
+        platform: 'iOS',
+        revision: 7,
+      );
+      var notifications = 0;
+      final subscription = session.changes.listen((_) => notifications++);
+
+      host.rename(
+        DeviceProfile(
+          id: 'install-b',
+          name: '其他安装',
+          platform: 'iOS',
+          revision: 8,
+        ),
+      );
+      host.rename(
+        DeviceProfile(
+          id: 'install-a',
+          name: '旧版本',
+          platform: 'iOS',
+          revision: 6,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(session.view!.device.name, '旧名称');
+      expect(notifications, 0);
+
+      host.rename(
+        DeviceProfile(
+          id: 'install-a',
+          name: '新名称',
+          platform: 'iOS',
+          revision: 8,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(session.view!.device.name, '新名称');
+      expect(session.view!.device.revision, 8);
+      expect(notifications, 1);
+
+      await subscription.cancel();
+      session.dispose();
+      host.rename(
+        DeviceProfile(
+          id: 'install-a',
+          name: '销毁后不更新',
+          platform: 'iOS',
+          revision: 9,
+        ),
+      );
+      expect(session.view!.device.name, '新名称');
+    },
+  );
 
   test('cold bind timeout retries a read, never a write or a launch', () async {
     host.timeouts = 1;

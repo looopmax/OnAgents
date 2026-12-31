@@ -1,4 +1,4 @@
-"""Private Linux Host processes for the real Dart IPC smoke driver."""
+"""Isolated desktop Host processes for the real Dart IPC smoke driver."""
 import contextlib
 import json
 import os
@@ -10,7 +10,9 @@ import tempfile
 import time
 
 from account_audit import AccountAudit
-from account_fixture import AccountFixture
+import sqlite3
+from contextlib import closing
+from account_fixture import ANON_KEY, AccountFixture
 from inference_fixture import InferenceFixture
 
 
@@ -31,6 +33,9 @@ def main():
         from postgrest_fixture import PostgrestFixture
         fixture = PostgrestFixture
     audit = AccountAudit()
+    if os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+        for marker in ("合成成果第1版","合成成果第2版","不得导出的私密指令","未发送的私稿", "01"*32, "02"*32):
+            audit.protect("private archive", marker)
     for category, marker in (
         ("agent instructions", "仅供本机使用的指令"),
         ("hidden name", "未公开的名称"),
@@ -41,6 +46,11 @@ def main():
         ("group draft", "本机草稿"),
         ("mobile draft", "未发送的草稿"),
         ("mobile message", "检查这个测试句子"),
+        ("mobile resend", "我会停止这次生成再重发一次"),
+        ("mobile foreground", "切回应用后核对这次回复"),
+        ("mobile goal", "核对活动安排并汇总"),
+        ("mobile ACP query", "onagents-harness"),
+        ("mobile group", "跨端协作"),
         ("private passphrase", "蓝松"),
         ("private follow-up", "刚才的代号是什么"),
         ("group reply", "请仅回复“收到”"),
@@ -53,11 +63,21 @@ def main():
         ("private task instructions", "只在本机生效的任务指令"),
     ):
         audit.protect(category, marker)
+    setup_started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="oa-cluster-") as tmp, \
             fixture(audit) as fx, InferenceFixture() as ai, contextlib.ExitStack() as children:
         single = os.environ.get("ONAGENTS_TEST_SINGLE_DESKTOP") == "1"
         homes = {name: Path(tmp) / name for name in (("B",) if single else ("A", "B", "C"))}
         sessions, sockets, processes = {}, {}, {}
+        # Only isolated test installations, never the desktop's real HOME.
+        for device, variable in (("B", "ONAGENTS_TEST_ACP_FIXTURE"), ("A", "ONAGENTS_TEST_KIMI")):
+            exe = os.environ.get(variable)
+            if exe and device in homes:
+                link = homes[device] / ".kimi-code/bin/kimi"
+                link.parent.mkdir(parents=True, mode=0o700)
+                link.symlink_to(Path(exe).resolve(strict=True))
+        if os.environ.get("ONAGENTS_TEST_ACP_FIXTURE"):
+            audit.protect("adapter prompt", "private-marker")
         audit.protect("local path", tmp)
         audit.protect("provider endpoint", ai.url)
 
@@ -75,6 +95,16 @@ def main():
             if model:
                 destination = homes[name] / ".local/share/onagents"
                 destination.mkdir(parents=True, mode=0o700)
+                if os.environ.get("ONAGENTS_TEST_MODEL_SWITCH") == "1":
+                    # Exercise the Host's real resume, validation and activation
+                    # path without contacting the model registry or editing the input.
+                    partial = destination / "download.partial"
+                    shutil.copyfile(model, partial)
+                    partial.chmod(0o600)
+                    if partial.stat().st_size != 1_107_409_472:
+                        raise ValueError("The test requires the complete bundled GGUF")
+                    configure(name)
+                    continue
                 shutil.copyfile(model, destination / "Qwen3-1.7B-Q4_K_M.gguf")
                 provider = destination / "model-provider.json"
                 provider.write_text(json.dumps({"mode": "local_gguf"}))
@@ -83,6 +113,7 @@ def main():
                 configure(name)
 
         def start(name):
+            started = time.monotonic()
             home = homes[name]
             if name not in sessions:
                 account = "other" if name == "C" else "shared"
@@ -106,6 +137,12 @@ def main():
                     raise RuntimeError("Failed to start Host " + name)
                 time.sleep(.05)
             sockets[name] = str(socket)
+            if os.environ.get("CI"):
+                elapsed = time.monotonic() - started
+                print(f"[cluster] Host {name} ready in {elapsed:.2f}s", file=sys.stderr, flush=True)
+        if os.environ.get("CI"):
+            elapsed = time.monotonic() - setup_started
+            print(f"[cluster] fixtures ready in {elapsed:.2f}s", file=sys.stderr, flush=True)
         for name in homes:
             start(name)
         owners = {name: s["user_id"] for name, s in sessions.items()}
@@ -117,7 +154,25 @@ def main():
         for line in sys.stdin:
             request = json.loads(line)
             action = request["action"]
-            if action == "controller":
+            if action == "archive_reconnect" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+                # Exercise the live Edge and PostgREST with both original JWTs.
+                result={}
+                for name in ("A","B"):
+                    headers={"Authorization":"Bearer "+sessions[name]["access_token"],"Content-Type":"application/json"}
+                    status, payload=fx.request(fx._edge,"POST","/functions/v1/coordinator",headers,b'{"action":"net.whoami"}')
+                    _, visible=fx.request(fx._rest,"GET","/devices?revoked_at=is.null&select=id",headers,None)
+                    result[name]={"edge":status,"directory":len(visible)}
+                result["reregistration_rejected"]=fx.revocation_observed.wait(8)
+            elif action == "archive_seed" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+                db = homes["A"] / ".local/share/onagents/conversations.sqlite3"
+                with closing(sqlite3.connect(db, timeout=4)) as conn:
+                    for n in [1,2]:
+                        seq = conn.execute("insert into chat_messages(owner,thread,created,author,name,body) values(?,?,?,?,?,?)",
+                          (owners["A"],"group/archive",100+n,"writer","主编",f"合成成果第{n}版")).lastrowid
+                        conn.execute("insert into goal_links values(?,?,?,?,?)",(owners["A"],"group/archive",seq,"artifact",n))
+                    conn.commit()
+                result=True
+            elif action == "controller":
                 owner = "other" if request.get("other") else "shared"
                 profile = fx.sign_in(Path(tmp) / "controller" / owner, owner)
                 if owner == "shared":
@@ -129,9 +184,31 @@ def main():
             elif action == "switch":
                 fx.sign_in(homes["B"], "other" if request["other"] else "shared")
                 result = True
+            elif action == "fixture-local-default":
+                path = homes["B"] / ".local/share/onagents/model-provider.json"
+                config = json.loads(path.read_text())
+                config["mode"] = "local_gguf"
+                path.write_text(json.dumps(config))
+                result = True
+            elif action == "change-fixture-model":
+                path = homes["A"] / ".local/share/onagents/model-provider.json"
+                cfg = json.loads(path.read_text())
+                cfg["model"] = "fixture-new-model"
+                path.write_text(json.dumps(cfg))
+                result = True
             elif action == "configure":
                 configure(request["host"])
                 result = True
+            elif action == "safari":
+                if "A" not in sessions:
+                    sessions["A"] = json.loads(fx.sign_in(Path(tmp) / "safari-owner", "shared").read_text())
+                    owners["A"] = sessions["A"]["user_id"]
+                safari_url = fx.start_safari(request["cert"], request["key"], "shared",
+                                             interrupt_first=request.get("interrupt_first", False))
+                result = {"url": fx.url, "safari": safari_url,
+                          "owner": owners["A"], "publishable": ANON_KEY}
+            elif action == "safari_status":
+                result = fx.safari_status()
             elif action == "hold":
                 ai.release.clear()
                 ai.hold_next = True
@@ -150,15 +227,35 @@ def main():
                         raise RuntimeError("Host is already online")
                     start(name)
                 result = True
+            elif action == "expire_desktop" and request["host"] in ("A", "B"):
+                name = request["host"]
+                if processes[name].poll() is None:
+                    raise RuntimeError("Stop the isolated test Host before expiring its session")
+                path = homes[name] / ".local/share/onagents/supabase-account.json"
+                profile = json.loads(path.read_text())
+                profile["expires_at"] = int(time.time()) - 10
+                path.write_text(json.dumps(profile))
+                result = True
+            elif action == "desktop_refreshed":
+                name = request["host"]
+                path = homes[name] / ".local/share/onagents/supabase-account.json"
+                profile = json.loads(path.read_text())
+                result = profile["user_id"] == owners[name] and profile["expires_at"] > time.time() + 1800
             elif action == "sample" and os.environ.get("ONAGENTS_TEST_SOAK") == "1":
                 from host_metrics import sample
                 result = {key: sample(child, homes[key]) for key, child in processes.items()}
                 result["renewed"] = fx.renewal_count()
             elif action == "seed_legacy":
                 result = fx.seed_legacy(request["device"])
+            elif action == "completed_phone_turn":
+                db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
+                with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+                    result = conn.execute(
+                        "select count(*) from chat_incoming where request=? and peer=? "
+                        "and state='done' and answer=?",
+                        (request["turn"], request["phone"], request["answer"]),
+                    ).fetchone()[0]
             elif action == "chat_queue":
-                from contextlib import closing
-                import sqlite3
                 db = homes[request["host"]] / ".local/share/onagents/conversations.sqlite3"
                 with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
                     result = conn.execute("select count(*) from chat_outbox where kind='agent-chat-v1'").fetchone()[0]
@@ -184,10 +281,43 @@ def main():
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "interrupt_next_receipt":
-                fx.live.interrupt()
+                cut_when = None
+                if request.get("phone_only") and "phone" in request:
+                    from contextlib import closing
+                    import sqlite3
+                    target_db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
+                    phone_id = request["phone"]
+
+                    def last_turn():
+                        with closing(sqlite3.connect(target_db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+                            return conn.execute("select coalesce(max(rowid),0) from chat_incoming where peer=?",
+                                                (phone_id,)).fetchone()[0]
+
+                    cursor = last_turn()
+
+                    def cut_when():
+                        return last_turn() > cursor
+
+                fx.live.interrupt(phone_only=request.get("phone_only", False), cut_when=cut_when)
                 result = True
+            elif action == "disable_live_relay":
+                # Keep the local test directory available but drop all WebSocket
+                # clients, including both desktops, and reject later joins.
+                with fx.live.lock:
+                    fx.live.halted = True
+                fx.live.close()
+                result = True
+            elif action == "reconnect_phone":
+                fx.live.reconnect_phone()
+                result = True
+            elif action == "delivery_interrupted":
+                result = fx.live.disconnected
             elif action == "delivery_recovered":
                 result = fx.live.recovered
+            elif action == "resume_partition":
+                with fx.live.lock:
+                    fx.live.partitioned = bool(request["enabled"])
+                result = True
             elif action == "duplicate_live":
                 fx.live.duplicate_next()
                 result = True

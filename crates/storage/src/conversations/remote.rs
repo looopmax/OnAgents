@@ -207,6 +207,8 @@ pub(super) fn enqueue(
             now().saturating_add(match kind {
                 settings::SETTINGS_KIND => settings::REQUEST_TTL,
                 inspection::INSPECTION_KIND => inspection::REQUEST_TTL,
+                device_name::DEVICE_NAME_KIND => device_name::REQUEST_TTL,
+                harnesses::HARNESS_KIND | harnesses::models::MODEL_KIND => harnesses::REQUEST_TTL,
                 _ => DEADLINE,
             })
         ],
@@ -267,6 +269,9 @@ impl ConversationStore {
         id: &str,
         kind: &str,
     ) -> Result<bool, String> {
+        if kind == attachments::ATTACHMENT_KIND {
+            return Ok(self.attachments.borrow_mut().acknowledge(owner, peer, id));
+        }
         self.conn
             .execute(
                 "DELETE FROM chat_outbox WHERE owner=? AND peer=? AND id=? AND kind=?",
@@ -277,6 +282,7 @@ impl ConversationStore {
     }
 
     pub fn wake_peer(&self, owner: &str, peer: &str) -> Result<(), String> {
+        self.attachments.borrow_mut().wake(owner, peer);
         self.conn
             .execute(
                 "UPDATE chat_outbox SET retry_at=0 WHERE owner=? AND peer=?",
@@ -352,6 +358,8 @@ impl ConversationStore {
                 )?;
                 Ok(true)
             }
+            // The transaction rechecks both the original and the pinned peer.
+            ConversationAction::SendCitation => Ok(false),
             ConversationAction::SendChat => {
                 if !roster.ready {
                     return Err("设备目录尚未同步，请稍后再试。".into());
@@ -370,6 +378,7 @@ impl ConversationStore {
                 Ok(true)
             }
             ConversationAction::ReadChat
+            | ConversationAction::UpdateChatResume
             | ConversationAction::SaveDraft
             | ConversationAction::SavePreferences => {
                 if let Some((_, profile)) = peer {
@@ -443,6 +452,7 @@ impl ConversationStore {
                 Err(INVALID.into())
             };
         }
+        resume::before_send(&tx, cmd)?;
         send_turn(&tx, cmd, id, agent)?;
         tx.execute(
             "INSERT INTO chat_receipts VALUES(?,?,?)",
@@ -796,6 +806,7 @@ pub(super) fn send_turn(
             params![owner, thread, now(), text, cmd.target],
         )
         .map_err(db)?;
+        super::resume::clear_sent_draft(conn, cmd, &GroupDirectory::default())?;
         conn.execute(
             "UPDATE chat_threads SET draft='' WHERE owner=? AND thread=?",
             params![owner, thread],

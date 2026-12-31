@@ -2,9 +2,16 @@
 //! A missed heartbeat, a screen lock and an application pause are not sleep.
 use onagents_core::wire::DeviceActivity;
 
+#[cfg(target_os = "macos")]
+mod macos;
+
 pub(super) fn current(busy: bool) -> DeviceActivity {
     #[cfg(target_os = "linux")]
     if linux::suspending() {
+        return DeviceActivity::ActivitySuspending;
+    }
+    #[cfg(target_os = "macos")]
+    if macos::suspending() {
         return DeviceActivity::ActivitySuspending;
     }
     if busy {

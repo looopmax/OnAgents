@@ -12,7 +12,16 @@ impl Links {
             return Err(STALE.into());
         }
         let action = HostAction::try_from(control.action).map_err(|_| STALE)?;
-        let needs_target = matches!(action, HostAction::ConfirmHost | HostAction::RevokeHost);
+        let needs_target = matches!(
+            action,
+            HostAction::ConfirmHost
+                | HostAction::RevokeHost
+                | HostAction::RetireLostManager
+                | HostAction::SetRecoveryManager
+                | HostAction::ClearRecoveryManager
+                | HostAction::RecoverManagement
+        ) || action == HostAction::JoinSpace
+            && self.book.requires_manual_pairing();
         let needs_collaboration = action == HostAction::Collaborate;
         let needs_code = action == HostAction::JoinSpace;
         let needs_address = action == HostAction::UpdateRoute;
@@ -58,6 +67,7 @@ impl Links {
                         endpoint,
                         manager_certificate: self.key.cert.clone(),
                         ticket,
+                        retired_manager_id: self.book.latest_retired_manager().into(),
                         expires_at: now_secs() + WINDOW.as_secs(),
                     },
                     deadline: Instant::now() + WINDOW,
@@ -67,6 +77,11 @@ impl Links {
             }
             HostAction::JoinSpace if idle && role == HostRole::Standalone => {
                 let inv = self.decode(&control.invitation)?;
+                if self.book.requires_manual_pairing()
+                    && fingerprint(&inv.manager_certificate) != control.host_id
+                {
+                    return Err("新管理设备的完整指纹与邀请不符。".into());
+                }
                 let seconds = inv
                     .expires_at
                     .saturating_sub(now_secs())
@@ -78,6 +93,7 @@ impl Links {
                     },
                     space: inv.space_id,
                     endpoint: inv.endpoint,
+                    retired_manager_id: inv.retired_manager_id,
                     punch_remote: None,
                     ticket: Some(inv.ticket),
                     deadline: Instant::now() + Duration::from_secs(seconds),
@@ -158,11 +174,37 @@ impl Links {
                     return Ok(());
                 }
             }
+            HostAction::SetRecoveryManager | HostAction::ClearRecoveryManager
+                if idle && role == HostRole::Manager =>
+            {
+                let mut next = self.book.clone();
+                if action == HostAction::SetRecoveryManager {
+                    next.set_recovery_manager(&control.host_id)?;
+                } else {
+                    next.clear_recovery_manager(&control.host_id)?;
+                }
+                self.commit(next)?;
+            }
+            HostAction::RecoverManagement
+                if idle && role == HostRole::Participant && self.book.paused =>
+            {
+                // The designation is local state from the pinned manager's last
+                // authenticated roster. Never take an arbitrary space ID or a
+                // new manager fingerprint from a caller or an invitation.
+                let next = self.book.recover_management(&control.host_id)?;
+                self.commit(next)?;
+                self.stop_transient();
+            }
+            HostAction::RetireLostManager => {
+                let next = self.book.retire_manager(&control.host_id)?;
+                self.commit(next)?;
+                self.stop_transient();
+            }
             HostAction::LeaveSpace if !matches!(role, HostRole::Standalone) && idle => {
                 if role == HostRole::Manager && self.book.cached().next().is_some() {
                     return Err("请先逐一移除已关联设备。".into());
                 }
-                self.commit(Book::standalone(self.book.local_id.clone()))?;
+                self.commit(self.book.disconnected())?;
                 self.stop_transient();
             }
             _ => return Err(STALE.into()),
@@ -198,10 +240,18 @@ impl Links {
             || inv.ticket.len() != 32
             || inv.expires_at <= now
             || inv.expires_at > now + WINDOW.as_secs() + 30
+            || !self
+                .book
+                .accepts_manager(&inv.space_id, &fingerprint(&inv.manager_certificate))
             || inv.manager_certificate == self.key.cert
             || !tls::valid_cert(&inv.manager_certificate)
         {
             return Err(BAD_CODE.into());
+        }
+        if inv.retired_manager_id.is_empty() && self.book.requires_manual_pairing()
+            || !inv.retired_manager_id.is_empty() && !self.book.retired(&inv.retired_manager_id)
+        {
+            return Err("请先在两台设备分别停用旧管理证书，再使用新管理设备的恢复邀请。".into());
         }
         if !allow_punched {
             self.remote(&inv.endpoint)?;

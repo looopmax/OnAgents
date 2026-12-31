@@ -96,7 +96,7 @@ class MacBundle(unittest.TestCase):
                                       "anon_key": "sb_publishable_test"}))
         log = self.build("--release", slices="x86_64 arm64", ONAGENTS_AUTH_CONFIG=str(config),
                          ONAGENTS_MACOS_SIGN_IDENTITY="Test identity", HOST_FEATURES="inference")
-        self.assertIn(f"--dart-define-from-file={config}", log[1])
+        self.assertIn(f"--dart-define-from-file={config.resolve()}", log[1])
         builds = [row for row in log if row[:2] == ["cargo", "build"]]
         self.assertEqual(len(builds), 2)
         for build in builds:
@@ -122,7 +122,7 @@ class MacBundle(unittest.TestCase):
             values = plistlib.loads((ROOT / RUNNER / (name + ".entitlements")).read_bytes())
             self.assertTrue(all(value is True for value in values.values()))
             return {name.removeprefix("com.apple.security.") for name in values}
-        app = {"app-sandbox", "network.client", "network.server"}
+        app = {"app-sandbox", "network.client", "network.server", "files.user-selected.read-write"}
         self.assertEqual(keys("Release"), app)
         self.assertEqual(keys("DebugProfile"), app | {"cs.allow-jit"})
         self.assertEqual(keys("Harness"), {"app-sandbox", "inherit"})

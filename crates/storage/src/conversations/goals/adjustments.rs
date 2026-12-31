@@ -39,6 +39,19 @@ pub(in crate::conversations) fn adjust(
         if goal.resumes >= 3 {
             return Err(LIMIT.into());
         }
+        if change.confirm_limits != change.execution_limits.is_some() {
+            return Err("请明确确认调整后的执行预算。".into());
+        }
+        if let Some(limits) = &change.execution_limits {
+            admission::validate(limits)?;
+            if limits.calls <= admission::calls(&goal) {
+                return Err("调用上限须大于已使用次数。".into());
+            }
+            goal.execution_limits = Some(*limits);
+        } else if goal.execution_limits.is_some() && goal.error.starts_with(admission::BUDGET_PAUSE)
+        {
+            return Err("请核对并确认新的次数、时限及费用上限。".into());
+        }
         let mut note = String::from("继续协作 · 保留已完成步骤");
         if change.step != 0 {
             let index = (change.step - 1) as usize;
@@ -49,7 +62,13 @@ pub(in crate::conversations) fn adjust(
             if step.role() != GoalRole::GoalContribute
                 || step.result_seq != 0
                 || step.pending_seq != 0
-                || (change.assignment.is_empty() && change.target.is_empty())
+                || (change.assignment.is_empty()
+                    && change.target.is_empty()
+                    && change.contract.is_none())
+                || change
+                    .contract
+                    .as_ref()
+                    .is_some_and(|c| !plan::valid_contract(c))
                 || goal
                     .consultation
                     .as_ref()
@@ -58,7 +77,8 @@ pub(in crate::conversations) fn adjust(
             {
                 return Err(MOVED.into());
             }
-            let previous = step.name.clone();
+            let previous_member = step.member_id.clone();
+            let previous_name = step.name.clone();
             if !change.target.is_empty() {
                 if !group.agent_ids.contains(&change.target) {
                     return Err(MOVED.into());
@@ -82,27 +102,72 @@ pub(in crate::conversations) fn adjust(
             if !assignment.is_empty() {
                 step.assignment = assignment.to_owned();
             }
-            note = format!(
-                "调整第 {} 步 · {} → {}\n{}",
-                change.step, previous, step.name, step.assignment
-            );
-        } else if !change.target.is_empty() || !change.assignment.is_empty() {
+            if let Some(contract) = &change.contract {
+                step.contract = Some(contract.clone());
+            }
+            note = format!("调整第 {} 步 · {}", change.step, step.assignment);
+            if previous_member != step.member_id {
+                note.push_str(&format!("\n重新分派：{} → {}", previous_name, step.name));
+            }
+            if let Some(contract) = &step.contract {
+                let inputs = if contract.dependencies_only {
+                    "仅目标与前置产物"
+                } else {
+                    "含可用群聊与已批准资料"
+                };
+                note.push_str(&format!(
+                    "\n输入范围：{inputs}\n完成条件：{}",
+                    contract.completion
+                ));
+            }
+        } else if !change.target.is_empty()
+            || !change.assignment.is_empty()
+            || change.contract.is_some()
+        {
             return Err(INVALID.into());
         }
+        if goal.error.contains("外部费用未知")
+            && goal
+                .execution_limits
+                .as_ref()
+                .is_some_and(|l| l.external_usd_cents.is_some())
+            && goal
+                .steps
+                .iter()
+                .enumerate()
+                .find(|(_, s)| s.result_seq == 0)
+                .and_then(|(i, _)| plan::actor(&goal, i))
+                .is_some_and(|id| !dir.free_local_agents.contains(id))
+        {
+            return Err(
+                "当前目标仍使用未知价格的执行端。请改用本机模型或明确改为允许未知价格。".into(),
+            );
+        }
+        if goal.state() == GoalState::GoalFailed {
+            admission::admit(conn, owner, thread)?;
+        }
+        admission::bind(conn, owner, thread, &group, dir)?;
         goal.set_state(GoalState::GoalActive);
         goal.resumes += 1;
         goal.paused = false;
         goal.error.clear();
-        goal.deadline = now().saturating_add(plan::LIMIT_SECONDS);
+        goal.deadline = now().saturating_add(
+            goal.execution_limits
+                .as_ref()
+                .map_or(plan::LIMIT_SECONDS, |l| l.seconds),
+        );
         note
     } else {
         if goal.paused
             || goal.state() != GoalState::GoalActive
             || goal.resumes >= 3
             || change.confirm_cost
+            || change.confirm_limits
+            || change.execution_limits.is_some()
             || change.step != 0
             || !change.target.is_empty()
             || !change.assignment.is_empty()
+            || change.contract.is_some()
         {
             return Err(if goal.resumes >= 3 { LIMIT } else { MOVED }.into());
         }

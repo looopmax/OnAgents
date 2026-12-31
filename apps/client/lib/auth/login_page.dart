@@ -4,6 +4,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../diagnostics.dart';
+
 enum LoginPhase {
   restoring,
   ready,
@@ -31,7 +33,7 @@ class LoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     body: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
@@ -174,7 +176,7 @@ class LoginPage extends StatelessWidget {
                 _ => '正在恢复登录',
               },
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -193,8 +195,23 @@ class LoginPage extends StatelessWidget {
           if (problem == AuthProblem.network)
             TextButton(onPressed: onRetry, child: const Text('重新检查登录状态')),
         ],
+        if (ready &&
+            ((problem != null && problem != AuthProblem.cancelled) ||
+                (!session.online &&
+                    !session.connecting &&
+                    session.error.isNotEmpty)))
+          TextButton(
+            onPressed: () => showDiagnostics(
+              context,
+              DiagnosticReport.capture(
+                session,
+                login: problem == AuthProblem.cancelled ? null : problem,
+              ),
+            ),
+            child: const Text('查看诊断报告'),
+          ),
         const SizedBox(height: 35),
-        const Divider(),
+        Divider(),
         const SizedBox(height: 18),
         Builder(
           builder: (context) {

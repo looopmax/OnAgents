@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents/settings/model_settings_page.dart';
@@ -56,6 +59,9 @@ class _ChatLink extends MemoryLink {
   final agents = [_agent('one', '阿墨'), _agent('two', '小芽')];
   final groups = <ChatGroup>[];
   final drafts = <String, String>{};
+  ChatResumeView? resume;
+  bool paginate = false;
+  final resumeChanges = <ResumeEdit>[];
   final messages = <String, List<ChatMessage>>{};
   ChatPreferences prefs = ChatPreferences();
   AccountDirectory directory = AccountDirectory(ready: true);
@@ -126,6 +132,16 @@ class _ChatLink extends MemoryLink {
           report: state == InspectionState.INSPECTION_READY
               ? HostReport(
                   defaultModel: 'sample-model',
+                  acp: AcpService(
+                    title: 'OnAgents Harness',
+                    version: '0.6.0',
+                    name: 'onagents-harness',
+                    transport: 'stdio',
+                    protocolVersion: 1,
+                    textPrompt: true,
+                    cancellation: true,
+                    modelReady: true,
+                  ),
                   apiDefault: true,
                   apiConfigured: true,
                   work: HostWork.WORK_GROUP,
@@ -141,6 +157,18 @@ class _ChatLink extends MemoryLink {
     expect(c.commandId, hasLength(32));
     expect(c.hasHosts(), isFalse);
     switch (cmd.action) {
+      case ConversationAction.UPDATE_CHAT_RESUME:
+        final edit = cmd.resumeEdit;
+        resumeChanges.add(edit.deepCopy());
+        if (edit.operation == 'resolve') {
+          final conflict = resume!.conflicts.single;
+          expect(edit.revision, conflict.revision);
+          drafts[thread] = conflict.choices
+              .singleWhere((c) => c.version == edit.keep)
+              .value;
+          resume!.conflicts.clear();
+        }
+
       case ConversationAction.SEARCH_CHAT:
         expect(cmd.thread, isEmpty);
         searches.add(cmd.search);
@@ -179,7 +207,11 @@ class _ChatLink extends MemoryLink {
             unread.remove(thread);
           }
         }
-        if (thread.isNotEmpty && cmd.visibleThrough == 0) last = thread;
+        if (thread.isNotEmpty &&
+            cmd.visibleThrough == 0 &&
+            !cmd.hasResumeEdit()) {
+          last = thread;
+        }
       case ConversationAction.FETCH_AGENT_SETTINGS:
       case ConversationAction.UPDATE_AGENT_SETTINGS:
         expect(cmd.hasAgent(), isFalse);
@@ -249,6 +281,19 @@ class _ChatLink extends MemoryLink {
         drafts[thread] = cmd.text;
       case ConversationAction.SAVE_PREFERENCES:
         prefs = cmd.preferences.deepCopy();
+      case ConversationAction.SEND_CITATION:
+        sent.add(c.deepCopy());
+        expect(cmd.hasCitation(), isTrue);
+        expect(cmd.text, isEmpty);
+        expect(cmd.hasFactSelection(), isFalse);
+        if (failSend) throw const HarnessUnavailable();
+        messages[thread] = [
+          ChatMessage(
+            sequence: 64,
+            text: '「引用 · 发送时摘录」\n检查撤销后是否还能使用群记忆',
+            citationState: CitationState.CITED_CHANGED,
+          ),
+        ];
       case ConversationAction.SEND_CHAT:
         sent.add(c.deepCopy());
         if (failSend) throw const HarnessUnavailable();
@@ -264,7 +309,17 @@ class _ChatLink extends MemoryLink {
       default:
         throw StateError('unexpected operation');
     }
-    return reply(thread);
+    final result = reply(thread);
+    if (paginate) {
+      final rows = result.conversation.messages
+          .where((m) => cmd.before == 0 || m.sequence < cmd.before)
+          .toList();
+      result.conversation.hasMore = rows.length > 16;
+      result.conversation.messages
+        ..clear()
+        ..addAll(rows.skip((rows.length - 16).clamp(0, rows.length)));
+    }
+    return result;
   }
 
   Reply reply(String thread) => Reply(
@@ -280,6 +335,7 @@ class _ChatLink extends MemoryLink {
           .where((e) => e.key.startsWith('group/'))
           .map((e) => MapEntry(e.key, e.value.lastOrNull?.sequence ?? 0)),
       draft: drafts[thread],
+      chatResume: resume,
       preferences: prefs,
       busyThread: busyThread,
       goal: thread == _shared ? goal : null,
@@ -334,6 +390,23 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
 
 Future<void> _close(WidgetTester t) => t.pumpWidget(const SizedBox.shrink());
 
+Future<void> _loadCompactCaptureFonts(WidgetTester t) async {
+  final environment = Platform.environment;
+  await t.runAsync(() async {
+    for (final (family, key) in [
+      ('PingFang SC', 'OA_TEST_FONT'),
+      ('MaterialIcons', 'OA_TEST_MATERIAL_ICONS'),
+      ('packages/lucide_icons/Lucide', 'OA_TEST_LUCIDE'),
+    ]) {
+      final path = environment[key];
+      if (path == null || path.isEmpty) continue;
+      await (FontLoader(
+        family,
+      )..addFont(File(path).readAsBytes().then(ByteData.sublistView))).load();
+    }
+  });
+}
+
 _ChatLink _withRemoteEditor({bool online = true}) => _ChatLink()
   ..last = 'remote/editor'
   ..directory = AccountDirectory(
@@ -373,6 +446,135 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  testWidgets('协作目标在键盘高度变化时保留表单和底层会话', (t) async {
+    final link = _withSharedGroup(count: 4);
+    t.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    t.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    await _start(t, link, size: const Size(402, 874));
+    final thread = find.byType(ThreadPane);
+    final original = t.getSize(thread);
+    expect(original, const Size(402, 718));
+    await _tap(t, find.byTooltip('提交目标'));
+    final input = find.byKey(const ValueKey('goal-objective'));
+    await t.enterText(input, '核对活动安排并汇总。');
+    for (final inset in [
+      44.0,
+      350.0,
+      680.0,
+      744.0,
+      780.0,
+      820.0,
+      350.0,
+      -8.0,
+      0.0,
+    ]) {
+      t.view.viewInsets = FakeViewPadding(bottom: inset);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 120));
+      expect(t.takeException(), isNull, reason: 'inset $inset');
+      expect(t.getSize(thread), original);
+    }
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(input).controller!.text, '核对活动安排并汇总。');
+    final button = find.byKey(const ValueKey('start-goal'));
+    await t.ensureVisible(button);
+    await t.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await _tap(t, find.byTooltip('关闭').last);
+    // The active conversation must still resize for its own keyboard.
+    await t.tap(_input);
+    t.view.viewInsets = const FakeViewPadding(bottom: 340);
+    await t.pumpAndSettle();
+    expect(t.getSize(thread).height, lessThan(original.height));
+    expect(t.getBottomLeft(_input).dy, lessThanOrEqualTo(874 - 340));
+    await _close(t);
+  });
+  testWidgets('闲置窗口跟随同账号选中会话，输入草稿时保持编辑位置', (t) async {
+    final link = _ChatLink()
+      ..last = 'agent/one'
+      ..resume = ChatResumeView(selectionVersion: 'a:1', stateVersion: '1');
+    await _start(t, link);
+    link
+      ..last = 'agent/two'
+      ..resume = ChatResumeView(selectionVersion: 'b:1', stateVersion: '2');
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('agent/two')), findsOneWidget);
+    await t.enterText(_input, '仍在这里写');
+    link
+      ..last = 'agent/one'
+      ..resume = ChatResumeView(selectionVersion: 'b:2', stateVersion: '3');
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(_input).controller!.text, '仍在这里写');
+    expect(link.drafts['agent/two'], '仍在这里写');
+    expect(link.resumeChanges.where((e) => e.operation == 'select'), isEmpty);
+    await _close(t);
+  });
+  testWidgets('恢复群内对应消息后，再记录用户手动滚动的位置', (t) async {
+    final link = _withSharedGroup(count: 32)
+      ..paginate = true
+      ..resume = ChatResumeView(anchor: 7);
+    await _start(t, link, size: const Size(860, 640));
+    final list = find
+        .descendant(
+          of: find.byType(ThreadPane),
+          matching: find.byType(ListView),
+        )
+        .first;
+    final original = find.textContaining('群内第 7 条消息', findRichText: true);
+    expect(original, findsOneWidget);
+    expect(t.getRect(original).overlaps(t.getRect(list)), isTrue);
+    expect(link.confirmed, isEmpty);
+    expect(link.resumeChanges.where((e) => e.operation == 'position'), isEmpty);
+    await t.drag(list, const Offset(0, -270));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(
+      link.resumeChanges.where((e) => e.operation == 'position').last.message,
+      greaterThan(7),
+    );
+    await _close(t);
+  });
+  testWidgets('草稿冲突关闭后保留两版，明确确认仅合并不发送', (t) async {
+    const thread = 'agent/one';
+    final link = _ChatLink()
+      ..last = thread
+      ..drafts[thread] = '书房草稿甲'
+      ..resume = ChatResumeView(
+        draftsEnabled: true,
+        draftBase: 'a:1',
+        conflicts: [
+          ResumeConflict(
+            kind: 'draft',
+            revision: 'a:1,b:1',
+            choices: [
+              ResumeChoice(version: 'a:1', device: 'a', value: '书房草稿甲'),
+              ResumeChoice(version: 'b:1', device: 'b', value: '手机草稿乙'),
+            ],
+          ),
+        ],
+      );
+    await _start(t, link);
+    final compare = find.text('选择要保留的草稿 · 2 个版本');
+    await _tap(t, compare);
+    await _tap(t, find.text('手机草稿乙'));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(compare, findsOneWidget);
+    expect(link.resumeChanges.where((e) => e.operation == 'resolve'), isEmpty);
+    expect(link.drafts[thread], '书房草稿甲');
+    await _tap(t, compare);
+    await _tap(t, find.text('手机草稿乙'));
+    await _tap(t, find.text('保留选中版本'));
+    expect(compare, findsNothing);
+    expect(
+      link.resumeChanges.where((e) => e.operation == 'resolve').single.keep,
+      'b:1',
+    );
+    expect(t.widget<TextField>(_input).controller!.text, '手机草稿乙');
+    expect(link.sent, isEmpty);
+  });
   testWidgets(
     'search drops an older request and clears an open source on revocation',
     (t) async {
@@ -469,6 +671,77 @@ void main() {
         expect(link.sent, isEmpty);
         await _tap(t, find.text('打开对话'));
         expect(link.last, 'agent/two');
+        expect(t.takeException(), isNull);
+        await _close(t);
+      },
+    );
+    testWidgets(
+      'citation preview binds source and recipient and keeps the draft on $size',
+      (t) async {
+        final link = _ChatLink()
+          ..last = 'agent/one'
+          ..facts = FactBook(
+            revision: 1,
+            recipient: TaskRecipient(
+              binding: 'f' * 64,
+              label: '已配置的模型',
+              external: true,
+            ),
+          )
+          ..search = (q) async => ChatSearchResults(
+            hits: [
+              ChatSearchHit(
+                thread: 'agent/two',
+                title: '小芽',
+                deviceId: 'local',
+                message: ChatMessage(
+                  sequence: 8,
+                  author: 'two',
+                  name: '小芽',
+                  text: '检查撤销后是否还能使用群记忆',
+                ),
+                citationText: q.source == 0
+                    ? ''
+                    : '「引用 · 发送时摘录」\n检查撤销后是否还能使用群记忆',
+                citationStamp: q.source == 0 ? null : List.filled(32, 6),
+              ),
+            ],
+          );
+        link.drafts[link.last] = '未写完的本地草稿';
+        await _start(t, link, size: size);
+        if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+        await _tap(t, find.byKey(const ValueKey('open-chat-search')));
+        await t.enterText(
+          find.byKey(const ValueKey('chat-search-input')),
+          '群记忆',
+        );
+        await _tap(t, find.byTooltip('查找消息'));
+        await _tap(t, find.byKey(const ValueKey('search-hit-8')));
+        await _tap(t, find.byKey(const ValueKey('review-citation')));
+        expect(find.textContaining('引用到「阿墨'), findsOneWidget);
+        expect(find.textContaining('外部模型接口'), findsOneWidget);
+        expect(
+          find.textContaining('发送时摘录', findRichText: true),
+          findsOneWidget,
+        );
+        await _tap(t, find.text('返回原文'));
+        expect(link.sent, isEmpty);
+        await _tap(t, find.byKey(const ValueKey('review-citation')));
+        link.failSend = true;
+        await _tap(t, find.byKey(const ValueKey('send-citation')));
+        expect(find.textContaining('服务未确认发送结果'), findsOneWidget);
+        expect(
+          link.sent.single.conversation.citation.source,
+          link.searches.last,
+        );
+        expect(link.sent.single.conversation.citation.recipient, 'f' * 64);
+        expect(link.sent.single.conversation.thread, 'agent/one');
+        link.failSend = false;
+        await _tap(t, find.byKey(const ValueKey('send-citation')));
+        expect(link.sent.length, 2);
+        expect(link.sent.first.commandId, link.sent.last.commandId);
+        expect(link.drafts[link.last], '未写完的本地草稿');
+        expect(find.textContaining('原文已修改'), findsOneWidget);
         expect(t.takeException(), isNull);
         await _close(t);
       },
@@ -666,11 +939,173 @@ void main() {
     );
   }
 
+  testWidgets(
+    'group session, draft and reading anchor survive window resizing',
+    (t) async {
+      final link = _withSharedGroup(count: 14);
+      await _start(t, link, size: const Size(1320, 860));
+      expect(link.confirmed, [14]);
+
+      final list = find
+          .descendant(
+            of: find.byType(ThreadPane),
+            matching: find.byType(ListView),
+          )
+          .first;
+      await t.drag(list, const Offset(0, 360));
+      await t.pumpAndSettle();
+      final visibleRows = t
+          .widgetList<SelectableText>(
+            find.descendant(
+              of: find.byType(ThreadPane),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .map((row) => row.textSpan?.toPlainText())
+          .whereType<String>()
+          .where((text) => text.startsWith('群内第 '))
+          .toList();
+      expect(visibleRows, isNotEmpty);
+      final anchorText = visibleRows.first;
+      final anchor = find.text(anchorText, findRichText: true);
+      expect(anchor, findsOneWidget);
+
+      void expectAnchorVisible() {
+        expect(t.getRect(anchor).overlaps(t.getRect(list)), isTrue);
+      }
+
+      expectAnchorVisible();
+
+      await t.enterText(_input, '尺寸变化期间保留的群聊草稿');
+      link.messages[_shared]!.add(_groupRow(15));
+      link.unread[_shared] = 1;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(link.confirmed, [14]);
+      expect(link.last, _shared);
+      expect(find.text('1 条新消息'), findsOneWidget);
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+
+      t.view.physicalSize = const Size(520, 780);
+      t.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await t.pumpAndSettle();
+      expect(find.text('阅读小组'), findsWidgets);
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+      expect(find.text('1 条新消息'), findsOneWidget);
+
+      await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, find.byKey(const ValueKey('group-book')));
+      expect(find.text('阅读小组'), findsWidgets);
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(link.last, _shared);
+      expectAnchorVisible();
+
+      t.view.physicalSize = const Size(1320, 860);
+      t.view.viewInsets = FakeViewPadding.zero;
+      await t.pumpAndSettle();
+      expect(anchor, findsOneWidget);
+      expectAnchorVisible();
+      expect(t.widget<TextField>(_input).controller!.text, '尺寸变化期间保留的群聊草稿');
+      expect(find.text('1 条新消息'), findsOneWidget);
+      expect(link.confirmed, [14]);
+      expect(link.last, _shared);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
   final remoteName = find.byKey(const ValueKey('remote-agent-name'));
   final permission = find.byKey(const ValueKey('allow-remote-settings'));
   final settings = find.byTooltip('智能体设置');
   final query = find.byKey(const ValueKey('query-host-status'));
   final shareStatus = find.byKey(const ValueKey('share-host-status'));
+
+  testWidgets('手机首屏展示两台设备的管理与改名入口，窄屏保留操作', (t) async {
+    final link = _withRemoteEditor();
+    link.snapshot.device = DeviceProfile(
+      name: '随身手机',
+      platform: 'iOS',
+      architecture: 'aarch64',
+    );
+    link.snapshot.capabilities
+      ..inference = false
+      ..accountLink = true
+      ..harnessManagement = true
+      ..deviceNaming = true
+      ..hostInspection = true;
+    final first = 'a' * 64;
+    final second = 'b' * 64;
+    link.directory.localDeviceId = 'phone';
+    link.directory.devices.first
+      ..hostId = first
+      ..name = '书房 Mac'
+      ..platform = 'macOS';
+    link.directory.devices.add(
+      AccountDevice(
+        id: 'laptop',
+        hostId: second,
+        name: '工作室 Mac',
+        platform: 'macOS',
+        online: true,
+      ),
+    );
+    await _start(t, link, size: const Size(390, 780));
+    await _tap(t, find.byTooltip('打开导航'));
+    await _tap(t, _settings);
+    await _tap(t, find.text('设备与 Harness').first);
+    expect(find.text('随身手机'), findsOneWidget);
+    expect(find.text('iOS · aarch64'), findsOneWidget);
+    expect(find.text('已同步'), findsOneWidget);
+    expect(find.textContaining('仅用于控制'), findsOneWidget);
+    expect(find.byKey(const ValueKey('local-harnesses')), findsNothing);
+    expect(find.text('服务操作'), findsNothing);
+    expect(find.text('停止本机服务'), findsNothing);
+    expect(find.text('停止本机控制端'), findsOneWidget);
+    for (final id in [first, second]) {
+      final row = find.byKey(ValueKey('settings-host-$id'));
+      final manage = find.byKey(ValueKey('manage-host-$id'));
+      final rename = find.descendant(
+        of: row,
+        matching: find.byTooltip('修改设备名称'),
+      );
+      expect(manage.hitTestable(), findsOneWidget);
+      expect(rename.hitTestable(), findsOneWidget);
+      expect(t.getCenter(manage).dy, t.getCenter(rename).dy);
+      expect(t.getSize(row).height, lessThan(86));
+      expect(t.getSize(manage).shortestSide, greaterThanOrEqualTo(44));
+    }
+    link.directory.devices.last.name = '书房 Mac';
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.text('书房 Mac · owner'), findsOneWidget);
+    expect(find.text('书房 Mac · laptop'), findsOneWidget);
+    t.view.physicalSize = const Size(320, 568);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(ValueKey('manage-host-$second')));
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('manage-host-$second')).hitTestable(),
+      findsOneWidget,
+    );
+    await _tap(t, find.text('停止本机控制端'));
+    expect(find.text('停止本机控制端？'), findsOneWidget);
+    expect(find.textContaining('远程 Mac 的服务不会被关闭'), findsOneWidget);
+    await _tap(
+      t,
+      find.descendant(
+        of: find.byType(Dialog).last,
+        matching: find.byTooltip('关闭'),
+      ),
+    );
+    expect(find.text('停止本机控制端？'), findsNothing);
+    expect(find.byKey(ValueKey('manage-host-$second')), findsOneWidget);
+    expect(link.inspections, isEmpty);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
 
   Future<void> openStatus(
     WidgetTester t,
@@ -702,11 +1137,13 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('对方未授权'), findsOneWidget);
       expect(find.text('sample-model'), findsNothing);
+      expect(find.textContaining('onagents-harness'), findsNothing);
       link.statusAllowed = true;
       await _tap(t, query);
       await t.pump(const Duration(seconds: 1));
       await t.pumpAndSettle();
       expect(find.text('sample-model'), findsOneWidget);
+      expect(find.textContaining('onagents-harness'), findsOneWidget);
       expect(find.text('群聊回复'), findsOneWidget);
       expect(
         link.inspections.where(
@@ -718,6 +1155,7 @@ void main() {
       await t.pump(const Duration(seconds: 31));
       await t.pumpAndSettle();
       expect(find.text('sample-model'), findsNothing);
+      expect(find.textContaining('onagents-harness'), findsNothing);
       expect(find.textContaining('状态已过期'), findsOneWidget);
       expect(link.inspections, hasLength(count));
       expect(link.last, 'remote/editor');
@@ -1737,8 +2175,8 @@ void main() {
     t,
   ) async {
     final link = _ChatLink();
-    const pairedHost = 'paired-host';
-    const accountOnlyHost = 'account-only-host';
+    final pairedHost = String.fromCharCodes(List.filled(64, 0x61));
+    final accountOnlyHost = String.fromCharCodes(List.filled(64, 0x62));
     link.snapshot.hosts = HostDirectory(
       peers: [LinkedHost(hostId: pairedHost, name: '客厅', online: false)],
       collaboration: Collaboration(
@@ -1792,8 +2230,8 @@ void main() {
 
     // The paired and account entries with the same host identity render one
     // device row. A same-name device with another identity stays separate.
-    expect(find.byKey(const ValueKey('host-$pairedHost')), findsOneWidget);
-    expect(find.byKey(const ValueKey('host-$accountOnlyHost')), findsOneWidget);
+    expect(find.byKey(ValueKey('host-$pairedHost')), findsOneWidget);
+    expect(find.byKey(ValueKey('host-$accountOnlyHost')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
       findsOneWidget,
@@ -1808,17 +2246,11 @@ void main() {
     expect(find.text('another-private-device-uuid'), findsNothing);
 
     expect(
-      t
-          .widget<Text>(find.byKey(const ValueKey('host-status-$pairedHost')))
-          .data,
+      t.widget<Text>(find.byKey(ValueKey('host-status-$pairedHost'))).data,
       '在线',
     );
     expect(
-      t
-          .widget<Text>(
-            find.byKey(const ValueKey('host-status-$accountOnlyHost')),
-          )
-          .data,
+      t.widget<Text>(find.byKey(ValueKey('host-status-$accountOnlyHost'))).data,
       '离线',
     );
     expect(find.byTooltip('Linux · 同账号在线 · 直连离线'), findsOneWidget);
@@ -1857,6 +2289,18 @@ void main() {
     await _tap(t, find.byTooltip('发送消息'));
     expect(link.sent.single.conversation.thread, 'remote/cloud-agent-paired');
     expect(link.sent.single.conversation.text, '从设备 A 发给设备 B');
+    expect(
+      link.sent.every(
+        (command) =>
+            command.hasConversation() &&
+            !command.hasHosts() &&
+            !command.hasInspection() &&
+            !command.conversation.allowFiles &&
+            !command.conversation.hasGoalOptions() &&
+            !command.conversation.hasFactSelection(),
+      ),
+      isTrue,
+    );
 
     // A known offline account device can receive a locally queued message.
     await _tap(
@@ -1971,6 +2415,21 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('workspace has no separate collaboration or task-history entry', (
+    t,
+  ) async {
+    await _start(t, _ChatLink());
+
+    expect(find.byKey(const ValueKey('collaboration')), findsNothing);
+    expect(find.byKey(const ValueKey('history')), findsNothing);
+    expect(find.byKey(const ValueKey('remote-sessions-entry')), findsNothing);
+    expect(find.text('跨设备协作'), findsNothing);
+    expect(find.text('跨设备会话'), findsNothing);
+    expect(find.text('任务与记录'), findsNothing);
+
+    await _close(t);
+  });
+
   testWidgets(
     'a paused account directory retains drafts without sending on recovery',
     (t) async {
@@ -2050,7 +2509,7 @@ void main() {
       await _tap(t, _settings);
       await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
       await t.pumpAndSettle();
-      await _tap(t, find.text('会话与同步').first);
+      await _tap(t, find.text('资料与授权').first);
       final open = find.byKey(const ValueKey('check-task-copies'));
       final clear = find.byKey(const ValueKey('delete-task-copies'));
       final close = find.byKey(const ValueKey('close-task-copies'));
@@ -2122,7 +2581,7 @@ void main() {
         await _tap(t, _settings);
         await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
         await t.pumpAndSettle();
-        await _tap(t, find.text('会话与同步').first);
+        await _tap(t, find.text('资料与授权').first);
         final toggle = find.byKey(const ValueKey('task-sync'));
         expect(t.widget<Switch>(toggle).value, isFalse);
         await _tap(t, toggle);
@@ -2166,6 +2625,9 @@ void main() {
       await _tap(t, _settings);
       await t.enterText(find.widgetWithText(TextField, '搜索设置'), '任务同步');
       await t.pumpAndSettle();
+      await _tap(t, find.text('资料与授权').first);
+      expect(find.text('任务数据与隐私'), findsOneWidget);
+      await _tap(t, find.text('设置').first);
       await _tap(t, find.text('会话与同步').first);
       expect(find.textContaining('未发送的草稿不会自动投递'), findsOneWidget);
       expect(find.text('临时共享'), findsOneWidget);
@@ -2176,9 +2638,6 @@ void main() {
       await t.ensureVisible(find.text('模型调用'));
       await t.pumpAndSettle();
       expect(find.text('同账号可见'), findsOneWidget);
-      expect(find.textContaining('旧版桌面服务可能自动上传任务'), findsOneWidget);
-      expect(find.byKey(const ValueKey('task-sync')), findsNothing);
-      expect(find.textContaining('获准的资料摘录'), findsOneWidget);
       expect(t.takeException(), isNull);
       await _close(t);
     },
@@ -2258,4 +2717,196 @@ void main() {
       await _close(t);
     });
   }
+
+  for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
+    testWidgets('compact workspace and settings remain usable at $size', (
+      t,
+    ) async {
+      final link = _ChatLink()..last = 'agent/one';
+      await _loadCompactCaptureFonts(t);
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('compact-capture-root'),
+          child: OnAgents(transport: link, auth: FakeAuth()),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(WorkspacePage), findsOneWidget);
+      expect(find.byKey(const ValueKey('message-input')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('message-input')));
+      await t.enterText(find.byKey(const ValueKey('message-input')), '检查窄屏输入');
+      await t.pumpAndSettle();
+      expect(find.text('检查窄屏输入'), findsOneWidget);
+
+      final prefix = Platform.environment['OA_COMPACT_CAPTURE_PREFIX'];
+      final pictures = Platform.environment['OA_TEST_PICTURES'];
+      if (prefix != null && pictures != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('compact-capture-root')),
+        );
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ImageByteFormat.png);
+          await Directory(pictures).create(recursive: true);
+          await File(
+            '$pictures/$prefix-${size.width.toInt()}x${size.height.toInt()}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, find.byKey(const ValueKey('settings')));
+      expect(find.byType(SettingsPage), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '外观');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('外观').last);
+      expect(find.text('外观模式'), findsOneWidget);
+      if (prefix != null && pictures != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('compact-capture-root')),
+        );
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ImageByteFormat.png);
+          await Directory(pictures).create(recursive: true);
+          await File(
+            '$pictures/$prefix-settings-${size.width.toInt()}x${size.height.toInt()}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+      if (prefix != 'before') {
+        t.platformDispatcher.textScaleFactorTestValue = 1.8;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+  }
+  testWidgets(
+    'notification settings ask explicitly and mute one shared group',
+    (t) async {
+      const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+      var authorization = 'notDetermined';
+      var enabled = false;
+      final muted = <String>{};
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'requestPermission') authorization = 'allowed';
+        if (call.method == 'setEnabled') {
+          enabled = (call.arguments as Map)['enabled'] as bool;
+        }
+        if (call.method == 'setMuted') {
+          final arguments = call.arguments as Map;
+          if (arguments['muted'] as bool) {
+            muted.add(arguments['threadId'] as String);
+          } else {
+            muted.remove(arguments['threadId'] as String);
+          }
+        }
+        return <String, Object>{
+          'authorization': authorization,
+          'enabled': enabled,
+          'mutedThreads': muted.toList(),
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final link = _withSharedGroup();
+      await _start(t, link, size: const Size(320, 640));
+      await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '通知');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('通知').last);
+      await _tap(t, find.byKey(const ValueKey('system-notifications-enabled')));
+      expect(calls, containsAllInOrder(['requestPermission', 'setEnabled']));
+      expect(enabled, isTrue);
+      final groupMute = find.byKey(
+        const ValueKey('notification-mute-toggle-book'),
+      );
+      expect(groupMute, findsOneWidget);
+      await _tap(t, groupMute);
+      expect(muted, {'group/book'});
+      authorization = 'denied';
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.text('前往系统设置'), findsOneWidget);
+      await _tap(t, find.text('前往系统设置'));
+      expect(calls, contains('openSettings'));
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets(
+    'unread tail notifications are deduplicated and skip the open chat',
+    (t) async {
+      const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+      final notices = <Map<Object?, Object?>>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'showUnread') {
+          notices.add(Map<Object?, Object?>.from(call.arguments as Map));
+        }
+        return <String, Object>{
+          'authorization': 'allowed',
+          'enabled': true,
+          'mutedThreads': const <String>[],
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final link = _withSharedGroup()..last = 'agent/one';
+      await _start(t, link, size: const Size(390, 790));
+      link.messages[_shared]!.add(_groupRow(2));
+      link.unread[_shared] = 2;
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(notices, [
+        {'threadId': 'group/book', 'tail': 2},
+      ]);
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      expect(notices, hasLength(1));
+      expect(t.takeException(), isNull);
+      await _close(t);
+    },
+  );
+
+  testWidgets('an open shared conversation does not issue a system alert', (
+    t,
+  ) async {
+    const channel = MethodChannel('dev.looopmax.onagents/notifications.v1');
+    final notices = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'showUnread') notices.add(call);
+      return <String, Object>{
+        'authorization': 'allowed',
+        'enabled': true,
+        'mutedThreads': const <String>[],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final link = _withSharedGroup();
+    await _start(t, link, size: const Size(390, 790));
+    link.messages[_shared]!.add(_groupRow(2));
+    link.unread[_shared] = 1;
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(notices, isEmpty);
+    expect(link.confirmed, [1, 2]);
+    expect(link.unread, isEmpty);
+    await _close(t);
+  });
 }

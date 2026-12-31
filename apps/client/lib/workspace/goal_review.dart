@@ -43,8 +43,8 @@ class GoalReviewProgress extends StatelessWidget {
     return Container(
       key: const ValueKey('goal-review-progress'),
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xfff5f5ef),
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(bottom: BorderSide(color: line)),
       ),
       child: Row(
@@ -441,6 +441,17 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                       style: type(12, color: body),
                     ),
                   ),
+              ],
+              if (current.hasGroupMemory()) ...[
+                const SizedBox(height: 14),
+                Text(
+                  '群共享记忆 · 第 ${current.groupMemory.revision} 版',
+                  style: type(13, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 5),
+                SelectableText(current.groupMemory.text),
+                const SizedBox(height: 5),
+                const Text('只为本次目标提供给上方成员及其模型。请核对后批准。'),
               ],
               if (current.recall) ...[
                 const SizedBox(height: 14),

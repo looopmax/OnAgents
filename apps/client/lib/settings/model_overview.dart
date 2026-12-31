@@ -5,8 +5,10 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../local/setup.dart';
+import '../local/inference_queue.dart';
 import '../workspace/controller.dart';
 import 'model_settings_page.dart';
+import 'inference_usage.dart';
 import 'rows.dart';
 
 class ModelOverview extends StatefulWidget {
@@ -31,8 +33,22 @@ class _ModelOverviewState extends State<ModelOverview> {
 
   Future<void> _load() async {
     if (!state.session.supportsModels) return;
-    final value = await loadModelProviderSettings();
-    if (mounted) setState(() => provider = value);
+    try {
+      final value = await loadModelProviderSettings();
+      if (mounted) {
+        setState(() {
+          provider = value;
+          message = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          provider = null;
+          message = '无法读取系统钥匙串，请解锁后重试。';
+        });
+      }
+    }
   }
 
   Future<void> _api({bool makeDefault = false}) async {
@@ -69,6 +85,7 @@ class _ModelOverviewState extends State<ModelOverview> {
     }
     setState(() => saving = true);
     final next = ModelProviderSettings.fromJson(provider!.toJson())
+      ..apiKey = provider!.apiKey
       ..mode = mode;
     final error = await saveModelProviderSettings(next);
     if (mounted) {
@@ -217,8 +234,8 @@ class _ModelOverviewState extends State<ModelOverview> {
                 configured ? '接口 · $endpoint' : '设置服务地址、模型和密钥',
                 icon: _icon(
                   LucideIcons.cloud,
-                  const Color(0xff456582),
-                  const Color(0xffe9f1fa),
+                  Theme.of(context).colorScheme.primary,
+                  Theme.of(context).colorScheme.secondaryContainer,
                 ),
                 value: configured ? '已配置' : '未配置',
                 valueColor: configured ? teal : muted,
@@ -234,6 +251,21 @@ class _ModelOverviewState extends State<ModelOverview> {
               label: Text(configured ? '编辑接口' : '添加接口'),
             ),
           ),
+          if (state.book.inferenceUsage.isNotEmpty ||
+              (s.view?.inferenceUsage.isNotEmpty ?? false))
+            SettingsBlock('本机模型用量', [
+              ExpansionTile(
+                title: const Text('按成员、模型和任务查看'),
+                subtitle: const Text('当前账号和本机工作区各最近 512 次调用'),
+                children: [
+                  InferenceUsage([
+                    ...state.book.inferenceUsage,
+                    ...?s.view?.inferenceUsage,
+                  ]),
+                ],
+              ),
+            ]),
+          InferenceQueueList(s),
           SettingsBlock('智能体使用情况', [
             if (state.book.agents.isEmpty)
               const SettingsRow('还没有智能体', '添加智能体后，可以单独选择模型。'),

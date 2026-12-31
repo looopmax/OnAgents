@@ -60,6 +60,12 @@ pub struct Ticket {
     attempt: u32,
 }
 
+impl Ticket {
+    pub fn task_id(self) -> u32 {
+        self.task
+    }
+}
+
 pub struct Invocation {
     pub ticket: Ticket,
     pub call: Call,

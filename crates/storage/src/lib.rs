@@ -1,20 +1,35 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
 mod conversations;
+pub use conversations::attachments::{AttachmentPreview, ATTACHMENT_KIND};
+pub use conversations::device_name::DEVICE_NAME_KIND;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
+pub use conversations::harnesses::models::{ModelPermit, MODEL_KIND};
+pub use conversations::harnesses::{HarnessContext, HARNESS_KIND};
 pub use conversations::inspection::INSPECTION_KIND;
 pub use conversations::remote::{DispatchItem, IncomingChat, CHAT_KIND};
+pub use conversations::resume::RESUME_KIND;
 pub use conversations::settings::SETTINGS_KIND;
 pub fn account_message(kind: &str) -> bool {
     matches!(
         kind,
-        CHAT_KIND | GROUP_KIND | SETTINGS_KIND | INSPECTION_KIND
+        CHAT_KIND
+            | GROUP_KIND
+            | SETTINGS_KIND
+            | INSPECTION_KIND
+            | DEVICE_NAME_KIND
+            | ATTACHMENT_KIND
+            | HARNESS_KIND
+            | RESUME_KIND
+            | MODEL_KIND
     )
 }
 mod device;
 pub use conversations::{ChatJob, ConversationStore, DesignJob};
 mod hosts;
 pub use hosts::HostStore;
+mod inference_queue;
+mod inference_usage;
 mod lease;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod session_tests;
@@ -101,7 +116,16 @@ fn backup_before_upgrade(conn: &Connection, path: &Path, version: i32) -> Result
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let path = path.with_extension(format!("v{version}-{stamp}.sqlite3"));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+        .canonicalize()
+        .map_err(|_| BACKUP)?;
+    let name = path.file_name().ok_or(BACKUP)?;
+    let path = parent
+        .join(name)
+        .with_extension(format!("v{version}-{stamp}.sqlite3"));
     let mut options = File::options();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -130,6 +154,12 @@ impl Sqlite {
         device::profile(&self.conn)
     }
     pub fn open(path: &Path) -> Result<Self, String> {
+        Self::open_with_device_name(path, device::system_name().as_deref())
+    }
+
+    /// A native UI can supply a name captured on its main thread. Only the
+    /// automatic display name follows the system, never a user override.
+    pub fn open_with_device_name(path: &Path, system_name: Option<&str>) -> Result<Self, String> {
         let (conn, lease) = lease::open(path)?;
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -177,7 +207,9 @@ impl Sqlite {
              INSERT INTO sync_context VALUES(1,'');",
         )
         .map_err(db)?;
-        device::ensure(&conn)?;
+        inference_usage::initialize(&conn)?;
+        inference_queue::initialize(&conn)?;
+        device::ensure(&conn, system_name)?;
         // Crashes leave the attempt charged. Never infer or access files on boot.
         let mut query = conn
             .prepare("SELECT id FROM tasks WHERE stage=?")

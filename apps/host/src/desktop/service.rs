@@ -1,9 +1,15 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
+mod backup;
 mod chat;
+mod harnesses;
 mod inspection;
+mod metering;
+mod models;
 mod peer;
+mod queue;
 mod review;
 mod task_copies;
+mod tool_access;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
     engine, model,
@@ -12,10 +18,11 @@ use super::{
 use onagents_bridge::Request;
 use onagents_core::{
     agents::{workspace_agents, LocalAgent},
+    model_hint,
     wire::*,
     PROTOCOL_VERSION,
 };
-use onagents_models::{Call, Completion};
+use onagents_models::Call;
 use onagents_network::{
     account::SessionFile,
     links::Links,
@@ -40,6 +47,10 @@ enum Worker {
     },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
+        harness_id: String,
+        revision: u32,
+        member_id: String,
+        name: String,
         ticket: TextTicket,
     },
     Workspace(Ticket, Box<ModelProviderConfig>),
@@ -49,14 +60,31 @@ enum Worker {
     },
     Isolated {
         id: String,
+        member_id: String,
+        name: String,
         ticket: TextTicket,
     },
 }
 
+enum Delivered {
+    Inference(onagents_models::Completion),
+    Adapter(String),
+}
+
+impl Delivered {
+    fn native(result: Result<Self, String>) -> Result<onagents_models::Completion, String> {
+        match result? {
+            Self::Inference(v) => Ok(v),
+            Self::Adapter(_) => Err("该任务不能使用外部适配器。".into()),
+        }
+    }
+}
+type Delivery = Result<(Delivered, Option<(u64, u64)>), String>;
 struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
-    handle: JoinHandle<Result<Completion, String>>,
+    usage_id: Option<i64>,
+    handle: JoinHandle<Delivery>,
 }
 
 struct Installation {
@@ -71,13 +99,18 @@ pub struct Host {
     chats: Result<ConversationStore, String>,
     dir: PathBuf,
     model: Model,
+    probe_resources: fn(&std::path::Path, &mut Model),
     model_provider: ModelProviderConfig,
     provider_path: PathBuf,
     provider_stamp: Option<(std::time::SystemTime, u64)>,
     next_provider_check: Instant,
     provider_revision: u64,
+    model_activity: i64,
     provider_epoch: std::time::SystemTime,
     running: Option<Run>,
+    workspace_queue: queue::WorkspaceQueue,
+    next_work_source: usize,
+    next_account_source: usize,
     discovery: Option<Discovery>,
     links: Result<Links, String>,
     supabase: Option<AccountSync>,
@@ -91,6 +124,8 @@ pub struct Host {
     next_account_check: Instant,
     next_chat_check: Instant,
     installing: Option<Installation>,
+    probe: Option<harnesses::Probe>,
+    tools: tool_access::Tools,
     checkpoint: Instant,
 }
 
@@ -150,6 +185,16 @@ fn update_catalog(
 }
 
 impl Host {
+    #[cfg(test)]
+    pub(super) fn open_loopback_for_test(dir: PathBuf) -> Result<Self, String> {
+        let mut host = Self::open(dir)?;
+        host.links
+            .as_mut()
+            .map_err(|e| e.clone())?
+            .bind_ephemeral_loopback_for_test();
+        Ok(host)
+    }
+
     pub fn open(dir: PathBuf) -> Result<Self, String> {
         let workspaces = AgentWorkspaces::new(dir.clone());
         let store = Sqlite::open(&workspaces.default_path())?;
@@ -184,16 +229,31 @@ impl Host {
             provider_stamp: file_stamp(&dir.join("model-provider.json")),
             next_provider_check: Instant::now(),
             provider_revision: 0,
+            model_activity: 0,
             provider_epoch: std::time::SystemTime::now(),
             model: model::status(&dir),
+            probe_resources: model::resources,
             dir,
             running: None,
+            workspace_queue: Default::default(),
+            next_work_source: 0,
+            next_account_source: 0,
             discovery: None,
             installing: None,
+            probe: None,
+            tools: Default::default(),
             checkpoint: Instant::now(),
         };
         host.reload_account_if_changed()?;
         Ok(host)
+    }
+
+    fn publish_device(&mut self, device: &DeviceProfile) {
+        if let Ok(links) = &mut self.links {
+            links.update_device(device);
+        }
+        self.device = device.clone();
+        self.refresh_catalog();
     }
 
     fn refresh_catalog(&mut self) {
@@ -251,25 +311,69 @@ impl Host {
         let preview = matches!(worker, Worker::Workspace(..) | Worker::Conversation { .. });
         let model = self.dir.join(model::ACTIVE);
         let (output, partial) = watch::channel(String::new());
+        let allowance = match &worker {
+            Worker::Workspace(t, _) => {
+                self.workspace_allowance(t.task_id(), provider_cfg.is_openai(), true)
+            }
+            _ => Ok(None),
+        };
+        let limited = allowance
+            .as_ref()
+            .ok()
+            .and_then(|v| *v)
+            .map(|s| Duration::from_secs(s.into()));
+        let remaining = limited.map_or(remaining, |cap| remaining.min(cap));
+        let reservation = allowance.and_then(|_| self.reserve_usage(&worker, &provider_cfg));
+        let usage_id = reservation.as_ref().ok().copied();
+        let adapter = worker.adapter_turn();
         let handle = tokio::spawn(async move {
+            reservation?;
             let fut = async move {
                 let mut send_part = |text: &str| {
                     if preview {
                         output.send_replace(text.to_owned());
                     }
                 };
+                if let Some((id, owner, agent, thread)) = adapter {
+                    let result = super::connectors::prompt(
+                        &id,
+                        &owner,
+                        &agent,
+                        &thread,
+                        &call.prompt,
+                        Default::default(),
+                    )
+                    .await?;
+                    return Ok((Delivered::Adapter(result), None));
+                }
                 if provider_cfg.is_openai() {
-                    engine::infer_openai(&provider_cfg, call, &mut send_part).await
+                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part)
+                        .await
+                        .map(|(reply, usage)| (Delivered::Inference(reply), usage))
                 } else {
-                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part).await
+                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part)
+                        .await
+                        .map(|reply| {
+                            let usage = (
+                                u64::from(reply.input_tokens),
+                                u64::from(reply.output_tokens),
+                            );
+                            (Delivered::Inference(reply), Some(usage))
+                        })
                 }
             };
-            tokio::time::timeout(remaining, fut)
-                .await
-                .map_err(|_| "已达到任务的 15 分钟执行上限。")?
+            tokio::time::timeout(remaining, fut).await.map_err(|_| {
+                if limited.is_some() {
+                    "预算暂停 · 本轮执行时限已到。"
+                } else {
+                    "已达到任务的 15 分钟执行上限。"
+                }
+            })?
         });
+        self.model_activity += 1;
         self.running = Some(Run {
             worker,
+            usage_id,
             partial,
             handle,
         });
@@ -285,7 +389,7 @@ impl Host {
         cmd: &Command,
         provider: &ModelProviderConfig,
     ) -> Environment {
-        model::resources(&self.dir, &mut self.model);
+        (self.probe_resources)(&self.dir, &mut self.model);
         let bytes = if cmd.operation() == Operation::DownloadModel {
             model::SIZE - model::partial_size(&self.dir)
         } else {
@@ -299,10 +403,10 @@ impl Host {
                 if provider.is_openai_ready() {
                     Ok(())
                 } else {
-                    Err("请先在「模型设置」中填写完整的接口地址与模型名称。".into())
+                    Err(model_hint::CONFIGURE.into())
                 }
             } else if self.model.stage() != InstallStage::Ready || self.installing.is_some() {
-                Err("请先在本机安装并验证模型。".into())
+                Err(model_hint::INSTALL.into())
             } else {
                 model::preflight(&self.model, 0)
             },
@@ -336,12 +440,25 @@ impl Host {
             conversations: true,
             account_link: false,
             host_inspection: true,
+            device_naming: true,
+            harness_management: true,
+            account_backup: true,
+            model_control: true,
+            scoped_tools: cfg!(target_os = "macos"),
+            device_attachments: true,
             task_tools: true,
             device_only: true,
         });
         view.hosts = Some(self.directory());
+        view.acp = Some(super::acp::description(
+            &self.model_provider,
+            &model,
+            self.installing.is_some(),
+        ));
         view.local_model = Some(model.clone());
         view.task_recipient = Some(self.task_recipient());
+        view.inference_queue = Some(self.workspace_queue_view(id)?);
+        view.inference_usage = self.harness.repository().inference_usage("")?;
         view.api_default = self.model_provider.is_openai();
         view.api_ready = self.model_provider.api_configured();
         if self.model_provider.is_openai() {
@@ -400,8 +517,51 @@ impl Host {
         })
     }
 
+    fn begin_install(
+        &mut self,
+        activity_id: String,
+        source: Option<String>,
+        grant: Option<tool_access::bookmark::Grant>,
+    ) {
+        self.model_activity += 1;
+        self.model.error.clear();
+        let offline = source.is_some();
+        let initial = if offline {
+            (InstallStage::Copying, 0)
+        } else {
+            (InstallStage::Downloading, model::partial_size(&self.dir))
+        };
+        let (output, progress) = watch::channel(initial);
+        let dir = self.dir.clone();
+        let handle = tokio::spawn(async move {
+            // Pin the descriptor and release external access before any
+            // verification or inference process can start. Errors drop it too.
+            let input = source
+                .map(|path| {
+                    let path = if grant.is_some() {
+                        tool_access::bookmark::selection_path(&path)
+                    } else {
+                        std::borrow::Cow::Borrowed(path.as_str())
+                    };
+                    model::open_import(std::path::Path::new(path.as_ref()), grant.is_some())
+                })
+                .transpose()?;
+            drop(grant);
+            model::install(&dir, input, |stage, n| {
+                output.send_replace((stage, n));
+            })
+            .await
+        });
+        self.installing = Some(Installation {
+            activity_id,
+            offline,
+            progress,
+            handle,
+        });
+    }
     async fn cancel_install(&mut self) {
         if let Some(job) = self.installing.take() {
+            self.model_activity += 1;
             job.handle.abort();
             let _ = job.handle.await;
             if job.offline {
@@ -415,6 +575,7 @@ impl Host {
 
     async fn cancel_run(&mut self) {
         if let Some(run) = self.running.take() {
+            self.model_activity += 1;
             run.handle.abort();
             let _ = run.handle.await;
             match run.worker {
@@ -424,7 +585,7 @@ impl Host {
                         store.finish_design(&job, failure);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
+                Worker::Incoming { job, ticket, .. } => {
                     let _ = self
                         .harness
                         .end_text(ticket, Err("已停止远端回复。".into()));
@@ -435,7 +596,7 @@ impl Host {
                     }
                     self.next_chat_check = Instant::now();
                 }
-                Worker::Isolated { id, ticket } => {
+                Worker::Isolated { id, ticket, .. } => {
                     let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
                     self.finish_isolated(&id, None);
                 }
@@ -502,6 +663,8 @@ impl Host {
             Ok(run) => self.launch_worker(
                 Worker::Isolated {
                     id: job.id,
+                    member_id: job.member_slot,
+                    name: job.member.name.clone(),
                     ticket: run.ticket,
                 },
                 run.call,
@@ -535,6 +698,7 @@ impl Host {
         self.provider_stamp = stamp;
         let next = ModelProviderConfig::load(&self.provider_path);
         if next != self.model_provider {
+            self.model_activity += 1;
             self.provider_revision = self.provider_revision.wrapping_add(1);
             self.model_provider = next;
         }
@@ -634,6 +798,8 @@ impl Host {
         }
 
         // Tear down A *before* opening B, including when B's setup fails.
+        self.clear_adapters();
+        self.tools = Default::default();
         self.supabase = None;
         self.account_user_key = None;
         self.bridge_sync.reset_account();
@@ -798,6 +964,7 @@ impl Host {
     }
 
     pub async fn shutdown(&mut self) -> Result<(), String> {
+        self.tools = Default::default();
         self.cancel_run().await;
         self.cancel_install().await;
         self.discovery = None;
@@ -810,6 +977,7 @@ impl Host {
 
     pub async fn tick(&mut self) -> Result<(), String> {
         self.refresh_account().await?;
+        self.reap_tools().await?;
         self.reload_provider_if_changed();
         let model_ready_for_links = self.effective_model_ready();
         if let Ok(links) = &mut self.links {
@@ -833,19 +1001,28 @@ impl Host {
             .is_some_and(|r| r.handle.is_finished())
         {
             let run = self.running.take().unwrap();
+            self.model_activity += 1;
             let result = run
                 .handle
                 .await
-                .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
+                .unwrap_or_else(|_| Err("推理进程意外退出。".into()))
+                .and_then(|(reply, usage)| {
+                    if let (Some(id), Some((input, output))) = (run.usage_id, usage) {
+                        self.harness
+                            .repository()
+                            .complete_usage(id, input, output)?;
+                    }
+                    Ok(reply)
+                });
             match run.worker {
                 Worker::Design { job, ticket } => {
-                    let result = self.harness.end_text(ticket, result);
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         store.finish_design(&job, result);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
-                    let result = self.harness.end_text(ticket, result);
+                Worker::Incoming { job, ticket, .. } => {
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
                             self.chats = Err(error);
@@ -854,7 +1031,7 @@ impl Host {
                     self.next_chat_check = Instant::now();
                 }
                 Worker::Conversation { job, ticket } => {
-                    let result = self.harness.end_text(ticket, result);
+                    let result = self.end_chat_delivery(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish(&job, result) {
                             self.chats = Err(error);
@@ -862,6 +1039,15 @@ impl Host {
                     }
                 }
                 Worker::Workspace(ticket, provider) => {
+                    let result = Delivered::native(result);
+                    if result
+                        .as_ref()
+                        .is_err_and(|e| e == "预算暂停 · 本轮执行时限已到。")
+                    {
+                        self.harness
+                            .repository()
+                            .pause_workspace_timeout(ticket.task_id())?;
+                    }
                     if let Some(inv) = self.harness.advance(ticket, result)? {
                         // A hot reload applies only to the next generation. An
                         // active grant must never cross provider boundaries.
@@ -874,8 +1060,11 @@ impl Host {
                         );
                     }
                 }
-                Worker::Isolated { id, ticket } => {
-                    let text = self.harness.end_text(ticket, result).ok();
+                Worker::Isolated { id, ticket, .. } => {
+                    let text = self
+                        .harness
+                        .end_text(ticket, Delivered::native(result))
+                        .ok();
                     self.finish_isolated(&id, text.as_deref());
                 }
             }
@@ -889,6 +1078,7 @@ impl Host {
             .is_some_and(|i| i.handle.is_finished())
         {
             let job = self.installing.take().unwrap();
+            self.model_activity += 1;
             let staged = self.dir.join(if job.offline {
                 model::IMPORT
             } else {
@@ -930,14 +1120,35 @@ impl Host {
             self.harness.repository(),
             self.bridge_sync.device_uuid.as_deref(),
         );
-        if let Err(reason) = self.process_mail() {
+        if let Err(reason) = self.process_mail().await {
             self.bridge_sync.last_error = reason;
         }
-        if let Err(reason) = self.pump_account_chat().await {
-            self.bridge_sync.last_error = reason;
+        // Each source keeps its own ordering. After admission, the next idle
+        // slot starts at the following source, even when new jobs keep arriving.
+        let first = self.next_work_source;
+        for offset in 0..4 {
+            let source = (first + offset) % 4;
+            let free = self.running.is_none() && self.installing.is_none();
+            match source {
+                0 => {
+                    self.pump_workspace_queue()?;
+                }
+                1 => {
+                    if free && !self.workspace_queue.is_empty() {
+                        self.next_chat_check = Instant::now();
+                    }
+                    if let Err(reason) = self.pump_account_chat().await {
+                        self.bridge_sync.last_error = reason;
+                    }
+                }
+                2 if free => self.pump_continuations(),
+                3 if free => self.schedule_isolated(),
+                _ => {}
+            }
+            if free && self.running.is_some() {
+                self.next_work_source = (source + 1) % 4;
+            }
         }
-        self.pump_continuations();
-        self.schedule_isolated();
         Ok(())
     }
 
@@ -961,6 +1172,10 @@ impl Host {
         if session.user_id != op.owner {
             return Err("会话所属账户已切换，请重新登录。".into());
         }
+        self.chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .resume_before_send(op)?;
         if op.action() == ConversationAction::SearchChat {
             let directory = self.group_directory()?;
             let view = self
@@ -981,6 +1196,18 @@ impl Host {
                 return Err("当前模型或参数范围已更改，请重新选择推理参数。".into());
             }
         }
+        if op.action() == ConversationAction::SendCitation && op.thread.starts_with("agent/") {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            let selection = op.citation.as_ref().ok_or("请先核对引用内容。")?;
+            let agent = self
+                .chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .private_agent(&op.owner, &op.thread)?;
+            if self.agent_recipient(&agent).binding != selection.recipient {
+                return Err("模型接收方已变更，请重新预览引用。".into());
+            }
+        }
         if let Some(selection) = &op.fact_selection {
             self.refresh_provider(file_stamp(&self.provider_path));
             let agent = self
@@ -988,7 +1215,7 @@ impl Host {
                 .as_ref()
                 .map_err(Clone::clone)?
                 .private_agent(&op.owner, &op.thread)?;
-            let shown = self.recipient_for(&self.chat_provider(&agent));
+            let shown = self.agent_recipient(&agent);
             if op.action() != ConversationAction::SendChat
                 || agent.revision != selection.agent_revision
                 || shown.binding != selection.recipient
@@ -1050,10 +1277,17 @@ impl Host {
             self.cancel_run().await;
         } else if !handled {
             let available = self.running.is_none() && self.installing.is_none();
-            let directory = if op.thread.starts_with("group/")
+            let directory = if matches!(
+                op.action(),
+                ConversationAction::SendCitation
+                    | ConversationAction::UpdateChatResume
+                    | ConversationAction::SaveDraft
+                    | ConversationAction::SendChat
+            ) || op.thread.starts_with("group/")
                 && matches!(
                     op.action(),
                     ConversationAction::SaveGroup
+                        | ConversationAction::SetGroupMemory
                         | ConversationAction::TransferGroup
                         | ConversationAction::SendChat
                         | ConversationAction::StartGoal
@@ -1087,13 +1321,21 @@ impl Host {
             }
         }
         let mut view = self.chats.as_ref().map_err(Clone::clone)?.view_for(op)?;
+        if op.action() != ConversationAction::SourceFact && op.goal_id.is_empty() {
+            view.chat_resume = Some(
+                self.chats
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .resume_view(&op.owner, &op.thread)?,
+            );
+        }
         if let Some(facts) = view.facts.as_mut() {
             let agent = view
                 .agents
                 .iter()
                 .find(|a| op.thread.strip_prefix("agent/") == Some(a.id.as_str()))
                 .ok_or("无法核对记忆所属的智能体。")?;
-            facts.recipient = Some(self.recipient_for(&self.chat_provider(agent)));
+            facts.recipient = Some(self.agent_recipient(agent));
         }
         if let Some(Run {
             worker: Worker::Conversation { job, .. },
@@ -1105,7 +1347,32 @@ impl Host {
                 view.partial = partial.borrow().clone();
             }
         }
+        let mounts = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .mounted_harnesses(&op.owner)?;
+        view.harness_count = 1 + mounts.len() as u32;
+        if !mounts.is_empty() {
+            let installed = super::connectors::installed();
+            view.available_harnesses = mounts
+                .into_iter()
+                .filter_map(|(id, enabled)| (enabled && installed.contains(&id)).then_some(id))
+                .collect();
+        }
         view.model_options = Some(self.model_provider.model_options());
+        view.supports_inference_queue = true;
+        view.group_queue = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .group_inference_queue(&op.owner)?;
+        if let Some(key) = &self.account_user_key {
+            view.inference_usage = self
+                .harness
+                .repository()
+                .inference_usage(&sync_scope(key))?;
+        }
         view.device_only = true;
         view.supports_search = true;
         view.supports_goal_review = true;
@@ -1132,6 +1399,63 @@ impl Host {
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
         self.refresh_account().await?;
         let cmd = request.command();
+        if let Some((op, digest)) = request.device_models()? {
+            return self.manage_models(op, &cmd.command_id, digest);
+        }
+        if let Some(op) = request.attachment()? {
+            return self.attachment_request(op, &cmd.command_id).await;
+        }
+        if let Some(op) = request.tool_access()? {
+            return self.tool_request(op, &cmd.command_id).await;
+        }
+        if let Some((op, digest)) = request.harness()? {
+            return self.manage_harnesses(op, &cmd.command_id, digest).await;
+        }
+        if let Some(op) = request.archive()? {
+            return self.account_backup(op).await;
+        }
+        if cmd.operation() == Operation::InferenceQueue || cmd.queue_control.is_some() {
+            return self.control_workspace_queue(request);
+        }
+        if cmd.execution_limits.is_some() {
+            return self.enqueue_workspace(request);
+        }
+        if !cmd.command_id.is_empty() && self.harness.repository().is_queued_id(&cmd.command_id)? {
+            return Err("该命令编号已用于执行队列。".into());
+        }
+        if cmd.task_id > 0 && cmd.operation().may_run_task() {
+            self.refresh_provider(file_stamp(&self.provider_path));
+            self.workspace_allowance(cmd.task_id, self.model_provider.is_openai(), false)?;
+        }
+
+        if let Some((op, digest)) = request.device_name()? {
+            let session = SessionFile::load(&self.account_path).map_err(|_| "请先登录。")?;
+            if self.stopping()
+                || session.user_id != op.owner
+                || self.account_user_key.as_ref() != Some(&session_key(&session))
+            {
+                return Err("账号或设备连接已变化，请刷新后重试。".into());
+            }
+            let directory = self
+                .supabase
+                .as_ref()
+                .ok_or("设备目录未连接。")?
+                .directory();
+            let result = self.chats.as_mut().map_err(|e| e.clone())?.device_name(
+                op,
+                &cmd.command_id,
+                digest,
+                &directory,
+            )?;
+            if op.action() != DeviceNameAction::CheckDeviceName {
+                self.next_chat_check = Instant::now();
+            }
+            return Ok(Reply {
+                version: PROTOCOL_VERSION,
+                device_name: Some(result),
+                ..Default::default()
+            });
+        }
         if let Some((op, digest)) = request.inspection()? {
             return self.inspect(op, &cmd.command_id, digest);
         }
@@ -1143,6 +1467,7 @@ impl Host {
         }
         self.check_task_recipient(cmd)?;
         let env = self.conditions(cmd);
+        let grant = models::import_grant(request)?;
         let Dispatch {
             selected: id,
             offset,
@@ -1165,29 +1490,7 @@ impl Host {
             Action::Install {
                 activity_id,
                 source,
-            } => {
-                self.model.error.clear();
-                let offline = source.is_some();
-                let initial = if offline {
-                    (InstallStage::Copying, 0)
-                } else {
-                    (InstallStage::Downloading, model::partial_size(&self.dir))
-                };
-                let (output, progress) = watch::channel(initial);
-                let dir = self.dir.clone();
-                let handle = tokio::spawn(async move {
-                    model::install(&dir, source.map(PathBuf::from), |stage, n| {
-                        output.send_replace((stage, n));
-                    })
-                    .await
-                });
-                self.installing = Some(Installation {
-                    activity_id,
-                    offline,
-                    progress,
-                    handle,
-                });
-            }
+            } => self.begin_install(activity_id, source, grant),
             Action::CancelInstall => self.cancel_install().await,
             Action::Stop => {
                 self.cancel_run().await;
@@ -1206,10 +1509,8 @@ impl Host {
             } else {
                 let view = self.snapshot(id, offset)?;
                 if cmd.operation() == Operation::RenameDevice {
-                    if let (Ok(links), Some(device)) = (&mut self.links, &view.device) {
-                        links.update_device(device);
-                        self.device = device.clone();
-                        self.refresh_catalog();
+                    if let Some(device) = &view.device {
+                        self.publish_device(device);
                     }
                 }
                 Some(view)

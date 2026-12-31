@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
@@ -58,22 +59,30 @@ Future<void> exerciseGoalReview(
     return view.groups.any((g) => g.id == 'evidence') ? view : null;
   });
 
-  final path =
+  final fixturePath =
       await control({
             'action': 'create-review-file',
             'contents': '$oldFile\n这份内容仅在文件授权后可进入模型上下文。',
           })
           as String;
+  // Darwin temp roots can be returned through /var -> /private/var. The
+  // Host's file selector rejects symlinked path components by design.
+  final path = await File(fixturePath).resolveSymbolicLinks();
   final countBeforePrepare =
       await control({'action': 'inferences', 'host': 'A'}) as int;
-  final prepared = await a.request(
-    ConversationCommand(
-      action: ConversationAction.PREPARE_GOAL,
-      thread: thread,
-      text: objective,
-      goalOptions: GoalOptions(ask: true, paths: [path]),
-    ),
-  );
+  late final ConversationView prepared;
+  try {
+    prepared = await a.request(
+      ConversationCommand(
+        action: ConversationAction.PREPARE_GOAL,
+        thread: thread,
+        text: objective,
+        goalOptions: GoalOptions(ask: true, paths: [path]),
+      ),
+    );
+  } on ChatFailure catch (error) {
+    throw StateError('PREPARE_GOAL failed: ${error.message}');
+  }
   final review = await _until<GoalReview>('goal review form', () async {
     final view = await a.read(thread);
     if (!view.hasReview() ||
@@ -319,6 +328,52 @@ Future<void> exerciseGoalReview(
         !contributionText.contains(hiddenChoice),
     'B received a path, hidden form option, or missed approved context',
   );
+  // A legacy guest still receives its assignment and Host-built model prompt.
+  // Its older local protocol omits the new contract in the replicated view.
+  final sameBuild = !Platform.environment.containsKey(
+    'ONAGENTS_TEST_PEER_HOST',
+  );
+  for (final view in [doneA, doneB]) {
+    final step = view.goal.steps[1];
+    final legacyGuest =
+        !sameBuild && identical(view, doneB) && !step.hasContract();
+    check(
+      step.assignment == '核对群里的关键事实并解释依据' &&
+          contributionText.contains('本步完成条件：列出事实及其依据') &&
+          (legacyGuest ||
+              (view.goal.steps.every(
+                    (s) => s.hasContract() && s.contract.completion.isNotEmpty,
+                  ) &&
+                  step.contract.completion == '列出事实及其依据' &&
+                  !step.contract.dependenciesOnly)),
+      'the dispatched step or the replicated plan lost its input range or completion condition',
+    );
+  }
+  check(
+    doneA.inferenceUsage.any(
+      (r) =>
+          r.task.contains(approvalId) &&
+          r.model == 'fixture-model' &&
+          r.external &&
+          r.calls == 2 &&
+          r.missingUsage == 0 &&
+          r.inputTokens.toInt() > 0 &&
+          r.outputTokens.toInt() > 0,
+    ),
+    'home did not meter the actual planning and synthesis calls',
+  );
+  if (sameBuild) {
+    check(
+      doneB.inferenceUsage.any(
+        (r) =>
+            r.task.startsWith('远端委派') &&
+            r.model == 'fixture-model' &&
+            r.missingUsage == 0 &&
+            r.calls == 1,
+      ),
+      'remote execution was not metered on the executing Host',
+    );
+  }
   check(!doneB.hasReview(), 'B received the local goal review');
 
   final countsBeforeReplay = <String, int>{
@@ -368,7 +423,230 @@ Future<void> exerciseGoalReview(
     await control({'action': 'inferences', 'host': 'A'}) == beforeRecall,
     'recall preview or discard ran inference',
   );
+  final beforeRevision =
+      await control({'action': 'inferences', 'host': 'A'}) as int;
+  final revision = ConversationCommand(
+    action: ConversationAction.REVISE_GOAL,
+    thread: thread,
+    goalId: approvalId,
+    goalVersion: 1,
+    text: '只调整段落顺序。',
+  );
+  final revisionId = a.newId();
+  await a.request(revision, id: revisionId);
+  await a.request(revision, id: revisionId);
+  Future<ConversationView> revised(ConversationClient client) =>
+      _until<ConversationView>(
+        'revision after one-time file approval',
+        () async {
+          final view = await client.read(thread, visibleThrough: 0);
+          return view.goal.id == approvalId &&
+                  view.goal.state == GoalState.GOAL_SUCCEEDED &&
+                  view.goal.editions.length == 2
+              ? view
+              : null;
+        },
+      );
+  final afterRevision = await Future.wait([revised(a), revised(b)]);
+  final revisionPrompt =
+      (await control({
+                'action': 'inference-at',
+                'host': 'A',
+                'request': beforeRevision + 1,
+              })
+              as List)
+          .join('\n');
+  check(
+    await control({'action': 'inferences', 'host': 'A'}) ==
+            beforeRevision + 1 &&
+        await control({'action': 'inferences', 'host': 'B'}) ==
+            countsBeforeReplay['B'] &&
+        afterRevision.every(
+          (view) =>
+              view.goal.editions.length == 2 &&
+              view.goal.editions.last.body == view.messages.last.text,
+        ) &&
+        !revisionPrompt.contains(fileSecret) &&
+        !revisionPrompt.contains(path),
+    'revision reused file approval, duplicated inference, or diverged across A/B',
+  );
   log(
-    'PASS  local goal review, one-time file approval, account isolation, and recall preview',
+    'PASS  local goal review, one-time file approval, file-free revision, account isolation, and recall preview',
+  );
+}
+
+/// Freezes a real home Host while its remote worker is offline. The two
+/// clients then read the same accepted plan using their own member aliases.
+Future<void> exerciseGoalReplan(
+  ConversationClient a,
+  ConversationClient b,
+  Future<dynamic> Function(Map<String, dynamic>) control,
+) async {
+  const thread = 'group/evidence';
+  const marker = 'OLD_GROUP_LINE_ONLY_BEFORE_REPLAN';
+  const completion = '交付两条带日期的结论';
+  await a.request(
+    ConversationCommand(
+      action: ConversationAction.SEND_CHAT,
+      thread: thread,
+      text: marker,
+    ),
+  );
+  await control({'action': 'offline', 'host': 'B'});
+  late final String id;
+  try {
+    final beforeStart =
+        await control({'action': 'inferences', 'host': 'A'}) as int;
+    final started = await a.request(
+      ConversationCommand(
+        action: ConversationAction.START_GOAL,
+        thread: thread,
+        text: '离线后重新规划本次交付',
+        executionLimits: InferenceRunLimits(
+          calls: 4,
+          seconds: 120,
+          externalUsdCents: 0,
+          urgent: true,
+        ),
+      ),
+    );
+    id = started.goal.id;
+    final held = await _until<ChatGoal>(
+      'unpriced API waits without charging',
+      () async {
+        final g = (await a.read(thread)).goal;
+        return g.id == id && g.paused ? g : null;
+      },
+    );
+    check(
+      held.error.contains('外部费用未知') &&
+          await control({'action': 'inferences', 'host': 'A'}) == beforeStart,
+      'money cap dispatched an unpriced API',
+    );
+    final budget = ConversationCommand(
+      action: ConversationAction.ADJUST_GOAL,
+      thread: thread,
+      goalId: id,
+      adjustment: GoalAdjustment(
+        generation: held.generation,
+        resume: true,
+        confirmCost: true,
+      ),
+    );
+    var deniedPrice = false;
+    try {
+      await a.request(budget);
+    } on ChatFailure {
+      deniedPrice = true;
+    }
+    check(deniedPrice, 'general fee consent replaced the monetary ceiling');
+    budget.adjustment
+      ..confirmLimits = true
+      ..executionLimits = InferenceRunLimits(
+        calls: 4,
+        seconds: 120,
+        urgent: true,
+      );
+    await a.request(budget);
+    final pending = await _until<ChatGoal>(
+      'queued remote contribution',
+      () async {
+        final goal = (await a.read(thread)).goal;
+        return goal.id == id && goal.steps[1].pendingSeq != 0 ? goal : null;
+      },
+    );
+    final paused = (await a.request(
+      ConversationCommand(
+        action: ConversationAction.ADJUST_GOAL,
+        thread: thread,
+        goalId: id,
+        adjustment: GoalAdjustment(generation: pending.generation),
+      ),
+    )).goal;
+    final before = await control({'action': 'inferences', 'host': 'A'}) as int;
+    final edit = ConversationCommand(
+      action: ConversationAction.ADJUST_GOAL,
+      thread: thread,
+      goalId: id,
+      adjustment: GoalAdjustment(
+        generation: paused.generation,
+        resume: true,
+        step: 2,
+        target: 'writer',
+        assignment: '补充日期',
+        contract: GoalStepContract(
+          dependenciesOnly: true,
+          completion: completion,
+        ),
+      ),
+    );
+    bool denied = false;
+    try {
+      await a.request(edit);
+    } on ChatFailure {
+      denied = true;
+    }
+    check(
+      denied &&
+          (await a.read(thread)).goal == paused &&
+          await control({'action': 'inferences', 'host': 'A'}) == before,
+      'an unconfirmed edit changed the plan or dispatched work',
+    );
+    edit.adjustment.confirmCost = true;
+    final commandId = a.newId();
+    await a.request(edit, id: commandId);
+    await a.request(edit, id: commandId);
+    final done = await _until<ChatGoal>(
+      'reassigned local completion',
+      () async {
+        final goal = (await a.read(thread)).goal;
+        return goal.id == id && goal.state == GoalState.GOAL_SUCCEEDED
+            ? goal
+            : null;
+      },
+    );
+    final prompt =
+        (await control({
+                  'action': 'inference-at',
+                  'host': 'A',
+                  'request': before + 1,
+                })
+                as List)
+            .join('\n');
+    check(
+      done.steps[0].attempts == 1 &&
+          done.steps[1].attempts == 2 &&
+          done.steps[2].attempts == 1 &&
+          done.steps[1].memberId == 'writer' &&
+          done.resumes == 2 &&
+          prompt.contains('本步完成条件：$completion') &&
+          prompt.contains('补充日期') &&
+          !prompt.contains(marker) &&
+          await control({'action': 'inferences', 'host': 'A'}) == before + 2,
+      'replan issued duplicate calls, widened the input scope or lost the edited condition',
+    );
+  } finally {
+    await control({'action': 'online', 'host': 'B'});
+  }
+  final remote = await _until<ChatGoal>(
+    'replayed plan on reconnected Host B',
+    () async {
+      final goal = (await b.read(thread)).goal;
+      return goal.id == id && goal.state == GoalState.GOAL_SUCCEEDED
+          ? goal
+          : null;
+    },
+  );
+  check(
+    remote.steps[1].memberId.startsWith('remote/') &&
+        remote.steps[1].assignment == '补充日期' &&
+        ((Platform.environment.containsKey('ONAGENTS_TEST_PEER_HOST') &&
+                !remote.steps[1].hasContract()) ||
+            (remote.steps[1].contract.dependenciesOnly &&
+                remote.steps[1].contract.completion == completion)),
+    'reconnected peer lost the accepted plan',
+  );
+  log(
+    'PASS  two desktop Hosts, enforced monetary ceiling, explicit unpriced budget, offline reservation, explicit replan approval, narrowed model input and durable remote step contract',
   );
 }

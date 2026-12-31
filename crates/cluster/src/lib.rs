@@ -15,6 +15,7 @@ use wire::{Entry, Profile, Roster};
 
 pub const PROTOCOL: u32 = 1;
 pub const MAX_HOSTS: usize = 16;
+const MAX_RETIREMENTS: usize = 64;
 pub const MAX_CERT: usize = 1024;
 pub const INVALID: &str = "空间身份或成员版本不匹配。";
 pub const FULL: &str = "当前空间最多关联 16 台设备。";
@@ -76,8 +77,26 @@ pub struct Book {
     pub trust_version: u32,
     pub paused: bool,
     pub endpoint: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    retired_managers: Vec<String>,
+    // A legacy participant may have cached the current version while its
+    // decoder ignored the designation. A known empty pin is an explicit choice.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_designation"
+    )]
+    recovery_manager_id: Option<String>,
+    // Local-only gate on future pairing. An empty pin closes that space.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    retired_spaces: BTreeMap<String, String>,
     bindings: BTreeMap<String, Binding>,
     cached: BTreeMap<String, LinkedHost>,
+}
+
+// Only an absent field denotes the legacy format. Reject a present null.
+fn read_designation<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 impl Book {
@@ -89,6 +108,9 @@ impl Book {
             trust_version: 0,
             paused: false,
             endpoint: String::new(),
+            retired_managers: Vec::new(),
+            recovery_manager_id: None,
+            retired_spaces: BTreeMap::new(),
             bindings: BTreeMap::new(),
             cached: BTreeMap::new(),
         }
@@ -104,8 +126,109 @@ impl Book {
         }
     }
 
+    /// Local retirement is durable across subsequent spaces. Never advertise
+    /// this history in a peer roster or silently evict an older certificate.
+    pub fn retired(&self, id: &str) -> bool {
+        self.retired_managers.iter().any(|pin| pin == id)
+    }
+
+    pub fn latest_retired_manager(&self) -> &str {
+        self.retired_managers.last().map_or("", String::as_str)
+    }
+
+    pub fn requires_manual_pairing(&self) -> bool {
+        !self.retired_managers.is_empty()
+    }
+
+    pub fn disconnected(&self) -> Self {
+        Self {
+            retired_managers: self.retired_managers.clone(),
+            retired_spaces: self.retired_spaces.clone(),
+            ..Self::standalone(self.local_id.clone())
+        }
+    }
+
+    pub fn retire_manager(&self, id: &str) -> Result<Self, String> {
+        if !hex(id, 64)
+            || id == self.local_id
+            || self.retired(id)
+            || self.retired_managers.len() >= MAX_RETIREMENTS
+            || self.role() == HostRole::Participant && id != self.manager_id
+            || self.role() == HostRole::Manager && self.cached().next().is_some()
+        {
+            return Err(INVALID.into());
+        }
+        let mut next = self.disconnected();
+        next.retired_managers.push(id.to_owned());
+        if self.role() == HostRole::Participant {
+            next.retired_spaces
+                .insert(self.space_id.clone(), self.recovery_manager_id().to_owned());
+        }
+        Ok(next)
+    }
+
+    /// Admission still requires normal invitation and binding checks.
+    /// Neither a matching space number nor the retired pin grants authority.
+    pub fn accepts_manager(&self, space: &str, id: &str) -> bool {
+        valid_space(space)
+            && hex(id, 64)
+            && !self.retired(id)
+            && self.retired_spaces.get(space).is_none_or(|pin| pin == id)
+    }
+
+    pub fn recovery_manager_id(&self) -> &str {
+        self.recovery_manager_id.as_deref().unwrap_or_default()
+    }
+
+    pub fn set_recovery_manager(&mut self, id: &str) -> Result<(), String> {
+        if self.role() != HostRole::Manager
+            || self.paused
+            || !self.recovery_manager_id().is_empty()
+            || id == self.local_id
+            || self.retired(id)
+            || !self.contains(id)
+            || !self.binding(id).is_some_and(|b| b.valid() && b.id() == id)
+        {
+            return Err(INVALID.into());
+        }
+        self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
+        self.recovery_manager_id = Some(id.to_owned());
+        Ok(())
+    }
+
+    pub fn clear_recovery_manager(&mut self, id: &str) -> Result<(), String> {
+        if self.role() != HostRole::Manager || id.is_empty() || self.recovery_manager_id() != id {
+            return Err(INVALID.into());
+        }
+        self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
+        self.recovery_manager_id = None;
+        Ok(())
+    }
+
+    /// A local owner may confirm only the explicit designation last received
+    /// from the pinned manager. Offline peers may still have older rosters.
+    pub fn recover_management(&self, lost: &str) -> Result<Self, String> {
+        if self.role() != HostRole::Participant
+            || !self.paused
+            || self.recovery_manager_id() != self.local_id
+            || self.manager_id != lost
+        {
+            return Err(INVALID.into());
+        }
+        self.validate(&self.local_id)?;
+        let mut next = self.retire_manager(lost)?;
+        next.space_id.clone_from(&self.space_id);
+        next.manager_id.clone_from(&self.local_id);
+        next.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
+        next.paused = true;
+        Ok(next)
+    }
+
     pub fn create(&mut self, space: String) -> Result<(), String> {
-        if self.role() != HostRole::Standalone || !valid_space(&space) {
+        if self.role() != HostRole::Standalone
+            || !valid_space(&space)
+            || self.retired_spaces.contains_key(&space)
+        {
             return Err(INVALID.into());
         }
         self.space_id = space;
@@ -135,6 +258,7 @@ impl Book {
         if self.role() != HostRole::Manager
             || self.paused
             || self.local_id == id
+            || self.retired(&id)
             || self.contains(&id)
             || !binding.valid()
             || !valid_profile(info)
@@ -155,6 +279,9 @@ impl Book {
             return Err(INVALID.into());
         }
         self.trust_version = self.trust_version.checked_add(1).ok_or(INVALID)?;
+        if self.recovery_manager_id() == id {
+            self.recovery_manager_id = None;
+        }
         self.bindings.remove(id);
         self.cached.remove(id);
         Ok(())
@@ -207,6 +334,7 @@ impl Book {
         Roster {
             manager_id: self.manager_id.clone(),
             trust_version: self.trust_version,
+            recovery_manager_id: self.recovery_manager_id().to_owned(),
             entries,
             ..Default::default()
         }
@@ -225,7 +353,7 @@ impl Book {
         let fresh = self.role() == HostRole::Standalone;
         if !manager.valid()
             || self.paused
-            || !valid_space(space)
+            || !self.accepts_manager(space, &owner)
             || owner == self.local_id
             || endpoint.is_empty()
             || endpoint.len() > 64
@@ -251,6 +379,7 @@ impl Book {
                 .filter(|p| valid_profile(p))
                 .ok_or(INVALID)?;
             if !hex(id, 64)
+                || self.retired(id)
                 || !seen.insert(id.as_str())
                 || (!entry.online && (id == &owner || id == &self.local_id))
             {
@@ -263,13 +392,22 @@ impl Book {
         }
         if !seen.contains(owner.as_str())
             || !seen.contains(self.local_id.as_str())
-            || (self.trust_version == roster.trust_version && self.cached.keys().ne(cache.keys()))
+            || (!roster.recovery_manager_id.is_empty()
+                && (roster.recovery_manager_id == owner
+                    || !seen.contains(roster.recovery_manager_id.as_str())))
+            || (self.trust_version == roster.trust_version
+                && (self.cached.keys().ne(cache.keys())
+                    || self
+                        .recovery_manager_id
+                        .as_ref()
+                        .is_some_and(|pin| pin != &roster.recovery_manager_id)))
         {
             return Err(INVALID.into());
         }
         self.space_id = space.to_owned();
         self.manager_id.clone_from(&owner);
         self.trust_version = roster.trust_version;
+        self.recovery_manager_id = Some(roster.recovery_manager_id.clone());
         self.endpoint = endpoint.to_owned();
         self.bindings.insert(owner, manager.clone());
         self.cached = cache;
@@ -279,6 +417,21 @@ impl Book {
     pub fn validate(&self, local: &str) -> Result<(), String> {
         if self.local_id != local
             || !hex(local, 64)
+            || self.retired_managers.len() > MAX_RETIREMENTS
+            || self.retired_spaces.len() > self.retired_managers.len()
+            || self
+                .retired_spaces
+                .iter()
+                .any(|(space, pin)| !valid_space(space) || !pin.is_empty() && !hex(pin, 64))
+            || !self.recovery_manager_id().is_empty()
+                && (self.recovery_manager_id() == self.manager_id
+                    || self.recovery_manager_id() != local
+                        && !self.contains(self.recovery_manager_id()))
+            || self.retired_managers.iter().collect::<BTreeSet<_>>().len()
+                != self.retired_managers.len()
+            || self.retired_managers.iter().any(|id| {
+                !hex(id, 64) || id == local || self.contains(id) || id == &self.manager_id
+            })
             || self.cached.len() >= MAX_HOSTS
             || self.cached.contains_key(local)
             || self.cached.iter().any(|(id, p)| {
@@ -300,13 +453,13 @@ impl Book {
             return Err(INVALID.into());
         }
         if self.role() == HostRole::Standalone {
-            return if self == &Self::standalone(local.to_owned()) {
+            return if self == &self.disconnected() {
                 Ok(())
             } else {
                 Err(INVALID.into())
             };
         }
-        if !valid_space(&self.space_id) || self.trust_version == 0 {
+        if !self.accepts_manager(&self.space_id, &self.manager_id) || self.trust_version == 0 {
             return Err(INVALID.into());
         }
         match self.role() {

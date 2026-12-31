@@ -97,6 +97,13 @@ export function createHttpHandler(options: HttpOptions): (req: Request) => Promi
         if (!verified) {
           return jsonResponse(403, { ok: false, code: 'GITHUB_REQUIRED', message: 'GitHub OAuth session required' });
         }
+        const active = await fetchImpl(`${baseUrl}/rest/v1/rpc/onagents_github_session`, {
+          method: 'POST', redirect: 'error', body: '{}',
+          headers: { apikey: options.serviceKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!active.ok) return jsonResponse(503, { ok: false, code: 'AUTH_UNAVAILABLE', message: 'could not confirm session status' });
+        if (await active.json() !== true) return jsonResponse(403, { ok: false, code: 'SESSION_RETIRED', message: 'session retired by account owner' });
         userId = verified;
       } catch {
         return jsonResponse(503, { ok: false, code: 'AUTH_UNAVAILABLE', message: 'could not reach Supabase Auth to verify token' });

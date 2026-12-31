@@ -118,6 +118,7 @@ struct Offer {
 
 struct Joining {
     owner: Binding,
+    retired_manager_id: String,
     space: String,
     endpoint: String,
     // Authenticated NAT-punched peer address. When set, Claim and Presence
@@ -371,6 +372,10 @@ impl Links {
             .map(|report| report.profile.clone())
     }
 
+    pub(crate) fn requires_manual_pairing(&self) -> bool {
+        self.book.requires_manual_pairing()
+    }
+
     pub fn view(&self) -> HostDirectory {
         let ip = |endpoint: Option<&str>| {
             endpoint
@@ -399,6 +404,11 @@ impl Links {
                 self.notice.clone()
             },
             supports_link_retry: true,
+            supports_manager_retirement: true,
+            supports_manager_recovery: true,
+            recovery_manager_id: self.book.recovery_manager_id().into(),
+            requires_manual_pairing: self.book.requires_manual_pairing(),
+            retired_manager_id: self.book.latest_retired_manager().into(),
             link_issue: if self.book.paused || self.notice.is_empty() || self.retirement.is_some() {
                 HostLinkIssue::NoLinkIssue
             } else {
@@ -662,6 +672,12 @@ impl Links {
             Some(ticket) => Action::Claim(Claim {
                 ticket: ticket.clone(),
                 certificate: self.key.cert.clone(),
+                retired_manager_id: self
+                    .joining
+                    .as_ref()
+                    .ok_or(INVALID)?
+                    .retired_manager_id
+                    .clone(),
             }),
             None => {
                 let listen_port = if !self.participating() {
@@ -864,8 +880,10 @@ impl Links {
             return false;
         };
         if Instant::now() >= offer.deadline
+            || claim.retired_manager_id != offer.invitation.retired_manager_id
             || claim.ticket.len() != 32
             || claim.ticket != offer.invitation.ticket
+            || self.book.retired(&fingerprint(&claim.certificate))
             || self.key.cert == claim.certificate
             || self.book.contains(&fingerprint(&claim.certificate))
             || !tls::valid_cert(&claim.certificate)

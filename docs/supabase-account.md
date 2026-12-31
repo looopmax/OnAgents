@@ -1,6 +1,6 @@
 # GitHub 账号、加密实时转发与桌面直连
 
-从 `0.6.0+26` 起，任务、私聊、群协作和接续请求只由用户的设备保管。设备之间同时在线才传递。Supabase 提供登录、设备目录、配对信令和临时转发。新客户端不再读写服务器任务队列或信封表，也不会认领旧版云端任务。
+从 `0.6.0+26` 起，任务、私聊、群协作和接续请求只由用户的设备保管。设备之间同时在线才传递。同账号设备目录和日常会话直接可用；任务数据同步仍由双方单独授权，默认关闭。Supabase 提供登录、设备目录、配对信令和临时转发。新客户端不再读写服务器任务队列或信封表，也不会认领旧版云端任务。
 
 ## 1. 角色分工与架构边界
 
@@ -34,9 +34,10 @@
    - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
    - `supabase/migrations/20261229000800_device_activity.sql` 在设备表增加状态与心跳对应时间。原有身份和撤销策略继续生效。见[设备状态的判断规则](devices.md#如何判断远端状态)。
    - `supabase/migrations/20261229000900_task_copy_control.sql` 增加[任务副本核对与清除](#核对和清除云端任务副本)。安装时不清理数据。
+   - `supabase/migrations/20261231001100_archive_recovery.sql` 单独提供[加密档案与设备撤销](release.md#桌面加密备份与设备遗失恢复)。本次只在隔离库验证。常规发布脚本只处理至 `0009`，启用档案前还需核对 `0011` 和协调器版本。它不依赖候选 `0010`。
    - 新建项目按顺序执行迁移。已有 OnAgents 云项目的早期历史包含拆分版本，先对照[结构核对和发布流程](../apps/coordinator/README.md#云端部署)，避免重写迁移记录。
    - 2026-12-30 已部署至 `0009`。生产库共 12 条记录，含早期拆分迁移。协调器 v4 的源码指纹前 12 位为 `fa28af94df06`，详见[服务端验收](release.md#账号与服务)。
-3. 共 14 张表开启 RLS。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
+3. `0009` 的 14 张业务表开启 RLS。`0011` 另有 3 张独立的私有表，分别记录档案访问、退役身份和注册来源。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
    - `profiles`：公开用户资料（`id` 引用 `auth.users` 并级联删除），通过触发器随新用户注册自动建行，解决 `auth.users` 不能通过 PostgREST 查询的问题。
    - `devices`：设备目录（`id` uuid 主键、`cert_sha256`、`endpoints`、`space_id`、`last_seen_at`、`revoked_at`），`unique(user_id, cert_sha256)` 支撑心跳幂等 upsert。
    - `agents`：Agent 归属表，通过 `device_id uuid` 外键直接关联 `public.devices(id)`，`on delete cascade`（删除设备自动清理名下 Agent），`unique(device_id, agent_key)` 支撑 upsert；RLS 同时校验该 `device_id` 属于当前账号。
@@ -50,12 +51,16 @@ OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<�
 
 在 Auth 的 URL Configuration 增加下面两个精确地址，保留原返回地址和 Site URL。
 
-- 桌面使用 `http://127.0.0.1:53682/auth/callback`，仅在登录期间监听当前设备的 IPv4 回环接口。
+- macOS、其他桌面和 iOS 使用 `http://127.0.0.1:53682/auth/callback`，仅在登录期间监听当前设备的 IPv4 回环接口。iOS 使用系统 Safari 授权页，无需集成 GitHub SDK。完成 [Supabase 的 GitHub 授权](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)并通过 PKCE 校验后，应用自动关闭授权页，凭据写入本机 Keychain。中途退出应用后需要重新发起登录。
 - Android 从 +17 起默认用 `dev.looopmax.onagents://auth/callback`。系统把响应交给单例 Activity，再由客户端登录模块核对请求。应用被回收后，仍可用设备加密存储中的待处理请求恢复有效回调。
 
 登录页无配置项。授权等待上限为五分钟，取消或超时后重新发起。客户端自动接收回调并用 PKCE 校验值兑换会话。独立开发项目没有登记应用地址时，可在构建时加 `--dart-define=onagents_android_loopback=true`。这种模式下只能在本次授权的应用进程内完成登录。详见[授权与重试](workspace.md#授权与重试)。
 
 2026-12-30 在项目 `ayfuibribjgawvkhyxpj` 保留旧白名单，补齐两条精确地址，关闭 Email，保留 GitHub。公开配置和管理配置复核一致，两条拒绝授权测试均返回预期地址。真实账号首次授权、再次登录及双端会话恢复需单独验收。
+
+iPhone 17 模拟器使用内置配置运行普通 `lib/main.dart` 构建。XCUITest 两次打开 GitHub 为 OnAgents 提供的登录表单，关闭后均回到应用，最后重新绑定回环端口成功。现场没有输入账号或提交授权。成功换码、旧回调、钥匙串和退出续期由[回环身份服务联测](mobile.md#模拟器与-macos-联测)覆盖。同一台 Mac 上的桌面和所有 iOS 模拟器共享回环端口，需要顺序发起登录。
+
+![iPhone 上真实 GitHub 页面要求登录后继续访问 OnAgents](screenshots/ios-iphone-github.png)
 
 确认已有账号能通过 GitHub 登录，再关闭 Email 提供商。保留项目的全局注册开关，以便首次通过 GitHub 建立账号。关闭 Email 不会自动撤销历史会话。旧版未标注提供商的会话文件不能恢复，需在每台设备用 GitHub 重新登录。
 
@@ -69,7 +74,7 @@ python3 tool/supabase_login.py --check
 
 可另行运行 `python3 tool/configure_github_auth.py --verify-returns` 检查云项目当前实际使用的返回地址。它会通过公开 Auth 接口分别发起两次 PKCE 请求，并模拟拒绝授权，检测服务端是否把未登记的地址替换为站点首页。检查不读取管理凭据，不跟随重定向到 GitHub 或本机，不创建登录会话。通过这项检查仍需用真实账号单独验证同意授权后的登录。
 
-桌面开发包从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段。构建参数优先，移动端须在打包时提供。仅使用 Publishable Key，不要加入后台凭据。
+客户端默认使用内置的 OnAgents 项目地址与 Publishable Key。构建参数优先。桌面端可从 `$XDG_CONFIG_HOME/onagents/supabase.json` 或 `~/.config/onagents/supabase.json` 读取以下两个公开字段来覆盖默认值。配置文件缺失时使用内置值，配置无效时停止登录。仅使用 Publishable Key，不要加入后台凭据。
 
 ```json
 {

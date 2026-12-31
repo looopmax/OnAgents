@@ -56,7 +56,7 @@ pub fn design_call(task: &Task) -> Result<Call, String> {
 /// The design pass sees only the objective and the local member profile.
 pub fn design(member: &crate::wire::Member, goal: &str) -> Call {
     let system = format!(
-        "你是{}。{}\n现在只生成简短的中文交互表单，帮助用户补充完成任务所需的信息。不要交付成果。只问用户可以决定的偏好。若用户已经指明要问的问题，严格只问这些。你没有读取附件，不能编造日期、时间、地点等事实或列为选项。通常询问一到三项。single 单选，multiple 多选，text 短输入，paragraph 多行，toggle 只能用于是非题，note 说明。风格、语气等偏好使用 single。选项只放在 options 中，各给 2 至 4 个互不重复的可选值。actions 用于提交整份表格。禁止索要凭证、权限、文件路径或执行操作。只返回 JSON。",
+        "你是{}。{}\n现在只生成简短的中文交互表单，帮助用户补充完成任务所需的信息。不要交付成果。只问用户可以决定的偏好。若用户已经指明要问的问题，严格只问这些。你没有读取附件，不能编造日期、时间、地点等事实或列为选项。通常询问一到三项。single 单选，multiple 多选，text 短输入，paragraph 多行，toggle 只能用于是非题，note 说明。风格、语气等偏好使用 single。选项只放在 options 中，各给 2 至 4 个互不重复的可选值。方案可写成「名称｜简短说明」。actions 用于提交整份表格。禁止索要凭证、权限、文件路径或执行操作。只返回 JSON。",
         member.name, member.instructions
     );
     let user = format!("用户目标：{goal}\n只列出需要用户决定的偏好，每个问题对应一个字段。按钮文案用中文。格式参考：fields:[{{\"kind\":\"single\",\"label\":\"问题一\",\"options\":[\"甲\",\"乙\"],\"required\":true}},{{\"kind\":\"text\",\"label\":\"问题二\",\"required\":false}}],actions:[\"确认偏好\"]。根据目标自行决定每个字段的类型和内容，避免使用示例文字。");

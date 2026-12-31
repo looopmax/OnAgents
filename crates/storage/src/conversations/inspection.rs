@@ -30,6 +30,10 @@ enum Status {
         local_supported: bool,
         local_ready: bool,
         work: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        acp_v1: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        acp_v2: Option<bool>,
     },
 }
 
@@ -41,7 +45,42 @@ fn valid_model(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '·'))
 }
 
-fn report(value: HostReport) -> Status {
+// An old reader rejects extra fields. Negotiate via the opaque request
+// token it already echoes, without changing the local receipt or grant.
+const ACP_PREFIX: &str = "acp1-";
+// Keep the v1 prefix so the first generation of ACP-aware peers can still
+// answer with v1. Only readers advertising both versions accept acp_v2.
+const ACP_BOTH: &str = "acp1-v2-";
+
+fn wire_request(id: &str) -> String {
+    if id.len() + ACP_BOTH.len() <= 64 {
+        format!("{ACP_BOTH}{id}")
+    } else if id.len() + ACP_PREFIX.len() <= 64 {
+        format!("{ACP_PREFIX}{id}")
+    } else {
+        id.to_owned()
+    }
+}
+
+fn valid_version(version: &str) -> bool {
+    let mut parts = version.split('.');
+    (0..3).all(|_| {
+        parts.next().is_some_and(|part| {
+            (1..=5).contains(&part.len())
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.bytes().all(|b| b.is_ascii_digit())
+        })
+    }) && parts.next().is_none()
+}
+
+fn report(value: HostReport, request: &str) -> Status {
+    let service = value.acp.filter(|a| {
+        request.starts_with(ACP_PREFIX) && a.protocol_version == 1 && valid_version(&a.version)
+    });
+    let both = request.starts_with(ACP_BOTH)
+        && service
+            .as_ref()
+            .is_some_and(|a| a.supported_protocol_versions == [1, 2]);
     Status::Report {
         model: if valid_model(&value.default_model) {
             value.default_model
@@ -53,6 +92,8 @@ fn report(value: HostReport) -> Status {
         local_supported: value.local_supported,
         local_ready: value.local_ready,
         work: value.work,
+        acp_v1: service.map(|a| a.version),
+        acp_v2: both.then_some(true),
     }
 }
 
@@ -283,7 +324,7 @@ impl ConversationStore {
                     },
                     REQUEST_TTL,
                 )?;
-                route.send(&tx, id, Status::Inspect {})?;
+                route.send(&tx, &wire_request(id), Status::Inspect {})?;
             }
             _ => return Err(INVALID.into()),
         }
@@ -339,11 +380,15 @@ impl ConversationStore {
             route.send(
                 &tx,
                 &frame.request,
-                value.map(report).unwrap_or(Status::Denied {}),
+                value
+                    .map(|v| report(v, &frame.request))
+                    .unwrap_or(Status::Denied {}),
             )?;
         } else {
             let current = route.sample(&tx)?;
-            if current.state() != InspectionPending || current.request_id != frame.request {
+            if current.state() != InspectionPending
+                || wire_request(&current.request_id) != frame.request
+            {
                 return Ok(());
             }
             let response = match frame.op {
@@ -355,7 +400,15 @@ impl ConversationStore {
                     local_supported,
                     local_ready,
                     work,
+                    acp_v1,
+                    acp_v2,
                 } if valid_model(&model)
+                    && acp_v1.as_deref().is_none_or(|v| {
+                        frame.request.starts_with(ACP_PREFIX) && valid_version(v)
+                    })
+                    && acp_v2.is_none_or(|enabled| {
+                        enabled && frame.request.starts_with(ACP_BOTH) && acp_v1.is_some()
+                    })
                     && HostWork::try_from(work).is_ok()
                     && (!local_ready || local_supported) =>
                 {
@@ -366,6 +419,18 @@ impl ConversationStore {
                         local_supported,
                         local_ready,
                         work,
+                        acp: acp_v1.map(|version| {
+                            let ready = if api_default {
+                                api_configured
+                            } else {
+                                local_ready
+                            };
+                            if acp_v2 == Some(true) {
+                                AcpService::text_v1_v2(&version, ready)
+                            } else {
+                                AcpService::text_v1(&version, ready)
+                            }
+                        }),
                     })
                 }
                 _ => return Ok(()),
@@ -374,7 +439,7 @@ impl ConversationStore {
                 &tx,
                 InspectionResult {
                     device_id: from.into(),
-                    request_id: frame.request,
+                    request_id: current.request_id,
                     state: if response.is_some() {
                         InspectionReady
                     } else {

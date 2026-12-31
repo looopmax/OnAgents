@@ -18,10 +18,9 @@ impl Host {
             return Ok(GroupDirectory::default());
         };
         let roster = sync.directory();
-        if !roster.ready {
-            return Ok(GroupDirectory::default());
-        }
         let mut directory = GroupDirectory::from_roster(&roster);
+        let mut local_model = self.model.clone();
+        model::resources(&self.dir, &mut local_model);
         for a in self
             .chats
             .as_ref()
@@ -29,7 +28,36 @@ impl Host {
             .view(owner, "", 0)?
             .agents
         {
-            if !a.account_visible() {
+            let provider = self.chat_provider(&a);
+            let options = provider.model_options();
+            let identity = (if provider.is_openai() {
+                options.api
+            } else {
+                options.local
+            })
+            .and_then(|m| m.initial)
+            .map(|t| t.model_id)
+            .unwrap_or_default();
+            let native = a.harness_id.is_empty();
+            let identity = if native {
+                identity
+            } else {
+                format!("acp/{}", a.harness_id)
+            };
+            directory
+                .model_bindings
+                .insert(a.id.clone(), format!("{}:{}", a.revision, identity));
+            if native
+                && !provider.is_openai()
+                && local_model.engine
+                && local_model.memory_mib < local_model.required_memory_mib
+            {
+                directory.memory_waiting.insert(a.id.clone());
+            }
+            if native && !provider.is_openai() {
+                directory.free_local_agents.insert(a.id.clone());
+            }
+            if !roster.ready || !a.account_visible() {
                 continue;
             }
             if let (Some(id), Some(member)) = (sync.local_profile_id(&chat_key(&a.id)), a.member) {
@@ -49,14 +77,19 @@ impl Host {
 
     pub(super) fn launch_workbench_chat(&mut self, job: ChatJob) -> Result<(), String> {
         let provider = self.chat_provider(&job.agent);
-        let env = self.provider_conditions(&Command::default(), &provider);
+        let env = self.chat_conditions(&job.owner, &job.agent, &provider);
         let activity = format!("chat-{}", job.sequence);
+        let direct = if job.agent.harness_id.is_empty() {
+            job.history.as_slice()
+        } else {
+            &[]
+        };
         let history = if job.thread.starts_with("group/") {
             ChatHistory::Group(&job.history)
         } else if !job.facts.is_empty() {
-            ChatHistory::DirectWithFacts(&job.history, &job.facts)
+            ChatHistory::DirectWithFacts(direct, &job.facts)
         } else {
-            ChatHistory::Direct(&job.history)
+            ChatHistory::Direct(direct)
         };
         match self
             .harness
@@ -122,6 +155,79 @@ impl Host {
         let body = &msg.body;
         // Resolve local recipients against this Host, even if the sender has
         // not yet observed a directory withdrawal.
+        if msg.kind == onagents_storage::ATTACHMENT_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            self.prune_attachments();
+            self.chats
+                .as_ref()
+                .map_err(Clone::clone)?
+                .receive_attachment(owner, &roster, &from.id, body, true)?;
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
+        if msg.kind == onagents_storage::HARNESS_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            let ctx = self.harness_context();
+            let stopped = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_harnesses(owner, &roster, &from.id, body, Some(&ctx))?;
+            if let Some(id) = stopped {
+                super::super::connectors::stop(&id, owner);
+            }
+            self.refresh_catalog();
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
+        if msg.kind == onagents_storage::RESUME_KIND {
+            if SessionFile::load(&self.account_path)
+                .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                let dir = self.group_directory()?;
+                self.chats
+                    .as_mut()
+                    .map_err(|e| e.clone())?
+                    .receive_resume(owner, &dir, &from.id, body)?;
+                self.next_chat_check = Instant::now();
+            }
+            return Ok(());
+        }
+        if msg.kind == onagents_storage::DEVICE_NAME_KIND {
+            if self.stopping()
+                || !SessionFile::load(&self.account_path)
+                    .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
+            {
+                return Ok(());
+            }
+            let changed = self
+                .chats
+                .as_mut()
+                .map_err(|e| e.clone())?
+                .receive_device_name(
+                    owner,
+                    &roster,
+                    &from.id,
+                    body,
+                    self.harness.repository(),
+                    self.discovery.is_none(),
+                )?;
+            if let Some(device) = changed {
+                self.publish_device(&device);
+            }
+            self.next_chat_check = Instant::now();
+            return Ok(());
+        }
         if msg.kind == onagents_storage::INSPECTION_KIND {
             if !SessionFile::load(&self.account_path)
                 .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)))
@@ -207,6 +313,7 @@ impl Host {
             return Ok(());
         }
         self.next_chat_check = now + Duration::from_millis(750);
+        self.prune_attachments();
         if let Some(Worker::Incoming { job, .. }) = self.running.as_ref().map(|r| &r.worker) {
             let active = self
                 .account_user_key
@@ -225,7 +332,11 @@ impl Host {
             }
         }
         let directory = self.group_directory()?;
-        if let (Some((_, owner)), Ok(store)) = (&self.account_user_key, &mut self.chats) {
+        self.abort_stopped_chat().await?;
+        let (Some((_, owner)), Ok(store)) = (&self.account_user_key, &mut self.chats) else {
+            return Ok(());
+        };
+        let Some(sync) = &self.supabase else {
             if let Some(job) = store.poll_goals(
                 owner,
                 &directory,
@@ -233,29 +344,26 @@ impl Host {
             )? {
                 return self.launch_workbench_chat(job);
             }
-        }
-        self.abort_stopped_chat().await?;
-        let (Some((_, owner)), Some(sync), Ok(store)) =
-            (&self.account_user_key, &self.supabase, &mut self.chats)
-        else {
             return Ok(());
         };
         let roster = sync.directory();
-        if roster.ready {
-            if let Some(job) = store.poll_groups(
-                owner,
-                &directory,
-                self.running.is_none() && self.installing.is_none(),
-            )? {
-                return self.launch_workbench_chat(job);
-            }
-        }
         let time = clock_seconds() as u32;
-        let outgoing = store.deliveries(owner, time)?;
+        let resume_bound = roster.ready
+            && SessionFile::load(&self.account_path)
+                .is_ok_and(|s| self.account_user_key.as_ref() == Some(&session_key(&s)));
+        if resume_bound {
+            store.poll_resume(owner, &directory, time)?;
+        }
+        let mut outgoing = store.deliveries(owner, time)?;
+        if resume_bound {
+            outgoing.extend(store.attachment_deliveries(owner, &roster));
+        }
         if roster.ready && self.bridge_sync.connected() {
             let links = self.links.as_ref().map_err(Clone::clone)?;
             for item in outgoing {
-                if onagents_storage::account_message(&item.kind) {
+                if onagents_storage::account_message(&item.kind)
+                    && (item.kind != onagents_storage::RESUME_KIND || resume_bound)
+                {
                     self.bridge_sync.deliver(links, owner, &roster, &item)?;
                 }
             }
@@ -273,36 +381,57 @@ impl Host {
                 }
             }
         }
-        if !roster.ready || self.running.is_some() || self.installing.is_some() {
-            return Ok(());
+        let first = self.next_account_source;
+        for offset in 0..3 {
+            let source = (first + offset) % 3;
+            let free = self.running.is_none() && self.installing.is_none();
+            let job = match source {
+                0 => store.poll_goals(owner, &directory, free)?,
+                1 if roster.ready => store.poll_groups(owner, &directory, free)?,
+                2 if roster.ready && free => {
+                    if let Some(job) = store.claim_incoming(owner)? {
+                        self.next_account_source = 0;
+                        let agent = if !job.interrupted
+                            && roster.devices.iter().any(|d| d.id == job.peer)
+                        {
+                            let book = store.view(owner, "", 0)?;
+                            sync.local_profile_key(&job.agent_id).and_then(|key| {
+                                book.agents
+                                    .into_iter()
+                                    .find(|a| a.account_visible() && chat_key(&a.id) == key)
+                            })
+                        } else {
+                            None
+                        };
+                        return match agent {
+                            Some(agent) => self.launch_incoming(job, agent),
+                            None => store.finish_incoming(&job, None),
+                        };
+                    }
+                    None
+                }
+                _ => None,
+            };
+            if let Some(job) = job {
+                self.next_account_source = (source + 1) % 3;
+                return self.launch_workbench_chat(job);
+            }
         }
-        let Some(job) = store.claim_incoming(owner)? else {
-            return Ok(());
-        };
-        let agent = if !job.interrupted && roster.devices.iter().any(|d| d.id == job.peer) {
-            let book = store.view(owner, "", 0)?;
-            sync.local_profile_key(&job.agent_id).and_then(|key| {
-                book.agents
-                    .into_iter()
-                    .find(|a| a.account_visible() && chat_key(&a.id) == key)
-            })
-        } else {
-            None
-        };
-        let Some(agent) = agent else {
-            return store.finish_incoming(&job, None);
-        };
-        self.launch_incoming(job, agent)
+        Ok(())
     }
 
     fn launch_incoming(&mut self, job: IncomingChat, agent: ChatAgent) -> Result<(), String> {
         let provider = self.chat_provider(&agent);
-        let env = self.provider_conditions(&Command::default(), &provider);
+        let env = self.chat_conditions(&job.owner, &agent, &provider);
         let activity = format!("inbox-{}", job.request);
         let history = if job.group.is_some() {
             ChatHistory::Group(&job.history)
         } else {
-            ChatHistory::Direct(&job.history)
+            ChatHistory::Direct(if agent.harness_id.is_empty() {
+                &job.history
+            } else {
+                &[]
+            })
         };
         match self
             .harness
@@ -310,6 +439,14 @@ impl Host {
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Incoming {
+                    harness_id: agent.harness_id.clone(),
+                    revision: agent.revision,
+                    member_id: agent.id.clone(),
+                    name: agent
+                        .member
+                        .as_ref()
+                        .map(|m| m.name.clone())
+                        .unwrap_or_default(),
                     job: Box::new(job),
                     ticket: run.ticket,
                 },

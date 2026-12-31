@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'private_store.dart';
+
 /// Model provider configuration shared between the Settings UI and local Host.
 /// JSON keys match apps/host/src/desktop/provider.rs (model-provider.json).
 class ModelProviderSettings {
@@ -25,12 +27,14 @@ class ModelProviderSettings {
   Map<String, dynamic> toJson() => {
     'mode': mode,
     'base_url': baseUrl,
-    'api_key': apiKey,
     'model': model,
     'temperature': temperature,
     'max_tokens': maxTokens,
     'timeout_secs': timeoutSecs,
   };
+
+  // Only private persistence and the authenticated model request need this.
+  Map<String, dynamic> _forStorage() => {...toJson(), 'api_key': apiKey};
 
   factory ModelProviderSettings.fromJson(Map<String, dynamic> j) =>
       ModelProviderSettings(
@@ -67,11 +71,22 @@ String? _resolveDir(String? dataDirOverride) {
 Future<ModelProviderSettings> loadModelProviderSettings({
   String? dataDirOverride,
 }) async {
+  if (Platform.isIOS && dataDirOverride == null) return ModelProviderSettings();
   final dir = _resolveDir(dataDirOverride);
   if (dir == null) return ModelProviderSettings();
   final file = File('$dir/model-provider.json');
+  if (!await file.exists()) return ModelProviderSettings();
+  if (Platform.isMacOS && dataDirOverride == null) {
+    try {
+      final value = await privateStore('read_provider');
+      return value == null
+          ? ModelProviderSettings()
+          : ModelProviderSettings.fromJson(value);
+    } catch (_) {
+      throw const PrivateStoreUnavailable();
+    }
+  }
   try {
-    if (!await file.exists()) return ModelProviderSettings();
     final decoded = jsonDecode(await file.readAsString());
     if (decoded is Map) {
       return ModelProviderSettings.fromJson(Map<String, dynamic>.from(decoded));
@@ -84,6 +99,7 @@ Future<String?> saveModelProviderSettings(
   ModelProviderSettings s, {
   String? dataDirOverride,
 }) async {
+  if (Platform.isIOS && dataDirOverride == null) return '此设备不提供模型接口设置。';
   if (s.mode != 'openai' && s.mode != 'local_gguf') return '无效的模型模式';
   if (s.mode == 'openai') {
     if (s.baseUrl.trim().isEmpty ||
@@ -107,6 +123,14 @@ Future<String?> saveModelProviderSettings(
   if (s.timeoutSecs < 5 || s.timeoutSecs > 900) return '超时秒数需在 5 到 900 之间';
   if (s.temperature < 0 || s.temperature > 2) return 'temperature 需在 0 到 2 之间';
 
+  if (Platform.isMacOS && dataDirOverride == null) {
+    try {
+      await privateStore('save_provider', s._forStorage());
+      return null;
+    } catch (_) {
+      return const PrivateStoreUnavailable().toString();
+    }
+  }
   final host = File(
     '${File(Platform.resolvedExecutable).parent.path}/onagents-host',
   );
@@ -131,7 +155,7 @@ Future<String?> saveModelProviderSettings(
       if ((await Process.run('/bin/chmod', ['600', tmp.path])).exitCode != 0) {
         return '无法保护本机模型密钥。';
       }
-      await tmp.writeAsString(jsonEncode(s.toJson()), flush: true);
+      await tmp.writeAsString(jsonEncode(s._forStorage()), flush: true);
       await tmp.rename(target.path);
     } finally {
       await stage.delete(recursive: true);
@@ -139,6 +163,22 @@ Future<String?> saveModelProviderSettings(
     return null;
   } catch (_) {
     return '无法写入模型设置，请检查本机存储权限。';
+  }
+}
+
+Future<String?> removeModelProviderSettings({String? dataDirOverride}) async {
+  try {
+    if (Platform.isMacOS && dataDirOverride == null) {
+      await privateStore('remove_provider');
+    } else {
+      final dir = _resolveDir(dataDirOverride);
+      if (dir == null) return '无法确定本机配置目录。';
+      final file = File('$dir/model-provider.json');
+      if (await file.exists()) await file.delete();
+    }
+    return null;
+  } catch (_) {
+    return '无法移除接口，请检查钥匙串和存储权限。';
   }
 }
 

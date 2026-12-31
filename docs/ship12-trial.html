@@ -1,0 +1,1139 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>OnAgents 协作方式试用</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #192b3b;
+        --muted: #526677;
+        --paper: #f3f6f7;
+        --sheet: #fff;
+        --line: #cbd7dd;
+        --blue: #175b77;
+        --blue-soft: #dcecf1;
+        --gold: #885716;
+        --green: #176b57;
+        --focus: #ef9e2e;
+        font: 16px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      a {
+        color: var(--blue);
+      }
+
+      .skip {
+        position: absolute;
+        z-index: 5;
+        top: 8px;
+        left: -9999px;
+        padding: 0.65rem 1rem;
+        background: #fff;
+      }
+
+      .skip:focus {
+        left: 8px;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 3px;
+      }
+
+      header {
+        color: #fff;
+        background: #153d52;
+        border-bottom: 5px solid #d99b38;
+      }
+
+      .mast {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 20px;
+        max-width: 1000px;
+        margin: auto;
+        padding: 22px 24px 20px;
+      }
+
+      .mast h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 4vw, 2.2rem);
+        line-height: 1.13;
+        letter-spacing: -0.03em;
+      }
+
+      .mast p {
+        max-width: 42rem;
+        margin: 0.55rem 0 0;
+        color: #d6e6eb;
+      }
+
+      .mark {
+        display: grid;
+        flex: none;
+        width: 64px;
+        height: 64px;
+        place-items: center;
+        border: 1px solid #a8c4cd;
+        border-radius: 50%;
+        color: #e9bb63;
+        font-size: 1.3rem;
+        font-weight: 700;
+        letter-spacing: -0.08em;
+      }
+
+      main {
+        max-width: 1000px;
+        margin: auto;
+        padding: 26px 24px 56px;
+      }
+
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.7fr);
+        align-items: start;
+        gap: 20px;
+      }
+
+      .intro h2,
+      .panel h2 {
+        margin: 0 0 0.55rem;
+        font-size: 1.25rem;
+      }
+
+      .intro p {
+        margin: 0.35rem 0;
+      }
+
+      .note {
+        padding: 12px 15px;
+        border-left: 4px solid var(--gold);
+        color: #493914;
+        background: #fff8e9;
+      }
+
+      .note strong {
+        display: block;
+        margin-bottom: 3px;
+      }
+
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        margin: 22px 0 18px;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .flow div {
+        padding: 12px 14px 12px 0;
+      }
+
+      .flow div + div {
+        padding-left: 15px;
+        border-left: 1px solid var(--line);
+      }
+
+      .flow b {
+        display: block;
+        font-size: 0.9rem;
+      }
+
+      .flow span {
+        color: var(--muted);
+        font-size: 0.87rem;
+      }
+
+      .panel {
+        margin: 18px 0;
+        padding: 20px 22px;
+        border: 1px solid var(--line);
+        background: var(--sheet);
+      }
+
+      .panel h2 {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+
+      .privacy {
+        max-width: 65ch;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .primary,
+      .secondary,
+      .quiet {
+        padding: 10px 15px;
+        border: 1px solid var(--blue);
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      .primary {
+        color: #fff;
+        background: var(--blue);
+      }
+
+      .secondary {
+        color: var(--blue);
+        background: #fff;
+      }
+
+      .quiet {
+        border-color: var(--line);
+        color: var(--muted);
+        background: transparent;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .tiny {
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .statusline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 2px;
+        color: #124d66;
+        background: var(--blue-soft);
+        font-size: 0.82rem;
+        font-weight: 700;
+      }
+
+      .clock,
+      .count {
+        color: var(--blue);
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+      }
+
+      .case-title {
+        margin: 0 0 6px;
+        font-size: 1.25rem;
+      }
+
+      .scenario {
+        max-width: 75ch;
+        margin: 0 0 14px;
+        font-size: 1.08rem;
+      }
+
+      .facts {
+        margin: 14px 0;
+        padding: 12px 15px;
+        border-left: 3px solid var(--blue);
+        background: #f1f7f8;
+      }
+
+      .facts h3 {
+        margin: 0 0 5px;
+        font-size: 0.95rem;
+      }
+
+      .facts p {
+        margin: 3px 0;
+      }
+
+      .mode-instructions {
+        margin: 14px 0;
+        padding: 10px 13px;
+        color: #294756;
+        background: #edf3f5;
+      }
+
+      .handoff-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 13px 0 18px;
+      }
+
+      .count {
+        min-width: 2ch;
+        font-size: 1.4rem;
+      }
+
+      fieldset {
+        min-width: 0;
+        margin: 0;
+        padding: 14px 0 13px;
+        border: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      legend {
+        max-width: 100%;
+        padding: 0 9px 0 0;
+        font-weight: 700;
+      }
+
+      .choices {
+        display: grid;
+        gap: 8px;
+      }
+
+      .choice {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        cursor: pointer;
+        line-height: 1.4;
+      }
+
+      .choice:has(input:checked) {
+        border-color: var(--blue);
+        background: #edf6f8;
+      }
+
+      .choice input {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        margin-top: 4px;
+        accent-color: var(--blue);
+      }
+
+      .process-steps {
+        margin: 15px 0 4px;
+        padding: 14px 14px 10px;
+        border: 1px solid #b7d4c9;
+        background: #f0f8f5;
+      }
+
+      .process-steps legend {
+        padding: 0 8px;
+        color: #155b49;
+      }
+
+      .process-steps .choice:has(input:checked) {
+        border-color: var(--green);
+        background: #e4f2ed;
+      }
+
+      .process-steps input {
+        accent-color: var(--green);
+      }
+
+      .mistakes {
+        margin: 12px 0;
+        padding: 12px 14px;
+        border: 1px solid #e9d7aa;
+        background: #fff8e9;
+      }
+
+      .mistakes h3 {
+        margin: 0;
+        font-size: 0.95rem;
+      }
+
+      .result-card {
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 3px solid var(--blue);
+      }
+
+      .result-card h3 {
+        margin: 0 0 8px;
+      }
+
+      .barline {
+        display: grid;
+        grid-template-columns: 105px 1fr 66px;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 0;
+      }
+
+      .bartrack {
+        position: relative;
+        height: 20px;
+        background: #e4eaed;
+      }
+
+      .barfill {
+        height: 100%;
+        min-width: 0;
+        background: var(--blue);
+      }
+
+      .barfill.process {
+        background: var(--green);
+      }
+
+      .bartext {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+      }
+
+      .score-caption {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .definition {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 15px;
+      }
+
+      .definition section {
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+      }
+
+      .definition h3 {
+        margin: 0 0 4px;
+        font-size: 0.9rem;
+      }
+
+      .definition p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.87rem;
+      }
+
+      .export-box {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+
+      .foot {
+        margin-top: 20px;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+
+      @media (max-width: 650px) {
+        .mast {
+          padding: 18px 16px;
+        }
+
+        .mark {
+          width: 48px;
+          height: 48px;
+        }
+
+        main {
+          padding: 18px 14px 40px;
+        }
+
+        .intro,
+        .flow,
+        .definition {
+          grid-template-columns: 1fr;
+        }
+
+        .flow div {
+          padding: 9px 0;
+        }
+
+        .flow div + div {
+          padding: 9px 0;
+          border-top: 1px solid var(--line);
+          border-left: 0;
+        }
+
+        .panel {
+          padding: 16px 14px;
+        }
+
+        .barline {
+          grid-template-columns: 83px 1fr 54px;
+          gap: 7px;
+        }
+
+        .statusline {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到试用内容</a>
+    <header>
+      <div class="mast">
+        <div>
+          <h1>单会话与组群协作试用</h1>
+          <p>请在 OnAgents 里完成两次采购决策，再回到这里记录结果。</p>
+        </div>
+        <div class="mark" aria-hidden="true">OA</div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="intro" aria-labelledby="about-title">
+        <div>
+          <h2 id="about-title">如何参加</h2>
+          <p>
+            你会收到两道题，顺序随机。一题用单会话完成，另一题请组群分工、汇总并验收。
+          </p>
+          <p>
+            本页在本地记录用时、选项、你勾选的步骤和手动登记的转交及撤回次数。数据不会上传。
+          </p>
+        </div>
+        <aside class="note">
+          <strong>两题完成后一起查看结果</strong>
+          每题提交前请核对选择。需要离开时可暂停计时，请保持本页打开。
+        </aside>
+      </section>
+      <div class="flow" aria-label="试用流程">
+        <div><b>开始前</b><span>阅读说明并确认自愿参与</span></div>
+        <div><b>两种方式</b><span>按页面顺序各做一题，记录转交</span></div>
+        <div><b>结束后</b><span>查看对照图并导出匿名汇总</span></div>
+      </div>
+      <section class="panel" id="welcome">
+        <h2>参与说明</h2>
+        <p class="privacy">
+          参与自愿，无需填写姓名或账号。刷新或关闭页面会清除本次记录。你可以在结束时导出匿名结果，文件中不含身份标识或自由文本。
+        </p>
+        <p class="privacy">
+          开始前请先打开 OnAgents。计时包含你在应用内操作的时间。
+        </p>
+        <div class="actions">
+          <button class="primary" id="start" type="button">我已阅读，开始试用</button>
+          <span class="tiny">点按后随机分题，试用表可离线使用。</span>
+        </div>
+      </section>
+      <section class="panel hidden" id="trial" aria-labelledby="task-heading">
+        <div class="statusline">
+          <div><span class="pill" id="condition"></span> <span class="tiny" id="position"></span></div>
+          <div class="clock" id="clock" role="timer" aria-live="off">00:00</div>
+        </div>
+        <h2 class="case-title" id="task-heading" tabindex="-1"></h2>
+        <p class="scenario" id="scenario"></p>
+        <div class="facts" id="facts"></div>
+        <div class="mode-instructions" id="mode-instructions"></div>
+        <div class="handoff-row">
+          <span>你认为的人工转交次数</span>
+          <strong class="count" id="handoff-count" aria-live="polite">0</strong>
+          <button class="secondary" id="handoff" type="button">记录一次转交</button>
+          <button class="quiet" id="undo-handoff" type="button" disabled>撤回误点</button>
+        </div>
+        <p class="tiny">
+          每次把任务、结论或草稿交给另一位协作者继续处理，请记录一次。自动派发、系统通知和自行改写不计。误点后可撤回，撤回次数单独记录。
+        </p>
+        <form id="answer-form">
+          <fieldset class="process-steps" id="process-steps"></fieldset>
+          <p class="tiny">请勾选你在 OnAgents 中实际做过的步骤，未勾选的步骤按未完成计算。</p>
+          <div id="answer-fields"></div>
+          <div class="mistakes">
+            <h3>事实错误怎么计</h3>
+            <p class="tiny">
+              每题按推荐结论、两组证据和下一步行动分别评分，共 4 分。漏答计入未完成。把数量、交期、预算或证书状态说反才算事实错误，推荐错误单独扣分。
+            </p>
+          </div>
+          <div class="actions">
+            <button class="primary" type="submit" id="submit-answer">提交本题</button>
+            <button class="quiet" id="pause" type="button">暂停计时</button>
+            <span class="tiny" id="pause-state" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+      <section class="panel hidden" id="results" tabindex="-1" aria-labelledby="results-title">
+        <h2 id="results-title">两种方式的对照结果</h2>
+        <p class="privacy">
+          每题满分 4 分，漏答计 0 分。流程完成率根据你勾选的步骤另行计算。
+          题目都已提交才显示结果，未完成的题仍保留在图中。
+        </p>
+        <div id="workflow-summary"></div>
+        <div id="chart" aria-label="两种方式的题目正确率与实际流程完成率对比"></div>
+        <div class="definition">
+          <section>
+            <h3>一次人工转交</h3>
+            <p>你亲手交给另一位协作者继续处理的次数，自动派发不计。</p>
+          </section>
+          <section>
+            <h3>完成 / 未完成</h3>
+            <p>在结论、证据和下一步三个区域各选至少一项才算答完。</p>
+          </section>
+          <section>
+            <h3>事实错误</h3>
+            <p>把题目写出的数量、时间、预算或证书状态说反才算事实错误。</p>
+          </section>
+        </div>
+        <div class="export-box">
+          <h3>导出匿名汇总</h3>
+          <p class="tiny">
+            只包含方式、题目编号、耗时、4 点得分、作答状态、事实错误数、流程完成状态与步骤、转交次数、撤回误点数和顺序。
+            没有身份字段、自由文本或答案说明。
+          </p>
+          <div class="actions">
+            <button class="primary" id="export" type="button">下载匿名 JSON</button>
+            <button class="secondary" id="copy-export" type="button">复制匿名 JSON</button>
+            <span id="export-state" class="tiny" aria-live="polite"></span>
+          </div>
+        </div>
+        <p class="foot">
+          导出文件留在你的设备，由试用组织者另行汇总。请勿加入可识别个人的信息。
+          小样本只用于发现问题，不代表总体结论。
+        </p>
+      </section>
+    </main>
+    <script>
+      (() => {
+        "use strict";
+
+        const tasks = {
+          A: {
+            title: "供应单 A · 第 4 天前备齐 38 份",
+            scenario:
+              "团队要在第 4 天前拿到至少 38 份合格物料。预算上限为 23,000 元。请选出可执行方案，并指出决定性的事实。",
+            facts: [
+              ["甲方案", "36 份，3 天送达，18,000 元，合格证缺失。"],
+              ["乙方案", "42 份，5 天送达，21,000 元，合格证有效。"],
+              ["丙方案", "40 份，4 天送达，22,000 元，合格证有效。"],
+            ],
+            fields: [
+              {
+                id: "decision",
+                legend: "你会如何处理？",
+                type: "radio",
+                items: [
+                  ["buy-c", "选择丙方案"],
+                  ["buy-a", "选择甲方案"],
+                  ["buy-b", "选择乙方案"],
+                  ["hold", "暂不下单，继续询价"],
+                ],
+              },
+              {
+                id: "facts",
+                legend: "哪些事实支持你的结论？可多选。",
+                type: "checkbox",
+                items: [
+                  ["capacity-c", "丙方案有 40 份，达到 38 份需求"],
+                  ["time-c", "丙方案 4 天送达，不晚于期限"],
+                  ["cert-c", "丙方案合格证有效"],
+                  ["capacity-a", "甲方案只有 36 份，少于需求"],
+                  ["time-b", "乙方案 5 天送达，超过期限"],
+                  ["false-capacity-c", "丙方案只有 36 份，不能满足需求"],
+                  ["false-time-c", "丙方案要 5 天才能送达"],
+                ],
+              },
+              {
+                id: "action",
+                legend: "当前证据足够时，下一步应当怎样？",
+                type: "radio",
+                items: [
+                  ["place-c", "按丙方案条件下单并核验到货"],
+                  ["place-b", "按乙方案下单"],
+                  ["wait", "什么也不记录，直接结束"],
+                ],
+              },
+            ],
+            key: {
+              decision: "buy-c",
+              factGroups: [["capacity-c"], ["time-c", "cert-c"]],
+              falseFacts: ["false-capacity-c", "false-time-c"],
+              action: "place-c",
+            },
+          },
+          B: {
+            title: "供应单 B · 第 6 天前准备 52 份",
+            scenario:
+              "团队要在第 6 天前准备至少 52 份物料，预算上限为 28,000 元，且必须持有有效安全证书。请选出唯一满足全部条件的方案，并指出决定性事实。",
+            facts: [
+              ["北方案", "55 份，5 天送达，30,000 元，安全证书有效。"],
+              ["东方案", "50 份，4 天送达，24,000 元，安全证书有效。"],
+              ["西方案", "54 份，6 天送达，27,000 元，安全证书有效。"],
+            ],
+            fields: [
+              {
+                id: "decision",
+                legend: "你会如何处理？",
+                type: "radio",
+                items: [
+                  ["buy-w", "选择西方案"],
+                  ["buy-n", "选择北方案"],
+                  ["buy-e", "选择东方案"],
+                  ["hold", "暂不下单，继续询价"],
+                ],
+              },
+              {
+                id: "facts",
+                legend: "哪些事实支持你的结论？可多选。",
+                type: "checkbox",
+                items: [
+                  ["capacity-w", "西方案有 54 份，达到 52 份需求"],
+                  ["time-w", "西方案 6 天送达，不晚于期限"],
+                  ["cert-w", "西方案安全证书有效"],
+                  ["over-n", "北方案超过预算 2,000 元"],
+                  ["short-e", "东方案少 2 份"],
+                  ["false-budget-n", "北方案在 28,000 元预算内"],
+                  ["false-capacity-e", "东方案有 52 份，达到需求"],
+                ],
+              },
+              {
+                id: "action",
+                legend: "当前证据足够时，下一步应当怎样？",
+                type: "radio",
+                items: [
+                  ["place-w", "按西方案条件下单并核验到货"],
+                  ["place-n", "按北方案下单"],
+                  ["wait", "什么也不记录，直接结束"],
+                ],
+              },
+            ],
+            key: {
+              decision: "buy-w",
+              factGroups: [["capacity-w"], ["time-w", "cert-w"]],
+              falseFacts: ["false-budget-n", "false-capacity-e"],
+              action: "place-w",
+            },
+          },
+        };
+
+        const processSteps = {
+          single: [
+            { id: "single-session", text: "我在 OnAgents 中实际建立或使用了单独会话。" },
+            { id: "single-accepted", text: "我在会话中形成结论，并由我检查和验收。" },
+          ],
+          group: [
+            { id: "group-created", text: "我在 OnAgents 中实际创建了组群。" },
+            { id: "group-delegated", text: "我把具体工作实际分给不同成员处理。" },
+            { id: "group-accepted", text: "我检查了合并结果，并完成验收。" },
+          ],
+        };
+
+        const $ = (selector) => document.querySelector(selector);
+        const welcome = $("#welcome");
+        const trial = $("#trial");
+        const results = $("#results");
+        const records = [];
+        let sequence = [];
+        let index = 0;
+        let startedAt = 0;
+        let elapsedBeforePause = 0;
+        let tick = null;
+        let paused = false;
+        let current = null;
+        let handoffs = 0;
+        let undoClicks = 0;
+
+        function shuffle(items) {
+          const copy = [...items];
+          for (let i = copy.length - 1; i > 0; i -= 1) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [copy[i], copy[j]] = [copy[j], copy[i]];
+          }
+          return copy;
+        }
+
+        function elapsed() {
+          return elapsedBeforePause + (paused ? 0 : Math.floor((Date.now() - startedAt) / 1000));
+        }
+
+        function formatTime(seconds) {
+          const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+          const remainder = String(seconds % 60).padStart(2, "0");
+          return `${minutes}:${remainder}`;
+        }
+
+        function renderClock() {
+          $("#clock").textContent = formatTime(elapsed());
+        }
+
+        function begin() {
+          const conditions = shuffle(["single", "group"]);
+          const taskOrder = shuffle(["A", "B"]);
+          sequence = conditions.map((condition, position) => ({
+            condition,
+            task: taskOrder[position],
+          }));
+          welcome.classList.add("hidden");
+          trial.classList.remove("hidden");
+          index = 0;
+          showTask();
+        }
+
+        function appendFacts(task) {
+          const container = $("#facts");
+          const heading = document.createElement("h3");
+          heading.textContent = "题面资料";
+          container.replaceChildren(heading);
+          for (const [name, description] of task.facts) {
+            const row = document.createElement("p");
+            row.textContent = `${name} · ${description}`;
+            container.append(row);
+          }
+        }
+
+        function createAnswerFields(task) {
+          const container = $("#answer-fields");
+          container.replaceChildren();
+          for (const field of task.fields) {
+            const fieldset = document.createElement("fieldset");
+            const legend = document.createElement("legend");
+            legend.textContent = field.legend;
+            fieldset.append(legend);
+
+            const choices = document.createElement("div");
+            choices.className = "choices";
+            for (const [value, text] of field.items) {
+              const label = document.createElement("label");
+              label.className = "choice";
+              const input = document.createElement("input");
+              input.type = field.type;
+              input.name = field.id;
+              input.value = value;
+              const description = document.createElement("span");
+              description.textContent = text;
+              label.append(input, description);
+              choices.append(label);
+            }
+            fieldset.append(choices);
+            container.append(fieldset);
+          }
+        }
+
+        function createProcessSteps(condition) {
+          const fieldset = $("#process-steps");
+          const legend = document.createElement("legend");
+          legend.textContent = "这次实际操作过哪些步骤？（可跳过）";
+          fieldset.replaceChildren(legend);
+
+          const choices = document.createElement("div");
+          choices.className = "choices";
+          choices.setAttribute("aria-label", "OnAgents 实际操作步骤自报");
+          for (const step of processSteps[condition]) {
+            const label = document.createElement("label");
+            label.className = "choice";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.name = "process-step";
+            input.value = step.id;
+            const description = document.createElement("span");
+            description.textContent = step.text;
+            label.append(input, description);
+            choices.append(label);
+          }
+          fieldset.append(choices);
+        }
+
+        function showTask() {
+          current = sequence[index];
+          const task = tasks[current.task];
+          handoffs = 0;
+          undoClicks = 0;
+          elapsedBeforePause = 0;
+          paused = false;
+          startedAt = Date.now();
+
+          $("#condition").textContent = current.condition === "single" ? "单会话" : "组群协作";
+          $("#position").textContent = `第 ${index + 1} / 2 题`;
+          $("#task-heading").textContent = task.title;
+          $("#scenario").textContent = task.scenario;
+          appendFacts(task);
+          createProcessSteps(current.condition);
+          createAnswerFields(task);
+
+          $("#mode-instructions").textContent =
+            current.condition === "single"
+              ? "在 OnAgents 的单会话中自行分析并形成结果。完成后回来选择结构化结论。"
+              : "在 OnAgents 中建一个小组，请不同成员分头核对数量、交期、预算和证书。汇总后由你验收，再回来记录结论。请按实际发生登记人工转交。";
+          $("#handoff-count").textContent = "0";
+          $("#undo-handoff").disabled = true;
+          $("#pause-state").textContent = "";
+          $("#pause").textContent = "暂停计时";
+          $("#clock").textContent = "00:00";
+          clearInterval(tick);
+          tick = setInterval(renderClock, 250);
+          $("#task-heading").focus();
+        }
+
+        function selected(name) {
+          return [...document.querySelectorAll(`[name="${name}"]:checked`)].map((item) => item.value);
+        }
+
+        function scoreTask(taskId) {
+          const key = tasks[taskId].key;
+          const decision = selected("decision")[0];
+          const evidence = selected("facts");
+          const action = selected("action")[0];
+          let points = 0;
+          let factErrors = 0;
+
+          if (decision === key.decision) points += 1;
+          if (action === key.action) points += 1;
+          for (const group of key.factGroups) {
+            if (group.every((item) => evidence.includes(item))) points += 1;
+          }
+          for (const item of evidence) {
+            if (key.falseFacts.includes(item)) factErrors += 1;
+          }
+
+          return {
+            points,
+            factErrors,
+            answerComplete: Boolean(decision && action && evidence.length > 0),
+          };
+        }
+
+        function recordCurrentTask() {
+          const score = scoreTask(current.task);
+          const requiredSteps = processSteps[current.condition];
+          const checkedSteps = selected("process-step");
+          const completedSteps = requiredSteps
+            .filter((step) => checkedSteps.includes(step.id))
+            .map((step) => step.id);
+          const workflowComplete = completedSteps.length === requiredSteps.length;
+
+          records.push({
+            condition: current.condition,
+            task: current.task,
+            seconds: elapsed(),
+            points: score.points,
+            factErrors: score.factErrors,
+            answerComplete: score.answerComplete,
+            workflowSelfReportedComplete: workflowComplete,
+            completedSteps,
+            requiredStepCount: requiredSteps.length,
+            manualHandoffs: handoffs,
+            accidentalUndoClicks: undoClicks,
+            order: index + 1,
+          });
+        }
+
+        function addBar(card, label, numerator, denominator, process = false) {
+          const row = document.createElement("div");
+          row.className = "barline";
+          const name = document.createElement("span");
+          name.textContent = label;
+          const track = document.createElement("div");
+          track.className = "bartrack";
+          track.setAttribute("aria-hidden", "true");
+          const fill = document.createElement("div");
+          fill.className = process ? "barfill process" : "barfill";
+          fill.style.width = `${(numerator / denominator) * 100}%`;
+          track.append(fill);
+          const value = document.createElement("span");
+          value.className = "bartext";
+          value.textContent = process
+            ? `${numerator}/${denominator} · ${Math.round((numerator / denominator) * 100)}%`
+            : `${numerator}/${denominator}`;
+          row.append(name, track, value);
+          card.append(row);
+        }
+
+        function showResults() {
+          results.classList.remove("hidden");
+          const chart = $("#chart");
+          chart.replaceChildren();
+          const fullWorkflows = records.filter(
+            (record) => record.workflowSelfReportedComplete,
+          ).length;
+          const fullWorkflowPercent = Math.round((fullWorkflows / 2) * 100);
+          $("#workflow-summary").textContent =
+            `根据你的勾选，完整流程已完成 ${fullWorkflows} / 2（${fullWorkflowPercent}%）。` +
+            "下图列出两种方式各自完成的步骤。";
+
+          for (const condition of ["single", "group"]) {
+            const record = records.find((item) => item.condition === condition);
+            const denominator = record.requiredStepCount;
+            const processNumerator = record.completedSteps.length;
+            const name = condition === "single" ? "单会话" : "组群协作";
+            const card = document.createElement("section");
+            card.className = "result-card";
+            const heading = document.createElement("h3");
+            heading.textContent = name;
+            card.append(heading);
+            addBar(card, "题目正确率", record.points, 4);
+            addBar(card, "操作自报完成率", processNumerator, denominator, true);
+
+            const caption = document.createElement("p");
+            caption.className = "score-caption";
+            const answerState = record.answerComplete ? "作答完整" : "作答未完成";
+            const workflowState = record.workflowSelfReportedComplete ? "流程完整" : "流程未完成";
+            const completedStepNames = processSteps[condition]
+              .filter((step) => record.completedSteps.includes(step.id))
+              .map((step) => step.text.replace(/^我\s*/, ""));
+            const stepSummary = completedStepNames.length
+              ? completedStepNames.join("、")
+              : "无";
+            caption.textContent =
+              `题 ${record.task} · ${answerState} · ${workflowState} · ` +
+              `已做步骤 ${processNumerator}/${denominator} · ` +
+              `${stepSummary} · ${record.seconds} 秒 · 人工转交 ${record.manualHandoffs} 次 · ` +
+              `撤回误点 ${record.accidentalUndoClicks} 次 · 事实错误 ${record.factErrors} 项`;
+            card.append(caption);
+            chart.append(card);
+          }
+          $("#export-state").textContent = "";
+          results.focus();
+        }
+
+        function exportObject() {
+          const workflowSelfReportedCompleteCount = records.filter(
+            (record) => record.workflowSelfReportedComplete,
+          ).length;
+          return {
+            format: "onagents-ship12-trial-v1",
+            denominatorPerCondition: 4,
+            workflowSelfReportedCompleteCount,
+            workflowConditionCount: 2,
+            workflowSelfReportedCompletionPercent: Math.round(
+              (workflowSelfReportedCompleteCount / 2) * 100,
+            ),
+            records: records.map((record) => ({
+              condition: record.condition,
+              task: record.task,
+              seconds: record.seconds,
+              score: record.points,
+              scoreDenominator: 4,
+              answerStatus: record.answerComplete ? "complete" : "incomplete",
+              workflowSelfReportedStatus: record.workflowSelfReportedComplete ? "complete" : "incomplete",
+              completedSteps: record.completedSteps,
+              requiredStepCount: record.requiredStepCount,
+              workflowSelfReportedCompletionPercent: Math.round(
+                (record.completedSteps.length / record.requiredStepCount) * 100,
+              ),
+              factErrors: record.factErrors,
+              manualHandoffs: record.manualHandoffs,
+              accidentalUndoClicks: record.accidentalUndoClicks,
+              order: record.order,
+            })),
+          };
+        }
+
+        function exportText() {
+          return JSON.stringify(exportObject(), null, 2);
+        }
+
+        $("#start").addEventListener("click", begin);
+        $("#handoff").addEventListener("click", () => {
+          handoffs += 1;
+          $("#handoff-count").textContent = String(handoffs);
+          $("#undo-handoff").disabled = false;
+        });
+        $("#undo-handoff").addEventListener("click", () => {
+          if (handoffs > 0) {
+            handoffs -= 1;
+            undoClicks += 1;
+            $("#handoff-count").textContent = String(handoffs);
+            $("#undo-handoff").disabled = handoffs === 0;
+          }
+        });
+        $("#pause").addEventListener("click", () => {
+          if (!paused) {
+            elapsedBeforePause = elapsed();
+            paused = true;
+            clearInterval(tick);
+            $("#pause").textContent = "继续计时";
+            $("#pause-state").textContent = "计时已暂停";
+          } else {
+            paused = false;
+            startedAt = Date.now();
+            tick = setInterval(renderClock, 250);
+            $("#pause").textContent = "暂停计时";
+            $("#pause-state").textContent = "计时已继续";
+          }
+        });
+        $("#answer-form").addEventListener("submit", (event) => {
+          event.preventDefault();
+          clearInterval(tick);
+          recordCurrentTask();
+          index += 1;
+          if (index < 2) {
+            showTask();
+          } else {
+            trial.classList.add("hidden");
+            showResults();
+          }
+        });
+        $("#export").addEventListener("click", () => {
+          const blob = new Blob([exportText()], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "onagents-ship12-anonymous-trial.json";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          $("#export-state").textContent = "已生成匿名文件。";
+        });
+        $("#copy-export").addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(exportText());
+            $("#export-state").textContent = "匿名汇总已复制。";
+          } catch {
+            const textArea = document.createElement("textarea");
+            textArea.value = exportText();
+            textArea.setAttribute("aria-label", "匿名汇总 JSON");
+            document.body.append(textArea);
+            textArea.select();
+            document.execCommand("copy");
+            textArea.remove();
+            $("#export-state").textContent = "匿名汇总已复制。";
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

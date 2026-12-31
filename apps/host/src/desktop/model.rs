@@ -9,7 +9,7 @@ use std::{
     fs::{self, File},
     io::Read,
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -42,9 +42,26 @@ pub fn verified_file(path: &Path) -> Result<File, String> {
 }
 
 fn open_regular(path: &Path) -> Result<File, String> {
+    open_with_flags(path, libc::O_NOFOLLOW)
+}
+
+pub(super) fn open_import(path: &Path, granted: bool) -> Result<File, String> {
+    if !path.is_absolute() || path.extension().is_none_or(|s| s != "gguf") {
+        return Err("请选择本地 .gguf 文件。".into());
+    }
+    if granted {
+        #[cfg(target_os = "macos")]
+        return open_with_flags(path, libc::O_NOFOLLOW_ANY);
+        #[cfg(not(target_os = "macos"))]
+        return Err("请重新选择模型文件。".into());
+    }
+    open_regular(path)
+}
+
+fn open_with_flags(path: &Path, flags: i32) -> Result<File, String> {
     let file = File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(flags | libc::O_NONBLOCK)
         .open(path)
         .map_err(|_| "无法打开模型，请重新选择普通文件。")?;
     let meta = file.metadata().map_err(|_| INVALID)?;
@@ -86,6 +103,11 @@ fn compatible() -> bool {
 
 pub fn status(dir: &Path) -> Model {
     let _ = fs::remove_file(dir.join(IMPORT));
+    inspect(dir)
+}
+
+// An ACP process may co-exist with the Host that owns an in-flight import.
+pub(super) fn inspect(dir: &Path) -> Model {
     let mut info = Model {
         name: "Qwen3-1.7B · Q4_K_M".into(),
         sha256: SHA256.into(),
@@ -124,20 +146,40 @@ fn linux_kib(file: &str, name: &str) -> Option<u64> {
         }
     })
 }
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+fn available_macos_memory() -> u64 {
+    // mach_host_self returns a send right. Retain one for the Host lifetime.
+    static HOST: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
+    unsafe {
+        let host = *HOST.get_or_init(|| libc::mach_host_self());
+        let mut stats = std::mem::MaybeUninit::<libc::vm_statistics64>::zeroed();
+        let mut count = libc::HOST_VM_INFO64_COUNT;
+        let page = libc::sysconf(libc::_SC_PAGESIZE);
+        if page <= 0
+            || libc::host_statistics64(
+                host,
+                libc::HOST_VM_INFO64,
+                stats.as_mut_ptr().cast(),
+                &mut count,
+            ) != libc::KERN_SUCCESS
+            // Older kernels return an earlier revision. The original reply
+            // already includes both counters. Never read a truncated reply.
+            || (count as usize) * std::mem::size_of::<libc::integer_t>()
+                < std::mem::offset_of!(libc::vm_statistics64, decompressions)
+        {
+            return 0;
+        }
+        let stats = stats.assume_init();
+        (u64::from(stats.free_count) + u64::from(stats.inactive_count)) * page as u64
+    }
+}
 pub fn resources(dir: &Path, info: &mut Model) {
     info.disk_mib = (fs2::available_space(dir).unwrap_or(0) / MIB).min(u32::MAX.into()) as u32;
     #[cfg(target_os = "linux")]
     let mut available = linux_kib("/proc/meminfo", "MemAvailable:").unwrap_or(0) * 1024;
     #[cfg(target_os = "macos")]
-    let available = unsafe {
-        let pages = libc::sysconf(libc::_SC_PHYS_PAGES);
-        let page_size = libc::sysconf(libc::_SC_PAGESIZE);
-        if pages > 0 && page_size > 0 {
-            ((pages as u64) * (page_size as u64)) / 2
-        } else {
-            0
-        }
-    };
+    let available = available_macos_memory();
     #[cfg(target_os = "linux")]
     let cgroup = |name: &str| -> Option<u64> {
         fs::read_to_string(format!("/sys/fs/cgroup/memory.{name}"))
@@ -250,15 +292,11 @@ async fn staging(path: &Path, start: u32) -> Result<tokio::fs::File, String> {
 
 pub async fn install(
     dir: &Path,
-    source: Option<PathBuf>,
+    source: Option<File>,
     progress: impl Fn(InstallStage, u32),
 ) -> Result<(), String> {
     let path = dir.join(if source.is_some() { IMPORT } else { PART });
-    if let Some(source) = source {
-        if !source.is_absolute() || source.extension().is_none_or(|s| s != "gguf") {
-            return Err("请选择本地 .gguf 文件。".into());
-        }
-        let input = open_regular(&source)?;
+    if let Some(input) = source {
         let mut input = tokio::fs::File::from_std(input);
         let mut out = staging(&path, 0).await?;
         let mut bytes = vec![0u8; 256 * 1024];
@@ -313,6 +351,12 @@ pub async fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_vm_reply_contains_usable_page_counts() {
+        assert!(available_macos_memory() > 0);
+    }
     #[test]
     fn insufficient_space_and_memory_are_distinct() {
         let mut info = Model {
@@ -338,6 +382,24 @@ mod tests {
         assert!(!range_matches(Some("bytes 42-100/1000"), 42));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn granted_model_rejects_links_in_every_component() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let model = root.join("model.gguf");
+        File::create(&model).unwrap().set_len(SIZE.into()).unwrap();
+        assert!(open_import(&model, true).is_ok());
+        symlink(&root, root.join("indirect")).unwrap();
+        symlink(&model, root.join("leaf.gguf")).unwrap();
+        for rel in ["indirect/model.gguf", "leaf.gguf"] {
+            assert!(open_import(&root.join(rel), true).is_err());
+        }
+        assert!(open_import(Path::new("relative.gguf"), true).is_err());
+        assert!(open_import(&root.join("not.txt"), true).is_err());
+    }
+
     #[tokio::test]
     async fn malformed_import_cannot_replace_active_model() {
         let dir = tempfile::tempdir().unwrap();
@@ -345,7 +407,12 @@ mod tests {
         fs::write(&old, b"original").unwrap();
         let input = dir.path().join("other.gguf");
         fs::write(&input, b"GGUF").unwrap();
-        assert!(install(dir.path(), Some(input), |_, _| {}).await.is_err());
+        assert!(open_import(&input, false).is_err());
+        assert!(
+            install(dir.path(), Some(File::open(input).unwrap()), |_, _| {})
+                .await
+                .is_err()
+        );
         assert_eq!(fs::read(old).unwrap(), b"original");
     }
 }

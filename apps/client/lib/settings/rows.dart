@@ -9,13 +9,13 @@ class SettingsBlock extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 33),
+    padding: const EdgeInsets.only(top: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 13),
+            padding: const EdgeInsets.only(bottom: 9),
             child: Row(
               children: [
                 Expanded(
@@ -25,10 +25,10 @@ class SettingsBlock extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(),
+          Divider(),
         ],
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(),
+          if (i > 0) Divider(),
           children[i],
         ],
       ],
@@ -45,11 +45,13 @@ class SettingsRow extends StatelessWidget {
     this.action,
     this.icon,
     this.control,
-    this.valueColor = subtle,
+    this.valueColor,
+    this.compact = false,
   });
   final String title, caption;
+  final bool compact;
   final String? value;
-  final Color valueColor;
+  final Color? valueColor;
   final VoidCallback? action;
   final Widget? icon, control;
 
@@ -60,7 +62,7 @@ class SettingsRow extends StatelessWidget {
       children: [
         Text(title, style: type(15, weight: FontWeight.w600)),
         if (caption.isNotEmpty) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(caption, style: type(13, color: subtle, height: 1.6)),
         ],
       ],
@@ -74,26 +76,32 @@ class SettingsRow extends StatelessWidget {
               Flexible(
                 child: Text(
                   value!,
-                  style: type(14, color: valueColor),
+                  style: type(14, color: valueColor ?? subtle),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 2,
                 ),
               ),
             if (action != null) ...[
               const SizedBox(width: 9),
-              const Icon(LucideIcons.chevronRight, size: 16, color: muted),
+              Icon(LucideIcons.chevronRight, size: 16, color: muted),
             ],
           ],
         );
     return InkWell(
       onTap: action,
       borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Container(
+        constraints: compact ? const BoxConstraints(minHeight: 44) : null,
+        padding: EdgeInsets.symmetric(vertical: compact ? 7 : 12),
         child: LayoutBuilder(
           builder: (context, limits) {
+            final inline =
+                compact &&
+                limits.maxWidth >= 292 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 17;
             final stack =
-                limits.maxWidth < 380 &&
+                !inline &&
+                (limits.maxWidth < 380 || compact && limits.maxWidth < 480) &&
                 (value != null || control != null && control is! Switch);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -109,10 +117,10 @@ class SettingsRow extends StatelessWidget {
                 ),
                 if (!stack &&
                     (control != null || action != null || value != null)) ...[
-                  const SizedBox(width: 18),
+                  SizedBox(width: compact ? 8 : 18),
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: limits.maxWidth * .44,
+                      maxWidth: limits.maxWidth * (inline ? .48 : .44),
                     ),
                     child: trailing,
                   ),

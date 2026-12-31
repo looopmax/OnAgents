@@ -9,16 +9,22 @@ service is used.
 from __future__ import annotations
 
 import json
+import base64
+import hashlib
+import hmac
 import os
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import re
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import secrets
+import ssl
 import threading
 import time
 import uuid
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
+from loopback_server import LoopbackServer
 from realtime_fixture import LiveHub
 
 if TYPE_CHECKING:
@@ -51,8 +57,14 @@ class AccountFixture:
         self._agents: list[dict[str, object]] = []
         self.directory_offline = False
         self.revocation_observed = threading.Event()
-        self._server: ThreadingHTTPServer | None = None
+        self._server: LoopbackServer | None = None
         self._thread: threading.Thread | None = None
+        self._safari_server: LoopbackServer | None = None
+        self._safari_thread: threading.Thread | None = None
+        self._safari_owner: str | None = None
+        self._safari_codes: dict[str, str] = {}
+        self._safari_access: set[str] = set()
+        self._safari_counts = {"denied": 0, "issued": 0, "exchanged": 0, "logged_out": 0}
 
     def __enter__(self) -> "AccountFixture":
         fixture = self
@@ -296,6 +308,51 @@ class AccountFixture:
                         return self._reply({"access_token": access_token,
                                             "refresh_token": refresh,
                                             "expires_in": 3600, "user": fixture._users[owner]})
+                if uri.path == "/auth/v1/token" and uri.query == "grant_type=pkce":
+                    body = self._body()
+                    code = body.get("auth_code") if isinstance(body, dict) else None
+                    verifier = body.get("code_verifier") if isinstance(body, dict) else None
+                    if not isinstance(code, str) or not isinstance(verifier, str):
+                        return self._reply({}, 400)
+                    challenge = base64.urlsafe_b64encode(hashlib.sha256(
+                        verifier.encode("ascii", errors="ignore")).digest()).decode("ascii").rstrip("=")
+                    with fixture._lock:
+                        expected = fixture._safari_codes.get(code)
+                        if (expected and "rejected_old" in fixture._safari_counts
+                                and not hmac.compare_digest(expected, challenge)):
+                            fixture._safari_counts["rejected_old"] += 1
+                            del fixture._safari_codes[code]
+                            return self._reply({"error": "invalid_grant"}, 400)
+                        if (not re.fullmatch(r"[A-Za-z0-9_-]{43,128}", verifier)
+                                or expected is None or not hmac.compare_digest(expected, challenge)):
+                            return self._reply({}, 401)
+                        del fixture._safari_codes[code]
+                        owner = fixture._safari_owner
+                        if owner is None or owner not in fixture._users:
+                            return self._reply({}, 401)
+                        access_token = fixture._issue_access(str(fixture._users[owner]["id"]))
+                        refresh_token = secrets.token_urlsafe(32)
+                        fixture._tokens[access_token] = owner
+                        fixture._refresh_tokens[refresh_token] = (owner, access_token)
+                        fixture._safari_access.add(access_token)
+                        fixture._safari_counts["exchanged"] += 1
+                        user = fixture._users[owner]
+                    return self._reply({"access_token": access_token,
+                                        "refresh_token": refresh_token,
+                                        "expires_in": 3600, "user": user})
+                if uri.path == "/auth/v1/logout" and uri.query == "scope=local":
+                    authorization = self.headers.get("Authorization", "")
+                    access_token = authorization[7:] if authorization.startswith("Bearer ") else ""
+                    with fixture._lock:
+                        if access_token not in fixture._safari_access:
+                            return self._reply({}, 401)
+                        fixture._safari_access.remove(access_token)
+                        fixture._tokens.pop(access_token, None)
+                        for refresh_token, (_, token) in list(fixture._refresh_tokens.items()):
+                            if token == access_token:
+                                del fixture._refresh_tokens[refresh_token]
+                        fixture._safari_counts["logged_out"] += 1
+                    return self._reply(None, 204)
                 if uri.path == "/functions/v1/coordinator":
                     body = self._body()
                     if fixture._audit:
@@ -311,7 +368,7 @@ class AccountFixture:
             def do_DELETE(self) -> None:
                 self._rest("DELETE")
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = LoopbackServer(Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         name="account-fixture", daemon=True)
@@ -362,6 +419,97 @@ class AccountFixture:
             path.chmod(0o600)
         return path
 
+    def start_safari(self, cert: Path, key: Path, owner: str, *, interrupt_first=False) -> str:
+        """Start the opt-in loopback TLS authorization endpoint for Safari tests."""
+        if self._server is None:
+            raise RuntimeError("AccountFixture must be entered before Safari auth")
+        if self._safari_server is not None:
+            raise RuntimeError("Safari authorization endpoint is already running")
+        cert, key = Path(cert), Path(key)
+        if not cert.is_file() or not key.is_file():
+            raise FileNotFoundError("temporary Safari TLS certificate and key are required")
+        with self._lock:
+            if str(owner) not in self._users:
+                raise ValueError("Safari fixture owner must be an existing test account")
+            self._safari_owner = str(owner)
+            self._safari_codes.clear()
+            self._safari_access.clear()
+            self._safari_counts = {"denied": 0, "issued": 0, "exchanged": 0, "logged_out": 0}
+            if interrupt_first:
+                self._safari_counts.update(interrupted=0, rejected_old=0)
+        seen: set[str] = set()
+        delayed_code = secrets.token_urlsafe(32)
+        fixture = self
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certfile=str(cert), keyfile=str(key))
+
+        class SafariHandler(BaseHTTPRequestHandler):
+            def log_message(self, *_args: object) -> None:
+                pass
+
+            def _reply(self, status: int, location: str | None = None) -> None:
+                self.send_response(status)
+                if location is not None:
+                    self.send_header("Location", location)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self) -> None:
+                uri = urlsplit(self.path)
+                if uri.path != "/auth/v1/authorize":
+                    return self._reply(404)
+                query = parse_qs(uri.query, keep_blank_values=True)
+                required = ("provider", "redirect_to", "code_challenge_method", "code_challenge")
+                if (set(query) != set(required) or any(len(query[name]) != 1 for name in required)
+                        or query["provider"][0] != "github"
+                        or query["redirect_to"][0] != "http://127.0.0.1:53682/auth/callback"
+                        or query["code_challenge_method"][0] != "s256"
+                        or not re.fullmatch(r"[A-Za-z0-9_-]{43}", query["code_challenge"][0])):
+                    return self._reply(400)
+                challenge = query["code_challenge"][0]
+                with fixture._lock:
+                    # Each retry needs a new PKCE verifier. The first page can
+                    # deliberately omit the redirect until after app termination.
+                    if challenge in seen:
+                        return self._reply(400)
+                    seen.add(challenge)
+                    if interrupt_first and len(seen) == 1:
+                        fixture._safari_codes[delayed_code] = challenge
+                        fixture._safari_counts["interrupted"] += 1
+                        return self._reply(200)
+                    if interrupt_first and len(seen) == 2:
+                        location = query["redirect_to"][0] + "?" + urlencode({"code": delayed_code})
+                    elif fixture._safari_counts["denied"] == 0:
+                        fixture._safari_counts["denied"] += 1
+                        location = query["redirect_to"][0] + "?error=access_denied"
+                    else:
+                        code = secrets.token_urlsafe(32)
+                        fixture._safari_codes[code] = challenge
+                        fixture._safari_counts["issued"] += 1
+                        location = query["redirect_to"][0] + "?" + urlencode({"code": code})
+                self._reply(302, location)
+
+            def do_POST(self) -> None:
+                return self._reply(405)
+
+            def do_PUT(self) -> None:
+                return self._reply(405)
+
+            def do_DELETE(self) -> None:
+                return self._reply(405)
+
+        server = LoopbackServer(SafariHandler)
+        server.daemon_threads = True
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        thread = threading.Thread(target=server.serve_forever, name="safari-auth-fixture", daemon=True)
+        thread.start()
+        self._safari_server, self._safari_thread = server, thread
+        return f"https://127.0.0.1:{server.server_port}"
+
+    def safari_status(self) -> dict[str, int]:
+        with self._lock:
+            return dict(self._safari_counts)
+
     def revoke(self, owner: str, device_id: str) -> bool:
         """Mark an owned device revoked; return whether the row was found."""
         owner = str(owner)
@@ -380,6 +528,13 @@ class AccountFixture:
 
     def __exit__(self, *_exc: object) -> None:
         self.live.close()
+        if self._safari_server is not None:
+            self._safari_server.shutdown()
+            self._safari_server.server_close()
+            self._safari_server = None
+        if self._safari_thread is not None:
+            self._safari_thread.join(timeout=2)
+            self._safari_thread = None
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()

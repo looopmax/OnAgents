@@ -7,6 +7,8 @@ environment:
 dependencies:
   onagents:
     path: ../../apps/client
+  onagents_chat:
+    path: ../../packages/chat
   onagents_client_sdk:
     path: ../../packages/client_sdk
   onagents_platform:

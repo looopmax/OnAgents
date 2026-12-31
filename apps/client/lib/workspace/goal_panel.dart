@@ -4,11 +4,13 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../local/inference_limits.dart';
 import 'controller.dart';
 import 'goal_adjustment.dart';
 import 'goal_dispatches.dart';
 import 'goal_result.dart';
 import 'goal_review.dart';
+import 'goal_step_inputs.dart';
 import 'group_activity.dart';
 
 Future<bool> editGoal(BuildContext context, WorkspaceController state) async =>
@@ -29,7 +31,11 @@ class _GoalEditorState extends State<_GoalEditor> {
   bool busy = false;
   bool askLocal = false;
   bool allowConsult = false;
+  InferenceRunLimits? limits;
   bool recall = false;
+  int noteRevision = 0;
+  bool get needsReview =>
+      askLocal || recall || paths.isNotEmpty || noteRevision != 0;
   List<String> paths = const [];
 
   @override
@@ -53,7 +59,7 @@ class _GoalEditorState extends State<_GoalEditor> {
     final designer = localDesigner;
     return widget.state.canPrepareGoal &&
         designer != null &&
-        widget.state.modelReady(designer.backend);
+        widget.state.agentReady(designer);
   }
 
   bool get validObjective {
@@ -63,8 +69,21 @@ class _GoalEditorState extends State<_GoalEditor> {
 
   Future<void> _start() async {
     if (!validObjective || busy) return;
-    final options = GoalOptions(ask: askLocal, recall: recall, paths: paths);
-    final useReview = options.ask || options.recall || options.paths.isNotEmpty;
+    if (noteRevision != 0 &&
+        noteRevision != widget.state.groupMemory?.revision) {
+      setState(() {
+        error = '共享记忆已变化，请重新选择。';
+        noteRevision = 0;
+      });
+      return;
+    }
+    final options = GoalOptions(
+      ask: askLocal,
+      recall: recall,
+      paths: paths,
+      groupMemoryRevision: noteRevision,
+    );
+    final useReview = needsReview;
     if (useReview ? !widget.state.canPrepareGoal : !widget.state.canStartGoal) {
       return;
     }
@@ -77,10 +96,12 @@ class _GoalEditorState extends State<_GoalEditor> {
             objective.text.trim(),
             options,
             allowConsult: allowConsult,
+            limits: limits,
           )
         : await widget.state.startGoal(
             objective.text.trim(),
             allowConsult: allowConsult,
+            limits: limits,
           );
     if (!mounted) return;
     if (ok) {
@@ -165,13 +186,38 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: 7),
             Text(
-              '调用预算：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''} · 执行最多 20 分钟',
+              '分工预计调用：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''}',
               style: type(13, color: body),
             ),
           ],
         ),
       ),
       const SizedBox(height: 12),
+      if (widget.state.book.supportsInferenceQueue)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('执行预算与优先级'),
+          subtitle: Text(
+            limits == null ? '普通优先级 · 默认调用预算 · 20 分钟' : limitsSummary(limits!),
+          ),
+          onTap: busy
+              ? null
+              : () async {
+                  final value = await editInferenceLimits(
+                    context,
+                    limits ??
+                        InferenceRunLimits(
+                          calls:
+                              members.length +
+                              1 +
+                              (askLocal ? 1 : 0) +
+                              (allowConsult ? 2 : 0),
+                          seconds: 1200,
+                        ),
+                  );
+                  if (mounted && value != null) setState(() => limits = value);
+                },
+        ),
       if (widget.state.book.supportsGoalControls)
         CheckboxListTile(
           key: const ValueKey('goal-consult'),
@@ -186,7 +232,7 @@ class _GoalEditorState extends State<_GoalEditor> {
             style: type(12, color: subtle),
           ),
         ),
-      if (widget.state.canPrepareGoal || askLocal || recall || paths.isNotEmpty)
+      if (widget.state.canPrepareGoal || needsReview)
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -221,6 +267,27 @@ class _GoalEditorState extends State<_GoalEditor> {
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
+              if (widget.state.groupMemory case final note?
+                  when note.text.isNotEmpty)
+                CheckboxListTile(
+                  key: const ValueKey('goal-group-memory'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: noteRevision != 0 && noteRevision == note.revision,
+                  onChanged: !busy && widget.state.canPrepareGoal
+                      ? (value) => setState(
+                          () =>
+                              noteRevision = value == true ? note.revision : 0,
+                        )
+                      : null,
+                  title: const Text('本次引用群共享记忆'),
+                  subtitle: Text(
+                    note.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               CheckboxListTile(
                 key: const ValueKey('goal-recall'),
                 contentPadding: EdgeInsets.zero,
@@ -245,7 +312,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                       onPressed: !busy && widget.state.canPrepareGoal
                           ? _chooseFiles
                           : null,
-                      icon: const Icon(LucideIcons.fileText, size: 15),
+                      icon: Icon(LucideIcons.fileText, size: 15),
                       label: Text(
                         paths.isEmpty
                             ? '选择本机资料（最多 3 个）'
@@ -260,7 +327,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                       onPressed: busy
                           ? null
                           : () => setState(() => paths = const []),
-                      icon: const Icon(LucideIcons.x, size: 16),
+                      icon: Icon(LucideIcons.x, size: 16),
                     ),
                 ],
               ),
@@ -309,7 +376,7 @@ class _GoalEditorState extends State<_GoalEditor> {
             key: const ValueKey('start-goal'),
             onPressed:
                 busy ||
-                    !(askLocal || recall || paths.isNotEmpty
+                    !(needsReview
                         ? widget.state.canPrepareGoal
                         : widget.state.canStartGoal) ||
                     !validObjective
@@ -321,9 +388,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(LucideIcons.play, size: 16),
-            label: Text(
-              askLocal || recall || paths.isNotEmpty ? '准备并审核' : '开始协作',
-            ),
+            label: Text(needsReview ? '准备并审核' : '开始协作'),
           ),
         ],
       ),
@@ -391,6 +456,41 @@ class GoalProgress extends StatelessWidget {
                       style: type(14, color: body, height: 1.55),
                     ),
                     const SizedBox(height: 12),
+                    if (current.hasExecutionLimits())
+                      Text(limitsSummary(current.executionLimits)),
+                    if (state.book.groupQueue.isNotEmpty)
+                      ExpansionTile(
+                        title: Text(
+                          '本机群任务队列 · ${state.book.groupQueue.length}',
+                        ),
+                        children: [
+                          for (final (i, item) in state.book.groupQueue.indexed)
+                            ListTile(
+                              title: Text(item.objective),
+                              trailing: IconButton(
+                                tooltip: '停止此群目标',
+                                icon: const Icon(Icons.stop_circle_outlined),
+                                onPressed: () async {
+                                  if (await confirm(
+                                    context,
+                                    '停止此群目标？',
+                                    item.objective,
+                                    '确认停止',
+                                  )) {
+                                    await state.cancelQueuedGoal(item);
+                                  }
+                                },
+                              ),
+                              subtitle: Text(
+                                item.paused
+                                    ? '已暂停'
+                                    : item.running
+                                    ? '执行中'
+                                    : '等待第 ${i + 1} 位${item.urgent ? " · 高优先" : ""}',
+                              ),
+                            ),
+                        ],
+                      ),
                     if (current.hasConsultation()) ...[
                       Text(
                         '群内求助 · ${current.consultation.answerSeq == 0 ? "等待答复" : "已答复"}',
@@ -528,10 +628,20 @@ class GoalProgress extends StatelessWidget {
                 if (step.assignment.isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Text(
-                    step.assignment,
+                    '目标：${step.assignment}',
                     style: type(13, color: body, height: 1.45),
                   ),
                 ],
+                Text(
+                  '输入范围：${goalInputLabel(goal, index)}',
+                  style: type(12, color: subtle),
+                ),
+                Text(
+                  step.hasContract()
+                      ? '完成条件：${step.contract.completion}'
+                      : '完成条件：旧计划未记录',
+                  style: type(12, color: subtle),
+                ),
                 if (step.dispatches.isNotEmpty) GoalDispatches(state, step),
               ],
             ),
@@ -587,8 +697,8 @@ class GoalProgress extends StatelessWidget {
     return Container(
       key: const ValueKey('goal-progress'),
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xfff2f7f1),
+      decoration: BoxDecoration(
+        color: surface,
         border: Border(bottom: BorderSide(color: line)),
       ),
       child: Row(
@@ -645,7 +755,7 @@ class GoalProgress extends StatelessWidget {
               onPressed: () async {
                 await state.stopGoal();
               },
-              icon: const Icon(LucideIcons.square, size: 15),
+              icon: Icon(LucideIcons.square, size: 15),
               constraints: const BoxConstraints.tightFor(width: 32, height: 32),
               padding: EdgeInsets.zero,
             ),

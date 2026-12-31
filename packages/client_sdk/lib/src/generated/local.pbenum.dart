@@ -17,6 +17,8 @@ import 'package:protobuf/protobuf.dart' as $pb;
 /// Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 class Operation extends $pb.ProtobufEnum {
   static const Operation SYNC = Operation._(0, _omitEnumNames ? '' : 'SYNC');
+  static const Operation ACCOUNT_BACKUP =
+      Operation._(220, _omitEnumNames ? '' : 'ACCOUNT_BACKUP');
   static const Operation SAVE_MEMBER =
       Operation._(1, _omitEnumNames ? '' : 'SAVE_MEMBER');
   static const Operation IMPORT_MODEL =
@@ -57,9 +59,22 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(20, _omitEnumNames ? '' : 'ACCOUNT_LINK');
   static const Operation INSPECT_HOST =
       Operation._(21, _omitEnumNames ? '' : 'INSPECT_HOST');
+  static const Operation INFERENCE_QUEUE =
+      Operation._(100, _omitEnumNames ? '' : 'INFERENCE_QUEUE');
+  static const Operation DEVICE_NAME =
+      Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
+  static const Operation DEVICE_MODELS =
+      Operation._(240, _omitEnumNames ? '' : 'DEVICE_MODELS');
+  static const Operation DEVICE_ATTACHMENT =
+      Operation._(270, _omitEnumNames ? '' : 'DEVICE_ATTACHMENT');
+  static const Operation REVIEW_TOOL =
+      Operation._(260, _omitEnumNames ? '' : 'REVIEW_TOOL');
+  static const Operation MANAGE_HARNESSES =
+      Operation._(150, _omitEnumNames ? '' : 'MANAGE_HARNESSES');
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
+    ACCOUNT_BACKUP,
     SAVE_MEMBER,
     IMPORT_MODEL,
     DOWNLOAD_MODEL,
@@ -81,14 +96,47 @@ class Operation extends $pb.ProtobufEnum {
     CONVERSATION,
     ACCOUNT_LINK,
     INSPECT_HOST,
+    INFERENCE_QUEUE,
+    DEVICE_NAME,
+    DEVICE_MODELS,
+    DEVICE_ATTACHMENT,
+    REVIEW_TOOL,
+    MANAGE_HARNESSES,
   ];
 
-  static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 21);
-  static Operation? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, Operation> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static Operation? valueOf($core.int value) => _byValue[value];
 
   const Operation._(super.value, super.name);
+}
+
+class ArchiveAction extends $pb.ProtobufEnum {
+  static const ArchiveAction ARCHIVE_LIST =
+      ArchiveAction._(0, _omitEnumNames ? '' : 'ARCHIVE_LIST');
+  static const ArchiveAction ARCHIVE_CREATE =
+      ArchiveAction._(1, _omitEnumNames ? '' : 'ARCHIVE_CREATE');
+  static const ArchiveAction ARCHIVE_RESTORE =
+      ArchiveAction._(2, _omitEnumNames ? '' : 'ARCHIVE_RESTORE');
+  static const ArchiveAction ARCHIVE_READ =
+      ArchiveAction._(3, _omitEnumNames ? '' : 'ARCHIVE_READ');
+  static const ArchiveAction ARCHIVE_ROTATE =
+      ArchiveAction._(4, _omitEnumNames ? '' : 'ARCHIVE_ROTATE');
+
+  static const $core.List<ArchiveAction> values = <ArchiveAction>[
+    ARCHIVE_LIST,
+    ARCHIVE_CREATE,
+    ARCHIVE_RESTORE,
+    ARCHIVE_READ,
+    ARCHIVE_ROTATE,
+  ];
+
+  static final $core.List<ArchiveAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static ArchiveAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ArchiveAction._(super.value, super.name);
 }
 
 /// Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
@@ -118,6 +166,14 @@ class HostAction extends $pb.ProtobufEnum {
       HostAction._(10, _omitEnumNames ? '' : 'COLLABORATE');
   static const HostAction RETRY_LINK =
       HostAction._(11, _omitEnumNames ? '' : 'RETRY_LINK');
+  static const HostAction RETIRE_LOST_MANAGER =
+      HostAction._(285, _omitEnumNames ? '' : 'RETIRE_LOST_MANAGER');
+  static const HostAction SET_RECOVERY_MANAGER =
+      HostAction._(286, _omitEnumNames ? '' : 'SET_RECOVERY_MANAGER');
+  static const HostAction CLEAR_RECOVERY_MANAGER =
+      HostAction._(287, _omitEnumNames ? '' : 'CLEAR_RECOVERY_MANAGER');
+  static const HostAction RECOVER_MANAGEMENT =
+      HostAction._(288, _omitEnumNames ? '' : 'RECOVER_MANAGEMENT');
 
   static const $core.List<HostAction> values = <HostAction>[
     HOST_UNSPECIFIED,
@@ -132,12 +188,15 @@ class HostAction extends $pb.ProtobufEnum {
     UPDATE_ROUTE,
     COLLABORATE,
     RETRY_LINK,
+    RETIRE_LOST_MANAGER,
+    SET_RECOVERY_MANAGER,
+    CLEAR_RECOVERY_MANAGER,
+    RECOVER_MANAGEMENT,
   ];
 
-  static final $core.List<HostAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 11);
-  static HostAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, HostAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static HostAction? valueOf($core.int value) => _byValue[value];
 
   const HostAction._(super.value, super.name);
 }
@@ -511,6 +570,349 @@ class InstallStage extends $pb.ProtobufEnum {
   const InstallStage._(super.value, super.name);
 }
 
+/// OFFER, OUTBOX and WITHDRAW are local operations on the source. Only
+/// LIST and OPEN leave the controller. The result is an expiring read-only
+/// preview. One user-initiated OPEN may be outstanding for a given source.
+class AttachmentAction extends $pb.ProtobufEnum {
+  static const AttachmentAction ATTACHMENT_UNSPECIFIED =
+      AttachmentAction._(0, _omitEnumNames ? '' : 'ATTACHMENT_UNSPECIFIED');
+  static const AttachmentAction ATTACHMENT_OFFER =
+      AttachmentAction._(1, _omitEnumNames ? '' : 'ATTACHMENT_OFFER');
+  static const AttachmentAction ATTACHMENT_OUTBOX =
+      AttachmentAction._(2, _omitEnumNames ? '' : 'ATTACHMENT_OUTBOX');
+  static const AttachmentAction ATTACHMENT_WITHDRAW =
+      AttachmentAction._(3, _omitEnumNames ? '' : 'ATTACHMENT_WITHDRAW');
+  static const AttachmentAction ATTACHMENT_LIST =
+      AttachmentAction._(4, _omitEnumNames ? '' : 'ATTACHMENT_LIST');
+  static const AttachmentAction ATTACHMENT_OPEN =
+      AttachmentAction._(5, _omitEnumNames ? '' : 'ATTACHMENT_OPEN');
+  static const AttachmentAction ATTACHMENT_POLL =
+      AttachmentAction._(6, _omitEnumNames ? '' : 'ATTACHMENT_POLL');
+  static const AttachmentAction ATTACHMENT_CANCEL =
+      AttachmentAction._(7, _omitEnumNames ? '' : 'ATTACHMENT_CANCEL');
+
+  static const $core.List<AttachmentAction> values = <AttachmentAction>[
+    ATTACHMENT_UNSPECIFIED,
+    ATTACHMENT_OFFER,
+    ATTACHMENT_OUTBOX,
+    ATTACHMENT_WITHDRAW,
+    ATTACHMENT_LIST,
+    ATTACHMENT_OPEN,
+    ATTACHMENT_POLL,
+    ATTACHMENT_CANCEL,
+  ];
+
+  static final $core.List<AttachmentAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static AttachmentAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AttachmentAction._(super.value, super.name);
+}
+
+class AttachmentState extends $pb.ProtobufEnum {
+  static const AttachmentState ATTACHMENT_UNSET =
+      AttachmentState._(0, _omitEnumNames ? '' : 'ATTACHMENT_UNSET');
+  static const AttachmentState ATTACHMENT_PENDING =
+      AttachmentState._(1, _omitEnumNames ? '' : 'ATTACHMENT_PENDING');
+  static const AttachmentState ATTACHMENT_READY =
+      AttachmentState._(2, _omitEnumNames ? '' : 'ATTACHMENT_READY');
+  static const AttachmentState ATTACHMENT_DENIED =
+      AttachmentState._(3, _omitEnumNames ? '' : 'ATTACHMENT_DENIED');
+  static const AttachmentState ATTACHMENT_EXPIRED =
+      AttachmentState._(4, _omitEnumNames ? '' : 'ATTACHMENT_EXPIRED');
+  static const AttachmentState ATTACHMENT_OFFLINE =
+      AttachmentState._(5, _omitEnumNames ? '' : 'ATTACHMENT_OFFLINE');
+
+  static const $core.List<AttachmentState> values = <AttachmentState>[
+    ATTACHMENT_UNSET,
+    ATTACHMENT_PENDING,
+    ATTACHMENT_READY,
+    ATTACHMENT_DENIED,
+    ATTACHMENT_EXPIRED,
+    ATTACHMENT_OFFLINE,
+  ];
+
+  static final $core.List<AttachmentState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static AttachmentState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AttachmentState._(super.value, super.name);
+}
+
+class AccessAction extends $pb.ProtobufEnum {
+  static const AccessAction ACCESS_UNKNOWN =
+      AccessAction._(0, _omitEnumNames ? '' : 'ACCESS_UNKNOWN');
+  static const AccessAction ACCESS_LIST =
+      AccessAction._(1, _omitEnumNames ? '' : 'ACCESS_LIST');
+  static const AccessAction ACCESS_PREPARE =
+      AccessAction._(2, _omitEnumNames ? '' : 'ACCESS_PREPARE');
+  static const AccessAction ACCESS_ALLOW =
+      AccessAction._(3, _omitEnumNames ? '' : 'ACCESS_ALLOW');
+  static const AccessAction ACCESS_REFUSE =
+      AccessAction._(4, _omitEnumNames ? '' : 'ACCESS_REFUSE');
+  static const AccessAction ACCESS_CANCEL =
+      AccessAction._(5, _omitEnumNames ? '' : 'ACCESS_CANCEL');
+  static const AccessAction ACCESS_REVOKE =
+      AccessAction._(6, _omitEnumNames ? '' : 'ACCESS_REVOKE');
+  static const AccessAction ACCESS_REVEAL =
+      AccessAction._(7, _omitEnumNames ? '' : 'ACCESS_REVEAL');
+  static const AccessAction ACCESS_ACKNOWLEDGE =
+      AccessAction._(8, _omitEnumNames ? '' : 'ACCESS_ACKNOWLEDGE');
+
+  static const $core.List<AccessAction> values = <AccessAction>[
+    ACCESS_UNKNOWN,
+    ACCESS_LIST,
+    ACCESS_PREPARE,
+    ACCESS_ALLOW,
+    ACCESS_REFUSE,
+    ACCESS_CANCEL,
+    ACCESS_REVOKE,
+    ACCESS_REVEAL,
+    ACCESS_ACKNOWLEDGE,
+  ];
+
+  static final $core.List<AccessAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 8);
+  static AccessAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessAction._(super.value, super.name);
+}
+
+class AccessKind extends $pb.ProtobufEnum {
+  static const AccessKind ACCESS_UNSPECIFIED =
+      AccessKind._(0, _omitEnumNames ? '' : 'ACCESS_UNSPECIFIED');
+  static const AccessKind ACCESS_READ =
+      AccessKind._(1, _omitEnumNames ? '' : 'ACCESS_READ');
+  static const AccessKind ACCESS_WRITE =
+      AccessKind._(2, _omitEnumNames ? '' : 'ACCESS_WRITE');
+  static const AccessKind ACCESS_REMOVE =
+      AccessKind._(3, _omitEnumNames ? '' : 'ACCESS_REMOVE');
+  static const AccessKind ACCESS_COUNT =
+      AccessKind._(4, _omitEnumNames ? '' : 'ACCESS_COUNT');
+  static const AccessKind ACCESS_SORT =
+      AccessKind._(5, _omitEnumNames ? '' : 'ACCESS_SORT');
+  static const AccessKind ACCESS_WEB =
+      AccessKind._(6, _omitEnumNames ? '' : 'ACCESS_WEB');
+
+  static const $core.List<AccessKind> values = <AccessKind>[
+    ACCESS_UNSPECIFIED,
+    ACCESS_READ,
+    ACCESS_WRITE,
+    ACCESS_REMOVE,
+    ACCESS_COUNT,
+    ACCESS_SORT,
+    ACCESS_WEB,
+  ];
+
+  static final $core.List<AccessKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
+  static AccessKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessKind._(super.value, super.name);
+}
+
+class AccessPhase extends $pb.ProtobufEnum {
+  static const AccessPhase ACCESS_UNSET =
+      AccessPhase._(0, _omitEnumNames ? '' : 'ACCESS_UNSET');
+  static const AccessPhase ACCESS_PENDING =
+      AccessPhase._(1, _omitEnumNames ? '' : 'ACCESS_PENDING');
+  static const AccessPhase ACCESS_RUNNING =
+      AccessPhase._(2, _omitEnumNames ? '' : 'ACCESS_RUNNING');
+  static const AccessPhase ACCESS_READY =
+      AccessPhase._(3, _omitEnumNames ? '' : 'ACCESS_READY');
+  static const AccessPhase ACCESS_REFUSED =
+      AccessPhase._(4, _omitEnumNames ? '' : 'ACCESS_REFUSED');
+  static const AccessPhase ACCESS_CANCELLED =
+      AccessPhase._(5, _omitEnumNames ? '' : 'ACCESS_CANCELLED');
+  static const AccessPhase ACCESS_REVOKED =
+      AccessPhase._(6, _omitEnumNames ? '' : 'ACCESS_REVOKED');
+  static const AccessPhase ACCESS_EXPIRED =
+      AccessPhase._(7, _omitEnumNames ? '' : 'ACCESS_EXPIRED');
+  static const AccessPhase ACCESS_FAILED =
+      AccessPhase._(8, _omitEnumNames ? '' : 'ACCESS_FAILED');
+  static const AccessPhase ACCESS_INTERRUPTED =
+      AccessPhase._(9, _omitEnumNames ? '' : 'ACCESS_INTERRUPTED');
+  static const AccessPhase ACCESS_RECONCILED =
+      AccessPhase._(10, _omitEnumNames ? '' : 'ACCESS_RECONCILED');
+  static const AccessPhase ACCESS_CONSUMED =
+      AccessPhase._(11, _omitEnumNames ? '' : 'ACCESS_CONSUMED');
+
+  static const $core.List<AccessPhase> values = <AccessPhase>[
+    ACCESS_UNSET,
+    ACCESS_PENDING,
+    ACCESS_RUNNING,
+    ACCESS_READY,
+    ACCESS_REFUSED,
+    ACCESS_CANCELLED,
+    ACCESS_REVOKED,
+    ACCESS_EXPIRED,
+    ACCESS_FAILED,
+    ACCESS_INTERRUPTED,
+    ACCESS_RECONCILED,
+    ACCESS_CONSUMED,
+  ];
+
+  static final $core.List<AccessPhase?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
+  static AccessPhase? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessPhase._(super.value, super.name);
+}
+
+/// Edits use the revision read from the owner, never a mutable display name.
+/// The destination is the account device UUID plus its pinned fingerprint.
+class DeviceNameAction extends $pb.ProtobufEnum {
+  static const DeviceNameAction CHECK_DEVICE_NAME =
+      DeviceNameAction._(0, _omitEnumNames ? '' : 'CHECK_DEVICE_NAME');
+  static const DeviceNameAction REQUEST_DEVICE_NAME =
+      DeviceNameAction._(1, _omitEnumNames ? '' : 'REQUEST_DEVICE_NAME');
+  static const DeviceNameAction SET_DEVICE_NAME =
+      DeviceNameAction._(2, _omitEnumNames ? '' : 'SET_DEVICE_NAME');
+
+  static const $core.List<DeviceNameAction> values = <DeviceNameAction>[
+    CHECK_DEVICE_NAME,
+    REQUEST_DEVICE_NAME,
+    SET_DEVICE_NAME,
+  ];
+
+  static final $core.List<DeviceNameAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DeviceNameAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeviceNameAction._(super.value, super.name);
+}
+
+class DeviceNameState extends $pb.ProtobufEnum {
+  static const DeviceNameState NAME_UNKNOWN =
+      DeviceNameState._(0, _omitEnumNames ? '' : 'NAME_UNKNOWN');
+  static const DeviceNameState NAME_PENDING =
+      DeviceNameState._(1, _omitEnumNames ? '' : 'NAME_PENDING');
+  static const DeviceNameState NAME_READY =
+      DeviceNameState._(2, _omitEnumNames ? '' : 'NAME_READY');
+  static const DeviceNameState NAME_CONFLICT =
+      DeviceNameState._(3, _omitEnumNames ? '' : 'NAME_CONFLICT');
+  static const DeviceNameState NAME_UNAVAILABLE =
+      DeviceNameState._(4, _omitEnumNames ? '' : 'NAME_UNAVAILABLE');
+  static const DeviceNameState NAME_EXPIRED =
+      DeviceNameState._(5, _omitEnumNames ? '' : 'NAME_EXPIRED');
+
+  static const $core.List<DeviceNameState> values = <DeviceNameState>[
+    NAME_UNKNOWN,
+    NAME_PENDING,
+    NAME_READY,
+    NAME_CONFLICT,
+    NAME_UNAVAILABLE,
+    NAME_EXPIRED,
+  ];
+
+  static final $core.List<DeviceNameState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static DeviceNameState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DeviceNameState._(super.value, super.name);
+}
+
+/// No executable, command arguments, path, credentials or arbitrary settings
+/// are ever accepted. Unavailable adapters are never replaced with a fallback.
+class HarnessAction extends $pb.ProtobufEnum {
+  static const HarnessAction HARNESS_UNSPECIFIED =
+      HarnessAction._(0, _omitEnumNames ? '' : 'HARNESS_UNSPECIFIED');
+  static const HarnessAction HARNESS_LIST =
+      HarnessAction._(1, _omitEnumNames ? '' : 'HARNESS_LIST');
+  static const HarnessAction HARNESS_MOUNT =
+      HarnessAction._(2, _omitEnumNames ? '' : 'HARNESS_MOUNT');
+  static const HarnessAction HARNESS_PROBE =
+      HarnessAction._(3, _omitEnumNames ? '' : 'HARNESS_PROBE');
+  static const HarnessAction HARNESS_PAUSE =
+      HarnessAction._(4, _omitEnumNames ? '' : 'HARNESS_PAUSE');
+  static const HarnessAction HARNESS_ENABLE =
+      HarnessAction._(5, _omitEnumNames ? '' : 'HARNESS_ENABLE');
+  static const HarnessAction HARNESS_REMOVE =
+      HarnessAction._(6, _omitEnumNames ? '' : 'HARNESS_REMOVE');
+  static const HarnessAction HARNESS_ASSIGN =
+      HarnessAction._(7, _omitEnumNames ? '' : 'HARNESS_ASSIGN');
+  static const HarnessAction HARNESS_CREATE_AGENT =
+      HarnessAction._(8, _omitEnumNames ? '' : 'HARNESS_CREATE_AGENT');
+  static const HarnessAction HARNESS_RENAME_AGENT =
+      HarnessAction._(9, _omitEnumNames ? '' : 'HARNESS_RENAME_AGENT');
+  static const HarnessAction HARNESS_GRANT =
+      HarnessAction._(10, _omitEnumNames ? '' : 'HARNESS_GRANT');
+  static const HarnessAction HARNESS_REVOKE =
+      HarnessAction._(11, _omitEnumNames ? '' : 'HARNESS_REVOKE');
+  static const HarnessAction HARNESS_POLL =
+      HarnessAction._(12, _omitEnumNames ? '' : 'HARNESS_POLL');
+  static const HarnessAction HARNESS_ACCESS =
+      HarnessAction._(13, _omitEnumNames ? '' : 'HARNESS_ACCESS');
+
+  static const $core.List<HarnessAction> values = <HarnessAction>[
+    HARNESS_UNSPECIFIED,
+    HARNESS_LIST,
+    HARNESS_MOUNT,
+    HARNESS_PROBE,
+    HARNESS_PAUSE,
+    HARNESS_ENABLE,
+    HARNESS_REMOVE,
+    HARNESS_ASSIGN,
+    HARNESS_CREATE_AGENT,
+    HARNESS_RENAME_AGENT,
+    HARNESS_GRANT,
+    HARNESS_REVOKE,
+    HARNESS_POLL,
+    HARNESS_ACCESS,
+  ];
+
+  static final $core.List<HarnessAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 13);
+  static HarnessAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HarnessAction._(super.value, super.name);
+}
+
+class HarnessState extends $pb.ProtobufEnum {
+  static const HarnessState HARNESS_UNKNOWN =
+      HarnessState._(0, _omitEnumNames ? '' : 'HARNESS_UNKNOWN');
+  static const HarnessState HARNESS_READY =
+      HarnessState._(1, _omitEnumNames ? '' : 'HARNESS_READY');
+  static const HarnessState HARNESS_PENDING =
+      HarnessState._(2, _omitEnumNames ? '' : 'HARNESS_PENDING');
+  static const HarnessState HARNESS_DENIED =
+      HarnessState._(3, _omitEnumNames ? '' : 'HARNESS_DENIED');
+  static const HarnessState HARNESS_STALE =
+      HarnessState._(4, _omitEnumNames ? '' : 'HARNESS_STALE');
+  static const HarnessState HARNESS_BUSY =
+      HarnessState._(5, _omitEnumNames ? '' : 'HARNESS_BUSY');
+  static const HarnessState HARNESS_EXPIRED =
+      HarnessState._(6, _omitEnumNames ? '' : 'HARNESS_EXPIRED');
+  static const HarnessState HARNESS_UNAVAILABLE =
+      HarnessState._(7, _omitEnumNames ? '' : 'HARNESS_UNAVAILABLE');
+
+  static const $core.List<HarnessState> values = <HarnessState>[
+    HARNESS_UNKNOWN,
+    HARNESS_READY,
+    HARNESS_PENDING,
+    HARNESS_DENIED,
+    HARNESS_STALE,
+    HARNESS_BUSY,
+    HARNESS_EXPIRED,
+    HARNESS_UNAVAILABLE,
+  ];
+
+  static final $core.List<HarnessState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static HarnessState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const HarnessState._(super.value, super.name);
+}
+
 /// An inspection never selects a chat. The inspector names a device and
 /// pins the fingerprint from the current account directory.
 class InspectionAction extends $pb.ProtobufEnum {
@@ -602,6 +1004,8 @@ class HostWork extends $pb.ProtobufEnum {
 class ConversationAction extends $pb.ProtobufEnum {
   static const ConversationAction READ_CHAT =
       ConversationAction._(0, _omitEnumNames ? '' : 'READ_CHAT');
+  static const ConversationAction UPDATE_CHAT_RESUME =
+      ConversationAction._(180, _omitEnumNames ? '' : 'UPDATE_CHAT_RESUME');
   static const ConversationAction SAVE_AGENT =
       ConversationAction._(1, _omitEnumNames ? '' : 'SAVE_AGENT');
   static const ConversationAction SAVE_GROUP =
@@ -650,9 +1054,14 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(23, _omitEnumNames ? '' : 'REMOVE_FACT');
   static const ConversationAction SEARCH_CHAT =
       ConversationAction._(24, _omitEnumNames ? '' : 'SEARCH_CHAT');
+  static const ConversationAction SET_GROUP_MEMORY =
+      ConversationAction._(140, _omitEnumNames ? '' : 'SET_GROUP_MEMORY');
+  static const ConversationAction SEND_CITATION =
+      ConversationAction._(141, _omitEnumNames ? '' : 'SEND_CITATION');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
+    UPDATE_CHAT_RESUME,
     SAVE_AGENT,
     SAVE_GROUP,
     SAVE_DRAFT,
@@ -677,12 +1086,13 @@ class ConversationAction extends $pb.ProtobufEnum {
     SAVE_FACT,
     REMOVE_FACT,
     SEARCH_CHAT,
+    SET_GROUP_MEMORY,
+    SEND_CITATION,
   ];
 
-  static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 24);
-  static ConversationAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, ConversationAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static ConversationAction? valueOf($core.int value) => _byValue[value];
 
   const ConversationAction._(super.value, super.name);
 }
@@ -796,6 +1206,31 @@ class FactKind extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const FactKind._(super.value, super.name);
+}
+
+class CitationState extends $pb.ProtobufEnum {
+  static const CitationState NOT_CITED =
+      CitationState._(0, _omitEnumNames ? '' : 'NOT_CITED');
+  static const CitationState CITED_SNAPSHOT =
+      CitationState._(1, _omitEnumNames ? '' : 'CITED_SNAPSHOT');
+  static const CitationState CITED_CHANGED =
+      CitationState._(2, _omitEnumNames ? '' : 'CITED_CHANGED');
+  static const CitationState CITED_DELETED =
+      CitationState._(3, _omitEnumNames ? '' : 'CITED_DELETED');
+
+  static const $core.List<CitationState> values = <CitationState>[
+    NOT_CITED,
+    CITED_SNAPSHOT,
+    CITED_CHANGED,
+    CITED_DELETED,
+  ];
+
+  static final $core.List<CitationState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static CitationState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const CitationState._(super.value, super.name);
 }
 
 /// A group goal is one explicitly requested, bounded execution. Step order
@@ -928,6 +1363,17 @@ class LinkAction extends $pb.ProtobufEnum {
   static const LinkAction LINK_RESET_LIVE =
       LinkAction._(10, _omitEnumNames ? '' : 'LINK_RESET_LIVE');
 
+  /// Foreground Apple adapter. DNS-SD names are hints only. The account
+  /// controller owns pin validation, challenges, receipts and delivery IDs.
+  static const LinkAction LINK_NEAR_MATCH =
+      LinkAction._(160, _omitEnumNames ? '' : 'LINK_NEAR_MATCH');
+  static const LinkAction LINK_NEAR_OPEN =
+      LinkAction._(161, _omitEnumNames ? '' : 'LINK_NEAR_OPEN');
+  static const LinkAction LINK_NEAR_FRAME =
+      LinkAction._(162, _omitEnumNames ? '' : 'LINK_NEAR_FRAME');
+  static const LinkAction LINK_NEAR_STOP =
+      LinkAction._(163, _omitEnumNames ? '' : 'LINK_NEAR_STOP');
+
   static const $core.List<LinkAction> values = <LinkAction>[
     LINK_UNSPECIFIED,
     LINK_OPEN,
@@ -940,14 +1386,99 @@ class LinkAction extends $pb.ProtobufEnum {
     LINK_LIVE,
     LINK_POLL_LIVE,
     LINK_RESET_LIVE,
+    LINK_NEAR_MATCH,
+    LINK_NEAR_OPEN,
+    LINK_NEAR_FRAME,
+    LINK_NEAR_STOP,
   ];
 
-  static final $core.List<LinkAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 10);
-  static LinkAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, LinkAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static LinkAction? valueOf($core.int value) => _byValue[value];
 
   const LinkAction._(super.value, super.name);
+}
+
+/// Only the execution device may issue one scoped local grant. An authenticated
+/// account channel carries a closed action and a single-use snapshot token.
+class ModelAction extends $pb.ProtobufEnum {
+  static const ModelAction MODEL_NONE =
+      ModelAction._(0, _omitEnumNames ? '' : 'MODEL_NONE');
+  static const ModelAction MODEL_ACCESS =
+      ModelAction._(1, _omitEnumNames ? '' : 'MODEL_ACCESS');
+  static const ModelAction MODEL_ALLOW =
+      ModelAction._(2, _omitEnumNames ? '' : 'MODEL_ALLOW');
+  static const ModelAction MODEL_REVOKE =
+      ModelAction._(3, _omitEnumNames ? '' : 'MODEL_REVOKE');
+  static const ModelAction MODEL_POLL =
+      ModelAction._(4, _omitEnumNames ? '' : 'MODEL_POLL');
+  static const ModelAction MODEL_READ =
+      ModelAction._(5, _omitEnumNames ? '' : 'MODEL_READ');
+  static const ModelAction MODEL_INSTALL =
+      ModelAction._(6, _omitEnumNames ? '' : 'MODEL_INSTALL');
+  static const ModelAction MODEL_USE_LOCAL =
+      ModelAction._(7, _omitEnumNames ? '' : 'MODEL_USE_LOCAL');
+  static const ModelAction MODEL_USE_API =
+      ModelAction._(8, _omitEnumNames ? '' : 'MODEL_USE_API');
+  static const ModelAction MODEL_STOP =
+      ModelAction._(9, _omitEnumNames ? '' : 'MODEL_STOP');
+
+  static const $core.List<ModelAction> values = <ModelAction>[
+    MODEL_NONE,
+    MODEL_ACCESS,
+    MODEL_ALLOW,
+    MODEL_REVOKE,
+    MODEL_POLL,
+    MODEL_READ,
+    MODEL_INSTALL,
+    MODEL_USE_LOCAL,
+    MODEL_USE_API,
+    MODEL_STOP,
+  ];
+
+  static final $core.List<ModelAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 9);
+  static ModelAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ModelAction._(super.value, super.name);
+}
+
+class ModelState extends $pb.ProtobufEnum {
+  static const ModelState MODEL_UNKNOWN =
+      ModelState._(0, _omitEnumNames ? '' : 'MODEL_UNKNOWN');
+  static const ModelState MODEL_PENDING =
+      ModelState._(1, _omitEnumNames ? '' : 'MODEL_PENDING');
+  static const ModelState MODEL_ALLOWED =
+      ModelState._(2, _omitEnumNames ? '' : 'MODEL_ALLOWED');
+  static const ModelState MODEL_DENIED =
+      ModelState._(3, _omitEnumNames ? '' : 'MODEL_DENIED');
+  static const ModelState MODEL_EXPIRED =
+      ModelState._(4, _omitEnumNames ? '' : 'MODEL_EXPIRED');
+  static const ModelState MODEL_CHANGED =
+      ModelState._(5, _omitEnumNames ? '' : 'MODEL_CHANGED');
+  static const ModelState MODEL_APPLIED =
+      ModelState._(6, _omitEnumNames ? '' : 'MODEL_APPLIED');
+  static const ModelState MODEL_FAILED =
+      ModelState._(7, _omitEnumNames ? '' : 'MODEL_FAILED');
+
+  static const $core.List<ModelState> values = <ModelState>[
+    MODEL_UNKNOWN,
+    MODEL_PENDING,
+    MODEL_ALLOWED,
+    MODEL_DENIED,
+    MODEL_EXPIRED,
+    MODEL_CHANGED,
+    MODEL_APPLIED,
+    MODEL_FAILED,
+  ];
+
+  static final $core.List<ModelState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static ModelState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ModelState._(super.value, super.name);
 }
 
 const $core.bool _omitEnumNames =

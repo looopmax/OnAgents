@@ -5,7 +5,7 @@ credential or existing user's session. All services bind to loopback.
 """
 from contextlib import ExitStack
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,7 @@ import uuid
 
 import jwt  # PyJWT 2
 
+from loopback_server import LoopbackServer
 from account_fixture import AccountFixture, ANON_KEY, _NAMESPACE
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,7 +123,7 @@ class PostgrestFixture(AccountFixture):
                 time.sleep(0.05)
             else:
                 raise RuntimeError("Local PostgREST process failed")
-            self._server = ThreadingHTTPServer(("127.0.0.1", 0), self.gateway())
+            self._server = LoopbackServer(self.gateway())
             self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
             self._thread.start()
             stack.callback(super().__exit__)

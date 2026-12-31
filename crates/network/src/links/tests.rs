@@ -183,6 +183,7 @@ async fn ticket_is_single_candidate_and_stale_or_wrong_space_messages_fail_close
     let make = |cert: &[u8]| Claim {
         ticket: ticket.clone(),
         certificate: cert.to_vec(),
+        ..Default::default()
     };
     assert!(!a.claim(Claim {
         ticket: vec![0; 32],

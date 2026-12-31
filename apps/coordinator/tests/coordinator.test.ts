@@ -298,6 +298,7 @@ test('HTTP handler enforces JWT via Supabase Auth and serves health/CORS', async
   const seenTokens: string[] = [];
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
+    if (url.endsWith('/rpc/onagents_github_session')) return Response.json(true);
     if (url.endsWith('/auth/v1/user')) {
       const headers = new Headers(init?.headers);
       seenTokens.push(headers.get('Authorization') ?? '');
@@ -343,6 +344,7 @@ test('net.whoami reports caller public IP from x-forwarded-for and requires auth
   const s = setup();
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
+    if (url.endsWith('/rpc/onagents_github_session')) return Response.json(true);
     if (url.endsWith('/auth/v1/user')) {
       const headers = new Headers(init?.headers);
       if (headers.get('Authorization') === `Bearer ${userToken(USER_A)}`) {

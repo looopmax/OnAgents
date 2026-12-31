@@ -1,12 +1,12 @@
 # 工程边界与 Harness 接入
 
-[Flutter 客户端](../apps/client)共用纯 Dart SDK，Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)，Android 通过私有 Binder 服务在独立进程中加载[移动宿主](../crates/mobile)，复用同一套 Harness。Linux 另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
+[Flutter 客户端](../apps/client)共用纯 Dart SDK。macOS 和 Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)。iOS 通过 Swift 队列驱动应用内的前台[移动宿主](../crates/mobile)，Android 通过私有 Binder 服务在独立进程中加载同一套移动宿主。桌面端另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
 
 ## 先确定代码归属
 
 | 要改什么 | 入口 | 哪一层拥有决定权 |
 | --- | --- | --- |
-| GitHub 登录和会话恢复 | [登录页](../apps/client/lib/auth/login_page.dart)、[平台适配](../packages/platform/lib/src/auth) | 客户端拉起浏览器并验证 GitHub 身份。桌面端令牌由独立 Host 续期，Android 凭据仅由客户端管理 |
+| GitHub 登录和会话恢复 | [登录页](../apps/client/lib/auth/login_page.dart)、[平台适配](../packages/platform/lib/src/auth) | 客户端拉起浏览器并验证 GitHub 身份。桌面端令牌由独立 Host 续期，iOS 通过 Keychain 保存会话，Android 凭据仅由客户端管理 |
 | 按设备查看智能体、私聊和群组 | [工作台](../apps/client/lib/workspace)、[会话存储](../crates/storage/src/conversations.rs) | 客户端管理交互，Harness 通过本机协议管理记录、修订和模型调用，禁止从 P2P 直接提交本机会话命令 |
 | 任务、设备、会话或控件的消息格式 | [protocols](../protocols/README.md) | Protobuf 定义是唯一来源。Rust 构建时生成，Dart 生成文件随源码提交 |
 | 类型、交互定义和回答校验 | [core](../crates/core/src) | 校验控件与表单身份，拒绝未知行为 |
@@ -104,7 +104,7 @@ flowchart TB
 
 所有改动直接在 `main` 上开发。先用 `git status -sb` 检查本机改动，工作区干净时运行 `git pull --ff-only origin main`。推送前检查远端是否前进，保留已有提交和本机工作。日常构建和测试使用隔离环境，只有专门的管理命令才使用 Supabase 管理令牌。
 
-在仓库根目录执行。Rust 需要 1.85 或更新版本、Cargo 和 protoc。验证和打包脚本需要 Python 3.11+。构建 SQLite 适配器还需要 C 编译器。
+在仓库根目录执行。桌面 Host、网络层与完整工作区构建需要 Rust 1.88 或更新版本。移动端独立构建仍以各包声明为准。请安装 Cargo 和 protoc。验证和打包脚本需要 Python 3.11+。构建 SQLite 适配器还需要 C 编译器。
 
 ```sh
 cargo build --locked -p onagents-runtime -p onagents-bridge

@@ -21,6 +21,7 @@ impl Links {
         config: quinn::ServerConfig,
     ) -> Result<(), String> {
         if self.retirement.is_some()
+            || self.book.retired(&id)
             || self.book.paused
             || (self.route_probe.is_some() && id == self.book.manager_id)
         {
@@ -95,6 +96,11 @@ impl Links {
         peer_addr: SocketAddrV4,
         peer_id: &str,
     ) -> Result<(), String> {
+        if self.book.retired(peer_id)
+            || self.book.requires_manual_pairing() && !self.book.contains(peer_id)
+        {
+            return Err(STALE.into());
+        }
         if peer_addr.port() == 0
             || peer_id.len() != 64
             || !peer_id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -147,6 +153,7 @@ impl Links {
         if self.retirement.is_some()
             || self.offer.is_some()
             || self.joining.is_some()
+            || self.book.requires_manual_pairing()
             || self.book.role() != HostRole::Standalone
             || self.book.paused
             || peer_remote.port() == 0
@@ -170,6 +177,7 @@ impl Links {
             },
             space: inv.space_id,
             endpoint: inv.endpoint,
+            retired_manager_id: inv.retired_manager_id,
             punch_remote: Some(peer_remote),
             ticket: Some(inv.ticket),
             deadline: Instant::now() + Duration::from_secs(seconds),
@@ -178,6 +186,11 @@ impl Links {
         self.change += 1;
         self.notice.clear();
         Ok(())
+    }
+
+    #[cfg(feature = "test-loopback")]
+    pub fn bind_ephemeral_loopback_for_test(&mut self) {
+        self.bind = Some(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
     }
 
     #[cfg(test)]

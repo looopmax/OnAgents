@@ -5,6 +5,7 @@ import "agent_ui.proto";
 // Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 enum Operation {
   SYNC = 0;
+  ACCOUNT_BACKUP = 220; // Owner-local, never accepted by peers or tools.
   SAVE_MEMBER = 1;
   IMPORT_MODEL = 2;
   DOWNLOAD_MODEL = 3;
@@ -26,8 +27,32 @@ enum Operation {
   CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
   ACCOUNT_LINK = 20; // Local foreground adapter only. Never a peer or model command.
   INSPECT_HOST = 21; // Local owner only. No remote control or task dispatch.
+  INFERENCE_QUEUE = 100; // Owner-local queue control only.
+  DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
+  DEVICE_MODELS = 240;
+  DEVICE_ATTACHMENT = 270; // One approved result, never a remote file path or command.
+  REVIEW_TOOL = 260; // Local-only selection, decision and execution receipts.
+  MANAGE_HARNESSES = 150; // Local IPC. Peers receive only typed, scoped management requests.
+}
+enum ArchiveAction { ARCHIVE_LIST = 0; ARCHIVE_CREATE = 1; ARCHIVE_RESTORE = 2; ARCHIVE_READ = 3; ARCHIVE_ROTATE = 4; }
+message ArchiveControl {
+  ArchiveAction action = 1; string owner = 2; string path = 3; string archive_id = 4;
+  string recovery_code = 5; string new_code = 6; uint32 offset = 7; bool retire_origin = 8;
+}
+message ArchiveEntry {
+  string kind = 1; string thread = 2; string title = 3; string body = 4;
+  string member = 5; uint32 sequence = 6; string goal_id = 7; uint32 version = 8; uint32 created = 9;
+}
+message ArchiveContents { repeated ArchiveEntry entries = 1; }
+message ArchiveResult {
+  string archive_id = 1; repeated ArchiveEntry entries = 2; uint32 total = 3; repeated string restored_ids = 4;
+  string origin_device = 5; bool can_retire_origin = 6;
 }
 message Command {
+  ArchiveControl archive = 220;
+  reserved 100; // Existing v3 interoperability fixtures send an unknown varint here.
+  InferenceRunLimits execution_limits = 102; // A new local START may wait for capacity.
+  InferenceQueueControl queue_control = 101;
   uint32 version = 1;
   string command_id = 2;
   Operation operation = 3;
@@ -50,6 +75,12 @@ message Command {
   InspectionCommand inspection = 20;
   TaskTools tools = 21; // START only, local single-member task. Omitted means no tools.
   string expected_recipient = 22; // Model shown for START, APPROVE, REVISE, RETRY or SUBMIT_INPUT.
+  DeviceNameCommand device_name = 23;
+  HarnessCommand harness = 150;
+  ModelCommand device_models = 240;
+  ToolAccessCommand tool_access = 260;
+  AttachmentCommand attachment = 270;
+  bytes model_bookmark = 280; // IMPORT_MODEL only, ephemeral macOS file grant (16 KiB max).
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -66,11 +97,15 @@ enum HostAction {
   UPDATE_ROUTE = 9;
   COLLABORATE = 10;
   RETRY_LINK = 11; // Local participant only, no new invitation or identity.
+  RETIRE_LOST_MANAGER = 285; // Owner-local only. host_id is the full lost certificate fingerprint.
+  SET_RECOVERY_MANAGER = 286; // Manager selects an existing member's full certificate fingerprint.
+  CLEAR_RECOVERY_MANAGER = 287; // Manager must name the exact prior designation.
+  RECOVER_MANAGEMENT = 288; // Paused, predesignated member only. host_id pins its former manager.
 }
 message HostControl {
   HostAction action = 1;
   string expected_change = 2; // Guard against stale dialogs, replay and restart.
-  string host_id = 3;        // Full target fingerprint on confirmation/removal.
+  string host_id = 3;        // Full fingerprint on confirmation, removal, retirement or manual recovery join.
   string invitation = 4;     // JOIN_SPACE only.
   string address = 5;        // UPDATE_ROUTE only. A private IPv4 address, never a credential.
   CollaborationControl collaboration = 6; // COLLABORATE only.
@@ -117,6 +152,11 @@ message HostDirectory {
   Collaboration collaboration = 15; // Optional direct messaging adapter.
   HostLinkIssue link_issue = 16;
   bool supports_link_retry = 17;
+  bool supports_manager_retirement = 285;
+  bool requires_manual_pairing = 286; // Locally retired manager. JOIN_SPACE must pin host_id.
+  string retired_manager_id = 287; // Only the latest public pin, for independent owner verification.
+  bool supports_manager_recovery = 288;
+  string recovery_manager_id = 289; // Designation in the latest authenticated roster, never a login credential.
 }
 enum CollaborationAction {
   NO_ACTION = 0;
@@ -400,6 +440,7 @@ message Model {
 // Supported host integrations, independent of installation or current activity.
 // This guides the UI only. The Harness still checks every command.
 message HostCapabilities {
+  bool account_backup = 220;
   bool inference = 1;
   bool model_management = 2;
   bool nearby_discovery = 3;
@@ -408,13 +449,55 @@ message HostCapabilities {
   bool host_inspection = 6; // Ask another Host. Only executing Hosts can grant access.
   bool task_tools = 7; // Bounded calculation and lookup on approved documents.
   bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
+  bool device_naming = 9; // This local adapter supports same-account name requests.
+  bool model_control = 240;
+  bool device_attachments = 270; // Can review explicitly shared results from a device.
+  bool scoped_tools = 260; // Member/task scoped approvals and on-device previews.
+  bool harness_management = 150; // Mobile controllers can manage a consenting desktop.
 }
 message TaskRecipient {
   string binding = 1; // Opaque local revision, never a provider key.
   string label = 2; // Origin without credentials, query or path.
   bool external = 3;
 }
+// Local model invocation totals. Missing provider usage never becomes estimated billing.
+message InferenceUsageEntry {
+  string task = 1;
+  string member = 2;
+  string model = 3;
+  bool external = 4;
+  uint32 calls = 5;
+  uint64 input_tokens = 6;
+  uint64 output_tokens = 7;
+  uint32 missing_usage = 8;
+  string member_id = 9; // Local, non-secret reporting identity.
+  string model_id = 10; // Distinguishes endpoints offering the same model name.
+}
+message InferenceQueueControl {
+  string id = 1;
+  uint32 revision = 2;
+  bool cancel = 3;
+  InferenceRunLimits limits = 4;
+  bool confirm = 5;
+  string recipient = 6;
+}
+message InferenceQueueRow {
+  string id = 1;
+  string label = 2;
+  uint32 revision = 3;
+  bool paused = 4;
+  string reason = 5;
+  InferenceRunLimits limits = 6;
+  uint32 calls = 7;
+  uint32 task_id = 8;
+  bool ended = 9;
+}
+message LocalInferenceQueue {
+  repeated InferenceQueueRow rows = 1;
+}
 message Snapshot {
+  LocalInferenceQueue inference_queue = 101; // Present only on capable local desktop Hosts.
+  repeated InferenceUsageEntry inference_usage = 100; // Device workspace only.
   Member member = 1;
   Model model = 2;
   repeated TaskRow history = 3;
@@ -433,8 +516,10 @@ message Snapshot {
   bool api_ready = 16; // Configured, not a connectivity test.
   bool api_default = 17;
   TaskRecipient task_recipient = 18;
+  AcpService acp = 19; // Absent on controllers and older Hosts.
 }
 message Reply {
+  ArchiveResult archive = 220;
   uint32 version = 1;
   string error = 2;
   Snapshot snapshot = 3;
@@ -442,6 +527,235 @@ message Reply {
   ConversationView conversation = 5;
   LinkState account_link = 6;
   InspectionResult inspection = 7;
+  DeviceNameResult device_name = 8;
+  HarnessDirectory harness = 150;
+  ModelReport device_models = 240;
+  ToolAccessReply tool_access = 260;
+  AttachmentReply attachment = 270;
+}
+
+// OFFER, OUTBOX and WITHDRAW are local operations on the source. Only
+// LIST and OPEN leave the controller. The result is an expiring read-only
+// preview. One user-initiated OPEN may be outstanding for a given source.
+enum AttachmentAction {
+  ATTACHMENT_UNSPECIFIED = 0;
+  ATTACHMENT_OFFER = 1; // Source only. Approved, unexpired read/command/web result.
+  ATTACHMENT_OUTBOX = 2; // Local, specific peer. No file contents.
+  ATTACHMENT_WITHDRAW = 3; // Local, by id and revision. Works when offline.
+  ATTACHMENT_LIST = 4; // Requests the current device's index, not its files.
+  ATTACHMENT_OPEN = 5; // Explicitly fetch the selected version once per request.
+  ATTACHMENT_POLL = 6; // Local status of LIST/OPEN. Only OPEN may return bytes once.
+  ATTACHMENT_CANCEL = 7; // Local cancellation of an outstanding controller request.
+}
+message AttachmentCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3; // Certificate fingerprint of the named device.
+  AttachmentAction action = 4;
+  string request_id = 5; // POLL/CANCEL only.
+  string id = 6; // OPEN/WITHDRAW only, from the last authenticated index.
+  uint32 revision = 7;
+  ToolAccessCommand source = 8; // OFFER only. Scope, receipt, revision. No other fields.
+}
+message AttachmentCard {
+  string id = 1;
+  uint32 revision = 2; // Immutable version of this offer.
+  string name = 3; // No local path or webpage URL.
+  string media_type = 4;
+  uint32 bytes = 5; // Preview size, at most 64 KiB.
+  uint32 expires = 6; // Unix seconds on the source.
+  AccessKind kind = 7;
+}
+enum AttachmentState {
+  ATTACHMENT_UNSET = 0;
+  ATTACHMENT_PENDING = 1;
+  ATTACHMENT_READY = 2;
+  ATTACHMENT_DENIED = 3;
+  ATTACHMENT_EXPIRED = 4;
+  ATTACHMENT_OFFLINE = 5;
+}
+message AttachmentReply {
+  AttachmentState state = 1;
+  repeated AttachmentCard cards = 2;
+  string request_id = 3;
+  bytes content = 4; // Only one local POLL for a user-requested OPEN.
+  uint32 lease_seconds = 5; // On OPEN renew via LIST before the short display lease ends.
+}
+
+enum AccessAction {
+  ACCESS_UNKNOWN = 0;
+  ACCESS_LIST = 1;
+  ACCESS_PREPARE = 2;
+  ACCESS_ALLOW = 3;
+  ACCESS_REFUSE = 4;
+  ACCESS_CANCEL = 5;
+  ACCESS_REVOKE = 6;
+  ACCESS_REVEAL = 7;
+  ACCESS_ACKNOWLEDGE = 8; // No replay after an interrupted side effect.
+}
+enum AccessKind {
+  ACCESS_UNSPECIFIED = 0;
+  ACCESS_READ = 1;
+  ACCESS_WRITE = 2;
+  ACCESS_REMOVE = 3;
+  ACCESS_COUNT = 4;
+  ACCESS_SORT = 5;
+  ACCESS_WEB = 6;
+}
+enum AccessPhase {
+  ACCESS_UNSET = 0;
+  ACCESS_PENDING = 1;
+  ACCESS_RUNNING = 2;
+  ACCESS_READY = 3;
+  ACCESS_REFUSED = 4;
+  ACCESS_CANCELLED = 5;
+  ACCESS_REVOKED = 6;
+  ACCESS_EXPIRED = 7;
+  ACCESS_FAILED = 8;
+  ACCESS_INTERRUPTED = 9;
+  ACCESS_RECONCILED = 10;
+  ACCESS_CONSUMED = 11;
+}
+message ToolAccessCommand {
+  string owner = 1; // Required with agent_id. Local tasks use the active profile.
+  string agent_id = 2;
+  uint32 task_id = 3;
+  uint32 revision = 4; // Revision of this agent or task, not a display name.
+  AccessAction action = 5;
+  string receipt = 6; // Existing operation only. Never replay its input.
+  AccessKind kind = 7; // The following fields are only accepted for PREPARE.
+  string directory = 8; // Empty selects the private member directory.
+  string target = 9; // One immediate child or one HTTPS resource.
+  string text = 10; // User-edited content for a text write.
+  uint32 seconds = 11; // 0 for a single preview, 300 for temporary read-only access.
+  bytes directory_bookmark = 12; // Ephemeral macOS directory grant; PREPARE only.
+  bytes file_bookmark = 13; // Exclusive with directory_bookmark. Exact file for READ/COUNT/SORT only.
+}
+message AccessReceipt {
+  string id = 1;
+  AccessKind kind = 2;
+  AccessPhase phase = 3;
+  uint32 created = 4;
+  uint32 expires = 5;
+  string actor = 6;
+  string target = 7;
+  string location = 8;
+  string impact = 9;
+  string recipient = 10;
+  uint32 bytes = 11;
+  uint32 seconds = 12;
+  uint32 timeout_seconds = 13;
+  string command = 14;
+  string recovery = 15;
+  string issue = 16;
+  uint32 revision = 17;
+}
+message ToolAccessReply {
+  string workspace = 1;
+  repeated AccessReceipt items = 2; // Newest first. No result or credentials in the journal.
+  string receipt = 3;
+  string media_type = 4; // Only on successful, explicit REVEAL.
+  bytes content = 5;
+}
+
+// Edits use the revision read from the owner, never a mutable display name.
+// The destination is the account device UUID plus its pinned fingerprint.
+enum DeviceNameAction {
+  CHECK_DEVICE_NAME = 0; // Poll one local request, no new network traffic.
+  REQUEST_DEVICE_NAME = 1;
+  SET_DEVICE_NAME = 2;
+}
+message DeviceNameCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3;
+  DeviceNameAction action = 4;
+  uint32 revision = 5; // SET only
+  string name = 6; // SET only
+  string request_id = 7; // CHECK only
+}
+enum DeviceNameState {
+  NAME_UNKNOWN = 0;
+  NAME_PENDING = 1;
+  NAME_READY = 2;
+  NAME_CONFLICT = 3;
+  NAME_UNAVAILABLE = 4;
+  NAME_EXPIRED = 5;
+}
+message DeviceNameResult {
+  string device_id = 1;
+  string request_id = 2;
+  DeviceNameState state = 3;
+  uint32 revision = 4;
+  string name = 5;
+}
+
+// No executable, command arguments, path, credentials or arbitrary settings
+// are ever accepted. Unavailable adapters are never replaced with a fallback.
+enum HarnessAction {
+  HARNESS_UNSPECIFIED = 0;
+  HARNESS_LIST = 1;
+  HARNESS_MOUNT = 2; // Only on the owning Mac after a successful handshake.
+  HARNESS_PROBE = 3; // Only on the owning Mac.
+  HARNESS_PAUSE = 4;
+  HARNESS_ENABLE = 5;
+  HARNESS_REMOVE = 6; // Refuses if there are bound agents.
+  HARNESS_ASSIGN = 7;
+  HARNESS_CREATE_AGENT = 8;
+  HARNESS_RENAME_AGENT = 9;
+  HARNESS_GRANT = 10; // A separate five-minute, revocable grant.
+  HARNESS_REVOKE = 11;
+  HARNESS_POLL = 12;
+  HARNESS_ACCESS = 13; // Local read of the grant to a specific peer.
+}
+message HarnessCommand {
+  string owner = 1;
+  string device_id = 2; // Empty for this Host. Otherwise requires its certificate.
+  string host_id = 3;
+  HarnessAction action = 4;
+  uint32 revision = 5;
+  string harness_id = 6; // "onagents" or an installed, allowlisted adapter.
+  string agent_id = 7;
+  string name = 8;
+  string request_id = 9; // Poll only.
+  string grant = 10; // Remote writes are bound to the displayed authorization.
+}
+message HarnessEntry {
+  string id = 1;
+  bool enabled = 2;
+  bool available = 3; // Installed. Does not imply authentication or a running session.
+  AcpService service = 4; // Last successful handshake for external adapters.
+  uint32 checked_at = 5;
+  bool busy = 6;
+  bool connected = 7; // Live ACP session after session/new, distinct from a past probe.
+}
+message ManagedAgent {
+  string id = 1;
+  string name = 2;
+  uint32 avatar = 3;
+  string harness_id = 4;
+  bool editable = 5;
+  bool listed = 6;
+}
+enum HarnessState {
+  HARNESS_UNKNOWN = 0;
+  HARNESS_READY = 1;
+  HARNESS_PENDING = 2;
+  HARNESS_DENIED = 3;
+  HARNESS_STALE = 4;
+  HARNESS_BUSY = 5;
+  HARNESS_EXPIRED = 6;
+  HARNESS_UNAVAILABLE = 7;
+}
+message HarnessDirectory {
+  HarnessState state = 1;
+  uint32 revision = 2;
+  repeated HarnessEntry entries = 3;
+  repeated ManagedAgent agents = 4;
+  repeated string installable = 5; // Local choices, never sent to another device.
+  uint32 seconds = 6;
+  string request_id = 7;
+  string grant = 8;
 }
 
 // An inspection never selects a chat. The inspector names a device and
@@ -475,6 +789,19 @@ enum HostWork {
 }
 // A strict projection. Never include the Snapshot, provider configuration,
 // task identifiers, prompts, profile names, URLs, file paths or credentials.
+// Public description of an on-demand local ACP agent. No socket, endpoint,
+// configured provider identifier, credentials or filesystem paths.
+message AcpService {
+  string name = 1;
+  string title = 2;
+  string version = 3;
+  uint32 protocol_version = 4;
+  string transport = 5;
+  bool text_prompt = 6;
+  bool cancellation = 7;
+  bool model_ready = 8; // Configuration check only, not an inference probe.
+  repeated uint32 supported_protocol_versions = 9; // Empty on older Hosts; use protocol_version.
+}
 message HostReport {
   string default_model = 1;
   bool api_default = 2;
@@ -482,6 +809,7 @@ message HostReport {
   bool local_supported = 4;
   bool local_ready = 5;
   HostWork work = 6;
+  AcpService acp = 7; // Only for a granted, unexpired status request.
 }
 message InspectionResult {
   string device_id = 1;
@@ -496,6 +824,7 @@ message InspectionResult {
 // capabilities are accepted here. Thread ids are stable across name edits.
 enum ConversationAction {
   READ_CHAT = 0;
+  UPDATE_CHAT_RESUME = 180;
   SAVE_AGENT = 1;
   SAVE_GROUP = 2;
   SAVE_DRAFT = 3;
@@ -520,6 +849,8 @@ enum ConversationAction {
   SAVE_FACT = 22; // Explicit user confirmation only.
   REMOVE_FACT = 23;
   SEARCH_CHAT = 24; // Local read only. Never advances selection, badges or prompts.
+  SET_GROUP_MEMORY = 140; // Explicit, ordering-device only. Empty text revokes.
+  SEND_CITATION = 141; // Revalidate a source, then send exactly the reviewed excerpt.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -538,6 +869,7 @@ message ChatAgent {
   // Off unless enabled here. Hiding this profile also revokes editing.
   optional bool allow_remote_settings = 8;
   AgentTuning tuning = 9; // Local profile only. Never part of the published settings.
+  string harness_id = 150; // Empty means built-in. Changed only by MANAGE_HARNESSES.
 }
 // All limits originate on the executing Host. An API input limit is in
 // Unicode scalar values. A GGUF input limit is in model tokens.
@@ -597,7 +929,28 @@ message ChatPreferences {
   bool hide_badges = 4;
   bool large_text = 5;
 }
+message ResumeEdit {
+  string operation = 1; // drafts, select, position or resolve
+  bool allow_drafts = 2;
+  string kind = 3; // draft, selection, position
+  string revision = 4; // all displayed concurrent versions
+  string keep = 5;
+  uint32 message = 6; // locally displayed anchor, zero means bottom
+}
+message ResumeChoice {string version = 1; string device = 2; string value = 3;}
+message ResumeConflict {string kind = 1; string revision = 2; repeated ResumeChoice choices = 3;}
+message ChatResumeView {
+  bool drafts_enabled = 1;
+  string draft_base = 2;
+  optional uint32 anchor = 3;
+  repeated ResumeConflict conflicts = 4;
+  string selection_version = 5;
+  string state_version = 6;
+}
 message ConversationCommand {
+  ResumeEdit resume_edit = 180;
+  optional string resume_draft_base = 181;
+  InferenceRunLimits execution_limits = 100;
   ConversationAction action = 1;
   string owner = 2; // Account namespace, not an authentication credential.
   string thread = 3; // agent/<id>, group/<id> or remote/<account-agent-id>.
@@ -629,6 +982,8 @@ message ConversationCommand {
   FactSelection fact_selection = 26; // Optional one-send selection.
   ChatSearch search = 27;
   bool edit_tuning = 28; // SAVE_AGENT only. Presence distinguishes reset from older editors.
+  GroupMemory group_memory = 140; // SET_GROUP_MEMORY. Both revisions must match.
+  CitationSelection citation = 141; // SEND_CITATION. Never forwarded to a peer or model.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -706,6 +1061,20 @@ message ChatMessage {
   string target = 8;
   string result_goal_id = 9; // Local-only link to an edition in this group.
   uint32 result_version = 10;
+  CitationState citation_state = 141; // View-only marker on the originating device.
+}
+enum CitationState {
+  NOT_CITED = 0;
+  CITED_SNAPSHOT = 1;
+  CITED_CHANGED = 2;
+  CITED_DELETED = 3;
+}
+message CitationSelection {
+  ChatSearch source = 1; // The exact source read that produced this preview.
+  bytes stamp = 2; // Content binding. Current visibility is checked again on send.
+  uint32 revision = 3; // Local agent or ordering group's reviewed revision.
+  string recipient = 4; // Model binding when addressing a local agent.
+  AccountAgent remote = 5; // Published recipient pinned to a specific device.
 }
 // All filters are evaluated against the active account on this device.
 // A source read re-applies the same filters and current membership.
@@ -727,12 +1096,18 @@ message ChatSearchHit {
   ChatMessage message = 4; // Bounded excerpt, or the full message for a source read.
   bool related = 5;
   bool truncated = 6;
+  bytes citation_stamp = 141; // Only a full, authorized source read can offer a citation.
+  string citation_text = 142; // Exact bounded snapshot, without the source title or id.
 }
 message ChatSearchResults {
   repeated ChatSearchHit hits = 1;
   uint32 before = 2; // Zero at end, even an empty page can have more to scan.
 }
 message ConversationView {
+  ChatResumeView chat_resume = 180;
+  bool supports_inference_queue = 101;
+  repeated GroupInferenceSlot group_queue = 102;
+  repeated InferenceUsageEntry inference_usage = 100; // This authenticated account on this Host.
   repeated ChatAgent agents = 1;
   repeated ChatGroup groups = 2;
   string thread = 3;
@@ -768,6 +1143,9 @@ message ConversationView {
   ChatModelOptions model_options = 31; // Only when local per-agent inference is available.
   bool device_only = 32; // No server-side tasks, mailbox or coordinator jobs.
   repeated uint32 queued_messages = 33; // Sender-local pending reply sequences without a receipt.
+  GroupMemory group_memory = 140; // Local group settings, never a relay payload.
+  repeated string available_harnesses = 150; // Local external adapters that are mounted, enabled and installed.
+  uint32 harness_count = 151; // Includes the built-in Host.
 }
 message GroupTransfer {
   string device_id = 1;
@@ -781,12 +1159,35 @@ message GroupTransfer {
 
 // Review is local to the ordering device. No paths, opaque file bindings,
 // grant identifiers or form payloads travel in a shared progress event.
+message GroupMemory {
+  uint32 group_revision = 1;
+  uint32 revision = 2; // Advances even on revocation. Never reuse an old selection.
+  string text = 3;
+}
+// Execution budget. An absent monetary cap explicitly permits an unpriced endpoint.
+message InferenceRunLimits {
+  uint32 calls = 1;
+  uint32 seconds = 2;
+  optional uint32 external_usd_cents = 3;
+  bool urgent = 4;
+}
+message GroupInferenceSlot {
+  string goal_id = 6;
+  uint32 generation = 7;
+  string thread = 1;
+  string objective = 2;
+  bool urgent = 3;
+  bool running = 4;
+  bool paused = 5;
+}
 message GoalOptions {
   bool ask = 1; // One local, structured design call.
   bool recall = 2; // A preview of the group's completed goals.
   repeated string paths = 3; // Untrusted candidates, never a read grant.
+  uint32 group_memory_revision = 140; // Nonzero selects a single version for review.
 }
 message GoalReview {
+  InferenceRunLimits execution_limits = 100;
   string id = 1; // Host-issued one-use ID.
   string objective = 2;
   uint32 group_revision = 3;
@@ -799,6 +1200,7 @@ message GoalReview {
   onagents.ui.v1.UiSurface surface = 10;
   string error = 11;
   bool allow_consult = 12;
+  GroupMemory group_memory = 140; // Exact value to show before approval.
 }
 
 // A group goal is one explicitly requested, bounded execution. Step order
@@ -824,6 +1226,12 @@ message GoalStep {
   uint32 pending_seq = 7; // In-flight slot on the ordering Host, never a remote command ID.
   uint32 attempts = 8;
   repeated GoalDispatch dispatches = 9; // Ordered reservations, never a provider billing record.
+  GoalStepContract contract = 10; // Absent on historical plans.
+}
+// A step may narrow the existing group authorization, never grant another source.
+message GoalStepContract {
+  bool dependencies_only = 1; // Omit pre-goal group chat and approved goal material.
+  string completion = 2; // Observable deliverable requested of this step.
 }
 enum DispatchState {
   DISPATCH_WAITING = 0;
@@ -849,12 +1257,15 @@ message GoalConsultation {
   uint32 answer_seq = 5;
 }
 message GoalAdjustment {
+  bool confirm_limits = 101;
+  InferenceRunLimits execution_limits = 100;
   uint32 generation = 1; // Compare and swap the observed scheduling checkpoint.
   bool resume = 2; // False pauses all in-flight steps.
   bool confirm_cost = 3; // Mandatory to issue new work.
   uint32 step = 4; // One-based step to replace, or zero to keep the plan.
   string target = 5; // Optional existing contributor.
   string assignment = 6; // Optional replacement for this contribution only.
+  GoalStepContract contract = 7; // Optional replacement reviewed with this step.
 }
 message GoalEdition {
   uint32 result_seq = 1; // Stable home sequence, never interpreted as a guest's local sequence.
@@ -862,6 +1273,8 @@ message GoalEdition {
   string body = 3; // Local view only. Resolved from this participant's delivered transcript.
 }
 message ChatGoal {
+  optional uint32 preparation_calls = 101; // Home-only calls already reserved during preparation.
+  InferenceRunLimits execution_limits = 100;
   string id = 1;
   string objective = 2;
   GoalState state = 3;
@@ -931,6 +1344,13 @@ enum LinkAction {
   LINK_LIVE = 8; // Raw sealed WebSocket packet. RECEIVE/SENT/TICK are rejected.
   LINK_POLL_LIVE = 9; // Do not let an old adapter forward frames to its REST mailbox.
   LINK_RESET_LIVE = 10; // Disconnect. Reset probes without losing the local outbox.
+  // Foreground Apple adapter. DNS-SD names are hints only. The account
+  // controller owns pin validation, challenges, receipts and delivery IDs.
+  LINK_NEAR_MATCH = 160;
+  LINK_NEAR_OPEN = 161;
+  LINK_NEAR_FRAME = 162;
+  LINK_NEAR_STOP = 163;
+
 }
 message LinkFrame {
   LinkAction action = 1;
@@ -950,6 +1370,9 @@ message LinkState {
   repeated LinkDelivery outgoing = 6;
   bool refresh_directory = 7;
   string live_topic = 8; // Required on OPEN, opaque channel name. No replay.
+  DeviceProfile renamed_device = 9; // Local adapter only. Publish the committed name promptly.
+  AccountDevice nearby_peer = 160;
+  bool nearby_verified = 161;
 }
 message LinkDelivery {
   string delivery_id = 1;
@@ -957,4 +1380,67 @@ message LinkDelivery {
   string kind = 3;
   bytes sealed = 4;
   uint32 ttl = 5;
+  bool nearby = 160;
+}
+
+// Only the execution device may issue one scoped local grant. An authenticated
+// account channel carries a closed action and a single-use snapshot token.
+enum ModelAction {
+  MODEL_NONE = 0;
+  MODEL_ACCESS = 1;
+  MODEL_ALLOW = 2;
+  MODEL_REVOKE = 3;
+  MODEL_POLL = 4;
+  MODEL_READ = 5;
+  MODEL_INSTALL = 6;
+  MODEL_USE_LOCAL = 7;
+  MODEL_USE_API = 8;
+  MODEL_STOP = 9;
+}
+message ModelCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3;
+  ModelAction action = 4;
+  ModelAction scope = 5;
+  string request_id = 6;
+  string token = 7;
+  bool confirmed = 8;
+}
+enum ModelState {
+  MODEL_UNKNOWN = 0;
+  MODEL_PENDING = 1;
+  MODEL_ALLOWED = 2;
+  MODEL_DENIED = 3;
+  MODEL_EXPIRED = 4;
+  MODEL_CHANGED = 5;
+  MODEL_APPLIED = 6;
+  MODEL_FAILED = 7;
+}
+// Deliberately no provider identifiers, arbitrary labels, paths or errors.
+message ModelReport {
+  ModelState state = 1;
+  string request_id = 2;
+  ModelAction scope = 3;
+  uint32 seconds = 4;
+  string token = 5;
+  bool api_ready = 6;
+  bool api_default = 7;
+  bool running = 8;
+  bool installing = 9;
+  InstallStage stage = 10;
+  uint32 received = 11;
+  uint32 size = 12;
+  uint32 disk_mib = 13;
+  uint32 memory_mib = 14;
+  uint32 required_memory_mib = 15;
+  bool can_install = 16;
+  bool can_stop = 17;
+  bool engine = 18;
+  // One execution device, signed-in owner only, newest 512 inference records.
+  bool usage_ready = 19;
+  uint32 recent_calls = 20;
+  uint64 input_tokens = 21;
+  uint64 output_tokens = 22;
+  uint32 missing_usage = 23;
 }

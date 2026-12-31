@@ -202,6 +202,16 @@ fn finish_chat(mut messages: String, question: &str, revision: Option<(&str, &st
     messages
 }
 
+/// Only explicit requests consume extra prompt space. Ordinary replies
+/// and tool invocations stay in their existing text formats.
+pub fn panel_hint(request: &str) -> &'static str {
+    if request.contains("数据面板") || request.contains("onagents-panel") {
+        "\n仅在最终回复中用一个三反引号代码块，首行 ```onagents-panel，下一行 JSON 如 {\"type\":\"grid\",\"children\":[{\"type\":\"trend\",\"title\":\"标题\",\"source\":\"来源\",\"unit\":\"个\",\"labels\":[\"甲\",\"乙\"],\"values\":[1,2]}]}，末行三反引号。grid 或 column 内可组合 trend 趋势、compare 对比、table 表格（title、source、columns 列名数组、rows 二维数组）、note（title、text）。只用实际数据，缺少来源用普通文本说明。"
+    } else {
+        ""
+    }
+}
+
 pub fn prompt(task: &Task, documents: &[String]) -> String {
     editor_prompt(task, documents, String::new())
 }
@@ -218,8 +228,10 @@ pub fn editor_prompt(task: &Task, documents: &[String], mut question: String) ->
     question.push_str(&format!("\n任务：{goal}"));
     chat(
         &format!(
-            "你是{}。{}\n请直接用中文交付成果，不描述过程。",
-            instructions.name, instructions.instructions
+            "你是{}。{}\n请直接用中文交付成果，不描述过程。{}",
+            instructions.name,
+            instructions.instructions,
+            panel_hint(goal)
         ),
         &question,
         task.drafts
@@ -232,6 +244,12 @@ pub fn editor_prompt(task: &Task, documents: &[String], mut question: String) ->
 mod tests {
     use super::*;
     use onagents_core::wire::{Member, TaskRow};
+
+    #[test]
+    fn panel_format_is_opt_in() {
+        assert!(panel_hint("写一段总结").is_empty());
+        assert!(panel_hint("数据面板").contains("```onagents-panel"));
+    }
 
     #[test]
     fn facts_enter_only_the_current_user_turn_and_cannot_inject_roles() {

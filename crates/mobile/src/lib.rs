@@ -42,6 +42,14 @@ struct Mobile {
 
 impl Mobile {
     fn enter(&mut self, directory: &Path) -> Result<i64, Error> {
+        self.enter_with_device_name(directory, None)
+    }
+
+    fn enter_with_device_name(
+        &mut self,
+        directory: &Path,
+        system_name: Option<&str>,
+    ) -> Result<i64, Error> {
         if !directory.is_absolute() {
             return Err(Error::Invalid);
         }
@@ -51,7 +59,7 @@ impl Mobile {
         }
         let next = self.generation.checked_add(1).ok_or(Error::Internal)?;
         if !self.stopped && self.harness.is_none() {
-            self.harness = Some(open(&directory)?);
+            self.harness = Some(open(&directory, system_name)?);
         }
         self.controller = None;
         self.directory = Some(directory);
@@ -68,10 +76,18 @@ impl Mobile {
     }
 
     fn restart(&mut self, owner: i64) -> Result<(), Error> {
+        self.restart_with_device_name(owner, None)
+    }
+
+    fn restart_with_device_name(
+        &mut self,
+        owner: i64,
+        system_name: Option<&str>,
+    ) -> Result<(), Error> {
         self.check(owner)?;
         if self.harness.is_none() {
             let directory = self.directory.as_ref().ok_or(Error::Inactive)?;
-            self.harness = Some(open(directory)?);
+            self.harness = Some(open(directory, system_name)?);
         }
         self.stopped = false;
         Ok(())
@@ -121,8 +137,11 @@ impl Mobile {
                     result
                 } else {
                     let link = self.controller.as_mut().ok_or("请重新连接账号。")?;
-                    let result =
-                        link.exchange(self.chats.as_mut().ok_or("无法访问会话。")?, frame)?;
+                    let result = link.exchange(
+                        harness.repository(),
+                        self.chats.as_mut().ok_or("无法访问会话。")?,
+                        frame,
+                    )?;
                     if frame.action() == LinkAction::LinkClose {
                         self.controller = None;
                     }
@@ -131,6 +150,81 @@ impl Mobile {
                 return Ok(Reply {
                     version: PROTOCOL_VERSION,
                     account_link: Some(state),
+                    ..Default::default()
+                });
+            }
+            if let Some((op, digest)) = request.device_models()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() || op.device_id.is_empty() {
+                    return Err("请选择同账号的执行设备。".into());
+                }
+                let db = self.chats.as_mut().ok_or("无法访问设备状态。")?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    device_models: Some(db.manage_models(
+                        op,
+                        &request.command().command_id,
+                        digest,
+                        &link.view(),
+                        None,
+                    )?),
+                    ..Default::default()
+                });
+            }
+            if let Some(op) = request.attachment()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() {
+                    return Err("账号已更改。".into());
+                }
+                let db = self.chats.as_ref().ok_or("无法访问附件。")?;
+                let answer = db.attachment_command(
+                    op,
+                    &request.command().command_id,
+                    &link.view(),
+                    None,
+                    false,
+                )?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    attachment: Some(answer),
+                    ..Default::default()
+                });
+            }
+            if request.tool_access()?.is_some() {
+                return Err("请在执行设备上审批本机操作。".into());
+            }
+            if let Some((op, digest)) = request.harness()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() || op.device_id.is_empty() {
+                    return Err("请选择同账号的执行设备。".into());
+                }
+                let db = self.chats.as_mut().ok_or("无法访问设备状态。")?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    harness: Some(db.manage_harnesses(
+                        op,
+                        &request.command().command_id,
+                        digest,
+                        &link.view(),
+                        None,
+                    )?),
+                    ..Default::default()
+                });
+            }
+            if let Some((op, digest)) = request.device_name()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() {
+                    return Err("设备所属账号已切换。".into());
+                }
+                let db = self.chats.as_mut().ok_or("无法访问设备状态。")?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    device_name: Some(db.device_name(
+                        op,
+                        &request.command().command_id,
+                        digest,
+                        &link.view(),
+                    )?),
                     ..Default::default()
                 });
             }
@@ -210,8 +304,9 @@ impl Drop for ForegroundSession {
     }
 }
 
-fn open(directory: &Path) -> Result<Local, Error> {
-    let storage = Sqlite::open(&directory.join("workspace.sqlite3")).map_err(|_| Error::Storage)?;
+fn open(directory: &Path, system_name: Option<&str>) -> Result<Local, Error> {
+    let storage = Sqlite::open_with_device_name(&directory.join("workspace.sqlite3"), system_name)
+        .map_err(|_| Error::Storage)?;
     Ok(Harness::new(storage, NoFiles))
 }
 
@@ -229,6 +324,10 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
                 account_link: true,
                 device_only: true,
                 host_inspection: true,
+                device_naming: true,
+                harness_management: true,
+                model_control: true,
+                device_attachments: true,
                 conversations: true,
                 ..Default::default()
             });

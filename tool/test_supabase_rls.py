@@ -42,6 +42,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000700_github_sessions.sql"),
     os.path.join(MIGRATION_DIR, "20261229000800_device_activity.sql"),
     os.path.join(MIGRATION_DIR, "20261229000900_task_copy_control.sql"),
+    os.path.join(MIGRATION_DIR, "20261231001100_archive_recovery.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -256,7 +257,7 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0009 in one transaction")
+        check(True, "the coordinator deployment script reapplies its base and archive authorization in one transaction")
         c.psql(
             "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;\n"
             "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;"
@@ -672,7 +673,7 @@ def main():
                                capture_output=True, text=True, timeout=60)
         if rerun.returncode:
             raise AssertionError(rerun.stderr)
-        check(True, "the coordinator deployment script reapplies 0003-0009 in one transaction")
+        check(True, "the coordinator deployment script reapplies its base and archive authorization in one transaction")
         check(True, "10: re-applying full migration chain a second time succeeds cleanly")
 
         # Verify hardened devices_update_own policy survived full chain re-apply
@@ -825,6 +826,8 @@ def main():
 
         check(c.as_role("authenticated", USER_A, inspect, expect_ok=False).returncode != 0,
               "12j: an inactive device cannot manage task copies")
+        from test_archive_roles import check_archive_roles
+        check_archive_roles(c, USER_A, USER_B)
         print("\nALL SUPABASE RLS CHECKS PASSED")
         return 0
     finally:

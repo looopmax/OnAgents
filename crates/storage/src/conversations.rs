@@ -6,15 +6,23 @@ use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
 
+mod archive;
+pub(crate) mod attachments;
 mod briefs;
+mod citations;
+pub mod device_name;
 mod facts;
+mod group_memory;
+pub mod harnesses;
 pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
 pub mod inspection;
 pub mod remote;
+pub(crate) mod resume;
 mod search;
 pub mod settings;
+mod tool_access;
 use groups::GroupDirectory;
 
 const PAGE: usize = 16;
@@ -23,6 +31,7 @@ const INTERRUPTED: &str = "上次生成已中断，消息已保留。";
 
 pub struct ConversationStore {
     conn: Connection,
+    attachments: std::cell::RefCell<attachments::Exchange>,
     reviews: std::collections::HashMap<(String, String), briefs::Review>,
     _lease: Option<File>,
 }
@@ -119,10 +128,14 @@ fn save_agent(conn: &Connection, cmd: &ConversationCommand) -> Result<(), String
         return Err(INVALID.into());
     }
     let before = agent.revision;
+    if before == 0 && !agent.harness_id.is_empty() {
+        return Err("请从所属设备选择 Harness。".into());
+    }
     if before != 0 {
         // An old editor or remote projection can change a name without
         // implicitly changing privacy settings or model-specific limits.
         let previous = record::<ChatAgent>(conn, owner, &cmd.thread)?;
+        agent.harness_id = previous.harness_id;
         if !cmd.edit_tuning {
             agent.tuning = if previous.backend == agent.backend {
                 previous.tuning
@@ -291,21 +304,29 @@ impl ConversationStore {
              CREATE TABLE IF NOT EXISTS chat_receipts(
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
+        citations::initialize(&conn)?;
         facts::initialize(&conn)?;
+        group_memory::initialize(&conn)?;
         remote::initialize(&conn)?;
+        harnesses::initialize(&conn)?;
+        harnesses::models::initialize(&conn)?;
         settings::initialize(&conn)?;
+        tool_access::initialize(&conn)?;
         inspection::initialize(&conn)?;
+        device_name::initialize(&conn)?;
         conn.execute(
             "UPDATE chat_messages SET state=2,body=? WHERE state=1",
             [INTERRUPTED],
         )
         .map_err(db)?;
         briefs::initialize(&conn)?;
+        resume::initialize(&conn)?;
         goals::initialize(&conn)?;
         groups::initialize(&conn)?;
         Ok(Self {
             conn,
             reviews: Default::default(),
+            attachments: Default::default(),
             _lease: lease,
         })
     }
@@ -331,7 +352,23 @@ impl ConversationStore {
         directory: &GroupDirectory,
     ) -> Result<Option<ChatJob>, String> {
         let action = ConversationAction::try_from(cmd.action).map_err(|_| INVALID)?;
-        if cmd.search.is_some() {
+        if cmd.resume_edit.is_some()
+            && !matches!(
+                action,
+                ConversationAction::UpdateChatResume | ConversationAction::ReadChat
+            )
+            || cmd.resume_draft_base.is_some() && action != ConversationAction::SaveDraft
+            || action == ConversationAction::ReadChat
+                && cmd
+                    .resume_edit
+                    .as_ref()
+                    .is_some_and(|e| e.operation != "preview")
+        {
+            return Err(INVALID.into());
+        }
+        if cmd.search.is_some()
+            || (cmd.citation.is_some() != (action == ConversationAction::SendCitation))
+        {
             return Err(INVALID.into());
         }
         if cmd.fact_selection.is_some()
@@ -369,6 +406,7 @@ impl ConversationStore {
                 return Ok(None);
             }
         }
+        resume::before_send(&tx, cmd)?;
         let mut job = None;
         if !cmd.thread.is_empty()
             && !matches!(
@@ -388,13 +426,19 @@ impl ConversationStore {
         if cmd.thread.starts_with("group/")
             && !matches!(
                 action,
-                ConversationAction::ReadChat | ConversationAction::SaveDraft
+                ConversationAction::ReadChat
+                    | ConversationAction::SaveDraft
+                    | ConversationAction::UpdateChatResume
             )
         {
             groups::handoff::writable(&tx, &cmd.owner, &cmd.thread)?;
         }
         match action {
+            ConversationAction::UpdateChatResume => resume::edit(&tx, cmd, directory)?,
             ConversationAction::SearchChat => return Err(INVALID.into()),
+            ConversationAction::SendCitation => {
+                job = citations::send(&tx, cmd, id, inference, directory)?
+            }
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {
@@ -427,7 +471,9 @@ impl ConversationStore {
                 return Err("请先连接智能体的所属设备。".into());
             }
             ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
+            ConversationAction::SetGroupMemory => group_memory::replace(&tx, cmd, directory)?,
             ConversationAction::SaveDraft => {
+                resume::write_draft(&tx, cmd, directory)?;
                 if !valid_text(&cmd.text, 1500)
                     || tx
                         .execute(
@@ -473,10 +519,14 @@ impl ConversationStore {
             }
             ConversationAction::CancelReply => return Err("需由执行这条回复的服务停止。".into()),
         }
+        if action == ConversationAction::SendChat {
+            resume::clear_sent_draft(&tx, cmd, directory)?;
+        }
         if !cmd.thread.is_empty()
             && cmd.before == 0
             // A display acknowledgement can arrive after switching threads.
             && cmd.visible_through.unwrap_or_default() == 0
+            && cmd.resume_edit.is_none()
             && matches!(
                 action,
                 ConversationAction::ReadChat
@@ -499,6 +549,18 @@ impl ConversationStore {
             .map_err(db)?;
         }
         tx.commit().map_err(db)?;
+        if matches!(
+            action,
+            ConversationAction::SetGroupMemory | ConversationAction::SaveGroup
+        ) {
+            let key = (cmd.owner.clone(), cmd.thread.clone());
+            if self
+                .preview(&cmd.owner, &cmd.thread)
+                .is_some_and(|p| p.group_memory.is_some())
+            {
+                self.reviews.remove(&key);
+            }
+        }
         Ok(job)
     }
 
@@ -511,10 +573,7 @@ impl ConversationStore {
             // the owner's policy to a group or a remote sender.
             Err(error)
                 if job.thread.starts_with("agent/")
-                    && matches!(
-                        error.as_str(),
-                        AgentTuning::INPUT_LIMIT | AgentTuning::OUTPUT_LIMIT
-                    ) =>
+                    && onagents_core::model_hint::private_chat(&error) =>
             {
                 (error, ChatState::ReplyFailed)
             }
@@ -653,10 +712,14 @@ impl ConversationStore {
                     .collect::<rusqlite::Result<_>>()
                     .map_err(db)?;
             }
+            citations::mark(&self.conn, owner, &mut view.messages)?;
             if thread.starts_with("agent/") && before == 0 {
                 view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
             }
             if thread.starts_with("group/") {
+                if before == 0 {
+                    view.group_memory = group_memory::current(&self.conn, owner, thread)?;
+                }
                 view.transfer = groups::handoff::status(&self.conn, owner, thread)?;
                 view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
                 goals::editions::links(&self.conn, owner, thread, &mut view.messages)?;
@@ -787,13 +850,23 @@ mod tests {
     }
 
     #[test]
-    fn private_chat_allows_only_exact_static_context_errors() {
+    fn private_chat_allows_only_exact_static_recovery_hints() {
         let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
         db.apply(&agent("one"), "a", &[1; 32], false).unwrap();
-        for (key, error) in [
-            ("b", AgentTuning::INPUT_LIMIT.to_string()),
-            ("c", AgentTuning::OUTPUT_LIMIT.to_string()),
-            ("d", format!("{}secret", AgentTuning::OUTPUT_LIMIT)),
+        let quota = "模型接口返回 HTTP 429。模型接口限流，请稍后重试或查看服务额度。";
+        for (key, error, allowed) in [
+            ("b", AgentTuning::INPUT_LIMIT.to_string(), true),
+            ("c", AgentTuning::OUTPUT_LIMIT.to_string(), true),
+            ("d", format!("{}secret", AgentTuning::OUTPUT_LIMIT), false),
+            ("e", "请先在本机安装并验证模型。".into(), true),
+            (
+                "f",
+                "无法连接模型接口，请检查地址与网络后重试。".into(),
+                true,
+            ),
+            ("g", quota.into(), true),
+            ("h", format!("{quota}secret"), false),
+            ("i", "模型接口返回 HTTP 429。secret".into(), false),
         ] {
             let job = db
                 .apply(&send("agent/one", "问题"), key, &[2; 32], true)
@@ -803,7 +876,7 @@ mod tests {
             let view = db.view("user-a", "agent/one", 0).unwrap();
             let last = view.messages.last().unwrap();
             assert_eq!(last.state(), ChatState::ReplyFailed);
-            assert_eq!(last.text == error, key != "d");
+            assert_eq!(last.text == error, allowed, "{key}");
             assert!(!last.text.contains("secret"));
         }
     }

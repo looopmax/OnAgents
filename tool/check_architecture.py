@@ -1,5 +1,7 @@
 """Check production dependency graphs and the Android process boundary."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path
@@ -12,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Allowed local production dependencies. Tests may compose the same public APIs.
 RUST = {
     "core": set(),
+    "credentials": set(),
     "memory": set(),
     "tools": set(),
     "models": {"core", "memory"},
@@ -19,11 +22,11 @@ RUST = {
     "runtime": {"core", "models", "scheduler", "tools"},
     "bridge": {"core", "runtime"},
     "cluster": {"core"},
-    "mail": {"core", "cluster"},
-    "network": {"core", "cluster", "mail"},
+    "mail": {"credentials", "core", "cluster"},
+    "network": {"credentials", "core", "cluster", "mail"},
     "mobile": {"bridge", "core", "mail", "runtime", "storage", "tools"},
-    "storage": {"core", "cluster", "memory", "scheduler"},
-    "host": {"bridge", "core", "mobile", "models", "network", "runtime", "storage", "tools"},
+    "storage": {"credentials", "core", "cluster", "memory", "scheduler"},
+    "host": {"credentials", "bridge", "core", "mobile", "models", "network", "runtime", "storage", "tools"},
 }
 PORTABLE = {"cluster", "runtime", "bridge", "core", "memory", "models", "scheduler", "tools"}
 

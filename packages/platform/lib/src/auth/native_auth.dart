@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../private_store.dart';
 import 'supabase.dart';
 
 /// Login lives in the client process. No OAuth code or credential crosses the
@@ -16,6 +17,9 @@ abstract class NativeAuth {
   Future<Uri> authorize(Uri url);
   Future<void> cancel();
 
+  // Only a newly accepted interactive login may request foreground focus.
+  Future<void> signInCompleted() async {}
+
   // Only mobile needs to resume a browser round trip after process death.
   Future<void> remember(Json? value) async {}
   Future<({Json pending, Uri callback})?> recover() async => null;
@@ -27,10 +31,18 @@ class DesktopAuth extends NativeAuth {
     this.directory,
     Future<void> Function(Uri)? launch,
     int port = 53682,
-  }) : _browser = _LoopbackBrowser(launch ?? _launch, port: port);
+  }) : _macos = false,
+       _browser = _LoopbackBrowser(launch ?? _launch, port: port);
 
-  DesktopAuth.macos({Directory? directory, int port = 53682})
-    : this(directory: directory, launch: ChannelAuth._launch, port: port);
+  DesktopAuth.macos({this.directory, int port = 53682})
+    : _macos = true,
+      _browser = _LoopbackBrowser(ChannelAuth._launch, port: port);
+
+  final bool _macos;
+  @override
+  Future<void> signInCompleted() async {
+    if (_macos) await ChannelAuth.channel.invokeMethod<void>('activate');
+  }
 
   final Directory? directory;
   final _LoopbackBrowser _browser;
@@ -46,6 +58,13 @@ class DesktopAuth extends NativeAuth {
 
   @override
   Future<Json?> read() async {
+    if (Platform.isMacOS && directory == null) {
+      try {
+        return await privateStore('read_session');
+      } catch (_) {
+        throw AuthProblem.storage;
+      }
+    }
     final file = _file;
     final type = await FileSystemEntity.type(file.path, followLinks: false);
     if (type == FileSystemEntityType.notFound) return null;
@@ -79,6 +98,17 @@ class DesktopAuth extends NativeAuth {
     ).open(mode: FileMode.append);
     try {
       await lock.lock(FileLock.blockingExclusive);
+      if (Platform.isMacOS && directory == null) {
+        try {
+          await privateStore(
+            value == null ? 'remove_session' : 'save_session',
+            value,
+          );
+          return;
+        } catch (_) {
+          throw AuthProblem.storage;
+        }
+      }
       if (value == null) {
         if (await _file.exists()) await _file.delete();
         return;
@@ -267,6 +297,7 @@ class ChannelAuth extends NativeAuth {
        _browser = loopback
            ? _LoopbackBrowser(_launch, android: android, port: port)
            : null {
+    _channelOwner = this;
     channel.setMethodCallHandler((call) async {
       if (_appLinks && call.method == 'callbackReady') await _deliver();
       if (_safari && call.method == 'browserClosed') await _browser?.cancel();
@@ -275,6 +306,8 @@ class ChannelAuth extends NativeAuth {
 
   final bool _appLinks;
   final bool _safari;
+  // A replaced login can finish disposing after its successor registers.
+  static ChannelAuth? _channelOwner;
   static const channel = MethodChannel('dev.looopmax.onagents/github.v1');
   static final _appUri = Uri.parse('dev.looopmax.onagents://auth/callback');
   final _LoopbackBrowser? _browser;
@@ -357,7 +390,9 @@ class ChannelAuth extends NativeAuth {
   @override
   Future<void> cancel() async {
     await _browser?.cancel();
-    if (_safari) await channel.invokeMethod<void>('closeBrowser');
+    if (_safari && (_channelOwner == null || identical(_channelOwner, this))) {
+      await channel.invokeMethod<void>('closeBrowser');
+    }
     final pending = _callback;
     if (pending != null && !pending.isCompleted) {
       pending.completeError(AuthProblem.cancelled);
@@ -366,7 +401,10 @@ class ChannelAuth extends NativeAuth {
 
   @override
   void dispose() {
-    channel.setMethodCallHandler(null);
+    if (identical(_channelOwner, this)) {
+      _channelOwner = null;
+      channel.setMethodCallHandler(null);
+    }
     unawaited(_browser?.cancel());
   }
 }

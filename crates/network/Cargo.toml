@@ -2,11 +2,16 @@
 name = "onagents-network"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # rcgen shares time 0.3.47+ with the desktop ACP schema.
 publish.workspace = true
+
+[features]
+# Used only by the desktop integration test binary.
+test-loopback = []
 
 [dependencies]
 onagents-core.workspace = true
+onagents-credentials.workspace = true
 onagents-mail.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,8 +29,6 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 rcgen = { version = "=0.14.7", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
-# Newer time releases raise the minimum compiler above this workspace's Rust 1.85.
-time = "=0.3.45"
 
 # Non-persistent, signed account traffic. No WebSocket implementation in the embedded Harness.
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

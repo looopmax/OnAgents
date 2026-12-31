@@ -17,6 +17,9 @@ const GONE: &str = "这台设备已退出群组，之前的记录仍可查看。
 #[derive(Default)]
 pub struct GroupDirectory {
     pub local: String,
+    pub free_local_agents: BTreeSet<String>,
+    pub memory_waiting: BTreeSet<String>,
+    pub model_bindings: BTreeMap<String, String>,
     pub members: BTreeMap<String, AccountAgent>,
     pub online: BTreeSet<String>,
     pub devices: BTreeSet<String>,
@@ -373,7 +376,12 @@ pub(super) fn history(
             handoff.push(load(prior.result_seq)?);
         }
     }
-    let material = briefs::material(conn, &cmd.owner, &cmd.thread, &goal.id)?;
+    let dependencies_only = step.contract.as_ref().is_some_and(|c| c.dependencies_only);
+    let material = if dependencies_only {
+        None
+    } else {
+        briefs::material(conn, &cmd.owner, &cmd.thread, &goal.id)?
+    };
     let used = material.as_deref().map_or(0, |s| s.chars().count());
     let limit = 2380usize.saturating_sub(used) / handoff.len().max(1);
     for line in &mut handoff {
@@ -395,7 +403,7 @@ pub(super) fn history(
     }
     let keep = 15usize.saturating_sub(handoff.len());
     let mut lines = Vec::new();
-    if goal.objective_seq > 0 && keep > 0 {
+    if !dependencies_only && goal.objective_seq > 0 && keep > 0 {
         lines = read_messages(conn, &cmd.owner, &cmd.thread, goal.objective_seq)?.0;
         restrict_history(conn, &cmd.owner, &cmd.thread, &mut lines)?;
         lines.retain(|m| m.state() == ChatState::Posted);
@@ -439,6 +447,8 @@ pub(super) fn share_goal(
     }
     let mut progress = goal.clone();
     progress.objective_seq = 0;
+    progress.execution_limits = None;
+    progress.preparation_calls = None;
     if let Some(help) = &mut progress.consultation {
         help.helper_id = public_id(&group, &help.helper_id)?.into();
     }

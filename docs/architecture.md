@@ -2,11 +2,11 @@
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。本地执行时将 Client 与 Harness 分到独立进程。Client 失去响应、崩溃或重建时，已接收的操作由 Harness 继续管理。协议与实现见[启动、唤醒与恢复](harness.md)。
 
-**当前实现**　[Linux 工作台](workspace.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。[Android](mobile.md)通过私有 Binder 服务连接独立的 `:harness` 进程。两端复用 Rust 会话、群调度、信封和 SQLite 存储。手机可在前台建群、提交目标和验收，模型由执行 Host 运行。跨设备文件句柄、自动选主和通用纯客户端传输仍为设计目标。各系统的验证证据见[七阶段记录](roadmap.md)。
+**当前实现**　[macOS 与 Linux 工作台](workspace.md)通过本机 Unix 套接字连接[独立 Host 进程](../apps/host/README.md)。[移动端](mobile.md)在 iOS 应用内使用 Swift 队列，在 Android 通过私有 Binder 服务连接独立的 `:harness` 进程。各端复用 Rust 会话、群调度、信封和 SQLite 存储。手机可在前台建群、提交目标和验收，模型由执行 Host 运行。跨设备文件句柄、自动选主和通用纯客户端传输仍为设计目标。各系统证据见[七阶段记录](roadmap.md)。
 
 ## 运行边界与选型
 
-采用 [Flutter 跨端客户端](clients.md)，当前暂缓鸿蒙适配。Rust Harness 负责调度与授权。Linux Host 使用 Tokio 驱动网络和模型，SQLite 保存工作区。Linux 把设备私钥保存在私有目录的独立信任库中，系统安全存储仍待接入。
+采用 [Flutter 跨端客户端](clients.md)，当前暂缓鸿蒙适配。Rust Harness 负责调度与授权。macOS 和 Linux Host 使用 Tokio 驱动网络和模型，SQLite 保存工作区。Linux 把设备私钥保存在私有目录的独立信任库中，系统安全存储仍待接入。
 
 生产客户端通过 [Supabase Auth](supabase-account.md) 完成 GitHub 登录和会话核验。冷启动恢复登录需要联网。桌面 Host 可用账号目录协调同账号设备的自动配对与打洞。已配对 Host 的局域网直连和本机执行独立于登录服务，详见[设备互联与网络边界](connectivity.md)。
 
@@ -20,7 +20,8 @@
 | Host Only | Linux 等设备独立运行 Rust 服务，由已配对的客户端查看状态和管理连接 | 无图形界面即可执行并通过 QUIC 与其他 Host 协作 |
 | 桌面 Client + Host | 主客户端先连接本机 Harness，未运行时自动启动，再通过本机 IPC 同步 | 退出界面保留服务，停止服务才会中断本机执行 |
 | Android Client + Host | Flutter 通过 Binder 连接私有服务。仅 `:harness` 进程通过 JNI 调用移动 C ABI | UI 单独退出时服务保留短暂重连窗口。正常退到后台释放写锁，返回后重新同步。系统可以回收服务 |
-| iOS 和鸿蒙 Client | 先按纯客户端设计，系统允许的原生服务和执行时限需逐端验证 | 需要持续执行的任务交给已配对且在线的独立 Host，UI 重新连接后同步 |
+| iOS Client | Swift 串行队列通过 C ABI 驱动前台移动宿主，退到后台后释放本地写锁 | 远端 Host 独立执行。重新进入前台后恢复会话并同步结果，已在 iPhone 和 iPad 模拟器验证 |
+| 鸿蒙 Client | 暂缓适配，原生服务和执行时限待验证 | 计划让已配对且在线的独立 Host 持续执行任务 |
 
 首版可先在桌面端完成配对，再退出界面让 Host 独立运行。对于从未安装界面的服务器，建议由受访问控制的部署面板显示一次性配对信息并确认短码。该部署路径需单独验证，未完成前仅支持预先配对的 Host 独立运行。
 
@@ -34,7 +35,7 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 在 0.6.0 中，以下目录都参与构建或验证。完整依赖图、宿主接入步骤和边界检查见[工程边界](engineering.md)。实际验证范围见[重构记录](refactor-results.md)和[移动接入](mobile.md)。
 
-- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 Linux 进程。Android 在同一安装包里交付两个进程，只有服务进程加载移动宿主。
+- `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 macOS 和 Linux 的独立进程。iOS 通过 C ABI 驱动应用内前台实例。Android 在同一安装包里交付两个进程，只有服务进程加载移动宿主。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
 - `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 组成共享 Rust 运行层。`crates/mobile` 提供移动宿主与 C ABI，`crates/storage` 实现 SQLite 会话和群调度，`crates/mail` 负责同账号的设备目录与信封，`crates/cluster` 负责个人空间的可信成员与投递，`crates/network` 提供可选的 QUIC 和临时发现。运行时不依赖具体数据库、模型引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。

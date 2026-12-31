@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:onagents/main.dart' show OnAgents;
+import 'package:onagents/local/page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
@@ -34,7 +34,9 @@ void main() {
       const files = MethodChannel('plugins.flutter.io/file_selector');
       final messenger = t.binding.defaultBinaryMessenger;
       try {
-        debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        debugDefaultTargetPlatformOverride = Platform.isMacOS
+            ? TargetPlatform.macOS
+            : TargetPlatform.linux;
         await ui.fonts();
         await binding.setSurfaceSize(const Size(1370, 900));
         expect(
@@ -66,13 +68,11 @@ void main() {
         await t.pumpWidget(
           RepaintBoundary(
             key: ui.frame,
-            child: OnAgents(
-              transport: NativeTransport('', socket),
-              auth: ui.SignedInFixture(),
+            child: MaterialApp(
+              home: LocalPage(transport: NativeTransport('', socket)),
             ),
           ),
         );
-        await ui.tap(t, find.byKey(const ValueKey('history')));
         await ui.visible(t, find.text('选择资料'));
         await t.enterText(
           find.byType(TextField).first,

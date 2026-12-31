@@ -6,10 +6,12 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'smoke_support.dart';
 
 Future<void> main(List<String> args) async {
-  final root = Directory(args.single);
-  final socket = '${root.path}/host.sock';
+  final root = Directory(args.first);
+  final socket = args.length > 1 ? args[1] : '${root.path}/host.sock';
   final config = '${root.path}/model-provider.json';
-  final initial = await waitFor(socket, (r) => r.hasSnapshot(), 'host ready');
+  final initial = args.length >= 3
+      ? await waitForFixtureProvider(socket, args[2])
+      : await waitFor(socket, (r) => r.hasSnapshot(), 'host ready');
   final target = initial.snapshot.taskRecipient;
   check(initial.snapshot.capabilities.taskTools, 'tool capability missing');
   check(
@@ -23,6 +25,88 @@ Future<void> main(List<String> args) async {
       member: Member(name: '核算员', instructions: '根据批准资料核算座位总数。'),
     ),
   );
+  final declinedTask = selected(
+    await ok(
+      socket,
+      command(
+        Operation.START,
+        paths: ['${root.path}/private-file.txt'],
+        text: '拒绝后不得读取资料或调用模型',
+        expectedRecipient: target.binding,
+        tools: TaskTools(documents: true),
+      ),
+    ),
+  );
+  check(
+    declinedTask.row.stage == Stage.WAITING && declinedTask.attempts == 0,
+    'declined task did not wait for approval',
+  );
+  final decline = await send(
+    socket,
+    command(
+      Operation.DECLINE,
+      task: declinedTask.row.id,
+      revision: declinedTask.row.revision,
+    ),
+  );
+  check(decline.error.isEmpty, 'decline failed: ${decline.error}');
+  final declined = selected(decline);
+  check(
+    declined.row.stage == Stage.DECLINED && declined.attempts == 0,
+    'declined task continued execution',
+  );
+  check(
+    decline.snapshot.session.recentEvents
+            .where((e) => e.kind == SessionEventKind.GRANT_DENIED)
+            .length ==
+        1,
+    'decline was not recorded exactly once',
+  );
+  if (args.length == 4) {
+    final denied = await send(
+      socket,
+      command(
+        Operation.START,
+        paths: [args[3]],
+        text: '不应获得容器外的测试文件',
+        expectedRecipient: target.binding,
+        tools: TaskTools(documents: true),
+      ),
+    );
+    if (denied.error.isEmpty) {
+      final unapprovedTask = selected(denied);
+      check(
+        unapprovedTask.row.stage == Stage.WAITING &&
+            unapprovedTask.attempts == 0,
+        'unapproved source ran before its read grant',
+      );
+      final rejectedGrant = await send(
+        socket,
+        command(
+          Operation.APPROVE,
+          task: unapprovedTask.row.id,
+          revision: unapprovedTask.row.revision,
+          expectedRecipient: target.binding,
+        ),
+      );
+      check(
+        rejectedGrant.error.contains('不能打开所选路径'),
+        'sandbox allowed an unselected file: ${rejectedGrant.error}',
+      );
+      final unchanged = selected(
+        await ok(socket, command(Operation.SYNC, task: unapprovedTask.row.id)),
+      );
+      check(
+        unchanged.row.stage == Stage.WAITING && unchanged.attempts == 0,
+        'rejected sandbox read changed task execution',
+      );
+    } else {
+      check(
+        denied.error.contains('不能打开所选路径'),
+        'unexpected sandbox result: ${denied.error}',
+      );
+    }
+  }
   final task = selected(
     await ok(
       socket,
@@ -62,7 +146,15 @@ Future<void> main(List<String> args) async {
         next.selected.attempts == 0,
     'stale approval changed state',
   );
-  await ok(socket, grant(active.binding));
+  final approval = grant(active.binding);
+  await ok(socket, approval);
+  final replayed = await send(socket, approval);
+  check(replayed.error.isEmpty, 'same approval command was not idempotent');
+  final secondApproval = await send(socket, grant(active.binding));
+  check(
+    secondApproval.error.isNotEmpty,
+    'a distinct repeated approval was accepted',
+  );
   // The fixture holds the first request until SYNC confirms a real reload.
   File('${root.path}/after.json').renameSync(config);
   final updated = await waitFor(

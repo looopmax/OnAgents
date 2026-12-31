@@ -4,17 +4,26 @@
 
 手册右上角「更新记录」列出各版验收数和当版重点，点一行可跳到对应阶段。更新 `docs/todo.html` 的验收状态和 `docs/progress.html` 的最新进展链接、日期、证据后运行 `python3 tool/build_progress.py --sync`。同一构建只更新第一行，升版才追加一条记录。个人勾选保存在本机，不能改写各版本验收数。
 
-所有阶段在 `main` 上开发。每一阶段分别记录已运行的测试、仍需真实设备或服务验证的条件。试验中的身份与模型使用隔离环境，不能据此认定正式服务已经验收。
+本轮在 macOS 上执行，使用 Flutter 3.41.0、Rust 1.88 或更高版本、protoc 和 Xcode。运行 `./tool/check_macos_local.sh` 复测 Rust 五包、打包脚本和独立 Host 工具调用。除特别标注外，多端指同一台 Mac 上的独立进程或本机模拟器，账号与模型使用隔离的回环服务。
+
+要复测离线手册和实况页，请在 macOS 安装 Chrome、uv 和 Bun。从仓库根目录启动 `bun tool/serve_progress.ts 4381`，再在另一个终端运行以下命令。检查使用隔离的浏览器上下文，不改变日常使用的个人勾选。
+
+```sh
+python3 tool/check_docs.py
+python3 -m unittest discover -s tool -p 'test_progress.py'
+uv run --no-project --with playwright python tool/check_progress_ui.py
+uv run --no-project --with playwright python tool/check_live_progress.py 4381
+```
 
 | 阶段 | 核心目标 | 验收结果 | 进度 |
 | --- | --- | --- | --- |
-| 1 | 账号与设备统一 | 同一 GitHub 账号登录两台设备，自动看到彼此的 Agent | 线上配置、Android 与 Linux 隔离联测通过，待同一 GitHub 账号在两台真机授权 |
-| 2 | 跨 Host 私聊 | 从 A 向 B 上的 Agent 发送消息，收到 B 执行的回复 | Linux 三进程、真实 Qwen3 推理、取消和崩溃恢复通过，待公网双端实测 |
-| 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | Linux 双向发言、@、移除、乱序补收、跨端已读及成员工作状态通过，待真机长时验收 |
-| 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | 隔离环境通过跨设备并行、限次求助、暂停与改派、修订和验收、群调度转交。待真机实测 |
-| 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | 桌面工具调用、单次授权、私聊记忆、群目标提问与同群摘要已接入。桌面与移动端可查本机聊天。更多工具、权限和模型仍在开发 |
-| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | 六端已有原生入口。Linux、Android 模拟器与 Windows 兼容环境已实测。苹果两端待 Xcode 和真机验收，鸿蒙暂缓 |
-| 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | [服务端权限、Android 升级与 Linux 签名回滚](release.md)已通过本地验证。生产部署、正式证书及整体验收未完成 |
+| 1 | 账号与设备统一 | 同一 GitHub 账号登录两台设备，自动看到彼此的 Agent | Mac 曾完成真实登录。iPhone 模拟器已验证自动唤回、设备改名及管理授权。真实账号双端独立授权待验 |
+| 2 | 跨 Host 私聊 | 从 A 向 B 上的 Agent 发送消息，收到 B 执行的回复 | Mac 已实测独立进程、取消、崩溃恢复和 B 上的 Qwen 离线推理。公网双端交付待验 |
+| 3 | 跨 Host 群聊 | 把不同设备的 Agent 拉入同一群，所有成员看到连续的群消息 | 独立 Mac 进程已通过双向发言、点名、移除和跨端已读。iPhone 模拟器建群、点名和离线补收通过 |
+| 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Mac 真实 Qwen 已完成分工、执行、汇总、修订和验收。移动端通过模拟器验收和独立原生客户端接管，真机待验 |
+| 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | [按设备挂接与管理](acp.md#在设备上挂接-harness)支持 ACP v1 与 v2 预览。iPhone 模拟器验证了图文预览、取消、重试与撤回。预览权限与管理权限分开 |
+| 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Apple 芯片 Mac 已运行 Debug 与 Release，历史真实 Mac 登录已核对会话持久化和用户接口 HTTP 200。iPhone、iPad 模拟器已连接两台本机 Host。Linux、Android 模拟器与 Windows 兼容环境保留历史证据，鸿蒙暂缓 |
+| 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | [Mac 测试签名升级与回滚](release.md)及 iOS 模拟器覆盖安装通过。已用四个独立 Host 验证预授权接任。正式证书、公证、实体设备和离线撤销仍待验 |
 
 ## 1　同账号目录
 
@@ -32,13 +41,13 @@
 
 在「设置 → 设备与 Harness」可核对同账号目录和直连的各自状态。[设备状态说明](devices.md#账号目录与连接状态)列出心跳、目录失效和执行端忙碌的判断条件。已在独立 Linux 总线上验证系统休眠通知和唤醒。三进程联调确认取消推理后忙碌状态消失，另一个账号始终看不到状态。移动控制端通过原生桥接读取两台执行设备的状态。仍需真机休眠和跨公网验证。
 
-在 Linux 上安装 Rust、protoc、Flutter 3.41.0 和 Python 3.11 以上版本。在仓库根目录运行以下命令。
+在 Mac 上从仓库根目录执行以下命令。三个进程使用各自的临时工作区，本轮 24 项检查通过。
 
 ```sh
 cargo build --locked -p onagents-host
 cd tests/integration
 flutter pub get --enforce-lockfile
-dart run account_smoke.dart ../../target/debug/onagents-host
+TMPDIR=/private/tmp dart --packages=.dart_tool/package_config.json account_smoke.dart ../../target/debug/onagents-host
 ```
 
 脚本启动三个有独立 HOME 与 SQLite 工作区的真实 Host。Dart 使用生产 IPC 读写。身份、Supabase HTTP 与流式模型由本机测试服务提供，不需要真实密钥。A、B 使用同一合成用户的不同登录会话，C 使用另一个用户。检查项目包括双向发现、同名成员、改名后保持身份、切换账号后拒绝旧身份、重新登录和撤销设备。结束时删除临时工作区。
@@ -47,11 +56,13 @@ dart run account_smoke.dart ../../target/debug/onagents-host
 
 联调同时检查测试账号服务实际收到的目录、私聊与群聊请求。公开成员名称和退出目录的更新必须可见。同版本测试还要求观察到加密的智能体设置和设备状态请求。工作台草稿、隐藏时修改的名称、行为指令、模型接口凭据和原始文件路径的标记不得出现在明文中。另用 `./tool/check_controller.sh` 验证移动端原生桥接和断网重连。使用 Linux `+16` 的三个执行进程通过 24 项联调，移动控制端通过 13 项。将 B 换为 `+15` 后通过 18 项混合版本检查，覆盖发现、私聊、群聊和目标协作。参见[数据清单与验证范围](data-boundaries.md)。
 
-### Android 控制端与一台 Linux 电脑
+### iOS 控制端与一台 Mac
 
-在 Linux 桌面提供两名智能体，手机前台负责发消息和建群。两名成员在同一设备运行，也必须有不同的消息目标。双执行 Host 之间的测试另外保留。
+本轮用 Mac 提供两名智能体，分别验证单 Host 和双 Host 两种部署。iPhone 与 iPad 在前台发消息、建群、发起目标并验收。两名成员在同一设备运行时也应有不同的消息目标。模拟器运行方法见 [iOS 构建和验收](mobile.md#ios-构建和验收)。
 
-已在隔离环境运行 Android 7.1 x86_64 模拟器与 Linux x64 客户端，使用独立的测试身份服务、PostgreSQL 17、PostgREST 18、协调器源码和 Linux +17 的 Qwen3-1.7B。测试应用使用独立包名和本机测试地址。发给用户的 Android 安装包使用线上项目和原生回调。
+#### Android 控制端与一台 Linux 电脑
+
+历史记录。已在隔离环境运行 Android 7.1 x86_64 模拟器与 Linux x64 客户端，使用独立的测试身份服务、PostgreSQL 17、PostgREST 18、协调器源码和 Linux +17 的 Qwen3-1.7B。测试应用使用独立包名和本机测试地址。发给用户的 Android 安装包使用线上项目和原生回调。
 
 1. 两端独立发起 PKCE，测试服务检查回调和校验值并签发两份会话。Android 在浏览器返回前终止进程，冷启动恢复成功。手机列出电脑上的两名成员，电脑显示手机在线。
 2. 手机让「联测助手」记住 PINE7，切到后台，再回来询问代号。电脑正确回答。另有中文代号「蓝松」的自动化复验。
@@ -70,11 +81,11 @@ ONAGENTS_TEST_POSTGREST=1 ./tool/check_controller.sh
 
 ### 真机验收
 
-按当前设备组合，优先让 Linux x64 与 Android 分别用同一 GitHub 账号登录。保持手机在前台，电脑本机先试聊。复现上述私聊、群聊、退出隔离和重新登录，另测不同网络、取消和重连。请勿复制令牌、授权链接或会话文件。手机上看不到本机执行成员符合当前控制端能力。
+按当前设备组合，下一步以 iOS 控制端和 macOS ARM64 使用同一 GitHub 账号登录验收。保持 iPhone 应用在前台，电脑本机先试聊。复现上述私聊、群聊、退出隔离和重新登录，另测不同网络、取消和重连。请勿复制令牌、授权链接或会话文件。手机上看不到本机执行成员符合当前控制端能力。此前 Android 模拟器与 Linux 的实测仅作为历史记录，不代表 iOS 验收完成。
 
 验证两台执行 Host 时，在两台不同的计算机上打开同一版本的完整包。由账号持有人分别完成 GitHub 授权。各新增一名同名智能体，核对另一端只出现一次设备且归属正确。在其中一端修改名称并断网。确认另一端先收到新名字，再显示离线。恢复网络后在线状态更新。退出一台设备不会让另一台退出。
 
-账号持有人已在模拟器上验证 GitHub 登录。Linux 隔离环境使用模拟身份服务，验证了[浏览器自动回调](workspace.md#授权与重试)、一次性兑换、私有会话保存与重启恢复。线上双端授权、实际网络切换和不同公网下的稳定性仍待实测。
+模拟器已走到真实 GitHub 登录页面。自动登录回跳、独立会话和设备操作使用隔离身份服务验收。Linux 隔离环境使用模拟身份服务，验证了[浏览器自动回调](workspace.md#授权与重试)、一次性兑换、私有会话保存与重启恢复。线上双端授权、实际网络切换和不同公网下的稳定性仍待实测。
 
 ## 2　跨 Host 私聊
 
@@ -83,6 +94,8 @@ ONAGENTS_TEST_POSTGREST=1 ./tool/check_controller.sh
 上述联测还会验证两轮连续对话、重复提交和重放、停止后马上发新消息、强制结束 B 并重启、撤销设备后禁止发送。Rust 单元测试另行覆盖收件先后颠倒、过期、错误设备、收件落盘后的重启，以及开始推理后崩溃时避免再次调用模型。
 
 移动控制端联调让中继接收一次私聊后丢弃回执。控制端将旧目录标为待同步，重新登记并恢复连接，沿用原编号获得确认。B 的测试模型仅执行了一次。这里验证的是已提交的消息，未提交的草稿仍要用户主动发送。
+
+在 `tests/integration` 下运行 `dart run replacement_smoke.dart /absolute/path/to/onagents-host` 可复验同名设备替换。四个本地 Host 使用隔离身份和测试服务，撤销后旧证书再次登录返回 403。新设备取得独立证书和 Agent 路由，只执行新消息。实等 300 秒后旧消息转为失败，旧队列清零。
 
 要复验长时间断线，在 `tests/integration` 下运行 `dart run account_smoke.dart --offline ../../target/debug/onagents-host`，也可以传入解压后的 Linux 完整包中的 `onagents-host`。此项单独执行，通常需要 7 至 10 分钟。测试通过终止并重启隔离的 Host 进程让双方依次错过心跳，使用原始的 300 秒请求时限。检查接收方恢复后的补收、超时后的下一次对话和设备被撤销时的行为。账号和中继在本机模拟，不修改系统时间或工作区数据库。Linux `+16` 通过 7 项检查。双方分别离线超过心跳时限，先前消息仍成功补收。另一条未执行请求在 300 秒后超时，未进入后续推理。离线期间撤销设备后，排队请求与新请求均未执行。
 
@@ -131,6 +144,35 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 ## 5　Harness 能力增强
 
+### ACP v1 与 v2 兼容计划
+
+[服务使用说明和兼容矩阵](acp.md)列出两版可用能力、会话生命周期、限制及可复现命令。桌面使用官方 Rust SDK 5.10.0，两版已分别通过官方 TypeScript SDK 2.16.1 的互操作检查。移动端展示经临时授权返回的服务信息。
+
+[八项待办与验收条件](todo.html#acp)覆盖 [稳定版 v1](https://agentclientprotocol.com/protocol/v1/overview) 和 [预览版 v2](https://agentclientprotocol.com/protocol/v2/overview)。协议号与 SDK 软件包版本分开记录。ACP 作为 Harness 的客户端适配层，保留已有本机 IPC、身份和文件授权边界。
+
+```mermaid
+flowchart LR
+    A[官方客户端] -->|stdio / JSON-RPC 2.0| B[初始化与能力协商]
+    B -->|v1| C[会话隔离]
+    B -->|v2| H[消息回执与排重]
+    H --> D
+    H --> I[关闭与回放]
+    C --> D[Harness 文本推理]
+    D --> E[回复消息与结束原因]
+    C --> F[取消与清理]
+    B --> G[设备详情显示实际能力]
+```
+
+- **ACP-01**　按[标准传输](https://agentclientprotocol.com/protocol/transports)和[初始化](https://agentclientprotocol.com/protocol/initialization)完成握手，日志不得写入标准输出。
+- **ACP-02**　[创建会话](https://agentclientprotocol.com/protocol/session-setup)，按[提示轮次](https://agentclientprotocol.com/protocol/prompt-turn)处理[文本及资源引用](https://agentclientprotocol.com/protocol/v1/content)、更新、取消和迟到结果。引用只作为名称和 URI 传给所选模型，不自动打开或读取。未实现的工具、文件与媒体能力不得声明可用。
+- **ACP-03**　在「设备与 Harness」显示服务端名称、协议号、服务版本、连接方式、就绪状态及支持范围。控制端与未授权设备不显示虚构的服务地址。
+- **ACP-04**　使用[官方 TypeScript SDK](https://github.com/agentclientprotocol/typescript-sdk)验证互通、并发隔离与异常输入。单列模拟推理和真实模型的证据。
+
+- **ACP-05**　由[官方 Rust SDK](https://agentclientprotocol.com/libraries/rust) 按 [v2 初始化规则](https://agentclientprotocol.com/protocol/v2/initialization) 协商，保留 v1。
+- **ACP-06**　按 [v2 提示生命周期](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle) 验证消息回执、去重、状态通知和取消。
+- **ACP-07**　实现[会话列表](https://agentclientprotocol.com/protocol/v2/session-list)、[关闭、恢复与回放](https://agentclientprotocol.com/protocol/v2/session-setup)，不读取主工作区。
+- **ACP-08**　用官方 TypeScript SDK 的 `experimental/v2` 入口单独验收 v2，区分协议预览状态与软件包版本。
+
 ### 个人任务与私聊
 
 - 从本机「任务与记录」选择[整数计算、资料检索和按行读取](agent-loop.md#tools)，核对模型接收方和文件范围。执行时的选择固定到这次任务。
@@ -161,7 +203,11 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 保留一份上一版的桌面 Host，在第一阶段联测命令中设置 `ONAGENTS_TEST_PEER_HOST=/absolute/path/to/old/onagents-host`，即可用上一版作为设备 B，检查新旧端互通。旧版需支持对应的群聊与目标命令。
 
-### Android 控制端与两台 Linux Host
+### iOS 控制端与两台 macOS Host
+
+用 iOS 模拟器连接两个独立的 Mac 工作区，分别核对设备归属、群内点名和前台恢复。真机的网络切换与钥匙串另行验收。
+
+以下为旧平台的历史基线。
 
 [手机实测及截图](mobile.md#手机连接两台电脑)覆盖首次打开、远端私聊后切后台、跨设备选群成员、两台电脑协作与覆盖安装恢复。服务端由本地测试程序模拟，模型执行使用两份独立运行的 Qwen3-1.7B。手机自建群时调度留在手机上，下一步派发需要前台网络。运行在电脑上的模型独立于手机界面。
 
@@ -175,7 +221,9 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 ### iOS
 
-已增加 [Runner 和构建步骤](mobile.md#ios-构建和验收)。Linux 上 `tool/check_ios_bridge.sh` 以 Swift 6 测试生产队列、真实 SQLite、生命周期和登录 URL 约束。Flutter 通道测试覆盖 Safari 回调和手动取消。ARM64 真机、ARM64 和 x86_64 模拟器静态库通过了导出符号比对。Xcode 链接、RunnerTests、钥匙串权限、系统浏览器返回和设备签名尚待实测。
+iPhone 16 Pro 模拟器在 iOS 27.3 上通过 24 项联测，含 +26 覆盖升级至 +27。账号、推理与中继均在本机模拟。两台 Mac Host 实际执行，手机只在获准设备创建和重命名智能体，撤权后管理目录清空。控制端退到后台 52 秒再恢复，同一请求只收到一次回复。重启和手机退出后，两个桌面会话仍能各自续期。完整命令见[模拟器联测](mobile.md#ios-构建和验收)。
+
+[iOS 构建和验收](mobile.md#ios-构建和验收)记录 Runner、Swift 队列、SQLite 和 URL 校验。Xcode 已完成模拟器链接，两个 RunnerTests 通过，覆盖单窗口、隔离钥匙串写入、轮换与清理。iOS 27.3 的 [iPhone 17](screenshots/ios-iphone-login.png) 和 [11 英寸 iPad Pro M4](screenshots/ios-ipad-login.png) 已验证重启、升级、改名、群修订、后台释放写锁和前台恢复。iPad 通过系统控件缩到 375 点再恢复为 834 点，阅读位置和草稿保持。iPhone 两次进入[真实 GitHub 登录页](screenshots/ios-iphone-github.png)后取消。自动回跳成功路径使用本地身份服务。真机签名与正式账号的独立授权待验。
 
 ### Windows
 
@@ -183,11 +231,49 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 ### macOS
 
+**本机验收环境为 macOS ARM64，客户端 0.6.0+26。** Debug 与 Release 都由 Xcode 构建并临时签名。Mac 登录实测曾确认回调会话持久化、用户接口 HTTP 200 和工作台设备树。登录后唤回原窗口及焦点的回归使用隔离身份。
+
 [Mac 客户端和子进程](../apps/client/README.md#macos-桌面体验)共享 Linux 桌面执行路径。GitHub 浏览器跳转由系统打开，macOS 和 iOS 使用同一份 Swift 地址校验。工作区仍由一个进程写入。当用户目录过长时，两个 Unix 套接字改用 `$HOME/.onagents/host` 和 `$HOME/.onagents/sync`，数据库及进程锁保留原位。启动清理陈旧套接字时会拒绝普通文件和符号链接。
 
-- **已运行**　Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 的 C 交叉编译器，对 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` 分别执行 `cargo check --locked -p onagents-host --all-targets --target <目标>`。不含可选的本机推理。`cargo test --locked -p onagents-host --test ipc` 在 Linux 实测长目录连接两条接口、单例、退出清理。Flutter 测试覆盖回环授权、会话私有权限和退出。Swift 队列联测含共用的 URL 校验。
-- **打包分支**　`python3 tool/test_macos_build.py` 在临时目录运行实际脚本，替代 Xcode、编译器、lipo 和 codesign，检查调试包、通用包、权限范围、签名顺序和失败分支。两份 Xcode 工程与权限文件通过格式解析。
-- **尚需 Mac**　Xcode 实际编译和链接、App Sandbox 子进程继承、系统浏览器回环、真实账号双端联测、后台执行与窗口重开、本机模型、文件授权、Developer ID 签名和公证。
+- **本机已实测**　首次 Release 启动检查曾读到多个窗口。随后 6 次独立冷启动共 42 个采样点均为一个窗口，原断言未改，6 轮完整回归通过。重复打开、冻结与重开时独立 Host 保持同一任务。资料审批拒绝后模型调用为零，重复批准只执行一次。应用沙箱拒绝未选择的外部文件，允许容器内的受控样本。
+- **离线模型**　[单机双 Host 验证](bound04-local-check.md)在禁止外连的网络沙箱中跑通配对、批准、Qwen 私有草稿和分享。两台实体 Mac 的局域网验收另行记录。
+- **历史 Linux 验证**　曾在 Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 交叉检查 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`，并在 Linux 实测 IPC、Flutter 与 Swift 队列。该命令及结果是历史证据，不等同本机 Xcode 构建或原生运行。
+- **本机模拟打包**　`python3 tool/test_macos_build.py` 曾在临时目录以替代工具检查脚本分支与工程格式；此结果不代表真实 Xcode/codesign 流程。
+- **系统文件授权**　[文件与模型演练](../tests/integration/macos_bookmark.md)通过容器外单文件和目录的真实面板确认。Qwen3 模型以临时书签导入，重启后可使用私有副本。
+- **尚需验证**　两台实体 Mac 的正式账号联测、GGUF 文件面板确认、硬件睡眠恢复、Intel 运行、Developer ID 分发签名和公证。
+
+#### 桌面与移动端联合复验
+
+先按[客户端构建说明](../apps/client/README.md#macos-桌面体验)构建所需的本机 Debug 和 Release。下列命令从仓库根目录运行。接管测试在独立签名的 Debug 副本中操作工作台，使用原生移动接口确认结果。测试不接管正在使用的应用。
+
+```sh
+python3 -B tool/check_macos_launch.py --release
+python3 -B tool/check_macos_launch.py --auth
+./tool/check_controller.sh
+./tool/check_controller.sh --one-desktop
+./tool/check_controller.sh --revision-only
+python3 -B tool/check_macos_takeover.py apps/client/build/macos/Build/Products/Debug/OnAgents.app
+```
+
+三端轮流提交第 2 至第 6 版，重放同一请求不增加版本，旧页面和第 7 版均被拒绝。关窗接管另行验证，只在移动端收到运行状态后关闭发起窗口，再由移动接口验收并重试。桌面重开后只有一条验收，模型调用数保持不变。
+
+按照 [ACP 离线推理](acp.md#用项目指定的模型复验离线推理)准备独立的推理版 Host 与 GGUF，下面的脚本分别验证模型切换和故障恢复。故障脚本只中断自己启动的临时进程。宿主被强制终止的轮次可能留下旧套接字，重开前应保留它。
+
+```sh
+target=$(rustc -vV | awk '/^host:/ {print $2}')
+host="$PWD/target/$target/release/onagents-host"
+gguf=/path/to/Qwen3-1.7B-Q4_K_M.gguf
+python3 -B tool/check_macos_model.py "$host" "$gguf"
+python3 -B tool/check_macos_recovery.py "$host" "$gguf"
+cd tests/integration
+OA_TEST_HOST="$host" ONAGENTS_TEST_GGUF="$gguf" flutter test --no-pub group_reads_ui_test.dart
+OA_TEST_HOST="$host" flutter test --no-pub group_offline_ui_test.dart
+OA_TEST_HOST="$host" flutter test --no-pub goal_form_ui_test.dart
+```
+
+`goal_form_ui_test.dart` 用本机模拟推理服务返回表单，在 Flutter 工作台提交群目标。必填项未作答时按钮不可用，选中一项并批准后，另一个 Host 只收到选中的回答，执行一次。组件与协议测试另行覆盖跳过不授权、版本不匹配以及未知字段和类型。
+
+在同机两个执行进程上，Qwen 实际生成并应用分工。两端的成员、步骤、版本与验收记录一致。离线场景中调度端重启，参与方保留草稿并等待手动发送。单独的模型切换测试核对设备默认、成员固定和跟随配置，并覆盖两类缺失模型、断连、超时、限流、鉴权失败和重定向。本机私聊只允许显示固定错误提示，群聊不公开模型或服务细节。
 
 ### 鸿蒙（暂缓）
 
@@ -200,8 +286,8 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 | 范围 | 已运行 | 正式发布前 |
 | --- | --- | --- |
 | 身份与权限 | 生产迁移至 0009、协调器 v4、关闭邮箱与回调复核。隔离库验证权限和设备协作 | 同账号真机授权、真实撤销与权限、多网络和完整数据恢复演练 |
-| Android | 三种 ABI 的 APK 离线签名与校验，模拟器同签升级、异签和降级拒绝 | 生产密钥、商店签名、真机升级和历史数据核对 |
-| Linux | 两版完整包验签、试启动、切换、回滚、防重放与客户端故障恢复 | 独立信任渠道、生产签名与密钥轮换、数据恢复及长期运行 |
-| 其余平台 | 见第六阶段对应平台的本地验证 | Windows、macOS 和 iOS 的原生构建、签名、安装和系统授权 |
+| iOS | 本机 iPhone、iPad 模拟器和 Xcode 原生测试，真实 GitHub 表单与隔离授权回调 | 真机签名、正式账号独立授权、真机覆盖升级与数据恢复 |
+| macOS | ARM64 本机 Debug、Release、临时验签、沙箱继承、窗口与服务恢复、本机推理和审批 | 实体双机、硬件睡眠、Developer ID 分发签名与公证 |
+| 其余平台 | 见第六阶段对应平台的本地验证 | Windows 的原生构建、签名、安装和系统授权 |
 
 本轮只分发内测包。正式发布需完成上述外部验证，并通过真实网络下的断线恢复、负载、设备撤销和敏感数据保护检查。

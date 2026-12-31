@@ -43,7 +43,7 @@ Future<void> manageAgents(
             ),
           const SizedBox(height: 14),
           for (final card in d.collaboration.local) ...[
-            const Divider(),
+            Divider(),
             _AgentTile(
               card,
               subtitle: card.group.isEmpty ? '本机成员' : card.group,
@@ -60,7 +60,7 @@ Future<void> manageAgents(
                             !await confirm(
                               context,
                               '停止开放「${card.name}」？',
-                              '这位智能体未完成的跨设备协作会失效，重新开放后将使用新地址。已送达的内容无法收回。',
+                              '这位智能体与配对设备之间未完成的任务会失效。重新开放后将使用新地址。已送达的内容无法收回。',
                               '停止开放',
                             )) {
                           return;
@@ -77,7 +77,7 @@ Future<void> manageAgents(
           ],
           const SizedBox(height: 10),
           Text(
-            '修改名字、头像或职责会停止开放，并使未完成的跨设备协作失效。',
+            '修改名字、头像或职责会停止开放，与配对设备之间未完成的任务会失效。',
             style: type(12, color: subtle, height: 1.65),
           ),
         ],
@@ -137,7 +137,7 @@ class Agents extends StatelessWidget {
                     m,
                     subtitle:
                         '${hosts[m.hostId]!.name} · ${hosts[m.hostId]!.platform}',
-                    action: const Icon(LucideIcons.chevronRight, size: 17),
+                    action: Icon(LucideIcons.chevronRight, size: 17),
                   ),
                 ),
             ],
@@ -184,7 +184,7 @@ class Agents extends StatelessWidget {
         if (mine.isEmpty) ...[
           Text(
             hub.local.isEmpty
-                ? '先创建一位本机成员，再决定是否开放协作。'
+                ? '请先创建一位本机成员，再选择是否向配对设备开放。'
                 : '选择一位智能体后，就可以和其他设备上的智能体联系。',
             style: type(13, color: subtle, height: 1.7),
           ),
@@ -212,7 +212,7 @@ class Agents extends StatelessWidget {
           ),
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Divider(),
+          Divider(),
           const SizedBox(height: 22),
           Text('其他设备', style: type(16, weight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -221,8 +221,8 @@ class Agents extends StatelessWidget {
               d.paused
                   ? '在「我的设备」中恢复连接。'
                   : !hub.connected
-                  ? '正在核验成员。请确保管理设备在线，且支持跨设备协作。'
-                  : '没有可联系的智能体。请在其他设备上打开「跨设备协作」，选择要开放的智能体。',
+                  ? '正在核验成员。请确保管理设备在线，并已开放对应智能体。'
+                  : '没有可联系的智能体。对方设备在线并开放智能体后，联系人会显示在这里。',
               style: type(13, color: subtle, height: 1.7),
             ),
           for (final m in peers.take(4))
@@ -236,7 +236,7 @@ class Agents extends StatelessWidget {
                 onPressed: session.sending || d.paused
                     ? null
                     : () => composeDirect(context, session, d, m),
-                icon: const Icon(LucideIcons.send, size: 17, color: forest),
+                icon: Icon(LucideIcons.send, size: 17, color: forest),
                 style: IconButton.styleFrom(
                   backgroundColor: tint,
                   shape: const CircleBorder(),
@@ -249,7 +249,7 @@ class Agents extends StatelessWidget {
               onPressed: session.sending
                   ? null
                   : () => _search(context, d, peers, hosts),
-              icon: const Icon(LucideIcons.search, size: 16),
+              icon: Icon(LucideIcons.search, size: 16),
               label: Text('查看全部 ${peers.length} 位'),
             ),
         ],

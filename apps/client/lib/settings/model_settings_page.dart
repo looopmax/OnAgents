@@ -39,7 +39,13 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   }
 
   Future<void> _load() async {
-    final s = await loadModelProviderSettings();
+    late final ModelProviderSettings s;
+    try {
+      s = await loadModelProviderSettings();
+    } catch (_) {
+      if (mounted) setState(() => status = '无法读取系统钥匙串，请解锁设备后重试。');
+      return;
+    }
     if (!mounted) return;
     setState(() {
       original = s;
@@ -142,7 +148,31 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     setState(() {
       saving = false;
       success = false;
-      status = '无法保存，请检查本机服务和存储权限。';
+      status = error;
+    });
+  }
+
+  Future<void> _remove() async {
+    if (!await confirm(
+          context,
+          '移除模型接口？',
+          '将删除这台设备保存的接口配置和密钥。之后使用接口的智能体需要重新配置。',
+          '移除接口',
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => saving = true);
+    final error = await removeModelProviderSettings();
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      status = error;
+      saving = false;
+      success = false;
     });
   }
 
@@ -175,7 +205,18 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('模型接口', style: type(26, weight: FontWeight.w700)),
+        Wrap(
+          spacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('模型接口', style: type(26, weight: FontWeight.w700)),
+            if (original?.apiKey.isNotEmpty == true)
+              TextButton(
+                onPressed: busy ? null : _remove,
+                child: Text('移除接口', style: type(13, color: danger)),
+              ),
+          ],
+        ),
         const SizedBox(height: 8),
         Text(
           '连接支持 OpenAI 对话协议的服务。密钥只保存在这台设备上。',
@@ -244,7 +285,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ),
           ),
         ]),
-        const Divider(),
+        Divider(),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.symmetric(vertical: 15),
@@ -295,7 +336,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ),
           ],
         ),
-        const Divider(),
+        Divider(),
         const SizedBox(height: 24),
         Text(
           '测试连接只会发送一条简短的测试消息，服务商可能计费。',
@@ -337,13 +378,17 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       title: Text('模型与推理', style: type(15, weight: FontWeight.w600)),
     ),
     body: SafeArea(
-      child: original == null
+      child: original == null && status.isNotEmpty
+          ? Center(
+              child: TextButton(onPressed: _load, child: Text('$status  重试')),
+            )
+          : original == null
           ? const Center(child: CircularProgressIndicator())
           : Align(
               alignment: Alignment.topCenter,
