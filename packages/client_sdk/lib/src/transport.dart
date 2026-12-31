@@ -58,6 +58,16 @@ abstract class BinaryTransport implements LocalTransport {
         const {1, 2}.contains(reply.version)) {
       throw LegacyHarness(reply.version);
     }
+    if (command.operation == Operation.REVIEW_TOOL &&
+        command.hasToolAccess() != true) {
+      throw const FormatException('工具操作范围缺失。');
+    }
+    if (reply.hasToolAccess() &&
+        command.toolAccess.action != AccessAction.ACCESS_REVEAL &&
+        (reply.toolAccess.mediaType.isNotEmpty ||
+            reply.toolAccess.content.isNotEmpty)) {
+      throw const FormatException('工具预览必须单独确认显示。');
+    }
     if (reply.version != command.version) {
       throw const FormatException('请检查本机服务版本。');
     }
@@ -68,6 +78,7 @@ abstract class BinaryTransport implements LocalTransport {
               reply.hasAccountLink(),
               reply.hasInspection(),
               reply.hasDeviceName(),
+              reply.hasToolAccess(),
               reply.hasHarness(),
               reply.stopping,
               reply.error.isNotEmpty,
@@ -83,6 +94,9 @@ abstract class BinaryTransport implements LocalTransport {
         (reply.error.isEmpty &&
             reply.hasDeviceName() !=
                 (command.operation == Operation.DEVICE_NAME)) ||
+        (reply.error.isEmpty &&
+            reply.hasToolAccess() !=
+                (command.operation == Operation.REVIEW_TOOL)) ||
         (reply.error.isEmpty &&
             reply.hasInspection() !=
                 (command.operation == Operation.INSPECT_HOST)) ||

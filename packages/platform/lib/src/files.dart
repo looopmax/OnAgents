@@ -22,6 +22,22 @@ Future<String?> chooseModel() async {
   return file?.path;
 }
 
+/// Returns a selected path for passing to the local approval service. The app
+/// must never open or inspect the selected path itself.
+Future<String?> chooseScopedToolFile() async {
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: '文本与图片',
+        extensions: ['txt', 'md', 'csv', 'log', 'json', 'png', 'jpg', 'jpeg'],
+      ),
+    ],
+  );
+  return file?.path;
+}
+
+Future<String?> chooseScopedToolDirectory() => getDirectoryPath();
+
 Future<bool> saveMarkdown(String name, String text) async {
   final location = await getSaveLocation(
     suggestedName: name,
