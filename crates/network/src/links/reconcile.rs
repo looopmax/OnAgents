@@ -86,11 +86,12 @@ impl Links {
         if self.book.trust_version != next.trust_version
             || self.book.paused != next.paused
             || self.book.space_id != next.space_id
+            || self.book.manager_id != next.manager_id
             || self.book.endpoint != next.endpoint
         {
             self.change += 1;
         }
-        if self.book.space_id != next.space_id {
+        if self.book.space_id != next.space_id || self.book.manager_id != next.manager_id {
             self.directory_only = false;
         }
         self.book = next;

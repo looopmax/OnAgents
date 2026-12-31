@@ -405,6 +405,8 @@ impl Links {
             },
             supports_link_retry: true,
             supports_manager_retirement: true,
+            supports_manager_recovery: true,
+            recovery_manager_id: self.book.recovery_manager_id().into(),
             requires_manual_pairing: self.book.requires_manual_pairing(),
             retired_manager_id: self.book.latest_retired_manager().into(),
             link_issue: if self.book.paused || self.notice.is_empty() || self.retirement.is_some() {

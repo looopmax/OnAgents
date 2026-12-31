@@ -341,3 +341,119 @@ async fn lost_manager_replaced_by_individually_confirmed_pins_and_stays_retired_
     }
     assert!(fresh.view().pending.is_none() && !fresh.mailbox.has_history());
 }
+
+fn target(host: &Links, action: HostAction, id: &str) -> HostControl {
+    HostControl {
+        host_id: id.into(),
+        ..cmd(host, action)
+    }
+}
+
+#[tokio::test]
+async fn authenticated_recovery_is_rollback_safe_and_requires_a_new_admission() {
+    use HostAction::*;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut old = persisted_node(&tmp, "old");
+    let mut standby = persisted_node(&tmp, "standby");
+    let mut peer = persisted_node(&tmp, "peer");
+    let id = start_job(&mut old, &mut peer, &mut standby).await;
+    let lost = old.view().host_id;
+    let nominated = standby.view().host_id;
+    let other = peer.view().host_id;
+    let space = old.view().space_id;
+    let before = standby.book.admission(&nominated).unwrap();
+
+    // A participant cannot self-appoint, or turn an open dialog into an
+    // appointment after a later membership change.
+    assert!(standby
+        .control(&target(&standby, SetRecoveryManager, &nominated))
+        .is_err());
+    let stale = target(&old, SetRecoveryManager, &other);
+    old.control(&target(&old, SetRecoveryManager, &nominated))
+        .unwrap();
+    assert!(old.control(&stale).is_err());
+    assert!(old
+        .control(&target(&old, ClearRecoveryManager, &other))
+        .is_err());
+    until(&mut [&mut old, &mut standby, &mut peer], |h| {
+        h[1].view().recovery_manager_id == nominated && h[2].view().recovery_manager_id == nominated
+    })
+    .await;
+    assert!(standby.is_running(&id));
+    old.control(&target(&old, ClearRecoveryManager, &nominated))
+        .unwrap();
+    until(&mut [&mut old, &mut standby, &mut peer], |h| {
+        h[1].view().recovery_manager_id.is_empty() && h[2].view().recovery_manager_id.is_empty()
+    })
+    .await;
+    standby.control(&cmd(&standby, PauseLinks)).unwrap();
+    assert!(standby
+        .control(&target(&standby, RecoverManagement, &lost))
+        .is_err());
+    standby.control(&cmd(&standby, ResumeLinks)).unwrap();
+    old.control(&target(&old, SetRecoveryManager, &nominated))
+        .unwrap();
+    until(&mut [&mut old, &mut standby, &mut peer], |h| {
+        h[1].view().recovery_manager_id == nominated && h[2].view().recovery_manager_id == nominated
+    })
+    .await;
+    let old_offer = invite(&mut old);
+    drop(old);
+    let earlier = target(&standby, RecoverManagement, &lost);
+    standby.control(&cmd(&standby, PauseLinks)).unwrap();
+    assert!(standby.control(&earlier).is_err());
+    let take = target(&standby, RecoverManagement, &lost);
+    let mut mixed = take.clone();
+    mixed.invitation.clone_from(&old_offer);
+    assert!(standby.control(&mixed).is_err());
+    let disk = std::mem::replace(&mut standby.store, Box::new(Memory { fail: true }));
+    assert!(standby.control(&take).is_err());
+    assert_eq!(standby.book.manager_id, lost);
+    assert_eq!(disk.load().unwrap().unwrap().book.manager_id, lost);
+    assert!(standby.book.paused && !standby.book.retired(&lost));
+    standby.store = disk;
+    standby.control(&take).unwrap();
+    assert!(standby.control(&take).is_err());
+    assert!(standby.book.paused && standby.book.retired(&lost));
+    assert!(standby.server.is_none() && standby.mesh.routes.live().next().is_none());
+    assert!(!standby.is_running(&id) && standby.finish(&id, Some("late")).is_err());
+    assert!(!standby.mailbox.has_history() && !standby.mailbox.enabled());
+    assert_eq!(standby.book.space_id, space);
+    assert_ne!(standby.book.admission(&nominated).unwrap(), before);
+    drop(standby);
+
+    // The old space number is not an invitation. A genuine recovery ticket
+    // must match both the last synchronized designation and the manual pin.
+    let mut standby = persisted_node(&tmp, "standby");
+    assert_eq!(standby.book.manager_id, nominated);
+    standby.control(&cmd(&standby, ResumeLinks)).unwrap();
+    let code = invite(&mut standby);
+    assert!(peer.decode(&code).is_err());
+    retire(&mut peer, &lost).unwrap();
+    assert!(peer.decode(&old_offer).is_err());
+    let mut wrong = peer.decode(&code).unwrap();
+    let outsider = node("unrelated");
+    wrong.manager_certificate.clone_from(&outsider.key.cert);
+    let other_code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(wrong.encode_to_vec()));
+    assert!(peer.decode(&other_code).is_err());
+    let mut join = target(&peer, JoinSpace, &other);
+    join.invitation = code;
+    assert!(peer.control(&join).is_err());
+    join.host_id.clone_from(&nominated);
+    peer.control(&join).unwrap();
+    until(&mut [&mut standby, &mut peer], |h| {
+        h[0].view().pending.is_some()
+    })
+    .await;
+    assert!(!standby.book.contains(&other));
+    standby
+        .control(&target(&standby, ConfirmHost, &other))
+        .unwrap();
+    until(&mut [&mut standby, &mut peer], |h| {
+        h[1].book.manager_id == nominated
+    })
+    .await;
+    assert_eq!(peer.view().space_id, space);
+    assert!(!peer.mailbox.has_history() && !standby.mailbox.has_history());
+    assert!(peer.mailbox.detail(&id, &peer.mesh.routes).is_err());
+}

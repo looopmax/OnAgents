@@ -206,3 +206,106 @@ fn independent_host_processes_reauthorize_and_reject_the_lost_manager_after_rest
         .is_empty());
     assert_eq!(survivor.until(|_| true).role(), HostRole::Standalone);
 }
+
+#[test]
+fn only_the_nominated_member_recovers_the_same_space_across_process_deaths() {
+    let root = tempfile::Builder::new()
+        .prefix("oa-recovery-")
+        .tempdir_in(env::temp_dir().canonicalize().unwrap())
+        .unwrap();
+    let old = Node::start(&root, "original");
+    let standby = Node::start(&root, "standby");
+    let other = Node::start(&root, "other");
+    let offline = Node::start(&root, "offline");
+    let first = old.pair(&standby, "");
+    let original = first.manager_id;
+    let appointed = first.host_id;
+    let space = first.space_id;
+    old.pair(&other, "");
+    old.pair(&offline, "");
+    drop(offline);
+    let manager = old.until(|d| d.peers.len() == 3);
+    assert!(manager.supports_manager_recovery);
+    let set = old.action(HostAction::SetRecoveryManager, &appointed, "");
+    assert!(set.error.is_empty(), "{}", set.error);
+    let binding = standby.until(|d| d.recovery_manager_id == appointed);
+    other.until(|d| d.recovery_manager_id == appointed);
+    assert!(binding.trust_version > manager.trust_version);
+    assert!(!standby
+        .action(HostAction::RecoverManagement, &original, "")
+        .error
+        .is_empty());
+    drop((old, standby));
+
+    // Only the predesignated participant can act, even with the full public
+    // fingerprints known on each locally controlled member.
+    let standby = Node::start(&root, "standby");
+    for member in [&other, &standby] {
+        assert!(member
+            .action(HostAction::PauseLinks, "", "")
+            .error
+            .is_empty());
+    }
+    assert!(!other
+        .action(HostAction::RecoverManagement, &original, "")
+        .error
+        .is_empty());
+    assert!(!standby
+        .action(HostAction::RecoverManagement, &appointed, "")
+        .error
+        .is_empty());
+    let restored = standby.action(HostAction::RecoverManagement, &original, "");
+    assert!(restored.error.is_empty(), "{}", restored.error);
+    let restored = restored.snapshot.unwrap().hosts.unwrap();
+    assert_eq!(restored.role(), HostRole::Manager);
+    assert!(restored.paused && restored.requires_manual_pairing);
+    assert_eq!(restored.manager_id, appointed);
+    assert_eq!(restored.retired_manager_id, original);
+    assert!(restored.peers.is_empty() && restored.recovery_manager_id.is_empty());
+    assert!(restored.trust_version > binding.trust_version);
+    assert_eq!(restored.space_id, space);
+    assert!(!standby
+        .action(HostAction::CreateInvite, "", "")
+        .error
+        .is_empty());
+    drop(standby);
+
+    let standby = Node::start(&root, "standby");
+    assert!(standby.until(|_| true).paused);
+    assert!(standby
+        .action(HostAction::ResumeLinks, "", "")
+        .error
+        .is_empty());
+    assert!(other
+        .action(HostAction::RetireLostManager, &original, "")
+        .error
+        .is_empty());
+    let fresh = standby.pair(&other, &appointed);
+    assert_eq!(fresh.space_id, space);
+    assert_eq!(fresh.manager_id, appointed);
+    assert!(fresh.requires_manual_pairing);
+    drop((standby, other));
+
+    let standby = Node::start(&root, "standby");
+    let other = Node::start(&root, "other");
+    let old = Node::start(&root, "original");
+    let offline = Node::start(&root, "offline");
+    assert_eq!(offline.until(|_| true).manager_id, original);
+    let active = standby.until(|_| true);
+    assert_eq!(active.space_id, space);
+    assert_eq!(active.peers.len(), 1);
+    assert_eq!(active.peers[0].host_id, other.until(|_| true).host_id);
+    assert_eq!(other.until(|_| true).manager_id, appointed);
+    assert!(other
+        .action(HostAction::LeaveSpace, "", "")
+        .error
+        .is_empty());
+    let old_offer = old.action(HostAction::CreateInvite, "", "");
+    let offer = old_offer.snapshot.unwrap().hosts.unwrap();
+    assert_eq!(offer.space_id, space);
+    assert!(!other
+        .action(HostAction::JoinSpace, &original, &offer.invitation)
+        .error
+        .is_empty());
+    assert_eq!(other.until(|_| true).role(), HostRole::Standalone);
+}

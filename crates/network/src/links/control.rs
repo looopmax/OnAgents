@@ -14,7 +14,12 @@ impl Links {
         let action = HostAction::try_from(control.action).map_err(|_| STALE)?;
         let needs_target = matches!(
             action,
-            HostAction::ConfirmHost | HostAction::RevokeHost | HostAction::RetireLostManager
+            HostAction::ConfirmHost
+                | HostAction::RevokeHost
+                | HostAction::RetireLostManager
+                | HostAction::SetRecoveryManager
+                | HostAction::ClearRecoveryManager
+                | HostAction::RecoverManagement
         ) || action == HostAction::JoinSpace
             && self.book.requires_manual_pairing();
         let needs_collaboration = action == HostAction::Collaborate;
@@ -169,6 +174,27 @@ impl Links {
                     return Ok(());
                 }
             }
+            HostAction::SetRecoveryManager | HostAction::ClearRecoveryManager
+                if idle && role == HostRole::Manager =>
+            {
+                let mut next = self.book.clone();
+                if action == HostAction::SetRecoveryManager {
+                    next.set_recovery_manager(&control.host_id)?;
+                } else {
+                    next.clear_recovery_manager(&control.host_id)?;
+                }
+                self.commit(next)?;
+            }
+            HostAction::RecoverManagement
+                if idle && role == HostRole::Participant && self.book.paused =>
+            {
+                // The designation is local state from the pinned manager's last
+                // authenticated roster. Never take an arbitrary space ID or a
+                // new manager fingerprint from a caller or an invitation.
+                let next = self.book.recover_management(&control.host_id)?;
+                self.commit(next)?;
+                self.stop_transient();
+            }
             HostAction::RetireLostManager => {
                 let next = self.book.retire_manager(&control.host_id)?;
                 self.commit(next)?;
@@ -214,7 +240,9 @@ impl Links {
             || inv.ticket.len() != 32
             || inv.expires_at <= now
             || inv.expires_at > now + WINDOW.as_secs() + 30
-            || self.book.retired(&fingerprint(&inv.manager_certificate))
+            || !self
+                .book
+                .accepts_manager(&inv.space_id, &fingerprint(&inv.manager_certificate))
             || inv.manager_certificate == self.key.cert
             || !tls::valid_cert(&inv.manager_certificate)
         {
