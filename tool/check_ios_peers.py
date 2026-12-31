@@ -56,13 +56,17 @@ def app_version(app):
 def build(number=None):
     # Use an independent DerivedData tree. Never change the default app's
     # Flutter target, bundle identifier, entitlements or project configuration.
+    # Only Runner consumes ONAGENTS_IOS_BUNDLE_ID. A workspace-wide override
+    # would rename plugin frameworks as well and prevent installation.
     with (OUTPUT / "build.log").open("w") as log:
         run("xcodebuild", "-workspace", "Runner.xcworkspace", "-scheme", "Runner",
             "-configuration", "Debug", "-sdk", "iphonesimulator",
             "-destination", "generic/platform=iOS Simulator", "-jobs", "2",
             "-derivedDataPath", DERIVED, f"ARCHS={platform.machine()}",
-            "ONLY_ACTIVE_ARCH=YES", "FLUTTER_TARGET=test_driver/ios_peers.dart",
-            f"PRODUCT_BUNDLE_IDENTIFIER={BUNDLE}",
+            # Use Runner's deployment floor even when a plugin defaults to 13.
+            "ONLY_ACTIVE_ARCH=YES", "IPHONEOS_DEPLOYMENT_TARGET=15.0",
+            "FLUTTER_TARGET=test_driver/ios_peers.dart",
+            f"ONAGENTS_IOS_BUNDLE_ID={BUNDLE}",
             *([f"FLUTTER_BUILD_NUMBER={number}"] if number is not None else []), "build",
             cwd=CLIENT / "ios", stdout=log, stderr=subprocess.STDOUT, timeout=1200)
     run("codesign", "--verify", "--deep", "--strict", APP)
@@ -218,11 +222,16 @@ def window_driver(root, device):
     return gesture
 
 
-def exercise(device, root, host, previous=None, *, tablet=False, native_windows=False, nearby=False):
-    gesture = window_driver(root, device) if native_windows else None
+def exercise(device, root, host, previous=None, *, tablet=False, native_windows=False,
+             nearby=False, remote_models=False, deny_notifications=False):
+    automation = window_driver(root, device) if native_windows or deny_notifications else None
+    gesture = automation if native_windows else None
 
     def install(app):
-        sim("install", device, app)
+        try:
+            sim("install", device, app)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f"Simulator installation failed: {exc.stderr[:1100]}") from exc
         actual = Path(sim("get_app_container", device, BUNDLE, "app"))
         require(app_version(actual) == app_version(app), "Installed version mismatch")
         print("Installed simulator build", ".".join(map(str, app_version(actual))), flush=True)
@@ -252,6 +261,14 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             "delivered": ["redelivered", "persisted", "logout"],
             "signed-out": [],
         }
+        if remote_models:
+            config["remoteModels"] = True
+            where = expected["restore"].index("manager-denied") + 1
+            expected["restore"][where:where] = ["models-denied", "models-resources", "models-revoked"]
+        if deny_notifications:
+            config["denyNotifications"] = True
+            where = expected["restore"].index("accepted") + 1
+            expected["restore"][where:where] = ["notifications-default", "notifications-prompt", "notifications-denied"]
         if tablet:
             config["tablet"] = True
             expected["restore"][0:2] = ["restored", "narrow", "mention", "expanded"]
@@ -427,6 +444,23 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                         print("PASS  in-place upgrade preserved identity, Keychain, history and draft")
                     if stage in ("manager-denied", "manager-created", "renamed"):
                         desktop(stage)
+                    if stage == "notifications-prompt":
+                        require(deny_notifications and automation is not None, "Unexpected notification request")
+                        automation("testDenyNotifications")
+                    if stage == "notifications-denied":
+                        print("PASS  SpringBoard permission denied; settings remain available with notifications off")
+                    if stage == "notifications-default":
+                        print("PASS  native notifications still undetermined and off after chat, goal and relaunch")
+                    if stage in ("models-denied", "models-resources"):
+                        if stage == "models-resources":
+                            for key in ("calls", "input", "output", "missing"):
+                                require(type(value[key]) is int and value[key] >= 0, "invalid account usage")
+                                peers[key] = value[key]
+                            print("Measured model usage", value["width"], "pt", value["calls"], "calls",
+                                  value["input"], "in", value["output"], "out", value["missing"], "unknown")
+                        desktop(stage)
+                    if stage == "models-revoked":
+                        print("PASS  revoked model metrics cleared, independent Harness grant retained")
                     if stage == "manager-revoked":
                         print("PASS  iOS management directory cleared on revocation")
                     (documents / f"ack-{stage}").touch()
@@ -474,7 +508,13 @@ def main():
                         help="drag an iPadOS window with XCUITest and check the reading position")
     parser.add_argument("--nearby", action="store_true",
                         help="only local Mac discovery, identity and delivery with relay unavailable")
+    parser.add_argument("--remote-models", action="store_true",
+                        help="exercise separate model read grants, resource usage and revocation")
+    parser.add_argument("--deny-notifications", action="store_true",
+                        help="verify opt-in and refuse the test app notification prompt via XCUITest")
     args = parser.parse_args()
+    if args.nearby and (args.remote_models or args.deny_notifications):
+        parser.error("Device settings checks require the full account scenario")
     if args.native_windows and args.model != "iPad-Pro-11-inch-M4-8GB":
         parser.error("--native-windows requires --model iPad-Pro-11-inch-M4-8GB")
     require(sys.platform == "darwin" and shutil.which("dart"), "Requires macOS and Flutter")
@@ -492,7 +532,8 @@ def main():
         with simulator(args.model) as device:
             temporary_tls(device, root)
             exercise(device, root, host, previous, tablet=args.model.startswith("iPad"),
-                     native_windows=args.native_windows, nearby=args.nearby)
+                     native_windows=args.native_windows, nearby=args.nearby,
+                     remote_models=args.remote_models, deny_notifications=args.deny_notifications)
 
 
 if __name__ == "__main__":

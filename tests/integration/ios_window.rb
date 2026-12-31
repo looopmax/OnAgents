@@ -1,4 +1,4 @@
-# Build an isolated XCTest bundle for the optional iPadOS window gestures.
+# Isolated simulator UI tests for native alerts and iPadOS window gestures.
 require 'xcodeproj'
 project = Xcodeproj::Project.new("Window.xcodeproj")
 target = project.new_target(:ui_test_bundle, 'Window', :ios, '16.0')
@@ -9,7 +9,7 @@ target.build_configurations.each do |config|
   settings['SWIFT_VERSION'] = '5.0'
   settings['GENERATE_INFOPLIST_FILE'] = 'YES'
   settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'dev.looopmax.onagents.windowtests'
-  settings['TARGETED_DEVICE_FAMILY'] = '2'
+  settings['TARGETED_DEVICE_FAMILY'] = '1,2'
   settings['SUPPORTED_PLATFORMS'] = 'iphonesimulator'
   settings['SDKROOT'] = 'iphonesimulator'
   settings['TEST_TARGET_NAME'] = ''
