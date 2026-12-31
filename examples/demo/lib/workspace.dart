@@ -242,7 +242,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                  const Icon(Icons.cloud_off_outlined, color: amber, size: 18),
+                  Icon(Icons.cloud_off_outlined, color: amber, size: 18),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
@@ -417,7 +417,7 @@ class _Header extends StatelessWidget {
                 icon: Badge(
                   isLabelVisible: hasItems,
                   backgroundColor: const Color(0xffe98649),
-                  child: const Icon(LucideIcons.menu, color: ink, size: 21),
+                  child: Icon(LucideIcons.menu, color: ink, size: 21),
                 ),
               ),
             if (!compact) ...[
@@ -583,7 +583,7 @@ class _SidebarState extends State<Sidebar> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Label('模拟', fg: navText, bg: Color(0x20ffffff)),
+                Label('模拟', fg: navText, bg: const Color(0x20ffffff)),
               ],
             ),
           ),
@@ -600,7 +600,7 @@ class _SidebarState extends State<Sidebar> {
                     decoration: InputDecoration(
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: navSecondary),
+                        borderSide: BorderSide(color: navSecondary),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
@@ -612,7 +612,7 @@ class _SidebarState extends State<Sidebar> {
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
                       hintText: '搜索会话',
                       hintStyle: type(13, color: navSecondary),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         LucideIcons.search,
                         size: 19,
                         color: navSecondary,
@@ -623,7 +623,7 @@ class _SidebarState extends State<Sidebar> {
                 ),
                 _NavItem(
                   '待我处理',
-                  const Icon(LucideIcons.inbox, color: navText, size: 19),
+                  Icon(LucideIcons.inbox, color: navText, size: 19),
                   onTap: widget.inbox,
                   extra: count > 0
                       ? Container(
@@ -648,17 +648,13 @@ class _SidebarState extends State<Sidebar> {
                 ),
                 _NavItem(
                   '我的设备',
-                  const Icon(
-                    LucideIcons.monitorSmartphone,
-                    color: navText,
-                    size: 20,
-                  ),
-                  extra: const Label('模拟', fg: navText, bg: Color(0x20ffffff)),
+                  Icon(LucideIcons.monitorSmartphone, color: navText, size: 20),
+                  extra: Label('模拟', fg: navText, bg: const Color(0x20ffffff)),
                   onTap: () => previewDevices(context),
                 ),
                 _NavItem(
                   '智能体',
-                  const Icon(LucideIcons.bot, color: navText, size: 20),
+                  Icon(LucideIcons.bot, color: navText, size: 20),
                   onTap: widget.agents,
                 ),
                 const Padding(
@@ -687,7 +683,7 @@ class _SidebarState extends State<Sidebar> {
                               ? () => agentEditor(context, session)
                               : widget.newRoom,
                           tooltip: direct ? '添加智能体' : '新建群聊',
-                          icon: const Icon(
+                          icon: Icon(
                             LucideIcons.plus,
                             color: navSecondary,
                             size: 17,
@@ -763,11 +759,7 @@ class _SidebarState extends State<Sidebar> {
                 IconButton(
                   onPressed: widget.settings,
                   tooltip: '设置',
-                  icon: const Icon(
-                    LucideIcons.settings,
-                    color: navText,
-                    size: 19,
-                  ),
+                  icon: Icon(LucideIcons.settings, color: navText, size: 19),
                 ),
               ],
             ),
