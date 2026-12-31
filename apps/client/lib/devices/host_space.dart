@@ -34,6 +34,8 @@ class _HostSpaceState extends State<HostSpace> {
   String? error;
   String? copied;
 
+  static final _fingerprintPattern = RegExp(r'^[a-fA-F0-9]{64}$');
+
   bool get enabled => widget.enabled && widget.directory.change.isNotEmpty;
 
   Future<void> _act(
@@ -140,6 +142,197 @@ class _HostSpaceState extends State<HostSpace> {
     if (agreed == true) {
       await _act(d, HostAction.RETIRE_LOST_MANAGER, target: lost);
     }
+  }
+
+  bool _isDesignatedParticipant(HostDirectory d) =>
+      d.supportsManagerRecovery &&
+      d.role == HostRole.PARTICIPANT &&
+      d.hostId.isNotEmpty &&
+      d.recoveryManagerId == d.hostId;
+
+  bool _canManageRecovery(HostDirectory d, bool live) =>
+      live &&
+      enabled &&
+      d.supportsManagerRecovery &&
+      d.role == HostRole.MANAGER &&
+      !d.paused &&
+      d.invitation.isEmpty &&
+      d.secondsLeft == 0 &&
+      !d.hasPending();
+
+  List<LinkedHost> _recoveryCandidates(HostDirectory d) =>
+      d.peers
+          .where((peer) => _fingerprintPattern.hasMatch(peer.hostId))
+          .toList()
+        ..sort((a, b) => (b.online ? 1 : 0).compareTo(a.online ? 1 : 0));
+
+  LinkedHost? _peerById(HostDirectory d, String hostId) {
+    for (final peer in d.peers) {
+      if (peer.hostId == hostId) return peer;
+    }
+    return null;
+  }
+
+  Future<void> _setRecoveryManager(HostDirectory d) async {
+    final candidates = _recoveryCandidates(d);
+    if (!_canManageRecovery(d, widget.session.online) ||
+        d.recoveryManagerId.isNotEmpty ||
+        candidates.isEmpty) {
+      return;
+    }
+    final selected = await panel<String>(
+      context,
+      '指定接任管理设备',
+      _RecoveryManagerPicker(
+        candidates: candidates,
+        selectedId: d.recoveryManagerId,
+      ),
+    );
+    if (!mounted || selected == null) return;
+    final peer = candidates.firstWhere((item) => item.hostId == selected);
+    final agreed = await confirm(
+      context,
+      '核对接任设备',
+      '设备名称  ${peer.name}\n设备指纹  ${_printId(peer.hostId, full: true)}\n'
+          '只指定这一台已配对设备。接任设备要在认证目录中看到自己的指纹后才可恢复。'
+          '在线状态不代表指定已经送达。离线设备可能仍显示旧指定。',
+      '确认指定',
+    );
+    if (agreed) {
+      await _act(d, HostAction.SET_RECOVERY_MANAGER, target: peer.hostId);
+    }
+  }
+
+  Future<void> _clearRecoveryManager(HostDirectory d) async {
+    if (!_canManageRecovery(d, widget.session.online) ||
+        d.recoveryManagerId.isEmpty) {
+      return;
+    }
+    final designated = _peerById(d, d.recoveryManagerId);
+    final name = designated?.name ?? '当前指定的设备';
+    final clear = await confirm(
+      context,
+      '撤销接任指定？',
+      '设备名称  $name\n'
+          '设备指纹  ${_printId(d.recoveryManagerId, full: true)}\n'
+          '撤销会在各设备收到最新认证目录后生效。未同步的离线设备可能仍保留旧指定。',
+      '撤销指定',
+    );
+    if (clear) {
+      await _act(
+        d,
+        HostAction.CLEAR_RECOVERY_MANAGER,
+        target: d.recoveryManagerId,
+      );
+    }
+  }
+
+  Future<void> _recoverManagement(HostDirectory d) async {
+    if (!widget.session.online ||
+        !enabled ||
+        !d.supportsManagerRecovery ||
+        !d.paused ||
+        !_isDesignatedParticipant(d) ||
+        d.managerId.isEmpty) {
+      return;
+    }
+    final recover = await panel<bool>(
+      context,
+      '确认接任空间管理？',
+      Builder(
+        builder: (dialog) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Identity('原管理设备', d.managerId, full: true),
+            _Identity('已指定的本机', d.hostId, full: true),
+            const SizedBox(height: 12),
+            Text(
+              '恢复会保留原空间编号，并停用旧管理员证书。系统会清除旧设备链接和在途授权。'
+              '不会自动继承历史记录或成员。本机将继续保持暂停。完成后请手动恢复连接，再逐台邀请成员。'
+              '离线设备不会被此操作直接影响。请确认本机已显示为当前指定接任者。',
+              style: type(14, color: body, height: 1.6),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: danger),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('确认接任并停用旧管理员'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (recover == true) {
+      await _act(d, HostAction.RECOVER_MANAGEMENT, target: d.managerId);
+    }
+  }
+
+  Widget? _recoveryControls(HostDirectory d, bool live) {
+    if (!d.supportsManagerRecovery) return null;
+    if (d.role == HostRole.MANAGER) {
+      final canManage = _canManageRecovery(d, live);
+      final candidates = _recoveryCandidates(d);
+      final current = _peerById(d, d.recoveryManagerId);
+      return ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        title: const Text('接任管理设置'),
+        subtitle: Text(
+          d.recoveryManagerId.isEmpty
+              ? '尚未指定接任者'
+              : current == null
+              ? '指定设备暂未同步到成员目录'
+              : '已指定 · ${current.name} · ${current.online ? '在线' : '离线'}',
+          style: type(12, color: subtle),
+        ),
+        children: [
+          if (d.recoveryManagerId.isNotEmpty)
+            _Identity('当前接任设备', d.recoveryManagerId, full: true),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              d.recoveryManagerId.isEmpty
+                  ? '在线设备优先列出。在线状态不代表指定已送达。接任设备需先确认目录已将本机指定。'
+                  : '撤销会在各设备收到最新认证目录后生效。未同步的离线设备可能仍保留旧指定。',
+              style: type(12, color: subtle, height: 1.5),
+            ),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (d.recoveryManagerId.isEmpty)
+                TextButton(
+                  onPressed: canManage && candidates.isNotEmpty
+                      ? () => _setRecoveryManager(d)
+                      : null,
+                  child: const Text('指定接任者'),
+                ),
+              if (d.recoveryManagerId.isNotEmpty)
+                TextButton(
+                  onPressed: canManage ? () => _clearRecoveryManager(d) : null,
+                  child: const Text('撤销接任指定'),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+    if (d.role == HostRole.PARTICIPANT &&
+        d.paused &&
+        live &&
+        enabled &&
+        _isDesignatedParticipant(d)) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: TextButton.icon(
+          onPressed: () => _recoverManagement(d),
+          icon: Icon(LucideIcons.shieldCheck, size: 16),
+          label: const Text('接任空间管理'),
+        ),
+      );
+    }
+    return null;
   }
 
   Future<void> _leave(HostDirectory d) async {
@@ -317,7 +510,7 @@ class _HostSpaceState extends State<HostSpace> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              '旧管理证书已在本机停用。用本机管理新空间，选择「邀请设备」；使用另一台管理设备，选择「加入空间」并核对新指纹。',
+              '旧管理证书已在本机停用。用本机管理新空间，选择「邀请设备」。使用另一台管理设备，选择「加入空间」并核对新指纹。',
               style: type(13, color: body, height: 1.6),
             ),
           ),
@@ -348,10 +541,15 @@ class _HostSpaceState extends State<HostSpace> {
             ),
           ),
         if (pairing) _pairing(d),
+        if (d.supportsManagerRecovery &&
+            (manager ||
+                _isDesignatedParticipant(d) && d.paused && live && enabled))
+          _recoveryControls(d, live)!,
         if (d.supportsManagerRetirement &&
             live &&
             d.change.isNotEmpty &&
-            (!manager || d.peers.isEmpty))
+            (!manager || d.peers.isEmpty) &&
+            !_isDesignatedParticipant(d))
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
@@ -626,6 +824,99 @@ class _FingerprintEntryState extends State<_FingerprintEntry> {
             ? () => Navigator.pop(context, fingerprint)
             : null,
         child: Text(widget.replacement ? '指纹已核对，申请加入' : '核对旧配对'),
+      ),
+    ],
+  );
+}
+
+class _RecoveryManagerPicker extends StatefulWidget {
+  const _RecoveryManagerPicker({
+    required this.candidates,
+    required this.selectedId,
+  });
+
+  final List<LinkedHost> candidates;
+  final String selectedId;
+
+  @override
+  State<_RecoveryManagerPicker> createState() => _RecoveryManagerPickerState();
+}
+
+class _RecoveryManagerPickerState extends State<_RecoveryManagerPicker> {
+  late String? selectedId;
+
+  @override
+  void initState() {
+    super.initState();
+    selectedId =
+        widget.candidates.any((peer) => peer.hostId == widget.selectedId)
+        ? widget.selectedId
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        '只能选择已配对成员。在线设备优先列出，离线设备也可指定。'
+        '接任设备必须先看到认证目录已将本机指定为接任者。',
+        style: type(14, color: body, height: 1.6),
+      ),
+      const SizedBox(height: 8),
+      RadioGroup<String>(
+        groupValue: selectedId,
+        onChanged: (value) => setState(() => selectedId = value),
+        child: Column(
+          children: [
+            for (final peer in widget.candidates)
+              MergeSemantics(
+                child: InkWell(
+                  key: ValueKey('recovery-${peer.hostId}'),
+                  onTap: () => setState(() => selectedId = peer.hostId),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Radio<String>(value: peer.hostId),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                peer.name,
+                                style: type(14, weight: FontWeight.w600),
+                              ),
+                              Text(
+                                '${peer.platform} · ${peer.online ? '在线' : '离线'}',
+                                style: type(12, color: subtle),
+                              ),
+                              _Identity('设备', peer.hostId, full: true),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('select-recovery-${peer.hostId}'),
+                          onPressed: () =>
+                              setState(() => selectedId = peer.hostId),
+                          child: Text(selectedId == peer.hostId ? '已选中' : '选择'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      FilledButton(
+        onPressed: selectedId == null
+            ? null
+            : () => Navigator.pop(context, selectedId),
+        child: const Text('核对并指定'),
       ),
     ],
   );
