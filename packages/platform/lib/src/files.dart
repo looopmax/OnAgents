@@ -1,6 +1,9 @@
 import 'dart:convert';
-
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
+
+const _scopedTools = MethodChannel('dev.looopmax.onagents/scoped-tools.v1');
 
 /// The picker returns references only. The Harness independently inspects each
 /// selection, obtains a grant and pins the approved revision before reading.
@@ -37,6 +40,19 @@ Future<String?> chooseScopedToolFile() async {
 }
 
 Future<String?> chooseScopedToolDirectory() => getDirectoryPath();
+
+/// Makes an ephemeral implicit macOS bookmark in the Runner process. The
+/// bookmark is returned only to the caller and is never stored by this API.
+Future<List<int>> scopedDirectoryBookmark(String path) async {
+  if (defaultTargetPlatform != TargetPlatform.macOS || path.isEmpty) {
+    return const [];
+  }
+  final bytes = await _scopedTools.invokeMethod<Uint8List>(
+    'directoryBookmark',
+    path,
+  );
+  return bytes ?? const [];
+}
 
 Future<bool> saveMarkdown(String name, String text) async {
   final location = await getSaveLocation(

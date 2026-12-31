@@ -4775,6 +4775,7 @@ class ToolAccessCommand extends $pb.GeneratedMessage {
     $core.String? target,
     $core.String? text,
     $core.int? seconds,
+    $core.List<$core.int>? directoryBookmark,
   }) {
     final result = create();
     if (owner != null) result.owner = owner;
@@ -4788,6 +4789,7 @@ class ToolAccessCommand extends $pb.GeneratedMessage {
     if (target != null) result.target = target;
     if (text != null) result.text = text;
     if (seconds != null) result.seconds = seconds;
+    if (directoryBookmark != null) result.directoryBookmark = directoryBookmark;
     return result;
   }
 
@@ -4818,6 +4820,8 @@ class ToolAccessCommand extends $pb.GeneratedMessage {
     ..aOS(9, _omitFieldNames ? '' : 'target')
     ..aOS(10, _omitFieldNames ? '' : 'text')
     ..aI(11, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..a<$core.List<$core.int>>(
+        12, _omitFieldNames ? '' : 'directoryBookmark', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4937,6 +4941,15 @@ class ToolAccessCommand extends $pb.GeneratedMessage {
   $core.bool hasSeconds() => $_has(10);
   @$pb.TagNumber(11)
   void clearSeconds() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.List<$core.int> get directoryBookmark => $_getN(11);
+  @$pb.TagNumber(12)
+  set directoryBookmark($core.List<$core.int> value) => $_setBytes(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasDirectoryBookmark() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearDirectoryBookmark() => $_clearField(12);
 }
 
 class AccessReceipt extends $pb.GeneratedMessage {

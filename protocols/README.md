@@ -84,6 +84,8 @@
 
 桌面 Host 在 `Snapshot.task_recipient` 返回接收方显示名、接口标记和本次配置标识。客户端把界面展示的标识放入 `Command.expected_recipient`，适用于 `START`、`APPROVE`、`SUBMIT_INPUT`、`RETRY` 和 `REVISE`。有标识时始终检查。启用工具或批准把资料交给 API 时必须携带有效标识。重启 Host 或修改配置都会让旧标识失效。它不能授予权限，也不包含接口密钥。
 
+`REVIEW_TOOL` 的 `ToolAccessCommand.directory_bookmark` 是可选的临时 macOS 隐式目录书签，只随一次 `PREPARE` 传给 Harness。Runner 在用户完成 NSOpenPanel 选择后创建它；客户端不写入磁盘、不放入列表回执，也不附在后续按 receipt 操作中。用户改目录、换操作或离开当前成员时清空内存中的字节。空目录表示个人工作目录，Web 请求不携带书签。旧客户端与其他平台省略此字段；Harness 将其当作可选输入，并继续执行自己的授权与路径校验。仅有路径文本不代表已经取得子进程访问许可。
+
 `Task.tool_events` 是本地元数据，受每任务 12 次模型调用上限约束。它没有请求正文或结果字段，不作为设备间授权依据。执行规则及复测命令见[工具循环](../docs/agent-loop.md#tools)。
 
 ### 会话和动态交互

@@ -21,6 +21,9 @@ class _Port implements LocalTransport {
                   id: 'r1',
                   phase: AccessPhase.ACCESS_PENDING,
                   target: 'memo.md',
+                  kind: AccessKind.ACCESS_READ,
+                  seconds: 300,
+                  expires: 1880000000,
                 ),
               ]
             : action == AccessAction.ACCESS_ALLOW
@@ -81,9 +84,10 @@ void main() {
     await tester.tap(find.text('准备操作'));
     await tester.pumpAndSettle();
     expect(find.textContaining('待确认'), findsWidgets);
-    await tester.ensureVisible(find.text('允许一次'));
+    expect(find.text('允许只读 5 分钟'), findsOneWidget);
+    await tester.ensureVisible(find.text('允许只读 5 分钟'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('允许一次'));
+    await tester.tap(find.text('允许只读 5 分钟'));
     await tester.pumpAndSettle();
     final followUp = port.commands.last.toolAccess;
     expect(followUp.action, AccessAction.ACCESS_ALLOW);

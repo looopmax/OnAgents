@@ -48,10 +48,12 @@ class ScopedToolClient {
     required String target,
     String text = '',
     int seconds = 0,
+    List<int> directoryBookmark = const [],
   }) async {
     if (kind == AccessKind.ACCESS_UNSPECIFIED ||
         target.trim().isEmpty ||
-        ![0, 300].contains(seconds)) {
+        ![0, 300].contains(seconds) ||
+        (seconds == 300 && kind != AccessKind.ACCESS_READ)) {
       throw ArgumentError('操作参数无效。');
     }
     final command = Command(
@@ -64,13 +66,9 @@ class ScopedToolClient {
         target: target,
         text: text,
         seconds: seconds,
+        directoryBookmark: directoryBookmark,
       ),
     );
-    final random = Random.secure();
-    command.commandId = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
     _scope(command.toolAccess);
     return _send(command);
   }
@@ -117,6 +115,13 @@ class ScopedToolClient {
   }
 
   Future<ToolAccessReply> _send(Command command) async {
+    if (command.commandId.isEmpty) {
+      final random = Random.secure();
+      command.commandId = List.generate(
+        16,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+    }
     final reply = await transport.request(command);
     if (!reply.hasToolAccess()) throw const FormatException('工具回执缺失。');
     return reply.toolAccess;
