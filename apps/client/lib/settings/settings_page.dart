@@ -564,7 +564,9 @@ class _SettingsPageState extends State<SettingsPage> {
               listenable: appAppearance,
               builder: (context, _) => SettingsRow(
                 '颜色主题',
-                '跟随系统外观，或固定使用浅色、深色',
+                appAppearance.saved
+                    ? '跟随系统外观，或固定使用浅色、深色'
+                    : '已切换，本次设置暂未保存。请检查设备存储。',
                 control: ThemeModeSelector(
                   value: appAppearance.mode,
                   onChanged: appAppearance.setMode,
