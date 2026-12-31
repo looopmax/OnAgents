@@ -1,7 +1,5 @@
 //! The account directory authenticates peers. Supabase Realtime forwards
 //! ciphertext to currently connected devices. There is no HTTP send fallback.
-#[cfg(target_os = "macos")]
-mod nearby;
 use onagents_core::wire::AccountDirectory;
 use onagents_network::{
     account::SessionFile,
@@ -53,8 +51,6 @@ pub struct BridgeSyncRunner {
     socket: Option<Realtime>,
     keys: BTreeMap<String, String>,
     presence: Presence,
-    #[cfg(target_os = "macos")]
-    nearby: nearby::Local,
     reconnect: Instant,
     backoff: u64,
     expires: u64,
@@ -74,8 +70,6 @@ impl BridgeSyncRunner {
             socket: None,
             keys: BTreeMap::new(),
             presence: Presence::default(),
-            #[cfg(target_os = "macos")]
-            nearby: nearby::Local::default(),
             reconnect: Instant::now(),
             backoff: 1,
             expires: 0,
@@ -107,10 +101,6 @@ impl BridgeSyncRunner {
     }
 
     pub fn reconnect(&mut self) {
-        #[cfg(target_os = "macos")]
-        {
-            self.nearby = nearby::Local::default();
-        }
         self.socket = None;
         self.presence = Presence::default();
         self.reconnect = Instant::now();
@@ -130,10 +120,6 @@ impl BridgeSyncRunner {
     }
 
     pub fn connected(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        if self.nearby.active() {
-            return true;
-        }
         self.socket.as_ref().is_some_and(Realtime::connected)
     }
 
@@ -153,10 +139,6 @@ impl BridgeSyncRunner {
             self.device_uuid = Some(view.local_device_id);
         }
         if self.keys != keys {
-            #[cfg(target_os = "macos")]
-            {
-                self.nearby = nearby::Local::default();
-            }
             self.presence = Presence::default();
         }
         self.keys = keys;
@@ -197,9 +179,6 @@ impl BridgeSyncRunner {
             now: now(),
             accepts_tasks: self.task_sync,
         };
-        #[cfg(target_os = "macos")]
-        let mut received = self.nearby.drain(&channel, links);
-        #[cfg(not(target_os = "macos"))]
         let mut received = vec![];
         let Some(socket) = self.socket.as_mut().filter(|s| s.connected()) else {
             return received;
@@ -238,11 +217,6 @@ impl BridgeSyncRunner {
             accepts_tasks: self.task_sync,
         };
         let frame = channel.receipt(msg, |r, b, e| links.sign_account_mail(r, b, e))?;
-        #[cfg(target_os = "macos")]
-        if self.nearby.send(&channel, &msg.from, &frame) {
-            self.relay_received += 1;
-            return Ok(());
-        }
         if self
             .socket
             .as_ref()
@@ -280,17 +254,6 @@ impl BridgeSyncRunner {
             body: &item.body,
             expires: u64::from(item.expires).min(at.saturating_add(300)),
         };
-        #[cfg(target_os = "macos")]
-        if onagents_storage::account_message(&item.kind) {
-            if let Some(route) = self.nearby.contact(&channel, &item.peer) {
-                let packet = channel
-                    .outgoing(route, delivery, |r, b, e| links.sign_account_mail(r, b, e))?;
-                if let Some(bytes) = packet {
-                    self.nearby.send(&channel, &item.peer, &bytes);
-                }
-                return Ok(());
-            }
-        }
         let Some(socket) = self.socket.as_ref().filter(|s| s.connected()) else {
             return Ok(());
         };

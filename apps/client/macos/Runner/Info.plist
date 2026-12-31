@@ -3,9 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>在同一网络中查找并连接同账号的设备，核验身份后直接传送加密消息。</string>
-    <key>NSBonjourServices</key>
-    <array><string>_onagents._tcp</string></array>
+    <string>连接已关联的局域网设备并同步数据。</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

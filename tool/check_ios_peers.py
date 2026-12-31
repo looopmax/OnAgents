@@ -237,7 +237,7 @@ def window_driver(root, device, *, log_name="ipad-window.log"):
 
 
 def exercise(device, root, host, previous=None, *, tablet=False, native_windows=False,
-             nearby=False, remote_models=False, deny_notifications=False, attachments=False):
+             remote_models=False, deny_notifications=False, attachments=False):
     automation = window_driver(root, device) if native_windows or deny_notifications else None
     gesture = automation if native_windows else None
 
@@ -298,10 +298,6 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             expected["restore"].insert(2, "navigation")
             config["nativeWindows"] = True
             expected["delivered"][1:1] = ["reading-full", "reading-narrow", "reading-back"]
-        if nearby:
-            require(request("disable_live_relay"), "missing offline fixture")
-            config["nearby"] = True
-            expected = {phase: expected[phase] for phase in ("interrupt", "fresh")}
         for phase, checkpoints in expected.items():
             if phase == "delivered":
                 # The responder finishes while the sending app has no process.
@@ -501,12 +497,6 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             finally:
                 subprocess.run(["xcrun", "simctl", "terminate", device, BUNDLE],
                                capture_output=True, timeout=45)
-        if nearby:
-            require(request("inferences", host="B") == 1 and request("inferences", host="A") == 0,
-                    "message should execute once and only on the chosen Mac")
-            print("PASS  iPhone simulator discovered the selected Mac using Bonjour. "
-                  "Signed local probes, message, reply and delivery receipt; all test relay connections disabled.")
-            return
         for host_id in ("A", "B"):
             request("offline", host=host_id)
             request("expire_desktop", host=host_id)
@@ -540,8 +530,6 @@ def main():
                         help="install two sequential test builds, with no uninstall or data reset")
     parser.add_argument("--native-windows", action="store_true",
                         help="drag an iPadOS window with XCUITest and check the reading position")
-    parser.add_argument("--nearby", action="store_true",
-                        help="only local Mac discovery, identity and delivery with relay unavailable")
     parser.add_argument("--attachments", action="store_true",
                         help="preview and revoke Mac attachments without granting management")
     parser.add_argument("--remote-models", action="store_true",
@@ -549,13 +537,11 @@ def main():
     parser.add_argument("--deny-notifications", action="store_true",
                         help="verify opt-in and refuse the test app notification prompt via XCUITest")
     args = parser.parse_args()
-    if args.nearby and (args.remote_models or args.deny_notifications or args.attachments):
-        parser.error("Device settings checks require the full account scenario")
     if args.native_windows and args.model != "iPad-Pro-11-inch-M4-8GB":
         parser.error("--native-windows requires --model iPad-Pro-11-inch-M4-8GB")
     require(sys.platform == "darwin" and shutil.which("dart"), "Requires macOS and Flutter")
     if args.accessibility or args.accessibility_audit:
-        if any((args.host, args.upgrade, args.native_windows, args.nearby, args.attachments,
+        if any((args.host, args.upgrade, args.native_windows, args.attachments,
                 args.remote_models, args.deny_notifications)):
             parser.error("--accessibility is a standalone, offline scenario")
         OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -609,7 +595,7 @@ def main():
         with simulator(args.model) as device:
             temporary_tls(device, root)
             exercise(device, root, host, previous, tablet=args.model.startswith("iPad"),
-                     native_windows=args.native_windows, nearby=args.nearby,
+                     native_windows=args.native_windows,
                      remote_models=args.remote_models, deny_notifications=args.deny_notifications,
                      attachments=args.attachments)
 

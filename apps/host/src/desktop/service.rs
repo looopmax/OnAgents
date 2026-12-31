@@ -436,7 +436,7 @@ impl Host {
         view.capabilities = Some(HostCapabilities {
             inference: true,
             model_management: true,
-            nearby_discovery: true,
+            nearby_discovery: false,
             conversations: true,
             account_link: false,
             host_inspection: true,

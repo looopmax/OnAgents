@@ -183,6 +183,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         WorkspacePage(
           session: session,
           account: auth.account!,
+          directory: auth is GitHubLogin ? (auth as GitHubLogin).devices : null,
           onSignOut: _signOut,
         ),
         signedIn: true,

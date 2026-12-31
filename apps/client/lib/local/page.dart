@@ -222,12 +222,10 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         title: '我的设备',
                         caption: view.hasHosts() && view.hosts.peers.isNotEmpty
                             ? !session.online
-                                  ? '个人空间 · 未连接'
+                                  ? '已关联设备 · 未连接'
                                   : view.hosts.paused
-                                  ? '个人空间 · 已暂停'
-                                  : '个人空间 · ${view.hosts.peers.where((p) => p.online).length + 1}/${view.hosts.peers.length + 1} 台在线'
-                            : view.hasDiscovery()
-                            ? '发现中 · 附近 ${view.discovery.nearby.length} 台'
+                                  ? '已关联设备 · 已暂停'
+                                  : '已关联设备 · ${view.hosts.peers.where((p) => p.online).length + 1}/${view.hosts.peers.length + 1} 台在线'
                             : '${view.device.name} · ${view.device.platform}',
                         trailing: LucideIcons.chevronRight,
                         onTap: () {
@@ -498,7 +496,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       child: Text(
                         online
                             ? session.view!.hasDevice()
-                                  ? '${session.view!.device.name} · ${session.view!.device.platform} · ${session.view!.hasDiscovery() ? "发现中" : "运行中"}'
+                                  ? '${session.view!.device.name} · ${session.view!.device.platform} · 运行中'
                                   : '本机服务运行中'
                             : session.connecting
                             ? '正在连接'

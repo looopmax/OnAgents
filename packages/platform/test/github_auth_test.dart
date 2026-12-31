@@ -160,6 +160,80 @@ void main() {
     expect(logout.single.headers['Authorization'], 'Bearer $access');
   }
 
+  test(
+    'device details use the current account and deletion requires a confirmed RPC',
+    () async {
+      final auth = login();
+      platform.stored = AuthSession.fromToken(token()).forDisk(project);
+      handler = (_) async =>
+          http.Response.bytes(utf8.encode(jsonEncode(user())), 200);
+      expect(await auth.restore(), isTrue);
+      final api = auth.devices;
+      final cert = 'a' * 64;
+      handler = (request) async {
+        expect(request.followRedirects, isFalse);
+        expect(request.headers['Authorization'], 'Bearer access');
+        expect(request.url.origin, project.origin.origin);
+        if (request.method == 'PATCH') {
+          expect(request.url.queryParameters['id'], 'eq.here');
+          expect(
+            jsonDecode(request.body)['client_info']['architecture'],
+            'arm64',
+          );
+          return http.Response('', 204);
+        }
+        if (request.method == 'GET') {
+          expect(request.url.queryParameters['cert_sha256'], 'eq.$cert');
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'there',
+                'cert_sha256': cert,
+                'user_id': 'one',
+                'client_info': {
+                  'system': 'macOS 26',
+                  'user': 'oak',
+                  'architecture': 'arm64',
+                },
+                'endpoints': [
+                  '127.0.0.1:47719',
+                  '192.168.2.5:47719',
+                  'invalid',
+                ],
+              },
+            ]),
+            200,
+          );
+        }
+        expect(request.url.path, '/rest/v1/rpc/remove_account_device');
+        expect(jsonDecode(request.body), {
+          'p_device_id': 'there',
+          'p_host_id': cert,
+          'p_current_device_id': 'here',
+        });
+        return http.Response('true', 200);
+      };
+      await api.publish('one', 'here', 'arm64');
+      final facts = await api.inspect('one', 'there', cert);
+      expect(facts.addresses, ['192.168.2.5']);
+      expect(facts.user, 'oak');
+      expect(facts.system, 'macOS 26');
+      expect(await api.remove('one', 'here', 'here', cert), isFalse);
+      await expectLater(
+        api.remove('foreign', 'here', 'there', cert),
+        throwsA(AuthProblem.denied),
+      );
+      expect(await api.remove('one', 'here', 'there', cert), isTrue);
+      handler = (_) async => http.Response('false', 200);
+      expect(await api.remove('one', 'here', 'there', cert), isFalse);
+      handler = (_) async => http.Response('missing', 404);
+      await expectLater(
+        api.remove('one', 'here', 'there', cert),
+        throwsA(AuthProblem.network),
+      );
+    },
+  );
+
   test('rejects secret keys, untrusted origins and non-local plain HTTP', () {
     for (final url in [
       'http://example.org',

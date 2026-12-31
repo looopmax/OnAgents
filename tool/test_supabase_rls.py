@@ -43,6 +43,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000800_device_activity.sql"),
     os.path.join(MIGRATION_DIR, "20261229000900_task_copy_control.sql"),
     os.path.join(MIGRATION_DIR, "20261231001100_archive_recovery.sql"),
+    os.path.join(MIGRATION_DIR, "20261231001200_remove_account_device.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -789,6 +790,43 @@ def main():
             insert_late.replace('new-but-late', 's_' + generation + '_' + 'e' * 32))
         check(json.loads(c.as_role("authenticated", USER_A, inspect).stdout)["sessions"] == 0,
               "12i: a concurrent, previously valid upload leaves no task copies")
+
+        check(lines(c.as_role("authenticated", USER_A,
+            f"update public.devices set client_info=jsonb_build_object('arch','arm64') "
+            f"where id='{dev_a1}' returning client_info->>'arch';")) == ["arm64"],
+              "active device accepts client metadata")
+        for value in ["'[]'::jsonb", "jsonb_build_object('os',repeat('x',2049))"]:
+            p = c.as_role("authenticated", USER_A,
+                f"update public.devices set client_info={value} where id='{dev_a1}';", expect_ok=False)
+            check(p.returncode != 0 and "devices_client_info_check" in p.stderr,
+                  "client metadata must be an object of at most 2048 bytes")
+
+        session = "12345678-1234-1234-1234-123456789abc"
+        target = lines(c.as_role("authenticated", USER_A,
+            "insert into public.devices(name,platform,cert_sha256) "
+            "values ('remote','linux',repeat('d',64)) returning id;",
+            claims={"session_id": session}))[0]
+
+        def remove(device=target, cert="d"*64, current=dev_a1, owner=USER_A, claims=None):
+            sql = f"select public.remove_account_device('{device}','{cert}','{current}');"
+            return lines(c.as_role("authenticated", owner, sql, claims=claims))
+
+        check(remove(current=target) == ["f"] and remove(claims={"session_id": session}) == ["f"],
+              "device removal rejects self and the target's enrollment session")
+        check(remove(cert=CERT_A1) == ["f"] and remove(current=dev_b1) == ["f"]
+              and remove(current=dev_b1, owner=USER_B) == ["f"]
+              and remove(claims={"amr": [{"method": "password"}]}) == ["f"],
+              "device removal checks certificate, both owners and GitHub authorization")
+        check(remove() == ["t"] and remove() == ["f"] and remove(dev_a1, CERT_A1, target) == ["f"],
+              "device removal revokes once and rejects a revoked current device")
+        expect_rls_fail(c.as_role("authenticated", USER_A,
+            "insert into public.devices(name,platform,cert_sha256) values ('remote','linux',repeat('d',64)) "
+            "on conflict(user_id,cert_sha256) do update set last_seen_at=excluded.last_seen_at, revoked_at=null;",
+            expect_ok=False), "heartbeat cannot revive a removed device")
+        check(lines(c.as_role("authenticated", USER_A,
+            f"delete from public.devices where id='{target}'; "
+            f"select revoked_at > 0 from public.devices where id='{target}';")) == ["t"],
+              "the revoked certificate survives a direct delete")
 
         # 11f. devices revocation: active update allowed; revoked row cannot be updated/un-revoked by owner
         p = c.as_role("authenticated", USER_A, (

@@ -23,11 +23,6 @@ LocalTransport? applicationTransport() {
 /// The native host owns foreground, suspension and the workspace path.
 /// Only typed bytes and an explicit restart cross the application channel.
 class MobileTransport extends AccountTransport {
-  @override
-  final NearbyMac? nearby = defaultTargetPlatform == TargetPlatform.iOS
-      ? _nearbyService()
-      : null;
-
   static const channel = MethodChannel('dev.looopmax.onagents/harness.v1');
 
   Future<T?> _invoke<T>(String method, [Uint8List? body]) async {
@@ -56,19 +51,4 @@ class MobileTransport extends AccountTransport {
     if (result == null) throw const FormatException('未收到本机回执。');
     return result;
   }
-}
-
-NearbyMac _nearbyService() {
-  const bridge = MethodChannel('onagents/nearby.v1');
-  final peer = NearbyMac((method, [arguments]) async {
-    final sent = await bridge
-        .invokeMethod<bool>(method, arguments)
-        .timeout(const Duration(seconds: 6));
-    return sent == true;
-  });
-  bridge.setMethodCallHandler((event) async {
-    if (event.arguments is! Map) return false;
-    return peer.event(event.method, event.arguments as Map<Object?, Object?>);
-  });
-  return peer;
 }

@@ -150,23 +150,6 @@ python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --upgrade \
 
 在[紧凑设备列表](screenshots/ios-devices-compact.png)选中一台 Mac，先确认只读状态不能开启管理。由执行端单独授权后，在[管理面板](screenshots/ios-agent-manager.png)创建和重命名智能体。核对另一台 Mac 的成员不变、撤权后列表清空。图文预览、模型用量和智能体管理分别授权。测试完成后删除临时模拟器。
 
-#### 附近的 Mac 与本地网络权限
-
-在「我的设备」中打开「附近的 Mac」，点「查找附近的 Mac」。选中同账号设备，核对完整指纹后连接。设备名称只用于识别候选项。已知设备也要重新核验身份，直连中断时可继续使用账号实时通道。
-
-```sh
-(cd packages/platform && flutter test --no-pub test/nearby_test.dart)
-python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --nearby
-```
-
-两项测试分别检查权限事件与模拟器数据传输。`--nearby` 关闭测试中继，验证 Bonjour 发现、签名核对、指定 Mac 收到消息及回执。请与上面的授权测试分开运行。
-
-[Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) 说明模拟器不支持本地网络隐私控制。权限弹窗和恢复流程请用实体 iPhone 验证。
-
-1. 让已登录的 iPhone 和 Mac 接入同一 Wi-Fi。由用户发起查找，拒绝本地网络访问。确认扫描停止，出现「打开设置」和「重新检查」，不会反复弹窗。
-2. 打开设置并允许 OnAgents 使用本地网络，回到应用。核对目标 Mac 的指纹，确认出现「已验证身份 · 局域网直连」。发送一条消息并核对只收到一份结果。
-3. 切到后台再返回，验证重新发现与身份核验。换网时检查原消息是否按原编号恢复。记录是否直连成功，不能只依据实时通道收到消息来判定。
-
 #### iPhone 设置页无障碍
 
 先按上文生成普通模拟器构建，在 Mac 上安装 Ruby `xcodeproj` 和对应的 iOS 模拟器。从仓库根目录分别运行下列命令。每次使用两台同名 Mac 的离线测试数据，自动创建并清理专属模拟器，无需登录或启动桌面 Host。

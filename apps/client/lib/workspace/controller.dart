@@ -9,10 +9,55 @@ import 'devices.dart';
 /// Coordinates the selected chat without coupling it to the task inspector.
 /// Selection, draft and reply callbacks are bound to immutable thread ids.
 class WorkspaceController extends ChangeNotifier {
-  WorkspaceController(this.session, this.account)
+  WorkspaceController(this.session, this.account, {this.directory})
     : client = ConversationClient(session.transport, account.id) {
     _subscription = session.changes.listen((_) => _syncConnection());
     _syncConnection();
+  }
+
+  final DeviceDirectory? directory;
+  final _removed = <String>{};
+  String? _publishedId;
+  DateTime? _retryPublish;
+
+  Future<void> _publish(String id) async {
+    _publishedId = id;
+    try {
+      await directory!.publish(
+        account.id,
+        id,
+        session.view?.device.architecture ?? '',
+      );
+    } catch (_) {
+      if (_publishedId == id) {
+        _publishedId = null;
+        _retryPublish = DateTime.now().add(const Duration(minutes: 5));
+      }
+    }
+  }
+
+  Future<bool> removeDevice(AccountDevice peer) async {
+    final local = localDeviceId;
+    if (_disposed ||
+        !directoryReady ||
+        local.isEmpty ||
+        local == peer.id ||
+        !accountDevices.any(
+          (d) => d.id == peer.id && d.hostId == peer.hostId,
+        ) ||
+        directory == null) {
+      return false;
+    }
+    if (!await directory!.remove(account.id, local, peer.id, peer.hostId) ||
+        _disposed ||
+        localDeviceId != local) {
+      return false;
+    }
+    _removed.add(peer.id);
+    _directory = _directory!.deepCopy()
+      ..devices.removeWhere((d) => d.id == peer.id);
+    notifyListeners();
+    return true;
   }
 
   final LocalSession session;
@@ -719,6 +764,17 @@ class WorkspaceController extends ChangeNotifier {
   void _acceptDirectory(ConversationView view) {
     if (!view.hasAccountDirectory() || _disposed) return;
     _directory = view.accountDirectory;
+    if (_removed.isNotEmpty) {
+      _directory = _directory!.deepCopy()
+        ..devices.removeWhere((d) => _removed.contains(d.id));
+    }
+    if (directory != null &&
+        _directory!.ready &&
+        localDeviceId.isNotEmpty &&
+        _publishedId != localDeviceId &&
+        (_retryPublish == null || DateTime.now().isAfter(_retryPublish!))) {
+      unawaited(_publish(localDeviceId));
+    }
     _directoryTimer ??= Timer.periodic(
       const Duration(seconds: 3),
       (_) => unawaited(refreshDirectory()),

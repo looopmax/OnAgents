@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
-import 'package:onagents_platform/onagents_platform.dart'
-    show MobileTransport, NearbyMac;
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'host_space.dart';
@@ -31,17 +29,12 @@ class _DevicesState extends State<_Devices> {
     super.dispose();
   }
 
-  Future<void> _submit(
-    Operation operation, {
-    DeviceProfile? device,
-    String? activity,
-  }) async {
+  Future<void> _rename(DeviceProfile device) async {
     if (session.sending) return;
     final ok = await session.submit(
-      operation,
+      Operation.RENAME_DEVICE,
       device: device,
-      expectedActivity: activity,
-      text: operation == Operation.RENAME_DEVICE ? name.text.trim() : null,
+      text: name.text.trim(),
     );
     if (!mounted) return;
     setState(() {
@@ -102,7 +95,7 @@ class _DevicesState extends State<_Devices> {
                   ],
                 ),
               ),
-              if (editing == null && live && !view.hasDiscovery())
+              if (editing == null && live)
                 IconButton(
                   tooltip: '修改设备名称',
                   icon: Icon(LucideIcons.pencil, size: 16),
@@ -154,7 +147,7 @@ class _DevicesState extends State<_Devices> {
                           name.text.trim().isEmpty ||
                           name.text.trim() == editing!.name
                       ? null
-                      : () => _submit(Operation.RENAME_DEVICE, device: editing),
+                      : () => _rename(editing!),
                   child: const Text('保存名称'),
                 ),
               ],
@@ -202,100 +195,6 @@ class _DevicesState extends State<_Devices> {
     );
   }
 
-  Widget _nearby(Snapshot view) {
-    final active = view.hasDiscovery() && session.online;
-    final state = view.discovery;
-    final peers = state.nearby;
-    final enabled = session.online && !session.sending && editing == null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Text(
-              active ? '附近设备 · ${peers.length}' : '附近设备',
-              style: type(16, weight: FontWeight.w700),
-            ),
-            if (active) Label('剩余 ${state.secondsLeft} 秒', dot: true),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          !session.online
-              ? '本机服务未连接，重新连接后可查看附近设备。'
-              : active
-              ? '在另一台电脑上打开 OnAgents，进入「我的设备」并开启发现。发现不代表已配对。'
-              : '在可信局域网内相互发现。开启后将展示设备名、系统和临时标识，持续 2 分钟。不会共享会话或文件。',
-          style: type(14, color: subtle, height: 1.58),
-        ),
-        if (active && peers.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 4),
-            child: Row(
-              children: [
-                Icon(LucideIcons.radio, size: 19, color: teal),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('正在寻找其他开启发现的设备…', style: type(14, color: body)),
-                ),
-              ],
-            ),
-          ),
-        if (active)
-          for (final peer in peers) _PeerTile(peer, key: ValueKey(peer.token)),
-        if (active && peers.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              '附近的名称由对方提供，身份尚未验证。仅凭名称不能关联设备。',
-              style: type(13, color: amber, height: 1.5),
-            ),
-          ),
-        const SizedBox(height: 14),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (active)
-              OutlinedButton.icon(
-                onPressed: enabled
-                    ? () => _submit(
-                        Operation.END_DISCOVERY,
-                        activity: state.activityId,
-                      )
-                    : null,
-                icon: Icon(LucideIcons.radio, size: 17),
-                label: const Text('关闭发现'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: enabled
-                    ? () => _submit(
-                        Operation.DISCOVER_DEVICES,
-                        device: view.device,
-                      )
-                    : null,
-                icon: Icon(LucideIcons.radioTower, size: 17),
-                label: const Text('开启 2 分钟发现'),
-              ),
-            if (!view.hasHosts())
-              TextButton.icon(
-                onPressed: () => previewDevices(context),
-                icon: Icon(LucideIcons.monitorSmartphone, size: 17),
-                label: const Text('查看多设备示例'),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: session.changes,
@@ -308,10 +207,6 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
-          if (session.transport case MobileTransport(
-            nearby: final NearbyMac route,
-          ))
-            _NearbyPanel(route),
           if (view.hasHosts()) ...[
             const SizedBox(height: 23),
             HostSpace(
@@ -319,12 +214,6 @@ class _DevicesState extends State<_Devices> {
               directory: view.hosts,
               enabled: session.online && !session.sending && editing == null,
             ),
-            const SizedBox(height: 20),
-            Divider(),
-          ],
-          if (session.supportsDiscovery) ...[
-            const SizedBox(height: 23),
-            _nearby(view),
           ],
           if (error != null)
             Padding(
@@ -337,44 +226,7 @@ class _DevicesState extends State<_Devices> {
   );
 }
 
-class _PeerTile extends StatelessWidget {
-  const _PeerTile(this.peer, {super.key});
-  final NearbyDevice peer;
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(top: 12),
-    decoration: BoxDecoration(
-      border: Border.all(color: line),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-    child: Row(
-      children: [
-        DeviceArt(shapeFor(peer.platform), size: 54),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                peer.name,
-                style: type(15, weight: FontWeight.w600),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 3),
-              Text(peer.platform, style: type(13, color: subtle)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 6),
-        Label('未配对', fg: amber, bg: Color(0xfffff1de)),
-      ],
-    ),
-  );
-}
-
-/// A frozen fact, separate from today's online status or discovery list.
+/// A frozen fact, separate from today's online status.
 class ExecutionDevice extends StatelessWidget {
   const ExecutionDevice({super.key, required this.task, required this.session});
   final Task task;
@@ -415,91 +267,4 @@ class ExecutionDevice extends StatelessWidget {
       ),
     );
   }
-}
-
-class _NearbyPanel extends StatelessWidget {
-  const _NearbyPanel(this.route);
-  final NearbyMac route;
-
-  Future<void> _pair(
-    BuildContext context,
-    String service,
-    AccountDevice device,
-  ) async {
-    final proceed = await confirm(
-      context,
-      '核对「${device.name}」的指纹',
-      '在这台 Mac 的“我的设备”中核对本机指纹。只有指纹一致才继续。\n\n${device.hostId}',
-      '连接这台 Mac',
-    );
-    if (proceed &&
-        context.mounted &&
-        route.peers[service]?.hostId == device.hostId) {
-      route.choose(service);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<void>(
-    stream: route.changes,
-    builder: (context, _) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('附近的 Mac', style: type(16, weight: FontWeight.w600)),
-            const SizedBox(height: 5),
-            Text(
-              route.status.isEmpty
-                  ? '在同一 Wi-Fi 上查找同账号的 Mac。连接前将核对设备指纹。'
-                  : route.status,
-              style: type(13, color: route.verified ? teal : body, height: 1.5),
-            ),
-            if (route.active)
-              for (final entry in route.peers.entries)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.value.name,
-                        style: type(15, weight: FontWeight.w600),
-                      ),
-                      SelectableText(
-                        entry.value.hostId,
-                        style: type(12, color: subtle),
-                      ),
-                      TextButton(
-                        onPressed: () => _pair(context, entry.key, entry.value),
-                        child: const Text('核对并连接'),
-                      ),
-                    ],
-                  ),
-                ),
-            Wrap(
-              children: [
-                if (route.denied)
-                  TextButton(
-                    onPressed: route.settings,
-                    child: const Text('打开设置'),
-                  ),
-                if (!route.active)
-                  TextButton(
-                    onPressed: route.browse,
-                    child: Text(route.denied ? '重新检查' : '查找附近的 Mac'),
-                  ),
-                if (route.active)
-                  TextButton(
-                    onPressed: route.stop,
-                    child: const Text('停止查找和直连'),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
-    },
-  );
 }

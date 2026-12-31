@@ -12,7 +12,7 @@
 
 在 Linux x86-64 上，从仓库根目录运行 `python3 tool/build_linux.py --auth-config ~/.config/onagents/supabase.json`。配置中只能放项目地址与 Publishable Key，详见[登录配置](../../docs/supabase-account.md)。省略参数时优先读取本机配置，文件不存在时使用内置的 OnAgents 公开配置。解压生成的完整包，保留所有文件并打开 `OnAgents/onagents`。重复打开会恢复已有窗口。客户端自动连接或启动相邻的 [Harness](../../docs/harness.md)，在登录页显示连接状态。通过 GitHub 登录后进入[工作台](../../docs/workspace.md)，同账号设备和日常会话直接显示。关闭工作台后服务继续处理已授权的任务。
 
-从「我的设备」进入[个人空间](../../docs/hosts.md)，可邀请设备、核对指纹、暂停和移除。真实目录与未验证的附近发现分别显示。同账号设备目录和日常会话在工作台直接可用；目录可见不会自动授予文件读取或任务执行权限。手工配对的开放权限仍需在「设置 → 数据与隐私 → 资料与授权」单独管理。详见[设备界面](../../docs/devices.md)、[数据边界](../../docs/data-boundaries.md)和[直连投递](../../docs/delivery.md)。
+在「我的设备」中查看[已关联设备](../../docs/hosts.md)，可核对指纹、暂停连接或删除关联。同账号设备目录和日常会话在工作台直接可用；目录可见不会自动授予文件读取或任务执行权限。手工配对的开放权限仍需在「设置 → 数据与隐私 → 资料与授权」单独管理。详见[设备界面](../../docs/devices.md)、[数据边界](../../docs/data-boundaries.md)和[直连投递](../../docs/delivery.md)。
 
 ## macOS 桌面体验
 
@@ -41,7 +41,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
 ## Android 内测
 
-打开应用时，Flutter 工作台通过 Binder 连接独立的 `:harness` 服务进程。只有服务加载 JNI、调用共享的 Rust Harness 并持有工作区写锁。界面卡住或崩溃时，已经交给服务的操作可以独立完成。正常退到后台释放写锁，用户手动停止后在同一服务进程内保持停止。账号中继已可控制多台电脑上的智能体。手机本机模型推理、文件授权与附近发现尚未接入。
+打开应用时，Flutter 工作台通过 Binder 连接独立的 `:harness` 服务进程。只有服务加载 JNI、调用共享的 Rust Harness 并持有工作区写锁。界面卡住或崩溃时，已经交给服务的操作可以独立完成。正常退到后台释放写锁，用户手动停止后在同一服务进程内保持停止。账号中继已可控制多台电脑上的智能体。手机本机模型推理和文件授权尚未接入。
 
 安装 Android SDK、NDK 28.2.13676358、JDK、Rust 1.85+、protoc 和 Python 3.11+。在仓库根目录执行以下命令，Gradle 会编译 Rust 和 JNI。详见[移动端构建与模拟器回归](../../docs/mobile.md)。
 

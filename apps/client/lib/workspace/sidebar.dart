@@ -24,7 +24,7 @@ class WorkspaceSidebar extends StatefulWidget {
   final WorkspaceController state;
   final ValueChanged<String> select;
   final ValueChanged<AgentCard> openRemote;
-  final ValueChanged<LinkedHost> onRemoteDevice;
+  final ValueChanged<AccountDevice?> onRemoteDevice;
   final AgentCard? remote;
   final VoidCallback createAgent,
       createGroup,
@@ -154,7 +154,6 @@ class _SidebarState extends State<WorkspaceSidebar> {
 
   Widget _device(WorkspaceDevice? device, List<AgentCard> cards) {
     final local = device == null;
-    final peer = device?.peer;
     final account = device?.account;
     final accountAgents = device?.agents ?? const <AccountAgent>[];
     final id = device?.id ?? 'local';
@@ -197,9 +196,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   key: local ? const ValueKey('devices') : ValueKey('host-$id'),
                   onTap: local
                       ? widget.devices
-                      : peer == null
-                      ? null
-                      : () => widget.onRemoteDevice(peer),
+                      : () => widget.onRemoteDevice(account),
                   borderRadius: BorderRadius.circular(8),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 11),

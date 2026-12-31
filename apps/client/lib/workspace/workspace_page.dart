@@ -12,6 +12,7 @@ import '../collaboration/status.dart';
 import '../devices/devices.dart';
 import '../local/page.dart';
 import '../local/setup.dart';
+import '../settings/host_inspection.dart';
 import '../settings/settings_page.dart';
 import 'agent_editor.dart';
 import 'controller.dart';
@@ -26,9 +27,11 @@ class WorkspacePage extends StatefulWidget {
   const WorkspacePage({
     super.key,
     required this.session,
+    this.directory,
     required this.account,
     required this.onSignOut,
   });
+  final DeviceDirectory? directory;
   final LocalSession session;
   final GitHubAccount account;
   final Future<void> Function() onSignOut;
@@ -39,7 +42,11 @@ class WorkspacePage extends StatefulWidget {
 
 class _WorkspacePageState extends State<WorkspacePage>
     with WidgetsBindingObserver {
-  late final state = WorkspaceController(widget.session, widget.account);
+  late final state = WorkspaceController(
+    widget.session,
+    widget.account,
+    directory: widget.directory,
+  );
   final scaffold = GlobalKey<ScaffoldState>();
   final editor = GlobalKey<AgentEditorState>();
   final remoteEditor = GlobalKey<RemoteAgentEditorState>();
@@ -250,9 +257,13 @@ class _WorkspacePageState extends State<WorkspacePage>
     },
     openRemote: _openRemote,
     remote: remote,
-    onRemoteDevice: (peer) {
+    onRemoteDevice: (account) {
       closeMenu();
-      _openDevices(context);
+      if (account != null) {
+        showHostStatus(context, state, account);
+      } else {
+        _openDevices(context);
+      }
     },
   );
 

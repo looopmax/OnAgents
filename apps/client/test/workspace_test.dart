@@ -15,6 +15,8 @@ import 'package:onagents/workspace/group_members.dart';
 import 'package:onagents/workspace/thread.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart'
+    show DeviceDirectory, DeviceFacts;
 import 'package:onagents_ui/onagents_ui.dart' show Avatar;
 
 import 'fake_auth.dart';
@@ -42,6 +44,43 @@ ChatAgent _agent(String id, String name) => ChatAgent(
   role: '编辑',
   style: 'auto',
 );
+
+class _Directory implements DeviceDirectory {
+  bool confirmRemoval = false;
+  final inspections = <(String, String, String)>[];
+  final removals = <(String, String, String, String)>[];
+  @override
+  Future<void> publish(
+    String owner,
+    String localId,
+    String architecture,
+  ) async {}
+  @override
+  Future<DeviceFacts> inspect(
+    String owner,
+    String id,
+    String fingerprint,
+  ) async {
+    inspections.add((owner, id, fingerprint));
+    return (
+      system: 'Linux 6.8',
+      architecture: 'x86_64',
+      user: 'studio-user',
+      addresses: ['192.0.2.4'],
+    );
+  }
+
+  @override
+  Future<bool> remove(
+    String owner,
+    String localId,
+    String id,
+    String fingerprint,
+  ) async {
+    removals.add((owner, localId, id, fingerprint));
+    return confirmRemoval;
+  }
+}
 
 class _ChatLink extends MemoryLink {
   _ChatLink() : super(fixture(null)) {
@@ -1105,6 +1144,76 @@ void main() {
     expect(link.inspections, isEmpty);
     expect(t.takeException(), isNull);
     await _close(t);
+  });
+
+  testWidgets('设备详情与删除，取消保留设备，确认后旧目录不会恢复设备', (t) async {
+    final link = _withRemoteEditor()..directory.localDeviceId = 'home';
+    final directory = _Directory();
+    final session = LocalSession(link, requireDeviceOnly: true);
+    try {
+      t.view.physicalSize = const Size(1320, 860);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await session.connect();
+      final auth = FakeAuth();
+      addTearDown(auth.dispose);
+      await t.pumpWidget(
+        MaterialApp(
+          home: WorkspacePage(
+            session: session,
+            account: auth.account!,
+            directory: directory,
+            onSignOut: auth.signOut,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final state = t.widget<ThreadPane>(find.byType(ThreadPane)).state;
+      final row = find.byKey(const ValueKey('settings-host-studio'));
+      await _tap(t, _settings);
+      await _tap(t, find.text('设备与 Harness').first);
+      await _tap(t, row);
+      expect(directory.inspections, [('test-user', 'owner', 'studio')]);
+      for (final text in [
+        'Linux 6.8 · x86_64',
+        '192.0.2.4',
+        'studio-user',
+        '@tester',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      await _tap(t, find.text('删除设备'));
+      await _tap(t, find.text('取消'));
+      expect(directory.removals, isEmpty);
+      expect(state.accountDevices.single.id, 'owner');
+      await _tap(t, find.text('删除设备'));
+      await _tap(t, find.text('确认删除'));
+      expect(directory.removals, [('test-user', 'home', 'owner', 'studio')]);
+      expect(find.textContaining('删除未确认'), findsOneWidget);
+      expect(state.accountDevices.single.id, 'owner');
+      directory.confirmRemoval = true;
+      await _tap(t, find.text('删除设备'));
+      await _tap(t, find.text('确认删除'));
+      expect(directory.removals, hasLength(2));
+      expect(row, findsNothing);
+      expect(state.accountDevices, isEmpty);
+      // Replay the stale device alongside a new one to prove the refresh ran.
+      link.directory.devices.add(
+        AccountDevice(id: 'other', hostId: 'office', name: '办公室'),
+      );
+      await state.refreshDirectory();
+      await t.pumpAndSettle();
+      expect(link.directory.devices.length, 2);
+      expect(state.accountDevices.single.id, 'other');
+      expect(row, findsNothing);
+      expect(
+        find.byKey(const ValueKey('settings-host-office')),
+        findsOneWidget,
+      );
+    } finally {
+      await _close(t);
+      session.dispose();
+    }
   });
 
   Future<void> openStatus(

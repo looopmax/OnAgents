@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
-import 'package:onagents_ui/onagents_ui.dart';
 
 import 'local_test.dart' show MemoryLink, fixture, show, tap;
 
@@ -20,22 +19,7 @@ class _Link extends MemoryLink {
 
   @override
   Future<Reply> request(Command c) async {
-    if (c.operation == Operation.DISCOVER_DEVICES) {
-      snapshot.discovery = DiscoveryView(
-        activityId: c.commandId,
-        secondsLeft: 120,
-        nearby: [
-          NearbyDevice(token: 'x', name: '随身手机', platform: 'Android'),
-          NearbyDevice(
-            token: 'y',
-            name: '名称很长的另一台设备使用者也应当能看清这句话',
-            platform: 'macOS',
-          ),
-        ],
-      );
-    } else if (c.operation == Operation.END_DISCOVERY) {
-      snapshot.clearDiscovery();
-    } else if (c.operation == Operation.RENAME_DEVICE) {
+    if (c.operation == Operation.RENAME_DEVICE) {
       snapshot.device.name = c.text;
       snapshot.device.revision++;
     }
@@ -61,43 +45,15 @@ Future<void> _open(WidgetTester tester, _Link link, Size size) async {
 void main() {
   for (final size in const [Size(1320, 860), Size(350, 640), Size(760, 360)]) {
     testWidgets(
-      'device discovery is explicit, temporary and untrusted at $size',
+      'local device remains editable without discovery or examples at $size',
       (t) async {
         final link = _Link();
         await _open(t, link, size);
         expect(find.text('private-profile'), findsNothing);
-        await tap(t, find.text('开启 2 分钟发现'));
-        final start = link.edits.single;
-        expect(start.operation, Operation.DISCOVER_DEVICES);
-        expect(start.deviceId, link.snapshot.device.id);
-        expect(start.revision, 3);
-        expect(start.paths, isEmpty);
-        expect(start.hasUiEvent(), isFalse);
-        expect(find.text('未配对'), findsNWidgets(2));
-        expect(find.text('随身手机'), findsOneWidget);
-        expect(find.byTooltip('修改设备名称'), findsNothing);
-        await tap(t, find.text('关闭发现'));
-        expect(link.edits.last.operation, Operation.END_DISCOVERY);
-        expect(link.edits.last.expectedActivity, start.commandId);
-        expect(find.text('未配对'), findsNothing);
-        expect(t.takeException(), isNull);
-        await t.pumpWidget(const SizedBox());
-      },
-    );
-
-    testWidgets(
-      'multi-device preview cannot change the real workspace at $size',
-      (t) async {
-        final link = _Link();
-        await _open(t, link, size);
-        await tap(t, find.text('查看多设备示例'));
-        expect(find.text('模拟'), findsOneWidget);
-        expect(find.byType(DeviceArt), findsAtLeastNWidgets(4));
-        await tap(t, find.byKey(const ValueKey('device-example-2')));
-        expect(find.textContaining('原件保留在这台电脑'), findsOneWidget);
-        await tap(t, find.byKey(const ValueKey('device-example-1')));
-        expect(find.textContaining('在路上查看'), findsOneWidget);
-        expect(link.edits, isEmpty);
+        expect(find.byTooltip('修改设备名称'), findsOneWidget);
+        expect(find.textContaining('附近'), findsNothing);
+        expect(find.textContaining('开启 2 分钟发现'), findsNothing);
+        expect(find.text('查看多设备示例'), findsNothing);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
       },

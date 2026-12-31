@@ -436,9 +436,7 @@ class LocalSetup extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    session.supportsDiscovery
-                        ? '当前版本可管理成员、设备和小组，暂不支持模型推理。'
-                        : '当前版本可管理本机成员、设备和小组，暂不支持模型推理和附近发现。',
+                    '当前版本可管理成员、设备和小组，暂不支持模型推理。',
                     style: type(13, color: subtle, height: 1.6),
                   ),
                 ),

@@ -793,10 +793,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         )
                       : null,
                   value: other.status,
-                  action:
-                      session.online &&
-                          session.view?.capabilities.hostInspection == true &&
-                          other.account != null
+                  action: other.account != null
                       ? () => showHostStatus(context, state, other.account!)
                       : null,
                   valueColor: other.busy
@@ -808,7 +805,7 @@ class _SettingsPageState extends State<SettingsPage> {
               if (!session.embedded)
                 SettingsRow(
                   '管理设备',
-                  '管理直连配对、暂停或撤销直连',
+                  '暂停、恢复或删除已有直连设备',
                   action: session.online ? () => widget.devices(context) : null,
                 ),
             ],
@@ -1032,7 +1029,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SettingsBlock('账号与服务', [
             SettingsRow(
               '同账号目录',
-              '同步设备名称、系统、连接信息和开放的智能体名称。关闭成员可见性会将其从目录移除，保留既有记录。',
+              '同账号同步设备名称、系统版本、架构、桌面用户名、连接信息和开放的智能体名称。关闭成员可见性会将其从目录移除，保留既有记录。',
               value: '同账号可见',
             ),
             SettingsRow(

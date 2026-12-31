@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -9,6 +10,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart'
 import '../../account_link.dart';
 import 'native_auth.dart';
 import 'supabase.dart';
+
+part 'device_directory.dart';
 
 abstract interface class GitHubAuth {
   factory GitHubAuth([LocalTransport? transport]) => GitHubLogin(
@@ -49,6 +52,7 @@ class _SignInAttempt {
 /// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
 /// even while the UI is closed. Only the mobile client rotates its own tokens.
 class GitHubLogin implements GitHubAuth {
+  late final DeviceDirectory devices = _Devices(this);
   GitHubLogin({
     required this.platform,
     this.controller,
