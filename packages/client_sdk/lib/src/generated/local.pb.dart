@@ -11741,6 +11741,11 @@ class ModelReport extends $pb.GeneratedMessage {
     $core.bool? canInstall,
     $core.bool? canStop,
     $core.bool? engine,
+    $core.bool? usageReady,
+    $core.int? recentCalls,
+    $fixnum.Int64? inputTokens,
+    $fixnum.Int64? outputTokens,
+    $core.int? missingUsage,
   }) {
     final result = create();
     if (state != null) result.state = state;
@@ -11761,6 +11766,11 @@ class ModelReport extends $pb.GeneratedMessage {
     if (canInstall != null) result.canInstall = canInstall;
     if (canStop != null) result.canStop = canStop;
     if (engine != null) result.engine = engine;
+    if (usageReady != null) result.usageReady = usageReady;
+    if (recentCalls != null) result.recentCalls = recentCalls;
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (outputTokens != null) result.outputTokens = outputTokens;
+    if (missingUsage != null) result.missingUsage = missingUsage;
     return result;
   }
 
@@ -11800,6 +11810,17 @@ class ModelReport extends $pb.GeneratedMessage {
     ..aOB(16, _omitFieldNames ? '' : 'canInstall')
     ..aOB(17, _omitFieldNames ? '' : 'canStop')
     ..aOB(18, _omitFieldNames ? '' : 'engine')
+    ..aOB(19, _omitFieldNames ? '' : 'usageReady')
+    ..aI(20, _omitFieldNames ? '' : 'recentCalls',
+        fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        21, _omitFieldNames ? '' : 'inputTokens', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        22, _omitFieldNames ? '' : 'outputTokens', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(23, _omitFieldNames ? '' : 'missingUsage',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -11982,6 +12003,52 @@ class ModelReport extends $pb.GeneratedMessage {
   $core.bool hasEngine() => $_has(17);
   @$pb.TagNumber(18)
   void clearEngine() => $_clearField(18);
+
+  /// One execution device, signed-in owner only, newest 512 inference records.
+  @$pb.TagNumber(19)
+  $core.bool get usageReady => $_getBF(18);
+  @$pb.TagNumber(19)
+  set usageReady($core.bool value) => $_setBool(18, value);
+  @$pb.TagNumber(19)
+  $core.bool hasUsageReady() => $_has(18);
+  @$pb.TagNumber(19)
+  void clearUsageReady() => $_clearField(19);
+
+  @$pb.TagNumber(20)
+  $core.int get recentCalls => $_getIZ(19);
+  @$pb.TagNumber(20)
+  set recentCalls($core.int value) => $_setUnsignedInt32(19, value);
+  @$pb.TagNumber(20)
+  $core.bool hasRecentCalls() => $_has(19);
+  @$pb.TagNumber(20)
+  void clearRecentCalls() => $_clearField(20);
+
+  @$pb.TagNumber(21)
+  $fixnum.Int64 get inputTokens => $_getI64(20);
+  @$pb.TagNumber(21)
+  set inputTokens($fixnum.Int64 value) => $_setInt64(20, value);
+  @$pb.TagNumber(21)
+  $core.bool hasInputTokens() => $_has(20);
+  @$pb.TagNumber(21)
+  void clearInputTokens() => $_clearField(21);
+
+  @$pb.TagNumber(22)
+  $fixnum.Int64 get outputTokens => $_getI64(21);
+  @$pb.TagNumber(22)
+  set outputTokens($fixnum.Int64 value) => $_setInt64(21, value);
+  @$pb.TagNumber(22)
+  $core.bool hasOutputTokens() => $_has(21);
+  @$pb.TagNumber(22)
+  void clearOutputTokens() => $_clearField(22);
+
+  @$pb.TagNumber(23)
+  $core.int get missingUsage => $_getIZ(22);
+  @$pb.TagNumber(23)
+  set missingUsage($core.int value) => $_setUnsignedInt32(22, value);
+  @$pb.TagNumber(23)
+  $core.bool hasMissingUsage() => $_has(22);
+  @$pb.TagNumber(23)
+  void clearMissingUsage() => $_clearField(23);
 }
 
 const $core.bool _omitFieldNames =

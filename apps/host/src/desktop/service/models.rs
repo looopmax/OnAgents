@@ -44,7 +44,7 @@ impl Host {
                     Worker::Workspace(..) | Worker::Conversation { .. }
                 ) && !run.handle.is_finished()
             });
-        ModelReport {
+        let mut report = ModelReport {
             api_ready: self.model_provider.api_configured(),
             api_default: self.model_provider.is_openai(),
             running: self.running.is_some(),
@@ -65,7 +65,19 @@ impl Host {
             can_stop,
             engine: model.engine,
             ..result(ModelAllowed)
+        };
+        if let Some(key) = &self.account_user_key {
+            if let Ok(rows) = self.harness.repository().inference_usage(&sync_scope(key)) {
+                report.usage_ready = true;
+                for row in rows {
+                    report.recent_calls += row.calls;
+                    report.missing_usage += row.missing_usage;
+                    report.input_tokens += row.input_tokens;
+                    report.output_tokens += row.output_tokens;
+                }
+            }
         }
+        report
     }
 
     pub(super) fn manage_models(
