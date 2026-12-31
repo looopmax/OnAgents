@@ -1036,7 +1036,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>在已配对的两台 Mac 上断开外网，保留局域网并使用本地模型。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
+      <p><b>现状</b>同机两个独立 Mac Host 通过 QUIC 配对，沙箱拒绝访问外网。获准后本地 Qwen 生成私有草稿，明确分享前收件端看不到内容，分享后结果一致。仍需在两台实体 Mac 保持局域网、切断外网复测。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
       <div class="sources"><span class="id">BOUND-04</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/main/docs/delivery.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1939,7 +1939,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-01">建立持续集成检查</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>本机完整检查与 macOS 集成回归通过。开发分支已启用 GitHub Actions，已修正长路径、内存统计和测试证书，等待远端整轮回归。</p><p><b>验收</b>在 GitHub Actions 中验证格式、静态分析、协议一致性、依赖边界、单元测试及关键故障回归。</p>
+      <p><b>现状</b>开发分支已运行 GitHub Actions。协议一致性、Rust、ACP 和四进程恢复已通过。WSS 联测已增加系统证书检查和错误主机名拒绝，本机三种 OpenSSL／LibreSSL 环境通过，等候 macOS 15 最终结果。</p><p><b>验收</b>在 GitHub Actions 中验证格式、静态分析、协议一致性、依赖边界、单元测试及关键故障回归。</p>
       <div class="sources"><span class="id">SHIP-01</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/c7a10a23b24c12e952c208c78782ab411117af24/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
