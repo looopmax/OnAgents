@@ -251,11 +251,13 @@ mod tests {
             remember(&mut history, format!("ask {n}"), format!("answer {n}"));
         }
         assert_eq!(history.len(), 16);
-        for (i, pair) in history.chunks_exact(2).enumerate() {
-            assert!(pair[0].author.is_empty());
-            assert_eq!(pair[0].text, format!("ask {}", i + 4));
-            assert_eq!(pair[1].author, "onagents");
-            assert_eq!(pair[1].text, format!("answer {}", i + 4));
+        let (turns, remainder) = history.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        for (i, [ask, answer]) in turns.iter().enumerate() {
+            assert!(ask.author.is_empty());
+            assert_eq!(ask.text, format!("ask {}", i + 4));
+            assert_eq!(answer.author, "onagents");
+            assert_eq!(answer.text, format!("answer {}", i + 4));
         }
     }
 
