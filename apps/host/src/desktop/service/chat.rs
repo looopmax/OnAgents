@@ -335,6 +335,11 @@ impl Host {
         {
             Ok(run) => self.launch_with_provider(
                 Worker::Incoming {
+                    name: agent
+                        .member
+                        .as_ref()
+                        .map(|m| m.name.clone())
+                        .unwrap_or_default(),
                     job: Box::new(job),
                     ticket: run.ticket,
                 },

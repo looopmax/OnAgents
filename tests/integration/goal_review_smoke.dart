@@ -349,6 +349,31 @@ Future<void> exerciseGoalReview(
       'the dispatched step or the replicated plan lost its input range or completion condition',
     );
   }
+  check(
+    doneA.inferenceUsage.any(
+      (r) =>
+          r.task.contains(approvalId) &&
+          r.model == 'fixture-model' &&
+          r.external &&
+          r.calls == 2 &&
+          r.missingUsage == 0 &&
+          r.inputTokens.toInt() > 0 &&
+          r.outputTokens.toInt() > 0,
+    ),
+    'home did not meter the actual planning and synthesis calls',
+  );
+  if (sameBuild) {
+    check(
+      doneB.inferenceUsage.any(
+        (r) =>
+            r.task.startsWith('远端委派') &&
+            r.model == 'fixture-model' &&
+            r.missingUsage == 0 &&
+            r.calls == 1,
+      ),
+      'remote execution was not metered on the executing Host',
+    );
+  }
   check(!doneB.hasReview(), 'B received the local goal review');
 
   final countsBeforeReplay = <String, int>{

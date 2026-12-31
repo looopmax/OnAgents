@@ -417,7 +417,19 @@ message TaskRecipient {
   string label = 2; // Origin without credentials, query or path.
   bool external = 3;
 }
+// Local model invocation totals. Missing provider usage never becomes estimated billing.
+message InferenceUsageEntry {
+  string task = 1;
+  string member = 2;
+  string model = 3;
+  bool external = 4;
+  uint32 calls = 5;
+  uint64 input_tokens = 6;
+  uint64 output_tokens = 7;
+  uint32 missing_usage = 8;
+}
 message Snapshot {
+  repeated InferenceUsageEntry inference_usage = 100; // Device workspace only.
   Member member = 1;
   Model model = 2;
   repeated TaskRow history = 3;
@@ -784,6 +796,7 @@ message ChatSearchResults {
   uint32 before = 2; // Zero at end, even an empty page can have more to scan.
 }
 message ConversationView {
+  repeated InferenceUsageEntry inference_usage = 100; // This authenticated account on this Host.
   repeated ChatAgent agents = 1;
   repeated ChatGroup groups = 2;
   string thread = 3;

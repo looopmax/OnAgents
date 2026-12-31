@@ -1,6 +1,7 @@
 //! Drive the portable Harness with Linux workers, installation and discovery.
 mod chat;
 mod inspection;
+mod metering;
 mod peer;
 mod review;
 mod task_copies;
@@ -41,6 +42,7 @@ enum Worker {
     },
     Incoming {
         job: Box<onagents_storage::IncomingChat>,
+        name: String,
         ticket: TextTicket,
     },
     Workspace(Ticket, Box<ModelProviderConfig>),
@@ -50,6 +52,7 @@ enum Worker {
     },
     Isolated {
         id: String,
+        name: String,
         ticket: TextTicket,
     },
 }
@@ -57,7 +60,8 @@ enum Worker {
 struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
-    handle: JoinHandle<Result<Completion, String>>,
+    usage_id: Option<i64>,
+    handle: JoinHandle<Result<(Completion, Option<(u64, u64)>), String>>,
 }
 
 struct Installation {
@@ -260,7 +264,10 @@ impl Host {
         let preview = matches!(worker, Worker::Workspace(..) | Worker::Conversation { .. });
         let model = self.dir.join(model::ACTIVE);
         let (output, partial) = watch::channel(String::new());
+        let reservation = self.reserve_usage(&worker, &provider_cfg);
+        let usage_id = reservation.as_ref().ok().copied();
         let handle = tokio::spawn(async move {
+            reservation?;
             let fut = async move {
                 let mut send_part = |text: &str| {
                     if preview {
@@ -268,9 +275,17 @@ impl Host {
                     }
                 };
                 if provider_cfg.is_openai() {
-                    engine::infer_openai(&provider_cfg, call, &mut send_part).await
+                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part).await
                 } else {
-                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part).await
+                    engine::infer(&model, call, provider_cfg.tuning, &mut send_part)
+                        .await
+                        .map(|reply| {
+                            let usage = (
+                                u64::from(reply.input_tokens),
+                                u64::from(reply.output_tokens),
+                            );
+                            (reply, Some(usage))
+                        })
                 }
             };
             tokio::time::timeout(remaining, fut)
@@ -279,6 +294,7 @@ impl Host {
         });
         self.running = Some(Run {
             worker,
+            usage_id,
             partial,
             handle,
         });
@@ -357,6 +373,7 @@ impl Host {
         ));
         view.local_model = Some(model.clone());
         view.task_recipient = Some(self.task_recipient());
+        view.inference_usage = self.harness.repository().inference_usage("")?;
         view.api_default = self.model_provider.is_openai();
         view.api_ready = self.model_provider.api_configured();
         if self.model_provider.is_openai() {
@@ -439,7 +456,7 @@ impl Host {
                         store.finish_design(&job, failure);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
+                Worker::Incoming { job, ticket, .. } => {
                     let _ = self
                         .harness
                         .end_text(ticket, Err("已停止远端回复。".into()));
@@ -450,7 +467,7 @@ impl Host {
                     }
                     self.next_chat_check = Instant::now();
                 }
-                Worker::Isolated { id, ticket } => {
+                Worker::Isolated { id, ticket, .. } => {
                     let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
                     self.finish_isolated(&id, None);
                 }
@@ -517,6 +534,7 @@ impl Host {
             Ok(run) => self.launch_worker(
                 Worker::Isolated {
                     id: job.id,
+                    name: job.member.name.clone(),
                     ticket: run.ticket,
                 },
                 run.call,
@@ -851,7 +869,15 @@ impl Host {
             let result = run
                 .handle
                 .await
-                .unwrap_or_else(|_| Err("推理进程意外退出。".into()));
+                .unwrap_or_else(|_| Err("推理进程意外退出。".into()))
+                .and_then(|(reply, usage)| {
+                    if let (Some(id), Some((input, output))) = (run.usage_id, usage) {
+                        self.harness
+                            .repository()
+                            .complete_usage(id, input, output)?;
+                    }
+                    Ok(reply)
+                });
             match run.worker {
                 Worker::Design { job, ticket } => {
                     let result = self.harness.end_text(ticket, result);
@@ -859,7 +885,7 @@ impl Host {
                         store.finish_design(&job, result);
                     }
                 }
-                Worker::Incoming { job, ticket } => {
+                Worker::Incoming { job, ticket, .. } => {
                     let result = self.harness.end_text(ticket, result);
                     if let Ok(store) = &mut self.chats {
                         if let Err(error) = store.finish_incoming(&job, result.as_deref().ok()) {
@@ -889,7 +915,7 @@ impl Host {
                         );
                     }
                 }
-                Worker::Isolated { id, ticket } => {
+                Worker::Isolated { id, ticket, .. } => {
                     let text = self.harness.end_text(ticket, result).ok();
                     self.finish_isolated(&id, text.as_deref());
                 }
@@ -1121,6 +1147,12 @@ impl Host {
             }
         }
         view.model_options = Some(self.model_provider.model_options());
+        if let Some(key) = &self.account_user_key {
+            view.inference_usage = self
+                .harness
+                .repository()
+                .inference_usage(&sync_scope(key))?;
+        }
         view.device_only = true;
         view.supports_search = true;
         view.supports_goal_review = true;

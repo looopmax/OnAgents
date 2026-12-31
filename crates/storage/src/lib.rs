@@ -16,6 +16,7 @@ mod device;
 pub use conversations::{ChatJob, ConversationStore, DesignJob};
 mod hosts;
 pub use hosts::HostStore;
+mod inference_usage;
 mod lease;
 #[cfg(all(test, target_os = "linux", not(target_env = "ohos")))]
 mod session_tests;
@@ -193,6 +194,7 @@ impl Sqlite {
              INSERT INTO sync_context VALUES(1,'');",
         )
         .map_err(db)?;
+        inference_usage::initialize(&conn)?;
         device::ensure(&conn, system_name)?;
         // Crashes leave the attempt charged. Never infer or access files on boot.
         let mut query = conn

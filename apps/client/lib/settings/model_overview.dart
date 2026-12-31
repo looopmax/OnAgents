@@ -7,6 +7,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../local/setup.dart';
 import '../workspace/controller.dart';
 import 'model_settings_page.dart';
+import 'inference_usage.dart';
 import 'rows.dart';
 
 class ModelOverview extends StatefulWidget {
@@ -234,6 +235,20 @@ class _ModelOverviewState extends State<ModelOverview> {
               label: Text(configured ? '编辑接口' : '添加接口'),
             ),
           ),
+          if (state.book.inferenceUsage.isNotEmpty ||
+              (s.view?.inferenceUsage.isNotEmpty ?? false))
+            SettingsBlock('本机模型用量', [
+              ExpansionTile(
+                title: const Text('按成员、模型和任务查看'),
+                subtitle: const Text('当前账号和本机工作区各最近 512 次调用'),
+                children: [
+                  InferenceUsage([
+                    ...state.book.inferenceUsage,
+                    ...?s.view?.inferenceUsage,
+                  ]),
+                ],
+              ),
+            ]),
           SettingsBlock('智能体使用情况', [
             if (state.book.agents.isEmpty)
               const SettingsRow('还没有智能体', '添加智能体后，可以单独选择模型。'),

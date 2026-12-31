@@ -12,6 +12,7 @@
 
 import 'dart:core' as $core;
 
+import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
 import 'agent_ui.pb.dart' as $0;
@@ -3693,6 +3694,151 @@ class TaskRecipient extends $pb.GeneratedMessage {
   void clearExternal() => $_clearField(3);
 }
 
+/// Local model invocation totals. Missing provider usage never becomes estimated billing.
+class InferenceUsageEntry extends $pb.GeneratedMessage {
+  factory InferenceUsageEntry({
+    $core.String? task,
+    $core.String? member,
+    $core.String? model,
+    $core.bool? external,
+    $core.int? calls,
+    $fixnum.Int64? inputTokens,
+    $fixnum.Int64? outputTokens,
+    $core.int? missingUsage,
+  }) {
+    final result = create();
+    if (task != null) result.task = task;
+    if (member != null) result.member = member;
+    if (model != null) result.model = model;
+    if (external != null) result.external = external;
+    if (calls != null) result.calls = calls;
+    if (inputTokens != null) result.inputTokens = inputTokens;
+    if (outputTokens != null) result.outputTokens = outputTokens;
+    if (missingUsage != null) result.missingUsage = missingUsage;
+    return result;
+  }
+
+  InferenceUsageEntry._();
+
+  factory InferenceUsageEntry.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InferenceUsageEntry.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InferenceUsageEntry',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'task')
+    ..aOS(2, _omitFieldNames ? '' : 'member')
+    ..aOS(3, _omitFieldNames ? '' : 'model')
+    ..aOB(4, _omitFieldNames ? '' : 'external')
+    ..aI(5, _omitFieldNames ? '' : 'calls', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        6, _omitFieldNames ? '' : 'inputTokens', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        7, _omitFieldNames ? '' : 'outputTokens', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(8, _omitFieldNames ? '' : 'missingUsage',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceUsageEntry clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceUsageEntry copyWith(void Function(InferenceUsageEntry) updates) =>
+      super.copyWith((message) => updates(message as InferenceUsageEntry))
+          as InferenceUsageEntry;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InferenceUsageEntry create() => InferenceUsageEntry._();
+  @$core.override
+  InferenceUsageEntry createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InferenceUsageEntry getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InferenceUsageEntry>(create);
+  static InferenceUsageEntry? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get task => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set task($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTask() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTask() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get member => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set member($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMember() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMember() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get model => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set model($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasModel() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearModel() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get external => $_getBF(3);
+  @$pb.TagNumber(4)
+  set external($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasExternal() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearExternal() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get calls => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set calls($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasCalls() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearCalls() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get inputTokens => $_getI64(5);
+  @$pb.TagNumber(6)
+  set inputTokens($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasInputTokens() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearInputTokens() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get outputTokens => $_getI64(6);
+  @$pb.TagNumber(7)
+  set outputTokens($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasOutputTokens() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearOutputTokens() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get missingUsage => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set missingUsage($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasMissingUsage() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearMissingUsage() => $_clearField(8);
+}
+
 class Snapshot extends $pb.GeneratedMessage {
   factory Snapshot({
     Member? member,
@@ -3714,6 +3860,7 @@ class Snapshot extends $pb.GeneratedMessage {
     $core.bool? apiDefault,
     TaskRecipient? taskRecipient,
     AcpService? acp,
+    $core.Iterable<InferenceUsageEntry>? inferenceUsage,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -3735,6 +3882,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (apiDefault != null) result.apiDefault = apiDefault;
     if (taskRecipient != null) result.taskRecipient = taskRecipient;
     if (acp != null) result.acp = acp;
+    if (inferenceUsage != null) result.inferenceUsage.addAll(inferenceUsage);
     return result;
   }
 
@@ -3784,6 +3932,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: TaskRecipient.create)
     ..aOM<AcpService>(19, _omitFieldNames ? '' : 'acp',
         subBuilder: AcpService.create)
+    ..pPM<InferenceUsageEntry>(100, _omitFieldNames ? '' : 'inferenceUsage',
+        subBuilder: InferenceUsageEntry.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3978,6 +4128,9 @@ class Snapshot extends $pb.GeneratedMessage {
   void clearAcp() => $_clearField(19);
   @$pb.TagNumber(19)
   AcpService ensureAcp() => $_ensure(18);
+
+  @$pb.TagNumber(100)
+  $pb.PbList<InferenceUsageEntry> get inferenceUsage => $_getList(19);
 }
 
 class Reply extends $pb.GeneratedMessage {
@@ -7326,6 +7479,7 @@ class ConversationView extends $pb.GeneratedMessage {
     ChatModelOptions? modelOptions,
     $core.bool? deviceOnly,
     $core.Iterable<$core.int>? queuedMessages,
+    $core.Iterable<InferenceUsageEntry>? inferenceUsage,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -7367,6 +7521,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (modelOptions != null) result.modelOptions = modelOptions;
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
     if (queuedMessages != null) result.queuedMessages.addAll(queuedMessages);
+    if (inferenceUsage != null) result.inferenceUsage.addAll(inferenceUsage);
     return result;
   }
 
@@ -7441,6 +7596,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOB(32, _omitFieldNames ? '' : 'deviceOnly')
     ..p<$core.int>(
         33, _omitFieldNames ? '' : 'queuedMessages', $pb.PbFieldType.KU3)
+    ..pPM<InferenceUsageEntry>(100, _omitFieldNames ? '' : 'inferenceUsage',
+        subBuilder: InferenceUsageEntry.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7748,6 +7905,9 @@ class ConversationView extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(33)
   $pb.PbList<$core.int> get queuedMessages => $_getList(32);
+
+  @$pb.TagNumber(100)
+  $pb.PbList<InferenceUsageEntry> get inferenceUsage => $_getList(33);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {

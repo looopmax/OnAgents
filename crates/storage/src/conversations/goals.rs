@@ -522,6 +522,15 @@ fn advance(
 }
 
 impl ConversationStore {
+    pub fn active_goal_for_job(&self, job: &ChatJob) -> Result<Option<String>, String> {
+        if !job.thread.starts_with("group/") {
+            return Ok(None);
+        }
+        Ok(get(&self.conn, &job.owner, &job.thread)?
+            .filter(|g| g.steps.iter().any(|s| s.pending_seq == job.sequence))
+            .map(|g| g.id))
+    }
+
     /// A different login must never resume previously scheduled model calls.
     /// Leave a read-only terminal record and enqueue any remote cancellation
     /// under the original account.

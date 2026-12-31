@@ -171,6 +171,8 @@ pub struct SseAccumulator {
     finish_reason: Option<String>,
     pub text: String,
     pub prompt_tokens: u64,
+    reported_input: bool,
+    reported_output: bool,
     pub completion_tokens: u64,
     pub finished: bool,
 }
@@ -309,9 +311,11 @@ impl SseAccumulator {
         if let Some(u) = v.get("usage") {
             if let Some(t) = u.get("prompt_tokens").and_then(|x| x.as_u64()) {
                 self.prompt_tokens = t;
+                self.reported_input = true;
             }
             if let Some(t) = u.get("completion_tokens").and_then(|x| x.as_u64()) {
                 self.completion_tokens = t;
+                self.reported_output = true;
             }
         }
         let mut added = false;
@@ -393,8 +397,18 @@ async fn rejects_usage_options(resp: &mut reqwest::Response) -> bool {
 pub async fn infer_openai(
     cfg: &super::provider::ModelProviderConfig,
     call: Call,
-    mut partial: impl FnMut(&str),
+    partial: impl FnMut(&str),
 ) -> Result<Completion, String> {
+    infer_openai_measured(cfg, call, partial)
+        .await
+        .map(|(reply, _)| reply)
+}
+
+pub(super) async fn infer_openai_measured(
+    cfg: &super::provider::ModelProviderConfig,
+    call: Call,
+    mut partial: impl FnMut(&str),
+) -> Result<(Completion, Option<(u64, u64)>), String> {
     use serde_json::json;
     let max_out = cfg
         .tuning
@@ -483,12 +497,17 @@ pub async fn infer_openai(
         output_est
     })
     .clamp(1, call.mode.limit());
-    Ok(Completion {
-        text: content,
-        input_tokens,
-        output_tokens,
-        turns: vec![],
-    })
+    let measured = (acc.reported_input && acc.reported_output)
+        .then_some((acc.prompt_tokens, acc.completion_tokens));
+    Ok((
+        Completion {
+            text: content,
+            input_tokens,
+            output_tokens,
+            turns: vec![],
+        },
+        measured,
+    ))
 }
 
 #[cfg(feature = "inference")]
