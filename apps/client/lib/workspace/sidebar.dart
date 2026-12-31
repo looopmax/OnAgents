@@ -168,7 +168,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         : const Color(0xffb8c9c6);
     final open = !collapsed.contains(id);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         children: [
           Row(
@@ -359,7 +359,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 22, 18, 21),
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
               child: Row(
                 children: [
                   const Brand(size: 32, onDark: true),
@@ -368,7 +368,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     child: Text(
                       'OnAgents',
                       style: type(
-                        22,
+                        20,
                         color: Colors.white,
                         weight: FontWeight.w700,
                       ).copyWith(letterSpacing: -.7),
@@ -464,7 +464,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
               child: Divider(color: Color(0x33ffffff)),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 11, 12, 12),
+              padding: const EdgeInsets.fromLTRB(12, 7, 10, 8),
               child: Row(
                 children: [
                   Expanded(

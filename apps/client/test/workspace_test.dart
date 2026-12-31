@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data' show ByteData;
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/main.dart';
 import 'package:onagents/settings/model_settings_page.dart';
@@ -343,6 +347,23 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
 }
 
 Future<void> _close(WidgetTester t) => t.pumpWidget(const SizedBox.shrink());
+
+Future<void> _loadCompactCaptureFonts(WidgetTester t) async {
+  final environment = Platform.environment;
+  await t.runAsync(() async {
+    for (final (family, key) in [
+      ('PingFang SC', 'OA_TEST_FONT'),
+      ('MaterialIcons', 'OA_TEST_MATERIAL_ICONS'),
+      ('packages/lucide_icons/Lucide', 'OA_TEST_LUCIDE'),
+    ]) {
+      final path = environment[key];
+      if (path == null || path.isEmpty) continue;
+      await (FontLoader(
+        family,
+      )..addFont(File(path).readAsBytes().then(ByteData.sublistView))).load();
+    }
+  });
+}
 
 _ChatLink _withRemoteEditor({bool online = true}) => _ChatLink()
   ..last = 'remote/editor'
@@ -2367,6 +2388,78 @@ void main() {
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.byType(WorkspacePage), findsNothing);
+      await _close(t);
+    });
+  }
+
+  for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
+    testWidgets('compact workspace and settings remain usable at $size', (
+      t,
+    ) async {
+      final link = _ChatLink()..last = 'agent/one';
+      await _loadCompactCaptureFonts(t);
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: const ValueKey('compact-capture-root'),
+          child: OnAgents(transport: link, auth: FakeAuth()),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(WorkspacePage), findsOneWidget);
+      expect(find.byKey(const ValueKey('message-input')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('message-input')));
+      await t.enterText(find.byKey(const ValueKey('message-input')), '检查窄屏输入');
+      await t.pumpAndSettle();
+      expect(find.text('检查窄屏输入'), findsOneWidget);
+
+      final prefix = Platform.environment['OA_COMPACT_CAPTURE_PREFIX'];
+      final pictures = Platform.environment['OA_TEST_PICTURES'];
+      if (prefix != null && pictures != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('compact-capture-root')),
+        );
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ImageByteFormat.png);
+          await Directory(pictures).create(recursive: true);
+          await File(
+            '$pictures/$prefix-${size.width.toInt()}x${size.height.toInt()}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, find.byKey(const ValueKey('settings')));
+      expect(find.byType(SettingsPage), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '外观');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('外观').last);
+      expect(find.text('外观模式'), findsOneWidget);
+      if (prefix != null && pictures != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('compact-capture-root')),
+        );
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ImageByteFormat.png);
+          await Directory(pictures).create(recursive: true);
+          await File(
+            '$pictures/$prefix-settings-${size.width.toInt()}x${size.height.toInt()}.png',
+          ).writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+      if (prefix != 'before') {
+        t.platformDispatcher.textScaleFactorTestValue = 1.8;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+      expect(t.takeException(), isNull);
       await _close(t);
     });
   }

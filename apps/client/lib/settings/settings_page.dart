@@ -178,10 +178,10 @@ class _SettingsPageState extends State<SettingsPage> {
                               child: SingleChildScrollView(
                                 key: ValueKey(section),
                                 padding: EdgeInsets.fromLTRB(
-                                  compact ? 21 : 50,
-                                  compact ? 16 : 68,
-                                  compact ? 21 : 50,
-                                  50,
+                                  compact ? 18 : 44,
+                                  compact ? 12 : 48,
+                                  compact ? 18 : 44,
+                                  28,
                                 ),
                                 child: Center(
                                   child: ConstrainedBox(
@@ -195,11 +195,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                         Text(
                                           section.title,
                                           style: type(
-                                            26,
+                                            24,
                                             weight: FontWeight.w700,
                                           ),
                                         ),
-                                        const SizedBox(height: 6),
+                                        const SizedBox(height: 4),
                                         Text(
                                           section.caption,
                                           style: type(14, color: subtle),
@@ -234,7 +234,7 @@ class _SettingsPageState extends State<SettingsPage> {
         )
         .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 21, 12, 20),
+      padding: const EdgeInsets.fromLTRB(12, 15, 12, 14),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -246,7 +246,7 @@ class _SettingsPageState extends State<SettingsPage> {
             label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
           ),
         ),
-        const SizedBox(height: 13),
+        const SizedBox(height: 8),
         TextField(
           controller: search,
           onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
@@ -314,7 +314,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _label(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(11, 20, 7, 7),
+    padding: const EdgeInsets.fromLTRB(11, 14, 7, 6),
     child: Text(
       label,
       style: type(13, color: muted, weight: FontWeight.w500),
