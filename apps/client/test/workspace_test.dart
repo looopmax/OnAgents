@@ -1074,6 +1074,11 @@ void main() {
       expect(t.getSize(row).height, lessThan(86));
       expect(t.getSize(manage).shortestSide, greaterThanOrEqualTo(44));
     }
+    link.directory.devices.last.name = '书房 Mac';
+    await t.pump(const Duration(seconds: 4));
+    await t.pumpAndSettle();
+    expect(find.text('书房 Mac · owner'), findsOneWidget);
+    expect(find.text('书房 Mac · laptop'), findsOneWidget);
     t.view.physicalSize = const Size(320, 568);
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(ValueKey('manage-host-$second')));

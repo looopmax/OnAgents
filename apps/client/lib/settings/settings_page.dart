@@ -689,8 +689,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
               for (final other in devices)
                 SettingsRow(
-                  other.name,
-                  manage && other.account != null
+                  other.peer == null
+                      ? state.accountDeviceLabel(other.account)
+                      : other.name,
+                  manage && other.accountOnline && other.peer == null
                       ? [
                           if (other.platform.isNotEmpty) other.platform,
                           '${other.agents.length} 个智能体',
