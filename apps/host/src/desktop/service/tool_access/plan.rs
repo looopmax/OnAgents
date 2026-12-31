@@ -194,7 +194,11 @@ impl Plan {
         if mode != ModeOfUse::Read {
             check_mutation(dir, &cmd.target)?;
         }
-        let selection = Selection::prepare(dir, &cmd.target, mode)?;
+        let selection = if cmd.file_bookmark.is_empty() {
+            Selection::prepare(dir, &cmd.target, mode)?
+        } else {
+            Selection::prepare_single_file(dir, &cmd.target, mode)?
+        };
         let previous = selection.bytes();
         let size = previous.unwrap_or_default();
         receipt.location = dir.into();
@@ -218,8 +222,9 @@ impl Plan {
             }
             AccessRemove => format!("移除 {size} 字节的文件。在同目录保留可恢复的原件。"),
             AccessCount | AccessSort if !selection.image() => {
-                receipt.command = command::describe(kind)?.into();
-                "隔离临时目录内运行，仅读取所选文件的标准输入副本。无网络，不改原件。".into()
+                let (title, impact) = command::describe(kind)?;
+                receipt.command = title.into();
+                impact.into()
             }
             AccessRead => "只读预览原件。不执行文件中的代码。".into(),
             _ => return Err(INVALID.into()),

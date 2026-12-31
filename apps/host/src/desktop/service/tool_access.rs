@@ -1,6 +1,6 @@
 //! A local user grants one action against an immutable target. The database
 //! records decisions, never payloads. Capabilities and previews live in RAM.
-mod bookmark;
+pub(super) mod bookmark;
 mod command;
 mod plan;
 mod scoped;
@@ -205,18 +205,7 @@ impl Host {
         {
             return Err("请先处理此成员或任务正在进行的操作。".into());
         }
-        let (dir, grant) = if cmd.directory_bookmark.is_empty() {
-            (std::borrow::Cow::Borrowed(cmd.directory.as_str()), None)
-        } else if cmd.directory.is_empty()
-            || cmd.kind() == AccessKind::AccessWeb
-            || cmd.directory_bookmark.len() > 16 * 1024
-        {
-            return Err(INVALID.into());
-        } else {
-            let dir = bookmark::selection_path(&cmd.directory);
-            let grant = bookmark::resolve(&cmd.directory_bookmark, &dir)?;
-            (dir, Some(grant))
-        };
+        let (dir, grant) = bookmark::for_selection(cmd)?;
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
         let (receipt, plan) = Plan::prepare(scope, cmd, &dir, id, |dir, name| {
             store.check_unreviewed_tool(&scope.key, |old_dir, old_name| {
@@ -380,6 +369,7 @@ impl Host {
             && (cmd.kind != 0
                 || !cmd.target.is_empty()
                 || !cmd.directory_bookmark.is_empty()
+                || !cmd.file_bookmark.is_empty()
                 || !cmd.directory.is_empty()
                 || !cmd.text.is_empty()
                 || cmd.seconds != 0)

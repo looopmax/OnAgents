@@ -3,7 +3,7 @@
 import AppKit
 import ApplicationServices
 
-guard CommandLine.arguments.count == 5,
+guard CommandLine.arguments.count == 6, ["file", "directory"].contains(CommandLine.arguments[5]),
       let pid = Int32(CommandLine.arguments[1]),
       let sheet = CGWindowID(CommandLine.arguments[3]),
       let parent = CGWindowID(CommandLine.arguments[4]) else { exit(1) }
@@ -32,16 +32,58 @@ func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
 _ = running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
 let system = AXUIElementCreateSystemWide()
 let prompt = "Approve fixture " + nonce
-let deadline = Date().addingTimeInterval(8)
+// Visit only the verified panel service or the fixture's own process. Select
+// the exact unique fixture row before attempting the normal confirmation.
+func selectFile(_ bounds: CGRect) -> Bool {
+  let name = "A-" + nonce
+  for y in stride(from: bounds.minY + 82, to: min(bounds.minY + 254, bounds.maxY - 64), by: 12) {
+    for x in stride(from: bounds.minX + 135, to: bounds.maxX - 30, by: 52) {
+      var hit: AXUIElement?
+      guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &hit) == .success,
+            let hit else { continue }
+      var owner: pid_t = 0
+      guard AXUIElementGetPid(hit, &owner) == .success,
+            owner == pid || NSRunningApplication(processIdentifier: owner)?.bundleIdentifier ==
+                "com.apple.appkit.xpc.openAndSavePanelService" else { continue }
+      let matches = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains {
+        guard let label = attribute(hit, $0) as? String else { return false }
+        return label == name || label == name + ".txt"
+      }
+      guard matches else { continue }
+      var current = hit
+      for _ in 0..<5 {
+        let role = attribute(current, kAXRoleAttribute) as? String
+        if role == kAXRowRole,
+           AXUIElementSetAttributeValue(current, kAXSelectedAttribute as CFString,
+                                         kCFBooleanTrue) == .success {
+          return true
+        }
+        guard let parent = attribute(current, kAXParentAttribute),
+              CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+        current = parent as! AXUIElement
+      }
+    }
+  }
+  return false
+}
+
+var needsFile = CommandLine.arguments[5] == "file"
+let deadline = Date().addingTimeInterval(10)
 var appHits = 0
 var serviceHits = 0
 var buttonHits = 0
 repeat {
   // The native app already checked the exact directory and sheet parent.
-  // Apple exposes remote Open panels through AX hit-testing. Query only the
-  // bottom action row of the two verified fixture-owned WindowServer IDs.
+  // Apple exposes remote Open panels through AX hit-testing. Restrict file
+  // and confirmation button queries to the verified fixture sheet.
   guard let bounds = frame(sheet), frame(parent) != nil else {
     // WindowServer can publish the sheet before it finishes appearing.
+    Thread.sleep(forTimeInterval: 0.1)
+    continue
+  }
+  if needsFile {
+    needsFile = !selectFile(bounds)
+    if !needsFile { print("PASS selected only the file named for this fixture") }
     Thread.sleep(forTimeInterval: 0.1)
     continue
   }

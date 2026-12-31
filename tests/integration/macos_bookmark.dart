@@ -11,7 +11,7 @@ import 'smoke_support.dart';
 Future<void> refused(String label, Future<Object?> Function() action) async {
   try {
     await action();
-  } on FormatException {
+  } on ScopedToolFailure {
     return;
   }
   throw StateError('unexpectedly allowed $label');
@@ -61,7 +61,8 @@ Future<void> main(List<String> args) async {
     taskId: task.id,
     revision: task.revision,
   );
-  const filename = 'source.txt';
+  final fileOnly = stage == 'file' || stage == 'restart-file';
+  final filename = fileOnly ? 'A-$nonce.txt' : 'source.txt';
   final source = File('$folder/$filename');
   final original = 'synthetic-$nonce\n', replacement = 'updated-$nonce\n';
   Future<ToolAccessReply> read(
@@ -71,12 +72,13 @@ Future<void> main(List<String> args) async {
   }) => scoped.prepare(
     kind: AccessKind.ACCESS_READ,
     directory: directory ?? folder,
-    directoryBookmark: grant,
+    directoryBookmark: fileOnly ? const [] : grant,
+    fileBookmark: fileOnly ? grant : const [],
     target: target ?? filename,
   );
   Future<void> noGrant() =>
       refused('external file without an active bookmark', () => read([]));
-  if (stage == 'before' || stage == 'restart') {
+  if (stage == 'before' || stage.startsWith('restart')) {
     await noGrant();
     log('PASS sandboxed Host cannot prepare an unselected external directory');
     return;
@@ -97,6 +99,31 @@ Future<void> main(List<String> args) async {
   );
   await refused('parent path', () => read(bytes, target: '../source.txt'));
   await refused('symlink to sibling', () => read(bytes, target: 'link.txt'));
+  if (fileOnly) {
+    await refused(
+      'a different file in the same folder',
+      () => read(bytes, target: 'source.txt'),
+    );
+    await refused(
+      'escalate file grant to directory',
+      () => scoped.prepare(
+        kind: AccessKind.ACCESS_READ,
+        directory: folder,
+        target: filename,
+        directoryBookmark: bytes,
+      ),
+    );
+  } else {
+    await refused(
+      'apply a directory grant as a file',
+      () => scoped.prepare(
+        kind: AccessKind.ACCESS_READ,
+        directory: folder,
+        target: filename,
+        fileBookmark: bytes,
+      ),
+    );
+  }
   final pending = await read(bytes);
   check(
     pending.items.first.phase == AccessPhase.ACCESS_PENDING &&
@@ -107,22 +134,61 @@ Future<void> main(List<String> args) async {
   await scoped.refuse(pending.receipt);
   await refused('replayed refusal', () => scoped.allow(pending.receipt));
   await noGrant();
-  final request = await read(bytes);
-  await scoped.allow(request.receipt);
-  final deadline = DateTime.now().add(const Duration(seconds: 8));
-  while ((await scoped.list(
+  Future<String> finish(ToolAccessReply request) async {
+    await scoped.allow(request.receipt);
+    final deadline = DateTime.now().add(const Duration(seconds: 8));
+    while (true) {
+      final receipt = (await scoped.list(
         request.receipt,
-      )).items.firstWhere((e) => e.id == request.receipt).phase ==
-      AccessPhase.ACCESS_RUNNING) {
-    check(DateTime.now().isBefore(deadline), 'file read did not complete');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      )).items.firstWhere((e) => e.id == request.receipt);
+      if (receipt.phase != AccessPhase.ACCESS_RUNNING) {
+        check(
+          receipt.phase == AccessPhase.ACCESS_READY,
+          'approved ${receipt.kind} ended in ${receipt.phase} ${receipt.issue}',
+        );
+        return utf8.decode((await scoped.reveal(request.receipt)).content);
+      }
+      check(
+        DateTime.now().isBefore(deadline),
+        'file operation did not complete',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
   }
+
+  final request = await read(bytes);
   check(
-    utf8.decode((await scoped.reveal(request.receipt)).content) == original,
+    await finish(request) == original,
     'approved read returned wrong bytes',
   );
   await refused('second disclosure', () => scoped.reveal(request.receipt));
   await noGrant();
+  if (fileOnly) {
+    for (final kind in [AccessKind.ACCESS_COUNT, AccessKind.ACCESS_SORT]) {
+      final result = await finish(
+        await scoped.prepare(
+          kind: kind,
+          directory: folder,
+          target: filename,
+          fileBookmark: bytes,
+        ),
+      );
+      if (kind == AccessKind.ACCESS_COUNT) {
+        check(
+          result.trim().split(RegExp(r'\s+')).join(' ') ==
+              '1 1 ${original.length}',
+          'incorrect word count',
+        );
+      } else {
+        check(result == original, 'incorrect sort');
+      }
+      await noGrant();
+    }
+    log(
+      'PASS approved exact file read, count and sort; adjacent file, scope changes and unauthorized reads rejected',
+    );
+    return;
+  }
   final copy = await scoped.prepare(
     kind: AccessKind.ACCESS_WRITE,
     directory: folder,

@@ -54,7 +54,7 @@ def inspect_sig(path, keys):
     require(set(k for k, v in grants.items() if v is True) == set(keys), "Unexpected sandbox entitlements.")
 
 
-def run(host, dart, manual, direct):
+def run(host, dart, manual, direct, file_only):
     require(sys.platform == "darwin", "macOS required.")
     nonce = secrets.token_hex(8)
     identifier = "local.onagents.bookmark" + nonce
@@ -66,7 +66,11 @@ def run(host, dart, manual, direct):
         for folder in (home, selected, sibling):
             folder.mkdir(mode=0o700)
         original = f"synthetic-{nonce}\n"
-        (selected / "source.txt").write_text(original)
+        unselected = "not the approved file\n" if file_only else original
+        (selected / "source.txt").write_text(unselected)
+        target = selected / ("A-" + nonce + ".txt") if file_only else selected
+        if file_only:
+            target.write_text(original)
         (sibling / "source.txt").write_text("sibling fixture\n")
         (selected / "link.txt").symlink_to(sibling / "source.txt")
         env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), PATH="/usr/bin:/bin",
@@ -93,7 +97,7 @@ def run(host, dart, manual, direct):
         inspect_sig(app, ["com.apple.security.app-sandbox", "com.apple.security.network.client",
                           "com.apple.security.network.server", "com.apple.security.files.user-selected.read-write"])
         print("PASS signed test app and separate sandbox-inheriting Host", flush=True)
-        proc = subprocess.Popen([binary, selected, nonce], cwd=tmp, env=env, stdin=subprocess.PIPE,
+        proc = subprocess.Popen([binary, selected, nonce, "file" if file_only else "directory"], cwd=tmp, env=env, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, bufsize=0, start_new_session=True)
         try:
             ready = event(proc, "ready")
@@ -119,11 +123,11 @@ def run(host, dart, manual, direct):
                 # orchestrator owns this newly created directory. The receiving
                 # app and its Host retain the real production sandbox.
                 program = ('import Foundation; let path = CommandLine.arguments[1]; '
-                           'let url = URL(fileURLWithPath: path, isDirectory: true); '
+                           'let url = URL(fileURLWithPath: path, isDirectory: CommandLine.arguments[2] == "directory"); '
                            'let bytes = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil); '
                            'print(bytes.base64EncodedString())')
                 grant = subprocess.check_output(["/usr/bin/xcrun", "swift", "-module-cache-path", home / "swift-cache",
-                                                 "-e", program, selected], text=True, env=env, timeout=45).strip()
+                                                 "-e", program, target, "file" if file_only else "directory"], text=True, env=env, timeout=45).strip()
                 print("Using an Apple bookmark issued by the owner of the synthetic fixture", flush=True)
             else:
                 # Ask LaunchServices to foreground just this unique test app.
@@ -135,19 +139,21 @@ def run(host, dart, manual, direct):
                 print("PASS real NSOpenPanel is showing the exact synthetic directory", flush=True)
                 require(not panel["locked"], "This desktop is locked. Rerun the picker on an unlocked test desktop.")
                 if manual:
-                    print("Choose only the displayed synthetic directory", selected, flush=True)
+                    print("Choose only the generated item", target, flush=True)
                 else:
-                    subprocess.run([tmp / "press", str(proc.pid), nonce, str(panel["window"]), str(panel["parent"])],
+                    subprocess.run([tmp / "press", str(proc.pid), nonce, str(panel["window"]), str(panel["parent"]),
+                                    "file" if file_only else "directory"],
                                    check=True, env=env, timeout=20)
                 returned = event(proc, "bookmark", 120 if manual else 15)
-                picked = Path(returned["path"])
-                require(picked.resolve(strict=True) == selected, "Unexpected directory returned by panel.")
+                choice = Path(returned["path"])
+                require(choice.resolve(strict=True) == target, "Unexpected selection returned by panel.")
+                picked = choice.parent if file_only else choice
                 grant = returned.pop("data")
-            driver("after", grant, picked)
+            driver("file" if file_only else "after", grant, picked)
             send(proc, "restart")
             next_pid = event(proc, "host")["pid"]
             require(next_pid != child and next_pid != proc.pid, "Host was not replaced after restart.")
-            driver("restart", path=picked)
+            driver("restart-file" if file_only else "restart", path=picked)
             raw_grant = base64.b64decode(grant, validate=True)
             for artifact in (data / ".local/share/onagents").rglob("*"):
                 if artifact.is_file() and not artifact.is_symlink():
@@ -156,6 +162,9 @@ def run(host, dart, manual, direct):
                             "Test Host persisted the transient bookmark.")
             print("PASS restarted Host lacks directory access; no raw or encoded grant in synthetic files", flush=True)
             require((sibling / "source.txt").read_text() == "sibling fixture\n", "Sibling changed.")
+            if file_only:
+                require(target.read_text() == original and (selected / "source.txt").read_text() == unselected,
+                        "Read-only selection modified a file.")
             require(model.count("bookmark") == 1 and all(original.strip() not in text
                     for text in model.last_texts("bookmark")), "Directory content reached inference.")
             print("PASS external sibling intact; one synthetic model setup call, no file text sent", flush=True)
@@ -176,12 +185,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("--dart", type=Path, default=shutil.which("dart"))
+    parser.add_argument("--file", action="store_true", help="Approve a single file without granting its parent.")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--manual", action="store_true")
     modes.add_argument("--direct", action="store_true", help="Test Foundation-to-Host transfer without a picker.")
     args = parser.parse_args()
     require(args.dart, "Dart executable unavailable.")
     try:
-        run(args.host.resolve(strict=True), Path(args.dart).resolve(strict=True), args.manual, args.direct)
+        run(args.host.resolve(strict=True), Path(args.dart).resolve(strict=True), args.manual, args.direct, args.file)
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Bookmark check incomplete: {exc}\n")

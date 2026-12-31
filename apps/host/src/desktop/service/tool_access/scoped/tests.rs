@@ -42,6 +42,49 @@ fn only_one_regular_file_and_no_parent_or_final_link() {
     assert_eq!(fs::read_to_string(outside).unwrap(), "untouched");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn single_file_only_pins_the_approved_regular_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let dir = base.join("selected");
+    fs::create_dir(&dir).unwrap();
+    let root = dir.to_str().unwrap();
+    let selected = dir.join("notes.md");
+    fs::write(&selected, "approved").unwrap();
+    let pick = |name| Selection::prepare_single_file(root, name, ModeOfUse::Read);
+    assert_eq!(pick("notes.md").unwrap().read().unwrap(), b"approved");
+    for mode in [ModeOfUse::Write, ModeOfUse::Remove] {
+        assert!(Selection::prepare_single_file(root, "notes.md", mode).is_err());
+    }
+    let old = pick("notes.md").unwrap();
+    assert!(old.apply(ID, "unexpected").is_err());
+    fs::rename(&selected, dir.join("old.md")).unwrap();
+    fs::write(&selected, "replaced").unwrap();
+    assert!(old.read().is_err());
+    let changed = pick("notes.md").unwrap();
+    fs::write(&selected, "changed again").unwrap();
+    assert!(changed.read().is_err());
+    let alias = base.join("alias");
+    symlink(&dir, &alias).unwrap();
+    assert!(
+        Selection::prepare_single_file(alias.to_str().unwrap(), "notes.md", ModeOfUse::Read)
+            .is_err()
+    );
+    symlink(&selected, dir.join("link.md")).unwrap();
+    fs::hard_link(&selected, dir.join("hard.md")).unwrap();
+    for name in [
+        "link.md",
+        "hard.md",
+        "notes.md",
+        "../notes.md",
+        ".",
+        "onagents-previous-1.md",
+    ] {
+        assert!(pick(name).is_err(), "{name}");
+    }
+}
+
 #[test]
 fn applies_once_and_preserves_replaced_or_removed_targets() {
     let tmp = tempfile::tempdir().unwrap();

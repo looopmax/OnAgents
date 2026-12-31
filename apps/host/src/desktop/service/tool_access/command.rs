@@ -1,5 +1,5 @@
-//! Two fixed executables. No shell, no caller arguments, inherited environment
-//! or access to the original path. A closed pipe cancels the whole process.
+//! The app uses bounded text transforms. The standalone Host uses two fixed,
+//! sandboxed executables with no paths, caller arguments or inherited environment.
 use super::scoped::TEXT_MAX;
 use super::{plan::Output, AccessKind, INVALID};
 use std::process::Stdio;
@@ -10,7 +10,43 @@ use tokio::{
 
 const ERROR: &str = "隔离进程未能完成，文件未被修改。";
 
-pub(super) fn describe(kind: AccessKind) -> Result<&'static str, String> {
+// An app-sandboxed helper cannot install the standalone Seatbelt profile.
+// Choose before showing the approval and keep that decision for this process.
+// Never retry a failed sandbox command with an unrestricted child.
+fn in_app() -> bool {
+    static APP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *APP.get_or_init(|| {
+        std::env::current_exe().map_or(true, |exe| {
+            exe.ancestors().nth(2).is_some_and(|p| {
+                p.ends_with("Contents")
+                    && p.parent()
+                        .and_then(|p| p.extension())
+                        .is_some_and(|e| e == "app")
+            })
+        })
+    })
+}
+
+pub(super) fn describe(kind: AccessKind) -> Result<(&'static str, &'static str), String> {
+    if in_app() {
+        let title = match kind {
+            AccessKind::AccessCount => "内置统计 · 行数、词数、字节数",
+            AccessKind::AccessSort => "内置排序 · 按 UTF-8 字节顺序",
+            _ => return Err(INVALID.into()),
+        };
+        Ok((
+            title,
+            "仅在应用沙箱内存中处理本次批准的文本。不开启子进程，不联网，不改原件。",
+        ))
+    } else {
+        Ok((
+            executable(kind)?,
+            "隔离临时目录内运行，仅读取所选文件的标准输入副本。无网络，不改原件。",
+        ))
+    }
+}
+
+fn executable(kind: AccessKind) -> Result<&'static str, String> {
     match kind {
         AccessKind::AccessCount => Ok("/usr/bin/wc -l -w -c"),
         AccessKind::AccessSort => Ok("/usr/bin/sort"),
@@ -33,7 +69,7 @@ impl Drop for Process {
 }
 
 fn start(kind: AccessKind, dir: &std::path::Path) -> Result<Process, String> {
-    let mut args = describe(kind)?.split_ascii_whitespace();
+    let mut args = executable(kind)?.split_ascii_whitespace();
     let program = args.next().ok_or(INVALID)?;
     let profile = format!(
         r#"(version 1)
@@ -80,9 +116,43 @@ fn start(kind: AccessKind, dir: &std::path::Path) -> Result<Process, String> {
         .map_err(|_| "无法创建隔离进程，已停止。".into())
 }
 
+// Equivalent to the two commands in the C locale. No path, process, network
+// or storage is exposed to this operation. Reject excess output as usual.
+fn transform(kind: AccessKind, input: &[u8]) -> Result<Output, String> {
+    if input.len() > TEXT_MAX || input.contains(&0) {
+        return Err(INVALID.into());
+    }
+    let text = std::str::from_utf8(input).map_err(|_| INVALID)?;
+    let result = match kind {
+        AccessKind::AccessCount => {
+            let lines = input.iter().filter(|&&b| b == b'\n').count();
+            let words = input
+                .split(|b| b.is_ascii_whitespace() || *b == 0x0b)
+                .filter(|word| !word.is_empty())
+                .count();
+            format!("{lines:8}{words:8}{:8}\n", input.len())
+        }
+        AccessKind::AccessSort => {
+            let mut lines: Vec<_> = text.split_terminator('\n').collect();
+            lines.sort_unstable();
+            let mut result = String::with_capacity(text.len());
+            for line in lines {
+                result.push_str(line);
+                result.push('\n');
+            }
+            result
+        }
+        _ => return Err(INVALID.into()),
+    };
+    Output::text(result.into_bytes())
+}
+
 pub(super) async fn run(kind: AccessKind, bytes: Vec<u8>) -> Result<Output, String> {
     if bytes.len() > TEXT_MAX || !cfg!(target_os = "macos") {
         return Err(INVALID.into());
+    }
+    if in_app() {
+        return transform(kind, &bytes);
     }
     let dir = tempfile::tempdir().map_err(|_| ERROR)?;
     let mut child = start(kind, dir.path())?;
@@ -106,6 +176,38 @@ pub(super) async fn run(kind: AccessKind, bytes: Vec<u8>) -> Result<Output, Stri
 mod tests {
     use super::*;
     use AccessKind::*;
+    #[tokio::test]
+    async fn bounded_app_tools_agree_with_the_standalone_sandbox() {
+        assert!(!in_app());
+        for sample in [
+            "",
+            "\n\n",
+            "a\nz\nb",
+            "b\r\na\r\n",
+            "中 文\né\nA\n",
+            "a\tb\x0bc\u{a0}d\n",
+            "$(echo test)\na\n",
+        ] {
+            for kind in [AccessCount, AccessSort] {
+                let builtin = transform(kind, sample.as_bytes()).unwrap();
+                let reference = run(kind, sample.as_bytes().to_vec()).await.unwrap();
+                assert_eq!(builtin.bytes, reference.bytes, "{kind:?}: {sample:?}");
+            }
+        }
+        assert!(transform(AccessWrite, b"no").is_err());
+        assert!(transform(AccessSort, b"\0").is_err());
+        assert!(transform(AccessCount, &[0xff]).is_err());
+        assert!(transform(AccessCount, &vec![b'a'; TEXT_MAX + 1]).is_err());
+        assert!(transform(AccessSort, &vec![b'a'; TEXT_MAX]).is_err());
+        assert_eq!(
+            transform(AccessSort, &vec![b'\n'; TEXT_MAX])
+                .unwrap()
+                .bytes
+                .len(),
+            TEXT_MAX
+        );
+    }
+
     #[tokio::test]
     async fn commands_treat_shell_syntax_as_bytes() {
         let sample = b"z\n$(echo test)\na\n";

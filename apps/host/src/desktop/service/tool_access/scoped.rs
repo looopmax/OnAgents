@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! The scope is one pinned directory and one immediate child. The host retains
+//! The scope is one pinned file, or a directory with one immediate child. The host retains
 //! a capability, never a model-supplied path, across the approval boundary.
 use rustix::fs::{mkdirat, openat, renameat_with, Mode, OFlags, RenameFlags, CWD};
 use rustix::io::Errno;
@@ -58,8 +58,42 @@ fn sane(name: &str) -> bool {
             matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
 }
 
+fn valid_directory(path: &str) -> bool {
+    path.starts_with('/') && path.len() <= 4096 && path[1..].split('/').all(sane)
+}
+
+fn valid_target(name: &str) -> bool {
+    sane(name) && !name.starts_with('.') && !name.starts_with("onagents-previous-")
+}
+
+pub(super) fn single_file_path(root: &str, name: &str) -> Result<String, String> {
+    if !valid_directory(root) || !valid_target(name) {
+        return Err(DENIED.into());
+    }
+    Ok(format!("{root}/{name}"))
+}
+
+// A file-only sandbox grant does not permit opening its parent directory.
+// Check every component without following links, including on revalidation.
+#[cfg(target_os = "macos")]
+fn single_file(root: &str, name: &str) -> Result<File, String> {
+    openat(
+        CWD,
+        single_file_path(root, name)?,
+        READ.difference(OFlags::NOFOLLOW) | OFlags::NOFOLLOW_ANY,
+        Mode::empty(),
+    )
+    .map(File::from)
+    .map_err(|_| DENIED.into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn single_file(_: &str, _: &str) -> Result<File, String> {
+    Err(DENIED.into())
+}
+
 fn directory(path: &str) -> Result<File, String> {
-    if !path.starts_with('/') || path.len() > 4096 || !path[1..].split('/').all(sane) {
+    if !valid_directory(path) {
         return Err(DENIED.into());
     }
     #[cfg(target_os = "macos")]
@@ -110,10 +144,16 @@ pub fn workspace(root: &Path, scope: &str) -> Result<String, String> {
 }
 
 #[derive(Debug)]
+enum Pin {
+    Directory(File),
+    SingleFile(File),
+}
+
+#[derive(Debug)]
 pub struct Selection {
     root: String,
     name: String,
-    directory: File,
+    pin: Pin,
     mode: ModeOfUse,
     previous: Option<Version>,
     image: bool,
@@ -149,7 +189,27 @@ impl From<&str> for MutationError {
 
 impl Selection {
     pub fn prepare(root: &str, name: &str, mode: ModeOfUse) -> Result<Self, String> {
-        if !sane(name) || name.starts_with('.') || name.starts_with("onagents-previous-") {
+        Self::prepare_inner(root, name, mode, false)
+    }
+
+    pub(super) fn prepare_single_file(
+        root: &str,
+        name: &str,
+        mode: ModeOfUse,
+    ) -> Result<Self, String> {
+        if mode != ModeOfUse::Read {
+            return Err(DENIED.into());
+        }
+        Self::prepare_inner(root, name, mode, true)
+    }
+
+    fn prepare_inner(
+        root: &str,
+        name: &str,
+        mode: ModeOfUse,
+        file_only: bool,
+    ) -> Result<Self, String> {
+        if !valid_target(name) {
             return Err(DENIED.into());
         }
         let ext = name.rsplit_once('.').ok_or(DENIED)?.1.to_ascii_lowercase();
@@ -159,8 +219,15 @@ impl Selection {
         {
             return Err("请选择文本、Markdown、CSV、JSON、日志或只读 PNG、JPEG 图片。".into());
         }
-        let directory = directory(root)?;
-        let previous = inspect(&directory, name)?.map(|(_, v)| v);
+        let (pin, previous) = if file_only {
+            let file = single_file(root, name)?;
+            let version = Version::from(&file)?;
+            (Pin::SingleFile(file), Some(version))
+        } else {
+            let dir = directory(root)?;
+            let version = inspect(&dir, name)?.map(|(_, v)| v);
+            (Pin::Directory(dir), version)
+        };
         if previous.is_none() && mode != ModeOfUse::Write {
             return Err("找不到待操作的文件。".into());
         }
@@ -174,7 +241,7 @@ impl Selection {
         Ok(Self {
             root: root.into(),
             name: name.into(),
-            directory,
+            pin,
             mode,
             previous,
             image,
@@ -193,12 +260,25 @@ impl Selection {
     }
 
     fn current(&self) -> Result<Option<File>, String> {
-        let old = self.directory.metadata().map_err(|_| CHANGED)?;
-        let new = directory(&self.root)?.metadata().map_err(|_| CHANGED)?;
-        if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
-            return Err(CHANGED.into());
-        }
-        match (inspect(&self.directory, &self.name)?, &self.previous) {
+        let actual = match &self.pin {
+            Pin::SingleFile(original) => {
+                let file = single_file(&self.root, &self.name)?;
+                if Some(Version::from(original)?) != self.previous {
+                    return Err(CHANGED.into());
+                }
+                let version = Version::from(&file)?;
+                Some((file, version))
+            }
+            Pin::Directory(dir) => {
+                let old = dir.metadata().map_err(|_| CHANGED)?;
+                let new = directory(&self.root)?.metadata().map_err(|_| CHANGED)?;
+                if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
+                    return Err(CHANGED.into());
+                }
+                inspect(dir, &self.name)?
+            }
+        };
+        match (actual, &self.previous) {
             (Some((file, version)), Some(v)) if &version == v => Ok(Some(file)),
             (None, None) => Ok(None),
             _ => Err(CHANGED.into()),
@@ -257,7 +337,9 @@ impl Selection {
             return Err(DENIED.into());
         }
         self.check()?;
-        let dir = &self.directory;
+        let Pin::Directory(dir) = &self.pin else {
+            return Err(DENIED.into());
+        };
         let stage = format!(".onagents-write-{receipt}");
         let recovery = format!("onagents-previous-{receipt}.bak");
         let sync_changes = || {

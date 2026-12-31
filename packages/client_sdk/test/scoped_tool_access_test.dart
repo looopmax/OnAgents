@@ -4,11 +4,13 @@ import 'dart:typed_data';
 
 class _Port implements LocalTransport {
   final commands = <Command>[];
+  String error = '';
   @override
   Future<void> start() async {}
   @override
   Future<Reply> request(Command command) async {
     commands.add(command);
+    if (error.isNotEmpty) return Reply(version: command.version, error: error);
     return Reply(version: command.version, toolAccess: ToolAccessReply());
   }
 }
@@ -68,6 +70,96 @@ void main() {
     final roundTrip = ToolAccessCommand.fromBuffer(access.writeToBuffer());
     expect(roundTrip.directoryBookmark, access.directoryBookmark);
   });
+
+  test(
+    'a file grant covers one read-only PREPARE and never a follow-up',
+    () async {
+      final port = _Port();
+      final client = ScopedToolClient.forTask(port, taskId: 3, revision: 2);
+      for (final kind in [
+        AccessKind.ACCESS_READ,
+        AccessKind.ACCESS_SORT,
+        AccessKind.ACCESS_COUNT,
+      ]) {
+        await client.prepare(
+          kind: kind,
+          directory: '/tmp/input',
+          target: 'one.txt',
+          fileBookmark: [1, 4, 7],
+        );
+        final cmd = ToolAccessCommand.fromBuffer(
+          port.commands.last.toolAccess.writeToBuffer(),
+        );
+        expect(cmd.fileBookmark, [1, 4, 7]);
+        expect(cmd.hasDirectoryBookmark(), isFalse);
+        expect(cmd.target, 'one.txt');
+        expect(cmd.directory, '/tmp/input');
+      }
+      await client.allow('approved');
+      expect(port.commands.last.toolAccess.hasFileBookmark(), isFalse);
+    },
+  );
+
+  test(
+    'mixed grants, missing scope or mutation with file permission stay local',
+    () async {
+      final port = _Port();
+      final client = ScopedToolClient.forTask(port, taskId: 3, revision: 2);
+      Future<ToolAccessReply> prepare({
+        AccessKind kind = AccessKind.ACCESS_READ,
+        String directory = '/tmp/input',
+        List<int> file = const [1],
+        List<int> folder = const [],
+      }) => client.prepare(
+        kind: kind,
+        directory: directory,
+        target: 'one.txt',
+        directoryBookmark: folder,
+        fileBookmark: file,
+      );
+      for (final kind in [
+        AccessKind.ACCESS_WRITE,
+        AccessKind.ACCESS_REMOVE,
+        AccessKind.ACCESS_WEB,
+      ]) {
+        await expectLater(prepare(kind: kind), throwsArgumentError);
+      }
+      await expectLater(prepare(directory: ''), throwsArgumentError);
+      await expectLater(prepare(folder: [1]), throwsArgumentError);
+      await expectLater(prepare(file: Uint8List(16385)), throwsArgumentError);
+      await expectLater(
+        prepare(file: const [], folder: Uint8List(16385)),
+        throwsArgumentError,
+      );
+      expect(port.commands, isEmpty);
+    },
+  );
+
+  test(
+    'known rejections remain actionable and unknown errors do not leak paths',
+    () async {
+      const expired = '所选文件或目录的访问权限已失效，请通过系统窗口重新选择。';
+      final port = _Port()..error = expired;
+      final client = ScopedToolClient.forTask(port, taskId: 3, revision: 2);
+      await expectLater(
+        client.list(),
+        throwsA(
+          isA<ScopedToolFailure>().having((e) => e.message, 'message', expired),
+        ),
+      );
+      port.error = 'io /private/fixture/forbidden.txt';
+      await expectLater(
+        client.list(),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.toString(),
+            'message',
+            isNot(contains('fixture')),
+          ),
+        ),
+      );
+    },
+  );
 
   test('list all carries no receipt and missing scope is rejected', () async {
     final port = _Port();

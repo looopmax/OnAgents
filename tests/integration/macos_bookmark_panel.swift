@@ -12,6 +12,7 @@ func emit(_ values: [String: Any]) {
 final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   let directory: URL
   let token: String
+  let fileOnly = CommandLine.arguments[3] == "file"
   var child: Process?
   var activePanel: NSOpenPanel?
   var parentWindow: NSWindow?
@@ -24,6 +25,11 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   func isFixture(_ url: URL?) -> Bool {
     guard let path = url?.path else { return false }
     return path == directory.path || "/private" + path == directory.path
+  }
+
+  func isSelection(_ url: URL) -> Bool {
+    if !fileOnly { return isFixture(url) }
+    return isFixture(url.deletingLastPathComponent()) && url.lastPathComponent == "A-" + token + ".txt"
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,10 +70,11 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
         NSApp.setActivationPolicy(.regular)
         let panel = NSOpenPanel()
         panel.title = "OnAgents directory grant " + token
-        panel.message = "Select the synthetic folder " + directory.lastPathComponent
+        panel.message = fileOnly ? "Select A-" + token + ".txt" : "Select the synthetic folder " + directory.lastPathComponent
         panel.prompt = "Approve fixture " + token
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseDirectories = !fileOnly
+        panel.canChooseFiles = fileOnly
+        panel.resolvesAliases = false
         panel.canCreateDirectories = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = directory
@@ -83,13 +90,13 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
         parentWindow = window
         panel.beginSheetModal(for: window) { result in
           defer { self.activePanel = nil }
-          guard result == .OK, let url = panel.url, self.isFixture(url) else {
+          guard result == .OK, let url = panel.url, self.isSelection(url) else {
             emit(["event": "cancelled"])
             return
           }
           do {
             // Match Runner's URL reconstruction from the Flutter file-selector path.
-            let selected = URL(fileURLWithPath: url.path, isDirectory: true)
+            let selected = URL(fileURLWithPath: url.path, isDirectory: !self.fileOnly)
             let data = try selected.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             emit(["event": "bookmark", "path": url.path, "data": data.base64EncodedString()])
           } catch {
@@ -115,7 +122,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   }
 
   func panel(_ sender: Any, validate url: URL) throws {
-    if !isFixture(url) {
+    if !isSelection(url) {
       throw NSError(domain: "local.onagents.bookmark-test", code: 1)
     }
   }
@@ -128,7 +135,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSOpenSavePanelDelegate {
   }
 }
 
-guard CommandLine.arguments.count == 3 else { exit(1) }
+guard CommandLine.arguments.count == 4, ["file", "directory"].contains(CommandLine.arguments[3]) else { exit(1) }
 let path = CommandLine.arguments[1]
 let token = CommandLine.arguments[2]
 guard token.range(of: "^[a-f0-9]{16}$", options: .regularExpression) != nil,
