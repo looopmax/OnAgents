@@ -15,10 +15,12 @@ message Invitation {
   bytes manager_certificate = 4;
   bytes ticket = 5; // 256 random bits. Once, in memory only.
   uint64 expires_at = 6;
+  string retired_manager_id = 285; // Public fingerprint for this private recovery invitation only.
 }
 message Claim {
   bytes ticket = 1;
   bytes certificate = 2;
+  string retired_manager_id = 285; // Match the invitation and local retirement. Grants no authority.
 }
 message Presence {
   string membership_id = 1; // New for every admission, independent of Host identity.

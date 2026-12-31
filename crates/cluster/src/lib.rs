@@ -76,6 +76,8 @@ pub struct Book {
     pub trust_version: u32,
     pub paused: bool,
     pub endpoint: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    retired_managers: Vec<String>,
     bindings: BTreeMap<String, Binding>,
     cached: BTreeMap<String, LinkedHost>,
 }
@@ -89,6 +91,7 @@ impl Book {
             trust_version: 0,
             paused: false,
             endpoint: String::new(),
+            retired_managers: Vec::new(),
             bindings: BTreeMap::new(),
             cached: BTreeMap::new(),
         }
@@ -102,6 +105,42 @@ impl Book {
         } else {
             HostRole::Participant
         }
+    }
+
+    /// Local retirement is durable across subsequent spaces. Never advertise
+    /// this history in a peer roster or silently evict an older certificate.
+    pub fn retired(&self, id: &str) -> bool {
+        self.retired_managers.iter().any(|pin| pin == id)
+    }
+
+    pub fn latest_retired_manager(&self) -> &str {
+        self.retired_managers.last().map_or("", String::as_str)
+    }
+
+    pub fn requires_manual_pairing(&self) -> bool {
+        !self.retired_managers.is_empty()
+    }
+
+    pub fn disconnected(&self) -> Self {
+        Self {
+            retired_managers: self.retired_managers.clone(),
+            ..Self::standalone(self.local_id.clone())
+        }
+    }
+
+    pub fn retire_manager(&self, id: &str) -> Result<Self, String> {
+        if !hex(id, 64)
+            || id == self.local_id
+            || self.retired(id)
+            || self.retired_managers.len() >= 64
+            || self.role() == HostRole::Participant && id != self.manager_id
+            || self.role() == HostRole::Manager && self.cached().next().is_some()
+        {
+            return Err(INVALID.into());
+        }
+        let mut next = self.disconnected();
+        next.retired_managers.push(id.to_owned());
+        Ok(next)
     }
 
     pub fn create(&mut self, space: String) -> Result<(), String> {
@@ -135,6 +174,7 @@ impl Book {
         if self.role() != HostRole::Manager
             || self.paused
             || self.local_id == id
+            || self.retired(&id)
             || self.contains(&id)
             || !binding.valid()
             || !valid_profile(info)
@@ -226,6 +266,7 @@ impl Book {
         if !manager.valid()
             || self.paused
             || !valid_space(space)
+            || self.retired(&owner)
             || owner == self.local_id
             || endpoint.is_empty()
             || endpoint.len() > 64
@@ -251,6 +292,7 @@ impl Book {
                 .filter(|p| valid_profile(p))
                 .ok_or(INVALID)?;
             if !hex(id, 64)
+                || self.retired(id)
                 || !seen.insert(id.as_str())
                 || (!entry.online && (id == &owner || id == &self.local_id))
             {
@@ -279,6 +321,12 @@ impl Book {
     pub fn validate(&self, local: &str) -> Result<(), String> {
         if self.local_id != local
             || !hex(local, 64)
+            || self.retired_managers.len() > 64
+            || self.retired_managers.iter().collect::<BTreeSet<_>>().len()
+                != self.retired_managers.len()
+            || self.retired_managers.iter().any(|id| {
+                !hex(id, 64) || id == local || self.contains(id) || id == &self.manager_id
+            })
             || self.cached.len() >= MAX_HOSTS
             || self.cached.contains_key(local)
             || self.cached.iter().any(|(id, p)| {
@@ -300,7 +348,7 @@ impl Book {
             return Err(INVALID.into());
         }
         if self.role() == HostRole::Standalone {
-            return if self == &Self::standalone(local.to_owned()) {
+            return if self == &self.disconnected() {
                 Ok(())
             } else {
                 Err(INVALID.into())

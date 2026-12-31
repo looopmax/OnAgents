@@ -184,6 +184,16 @@ fn update_catalog(
 }
 
 impl Host {
+    #[cfg(test)]
+    pub(super) fn open_loopback_for_test(dir: PathBuf) -> Result<Self, String> {
+        let mut host = Self::open(dir)?;
+        host.links
+            .as_mut()
+            .map_err(|e| e.clone())?
+            .bind_ephemeral_loopback_for_test();
+        Ok(host)
+    }
+
     pub fn open(dir: PathBuf) -> Result<Self, String> {
         let workspaces = AgentWorkspaces::new(dir.clone());
         let store = Sqlite::open(&workspaces.default_path())?;

@@ -63,6 +63,120 @@ Future<_Space> _open(WidgetTester t, HostDirectory directory, Size size) async {
 }
 
 void main() {
+  testWidgets(
+    'lost manager uses saved full fingerprint and separate confirmation',
+    (t) async {
+      final link = await _open(
+        t,
+        HostDirectory(
+          change: 'old',
+          managerId: owner,
+          hostId: second,
+          role: HostRole.PARTICIPANT,
+          supportsManagerRetirement: true,
+          peers: [peer(owner, online: false)],
+        ),
+        const Size(320, 660),
+      );
+      await tap(t, find.text('管理设备遗失'));
+      expect(find.text(List.filled(16, 'AAAA').join(' ')), findsOneWidget);
+      expect(link.edits, isEmpty);
+      await tap(
+        t,
+        find.descendant(
+          of: find.byType(Dialog).last,
+          matching: find.byTooltip('关闭'),
+        ),
+      );
+      expect(link.edits, isEmpty);
+      await tap(t, find.text('管理设备遗失'));
+      await tap(t, find.text('停用旧配对'));
+      final command = link.edits.single;
+      expect(command.hosts.action, HostAction.RETIRE_LOST_MANAGER);
+      expect(command.hosts.hostId, owner);
+      expect(command.hosts.expectedChange, 'old');
+      expect(command.paths, isEmpty);
+      expect(command.text, isEmpty);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'replacement requires complete old pin even with an open invitation',
+    (t) async {
+      final link = await _open(
+        t,
+        HostDirectory(
+          change: 'empty-manager',
+          managerId: second,
+          hostId: second,
+          role: HostRole.MANAGER,
+          supportsManagerRetirement: true,
+          secondsLeft: 100,
+          invitation: 'oa-space-1.pending',
+        ),
+        const Size(1240, 860),
+      );
+      await tap(t, find.text('管理设备遗失'));
+      final field = find.byType(TextField).last;
+      await t.enterText(field, owner.substring(0, 16));
+      await t.pump();
+      expect(
+        t
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '核对旧配对'))
+            .onPressed,
+        isNull,
+      );
+      await t.enterText(field, List.filled(16, 'AAAA').join(' '));
+      await t.pump();
+      await tap(t, find.text('核对旧配对'));
+      expect(link.edits, isEmpty);
+      await tap(t, find.text('停用旧配对'));
+      expect(link.edits.single.hosts.hostId, owner);
+      expect(link.edits.single.hosts.action, HostAction.RETIRE_LOST_MANAGER);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'rejoining binds the separately verified new manager fingerprint',
+    (t) async {
+      final link = await _open(
+        t,
+        HostDirectory(
+          change: 'retired',
+          hostId: second,
+          role: HostRole.STANDALONE,
+          requiresManualPairing: true,
+          supportsManagerRetirement: true,
+        ),
+        const Size(1240, 860),
+      );
+      await tap(t, find.text('加入空间'));
+      await t.enterText(find.byType(TextField).last, 'oa-space-1.new');
+      await t.pump();
+      await tap(t, find.text('申请加入'));
+      expect(find.text('核对新管理设备'), findsOneWidget);
+      expect(link.edits, isEmpty);
+      await t.enterText(
+        find.byType(TextField).last,
+        List.filled(16, 'CCCC').join(' '),
+      );
+      await t.pump();
+      await tap(t, find.text('指纹已核对，申请加入'));
+      final command = link.edits.single;
+      expect(command.hosts.invitation, 'oa-space-1.new');
+      expect(command.hosts.hostId, third);
+      expect(command.hosts.action, HostAction.JOIN_SPACE);
+      expect(command.text, isEmpty);
+      expect(command.paths, isEmpty);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final size in const [Size(1240, 860), Size(320, 660), Size(750, 360)]) {
     testWidgets('duplicate names stay distinct on the real directory $size', (
       t,
@@ -78,6 +192,7 @@ void main() {
         ),
         size,
       );
+      expect(find.text('管理设备遗失'), findsNothing);
       expect(find.text('2 / 3 台在线'), findsOneWidget);
       expect(find.text('同名电脑'), findsNWidgets(2));
       expect(find.text('模型就绪'), findsOneWidget);

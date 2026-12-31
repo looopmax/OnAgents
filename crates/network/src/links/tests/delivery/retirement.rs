@@ -149,3 +149,195 @@ async fn disconnect_or_bad_roster_cannot_retire_a_valid_run() {
     assert!(stage(&c, &id, Phase::PrivateDraft));
     assert!(decision(&mut c, &id, Act::ShareResult).is_err());
 }
+
+fn retire(host: &mut Links, lost: &str) -> Result<(), String> {
+    host.control(&HostControl {
+        host_id: lost.into(),
+        ..cmd(host, HostAction::RetireLostManager)
+    })
+}
+
+#[tokio::test]
+async fn lost_manager_replaced_by_individually_confirmed_pins_and_stays_retired_after_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut lost = persisted_node(&tmp, "lost");
+    let mut member = persisted_node(&tmp, "member");
+    let mut offline = persisted_node(&tmp, "offline");
+    let mut fresh = persisted_node(&tmp, "fresh");
+    let lost_id = lost.view().host_id;
+    let fresh_id = fresh.view().host_id;
+    associate(&mut lost, &mut member).await;
+    associate(&mut lost, &mut offline).await;
+    let old_space = lost.view().space_id;
+    pub_agent(&mut lost);
+    pub_agent(&mut member);
+    until(&mut [&mut lost, &mut member], |h| {
+        !view(h[0]).peers.is_empty()
+    })
+    .await;
+    let old_note = send(&mut lost, &member.view().host_id, Act::SendNote);
+    until(&mut [&mut lost, &mut member], |h| {
+        h[1].mailbox.has_history()
+    })
+    .await;
+    let queued = send(&mut member, &lost_id, Act::SendNote);
+    assert!(member.mailbox.detail(&queued, &member.mesh.routes).is_ok());
+    let old_offer = invite(&mut lost);
+    drop((lost, offline));
+
+    assert!(retire(&mut member, &fresh_id).is_err());
+    assert_eq!(member.view().manager_id, lost_id);
+    let stale = cmd(&member, HostAction::LeaveSpace);
+    let disk = std::mem::replace(&mut member.store, Box::new(Memory { fail: true }));
+    assert!(retire(&mut member, &lost_id).is_err());
+    assert_eq!(member.view().manager_id, lost_id);
+    assert!(member.retirement.is_none() && !member.book.retired(&lost_id));
+    assert!(member.mailbox.detail(&queued, &member.mesh.routes).is_ok());
+    member.store = disk;
+    retire(&mut member, &lost_id).unwrap();
+    assert!(member.control(&stale).is_err() && member.server.is_none());
+    assert!(member.mesh.routes.live().next().is_none());
+    assert!(!member.mailbox.has_history() && !member.mailbox.enabled());
+    assert!(member
+        .mailbox
+        .detail(&old_note, &member.mesh.routes)
+        .is_err());
+    assert!(member.mailbox.detail(&queued, &member.mesh.routes).is_err());
+    drop(member);
+    let mut member = persisted_node(&tmp, "member");
+    assert!(member.view().requires_manual_pairing && member.book.retired(&lost_id));
+    assert!(member.decode(&old_offer).is_err());
+
+    let ordinary_offer = invite(&mut fresh);
+    assert!(member.decode(&ordinary_offer).is_err());
+    retire(&mut fresh, &lost_id).unwrap();
+    let offer = invite(&mut fresh);
+    let mut unrelated = persisted_node(&tmp, "different-retirement");
+    retire(&mut unrelated, &"7".repeat(64)).unwrap();
+    assert!(unrelated.decode(&offer).is_err()); // The same old pin must have been retired locally.
+    let new_space = fresh.view().space_id;
+    assert_ne!(old_space, new_space);
+    assert_ne!(fresh_id, lost_id);
+    let mut join = HostControl {
+        invitation: offer.clone(),
+        ..cmd(&member, HostAction::JoinSpace)
+    };
+    assert!(member.control(&join).is_err()); // older client does not provide the new pin
+    join.host_id = lost_id.clone();
+    assert!(member.control(&join).is_err());
+    join.host_id = fresh_id.clone();
+    member.control(&join).unwrap();
+    until(&mut [&mut fresh, &mut member], |h| {
+        h[0].view().pending.is_some()
+    })
+    .await;
+    assert!(!fresh.book.contains(&member.view().host_id));
+    let accept = HostControl {
+        host_id: member.view().host_id,
+        ..cmd(&fresh, HostAction::ConfirmHost)
+    };
+    fresh.control(&accept).unwrap();
+    until(&mut [&mut fresh, &mut member], |h| {
+        h[1].view().role() == HostRole::Participant
+    })
+    .await;
+    assert_eq!(member.view().manager_id, fresh_id);
+    assert!(!member.mailbox.has_history() && !fresh.mailbox.has_history());
+    drop((fresh, member));
+
+    let mut fresh = persisted_node(&tmp, "fresh");
+    let member = persisted_node(&tmp, "member");
+    let offline = persisted_node(&tmp, "offline");
+    let lost = persisted_node(&tmp, "lost");
+    assert_eq!(offline.view().manager_id, lost_id); // It has never received local revocation.
+    assert_eq!(member.view().manager_id, fresh_id);
+    assert!(fresh.book.retired(&lost_id) && member.book.retired(&lost_id));
+    assert!(!fresh.book.contains(&lost_id) && !member.book.contains(&lost_id));
+    assert!(lost.mailbox.has_history()); // Local retirement cannot erase a copy on a lost device.
+    assert!(lost.mailbox.detail(&queued, &lost.mesh.routes).is_err());
+    assert!(fresh.mailbox.detail(&queued, &fresh.mesh.routes).is_err());
+
+    // The lost device returns with its original private key and even receives
+    // a fresh valid ticket. Exercise the normal QUIC claim / mTLS endpoints.
+    let next_offer = invite(&mut fresh);
+    assert!(lost.decode(&next_offer).is_err());
+    let ticket = member.decode(&next_offer).unwrap();
+    assert!(!fresh.claim(Claim {
+        ticket: ticket.ticket.clone(),
+        certificate: offline.key.cert.clone(),
+        ..Default::default() // An old client without the manual recovery capability.
+    }));
+    let addr = ticket.endpoint.parse().unwrap();
+    let send = |client: &mut Client, authenticated: bool, action| {
+        client
+            .request(
+                addr,
+                &fresh.key.cert,
+                lost.key.client(&fresh.key.cert, authenticated).unwrap(),
+                Request {
+                    version: PROTOCOL,
+                    space_id: new_space.clone(),
+                    action: Some(action),
+                },
+            )
+            .unwrap();
+    };
+    let mut c = Client::default();
+    send(
+        &mut c,
+        false,
+        Action::Claim(Claim {
+            ticket: ticket.ticket.clone(),
+            certificate: lost.key.cert.clone(),
+            retired_manager_id: lost_id.clone(),
+        }),
+    );
+    let denied = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            fresh.tick().await;
+            if let Some(result) = c.poll().await {
+                break result;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(denied.status(), Status::Denied);
+    assert!(denied.roster.is_none() && fresh.view().pending.is_none());
+    drop(c);
+    let mut c = Client::default();
+    let config = lost.key.client(&fresh.key.cert, true).unwrap();
+    c.request(
+        addr,
+        &fresh.key.cert,
+        config,
+        Request {
+            version: PROTOCOL,
+            space_id: new_space,
+            action: Some(Action::Presence(Presence {
+                membership_id: fingerprint(&ticket.ticket),
+                profile: Some(lost.profile.clone()),
+                ..Default::default()
+            })),
+        },
+    )
+    .unwrap();
+    let denied = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            fresh.tick().await;
+            if let Some(result) = c.poll().await {
+                break result;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    match denied {
+        Ok(reply) => assert!(reply.status() == Status::Denied && reply.roster.is_none()),
+        Err(issue) => assert_ne!(issue, HostLinkIssue::LinkTimeout),
+    }
+    assert!(fresh.view().pending.is_none() && !fresh.mailbox.has_history());
+}
