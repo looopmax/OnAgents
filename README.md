@@ -23,8 +23,7 @@
 | macos | 临时签名的 Mac 应用 ZIP |
 | windows | x64 ZIP，解压后保留相邻的 Host 和运行库 |
 | linux | x64 tar.gz，解压后运行 `OnAgents/onagents` |
-| android | 临时开发签名的预览 APK，通常选择 arm64-v8a。不同运行的证书可能不同，不能保证覆盖升级 |
-| ios-simulator | Debug 模拟器包，解压后通过 Xcode 模拟器安装 |
+| android | 临时开发签名的预览 APK，仅提供 arm64-v8a。不同运行的证书可能不同，不能保证覆盖升级 |
 | ios | 未签名的设备 Release 构建，只供检查，不能直接安装 |
 
 ### iOS 自动发布

@@ -4,7 +4,7 @@
 
 ## GitHub 自动预发布
 
-推送到 `main` 后，`Build clients` 等待六项构建和同一提交的 `OnAgents checks` 全部成功，再创建 `preview-<提交号前12位>`。从 GitHub Releases 下载 macOS DMG、Windows 安装程序 EXE、Linux x64 tar.gz、Android 三种架构的 APK、iOS 真机和模拟器 ZIP。下载后可用 `shasum -a 256 -c SHA256SUMS` 校验整套附件。重复运行不会覆盖已发布版本。
+推送到 `main` 后，`Build clients` 等待五项构建和同一提交的 `OnAgents checks` 全部成功，再创建 `preview-<提交号前12位>`。从 GitHub Releases 下载 macOS DMG、Windows 安装程序 EXE、Linux x64 tar.gz、Android arm64-v8a APK、iOS 真机 ZIP。下载后可用 `shasum -a 256 -c SHA256SUMS` 校验整套附件。重复运行不会覆盖已发布版本。
 
 macOS 使用临时签名，未公证。Windows 安装程序未签名。Android 使用预览签名。iOS 真机 ZIP 未签名，安装测试请使用 TestFlight。启用 `TESTFLIGHT_ENABLED` 后，主分支检查成功会单独触发 Apple 云签名和上传。
 
