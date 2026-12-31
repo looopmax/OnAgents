@@ -5,16 +5,23 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/model_settings_page.dart';
 import '../devices/devices.dart';
+import '../workspace/controller.dart';
 import 'setup.dart';
 import 'task.dart';
 import 'team_form.dart';
 
 class LocalPage extends StatefulWidget {
-  const LocalPage({super.key, this.transport, this.session, this.onSignOut})
-    : assert((transport == null) != (session == null));
+  const LocalPage({
+    super.key,
+    this.transport,
+    this.session,
+    this.onSignOut,
+    this.workspace,
+  }) : assert((transport == null) != (session == null));
   final LocalTransport? transport;
   final LocalSession? session;
   final VoidCallback? onSignOut;
+  final WorkspaceController? workspace;
   @override
   State<LocalPage> createState() => _LocalPageState();
 }
@@ -599,6 +606,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         ? LocalTaskPage(
                             session,
                             task,
+                            workspace: widget.workspace,
                             key: ValueKey(task.row.id),
                           )
                         : setup

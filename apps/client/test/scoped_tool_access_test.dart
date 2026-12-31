@@ -5,6 +5,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents/workspace/scoped_tool_access.dart';
 
 class _Port implements LocalTransport {
+  _Port({this.listReceipt});
+  final AccessReceipt? listReceipt;
   final commands = <Command>[];
   @override
   Future<void> start() async {}
@@ -15,7 +17,9 @@ class _Port implements LocalTransport {
     return Reply(
       version: protocolVersion,
       toolAccess: ToolAccessReply(
-        items: action == AccessAction.ACCESS_PREPARE
+        items: action == AccessAction.ACCESS_LIST && listReceipt != null
+            ? [listReceipt!]
+            : action == AccessAction.ACCESS_PREPARE
             ? [
                 AccessReceipt(
                   id: 'r1',
@@ -61,6 +65,66 @@ void main() {
     expect(find.text('每次操作都需要确认。内容只在你选择预览后显示。'), findsOneWidget);
     expect(find.text('显示预览'), findsNothing);
     expect(find.text('刷新最近 24 条'), findsOneWidget);
+  });
+
+  testWidgets('only an unexpired READY read receipt can be offered', (
+    tester,
+  ) async {
+    final receipt = AccessReceipt(
+      id: 'r1',
+      phase: AccessPhase.ACCESS_READY,
+      kind: AccessKind.ACCESS_READ,
+      target: 'review.txt',
+      expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+    );
+    AccessReceipt? offered;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ScopedToolAccessDialog(
+            client: ScopedToolClient.forAgent(
+              _Port(listReceipt: receipt),
+              owner: 'local-account',
+              agentId: 'agent-1',
+              revision: 2,
+            ),
+            onAttachReceipt: (value) => offered = value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('共享此结果'), findsOneWidget);
+    await tester.ensureVisible(find.text('共享此结果'));
+    await tester.tap(find.text('共享此结果'));
+    expect(offered?.id, 'r1');
+  });
+
+  testWidgets('expired result does not expose a share action', (tester) async {
+    final receipt = AccessReceipt(
+      id: 'r1',
+      phase: AccessPhase.ACCESS_READY,
+      kind: AccessKind.ACCESS_READ,
+      target: 'review.txt',
+      expires: DateTime.now().millisecondsSinceEpoch ~/ 1000 - 1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ScopedToolAccessDialog(
+            client: ScopedToolClient.forAgent(
+              _Port(listReceipt: receipt),
+              owner: 'local-account',
+              agentId: 'agent-1',
+              revision: 2,
+            ),
+            onAttachReceipt: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('共享此结果'), findsNothing);
   });
 
   testWidgets('prepare then allow sends receipt only for the follow-up', (
