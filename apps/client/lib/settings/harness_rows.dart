@@ -32,7 +32,8 @@ extension _HarnessRows on _ManagerState {
             ),
             if (local && directory != null) mountButton(directory),
             if (!local &&
-                current?.reachable() == true &&
+                current != null &&
+                (canShare || current!.reachable()) &&
                 state.session.view?.capabilities.deviceAttachments == true)
               TextButton.icon(
                 key: ValueKey('device-attachments-${peer!.id}'),
