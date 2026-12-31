@@ -65,6 +65,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
   static const Operation DEVICE_MODELS =
       Operation._(240, _omitEnumNames ? '' : 'DEVICE_MODELS');
+  static const Operation DEVICE_ATTACHMENT =
+      Operation._(270, _omitEnumNames ? '' : 'DEVICE_ATTACHMENT');
   static const Operation REVIEW_TOOL =
       Operation._(260, _omitEnumNames ? '' : 'REVIEW_TOOL');
   static const Operation MANAGE_HARNESSES =
@@ -97,6 +99,7 @@ class Operation extends $pb.ProtobufEnum {
     INFERENCE_QUEUE,
     DEVICE_NAME,
     DEVICE_MODELS,
+    DEVICE_ATTACHMENT,
     REVIEW_TOOL,
     MANAGE_HARNESSES,
   ];
@@ -554,6 +557,77 @@ class InstallStage extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const InstallStage._(super.value, super.name);
+}
+
+/// OFFER, OUTBOX and WITHDRAW are local operations on the source. Only
+/// LIST and OPEN leave the controller. The result is an expiring read-only
+/// preview. One user-initiated OPEN may be outstanding for a given source.
+class AttachmentAction extends $pb.ProtobufEnum {
+  static const AttachmentAction ATTACHMENT_UNSPECIFIED =
+      AttachmentAction._(0, _omitEnumNames ? '' : 'ATTACHMENT_UNSPECIFIED');
+  static const AttachmentAction ATTACHMENT_OFFER =
+      AttachmentAction._(1, _omitEnumNames ? '' : 'ATTACHMENT_OFFER');
+  static const AttachmentAction ATTACHMENT_OUTBOX =
+      AttachmentAction._(2, _omitEnumNames ? '' : 'ATTACHMENT_OUTBOX');
+  static const AttachmentAction ATTACHMENT_WITHDRAW =
+      AttachmentAction._(3, _omitEnumNames ? '' : 'ATTACHMENT_WITHDRAW');
+  static const AttachmentAction ATTACHMENT_LIST =
+      AttachmentAction._(4, _omitEnumNames ? '' : 'ATTACHMENT_LIST');
+  static const AttachmentAction ATTACHMENT_OPEN =
+      AttachmentAction._(5, _omitEnumNames ? '' : 'ATTACHMENT_OPEN');
+  static const AttachmentAction ATTACHMENT_POLL =
+      AttachmentAction._(6, _omitEnumNames ? '' : 'ATTACHMENT_POLL');
+  static const AttachmentAction ATTACHMENT_CANCEL =
+      AttachmentAction._(7, _omitEnumNames ? '' : 'ATTACHMENT_CANCEL');
+
+  static const $core.List<AttachmentAction> values = <AttachmentAction>[
+    ATTACHMENT_UNSPECIFIED,
+    ATTACHMENT_OFFER,
+    ATTACHMENT_OUTBOX,
+    ATTACHMENT_WITHDRAW,
+    ATTACHMENT_LIST,
+    ATTACHMENT_OPEN,
+    ATTACHMENT_POLL,
+    ATTACHMENT_CANCEL,
+  ];
+
+  static final $core.List<AttachmentAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 7);
+  static AttachmentAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AttachmentAction._(super.value, super.name);
+}
+
+class AttachmentState extends $pb.ProtobufEnum {
+  static const AttachmentState ATTACHMENT_UNSET =
+      AttachmentState._(0, _omitEnumNames ? '' : 'ATTACHMENT_UNSET');
+  static const AttachmentState ATTACHMENT_PENDING =
+      AttachmentState._(1, _omitEnumNames ? '' : 'ATTACHMENT_PENDING');
+  static const AttachmentState ATTACHMENT_READY =
+      AttachmentState._(2, _omitEnumNames ? '' : 'ATTACHMENT_READY');
+  static const AttachmentState ATTACHMENT_DENIED =
+      AttachmentState._(3, _omitEnumNames ? '' : 'ATTACHMENT_DENIED');
+  static const AttachmentState ATTACHMENT_EXPIRED =
+      AttachmentState._(4, _omitEnumNames ? '' : 'ATTACHMENT_EXPIRED');
+  static const AttachmentState ATTACHMENT_OFFLINE =
+      AttachmentState._(5, _omitEnumNames ? '' : 'ATTACHMENT_OFFLINE');
+
+  static const $core.List<AttachmentState> values = <AttachmentState>[
+    ATTACHMENT_UNSET,
+    ATTACHMENT_PENDING,
+    ATTACHMENT_READY,
+    ATTACHMENT_DENIED,
+    ATTACHMENT_EXPIRED,
+    ATTACHMENT_OFFLINE,
+  ];
+
+  static final $core.List<AttachmentState?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static AttachmentState? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AttachmentState._(super.value, super.name);
 }
 
 class AccessAction extends $pb.ProtobufEnum {

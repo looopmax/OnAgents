@@ -498,6 +498,7 @@ class Command extends $pb.GeneratedMessage {
     ArchiveControl? archive,
     ModelCommand? deviceModels,
     ToolAccessCommand? toolAccess,
+    AttachmentCommand? attachment,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -529,6 +530,7 @@ class Command extends $pb.GeneratedMessage {
     if (archive != null) result.archive = archive;
     if (deviceModels != null) result.deviceModels = deviceModels;
     if (toolAccess != null) result.toolAccess = toolAccess;
+    if (attachment != null) result.attachment = attachment;
     return result;
   }
 
@@ -591,6 +593,8 @@ class Command extends $pb.GeneratedMessage {
         subBuilder: ModelCommand.create)
     ..aOM<ToolAccessCommand>(260, _omitFieldNames ? '' : 'toolAccess',
         subBuilder: ToolAccessCommand.create)
+    ..aOM<AttachmentCommand>(270, _omitFieldNames ? '' : 'attachment',
+        subBuilder: AttachmentCommand.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -895,6 +899,17 @@ class Command extends $pb.GeneratedMessage {
   void clearToolAccess() => $_clearField(260);
   @$pb.TagNumber(260)
   ToolAccessCommand ensureToolAccess() => $_ensure(28);
+
+  @$pb.TagNumber(270)
+  AttachmentCommand get attachment => $_getN(29);
+  @$pb.TagNumber(270)
+  set attachment(AttachmentCommand value) => $_setField(270, value);
+  @$pb.TagNumber(270)
+  $core.bool hasAttachment() => $_has(29);
+  @$pb.TagNumber(270)
+  void clearAttachment() => $_clearField(270);
+  @$pb.TagNumber(270)
+  AttachmentCommand ensureAttachment() => $_ensure(29);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -4014,6 +4029,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     $core.bool? accountBackup,
     $core.bool? modelControl,
     $core.bool? scopedTools,
+    $core.bool? deviceAttachments,
   }) {
     final result = create();
     if (inference != null) result.inference = inference;
@@ -4029,6 +4045,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     if (accountBackup != null) result.accountBackup = accountBackup;
     if (modelControl != null) result.modelControl = modelControl;
     if (scopedTools != null) result.scopedTools = scopedTools;
+    if (deviceAttachments != null) result.deviceAttachments = deviceAttachments;
     return result;
   }
 
@@ -4059,6 +4076,7 @@ class HostCapabilities extends $pb.GeneratedMessage {
     ..aOB(220, _omitFieldNames ? '' : 'accountBackup')
     ..aOB(240, _omitFieldNames ? '' : 'modelControl')
     ..aOB(260, _omitFieldNames ? '' : 'scopedTools')
+    ..aOB(270, _omitFieldNames ? '' : 'deviceAttachments')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4196,6 +4214,15 @@ class HostCapabilities extends $pb.GeneratedMessage {
   $core.bool hasScopedTools() => $_has(12);
   @$pb.TagNumber(260)
   void clearScopedTools() => $_clearField(260);
+
+  @$pb.TagNumber(270)
+  $core.bool get deviceAttachments => $_getBF(13);
+  @$pb.TagNumber(270)
+  set deviceAttachments($core.bool value) => $_setBool(13, value);
+  @$pb.TagNumber(270)
+  $core.bool hasDeviceAttachments() => $_has(13);
+  @$pb.TagNumber(270)
+  void clearDeviceAttachments() => $_clearField(270);
 }
 
 class TaskRecipient extends $pb.GeneratedMessage {
@@ -5092,6 +5119,7 @@ class Reply extends $pb.GeneratedMessage {
     ArchiveResult? archive,
     ModelReport? deviceModels,
     ToolAccessReply? toolAccess,
+    AttachmentReply? attachment,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -5106,6 +5134,7 @@ class Reply extends $pb.GeneratedMessage {
     if (archive != null) result.archive = archive;
     if (deviceModels != null) result.deviceModels = deviceModels;
     if (toolAccess != null) result.toolAccess = toolAccess;
+    if (attachment != null) result.attachment = attachment;
     return result;
   }
 
@@ -5144,6 +5173,8 @@ class Reply extends $pb.GeneratedMessage {
         subBuilder: ModelReport.create)
     ..aOM<ToolAccessReply>(260, _omitFieldNames ? '' : 'toolAccess',
         subBuilder: ToolAccessReply.create)
+    ..aOM<AttachmentReply>(270, _omitFieldNames ? '' : 'attachment',
+        subBuilder: AttachmentReply.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5289,6 +5320,389 @@ class Reply extends $pb.GeneratedMessage {
   void clearToolAccess() => $_clearField(260);
   @$pb.TagNumber(260)
   ToolAccessReply ensureToolAccess() => $_ensure(11);
+
+  @$pb.TagNumber(270)
+  AttachmentReply get attachment => $_getN(12);
+  @$pb.TagNumber(270)
+  set attachment(AttachmentReply value) => $_setField(270, value);
+  @$pb.TagNumber(270)
+  $core.bool hasAttachment() => $_has(12);
+  @$pb.TagNumber(270)
+  void clearAttachment() => $_clearField(270);
+  @$pb.TagNumber(270)
+  AttachmentReply ensureAttachment() => $_ensure(12);
+}
+
+class AttachmentCommand extends $pb.GeneratedMessage {
+  factory AttachmentCommand({
+    $core.String? owner,
+    $core.String? deviceId,
+    $core.String? hostId,
+    AttachmentAction? action,
+    $core.String? requestId,
+    $core.String? id,
+    $core.int? revision,
+    ToolAccessCommand? source,
+  }) {
+    final result = create();
+    if (owner != null) result.owner = owner;
+    if (deviceId != null) result.deviceId = deviceId;
+    if (hostId != null) result.hostId = hostId;
+    if (action != null) result.action = action;
+    if (requestId != null) result.requestId = requestId;
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (source != null) result.source = source;
+    return result;
+  }
+
+  AttachmentCommand._();
+
+  factory AttachmentCommand.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AttachmentCommand.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AttachmentCommand',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'owner')
+    ..aOS(2, _omitFieldNames ? '' : 'deviceId')
+    ..aOS(3, _omitFieldNames ? '' : 'hostId')
+    ..aE<AttachmentAction>(4, _omitFieldNames ? '' : 'action',
+        enumValues: AttachmentAction.values)
+    ..aOS(5, _omitFieldNames ? '' : 'requestId')
+    ..aOS(6, _omitFieldNames ? '' : 'id')
+    ..aI(7, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<ToolAccessCommand>(8, _omitFieldNames ? '' : 'source',
+        subBuilder: ToolAccessCommand.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentCommand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentCommand copyWith(void Function(AttachmentCommand) updates) =>
+      super.copyWith((message) => updates(message as AttachmentCommand))
+          as AttachmentCommand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AttachmentCommand create() => AttachmentCommand._();
+  @$core.override
+  AttachmentCommand createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AttachmentCommand getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AttachmentCommand>(create);
+  static AttachmentCommand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get owner => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set owner($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOwner() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOwner() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get deviceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set deviceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDeviceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDeviceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get hostId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set hostId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasHostId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearHostId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  AttachmentAction get action => $_getN(3);
+  @$pb.TagNumber(4)
+  set action(AttachmentAction value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasAction() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearAction() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get requestId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set requestId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasRequestId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearRequestId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get id => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set id($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get revision => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set revision($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasRevision() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearRevision() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  ToolAccessCommand get source => $_getN(7);
+  @$pb.TagNumber(8)
+  set source(ToolAccessCommand value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasSource() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearSource() => $_clearField(8);
+  @$pb.TagNumber(8)
+  ToolAccessCommand ensureSource() => $_ensure(7);
+}
+
+class AttachmentCard extends $pb.GeneratedMessage {
+  factory AttachmentCard({
+    $core.String? id,
+    $core.int? revision,
+    $core.String? name,
+    $core.String? mediaType,
+    $core.int? bytes,
+    $core.int? expires,
+    AccessKind? kind,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (name != null) result.name = name;
+    if (mediaType != null) result.mediaType = mediaType;
+    if (bytes != null) result.bytes = bytes;
+    if (expires != null) result.expires = expires;
+    if (kind != null) result.kind = kind;
+    return result;
+  }
+
+  AttachmentCard._();
+
+  factory AttachmentCard.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AttachmentCard.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AttachmentCard',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'name')
+    ..aOS(4, _omitFieldNames ? '' : 'mediaType')
+    ..aI(5, _omitFieldNames ? '' : 'bytes', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'expires', fieldType: $pb.PbFieldType.OU3)
+    ..aE<AccessKind>(7, _omitFieldNames ? '' : 'kind',
+        enumValues: AccessKind.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentCard clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentCard copyWith(void Function(AttachmentCard) updates) =>
+      super.copyWith((message) => updates(message as AttachmentCard))
+          as AttachmentCard;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AttachmentCard create() => AttachmentCard._();
+  @$core.override
+  AttachmentCard createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AttachmentCard getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AttachmentCard>(create);
+  static AttachmentCard? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get name => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set name($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearName() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get mediaType => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set mediaType($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMediaType() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMediaType() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get bytes => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set bytes($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasBytes() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearBytes() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get expires => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set expires($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExpires() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExpires() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  AccessKind get kind => $_getN(6);
+  @$pb.TagNumber(7)
+  set kind(AccessKind value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasKind() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearKind() => $_clearField(7);
+}
+
+class AttachmentReply extends $pb.GeneratedMessage {
+  factory AttachmentReply({
+    AttachmentState? state,
+    $core.Iterable<AttachmentCard>? cards,
+    $core.String? requestId,
+    $core.List<$core.int>? content,
+    $core.int? leaseSeconds,
+  }) {
+    final result = create();
+    if (state != null) result.state = state;
+    if (cards != null) result.cards.addAll(cards);
+    if (requestId != null) result.requestId = requestId;
+    if (content != null) result.content = content;
+    if (leaseSeconds != null) result.leaseSeconds = leaseSeconds;
+    return result;
+  }
+
+  AttachmentReply._();
+
+  factory AttachmentReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AttachmentReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AttachmentReply',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aE<AttachmentState>(1, _omitFieldNames ? '' : 'state',
+        enumValues: AttachmentState.values)
+    ..pPM<AttachmentCard>(2, _omitFieldNames ? '' : 'cards',
+        subBuilder: AttachmentCard.create)
+    ..aOS(3, _omitFieldNames ? '' : 'requestId')
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'content', $pb.PbFieldType.OY)
+    ..aI(5, _omitFieldNames ? '' : 'leaseSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AttachmentReply copyWith(void Function(AttachmentReply) updates) =>
+      super.copyWith((message) => updates(message as AttachmentReply))
+          as AttachmentReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AttachmentReply create() => AttachmentReply._();
+  @$core.override
+  AttachmentReply createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AttachmentReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AttachmentReply>(create);
+  static AttachmentReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  AttachmentState get state => $_getN(0);
+  @$pb.TagNumber(1)
+  set state(AttachmentState value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasState() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearState() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<AttachmentCard> get cards => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.String get requestId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set requestId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRequestId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRequestId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get content => $_getN(3);
+  @$pb.TagNumber(4)
+  set content($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasContent() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearContent() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get leaseSeconds => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set leaseSeconds($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLeaseSeconds() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLeaseSeconds() => $_clearField(5);
 }
 
 class ToolAccessCommand extends $pb.GeneratedMessage {

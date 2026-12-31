@@ -30,6 +30,7 @@ enum Operation {
   INFERENCE_QUEUE = 100; // Owner-local queue control only.
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
   DEVICE_MODELS = 240;
+  DEVICE_ATTACHMENT = 270; // One approved result, never a remote file path or command.
   REVIEW_TOOL = 260; // Local-only selection, decision and execution receipts.
   MANAGE_HARNESSES = 150; // Local IPC. Peers receive only typed, scoped management requests.
 }
@@ -78,6 +79,7 @@ message Command {
   HarnessCommand harness = 150;
   ModelCommand device_models = 240;
   ToolAccessCommand tool_access = 260;
+  AttachmentCommand attachment = 270;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -439,6 +441,7 @@ message HostCapabilities {
   bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
   bool device_naming = 9; // This local adapter supports same-account name requests.
   bool model_control = 240;
+  bool device_attachments = 270; // Can review explicitly shared results from a device.
   bool scoped_tools = 260; // Member/task scoped approvals and on-device previews.
   bool harness_management = 150; // Mobile controllers can manage a consenting desktop.
 }
@@ -518,6 +521,55 @@ message Reply {
   HarnessDirectory harness = 150;
   ModelReport device_models = 240;
   ToolAccessReply tool_access = 260;
+  AttachmentReply attachment = 270;
+}
+
+// OFFER, OUTBOX and WITHDRAW are local operations on the source. Only
+// LIST and OPEN leave the controller. The result is an expiring read-only
+// preview. One user-initiated OPEN may be outstanding for a given source.
+enum AttachmentAction {
+  ATTACHMENT_UNSPECIFIED = 0;
+  ATTACHMENT_OFFER = 1; // Source only. Approved, unexpired read/command/web result.
+  ATTACHMENT_OUTBOX = 2; // Local, specific peer. No file contents.
+  ATTACHMENT_WITHDRAW = 3; // Local, by id and revision. Works when offline.
+  ATTACHMENT_LIST = 4; // Requests the current device's index, not its files.
+  ATTACHMENT_OPEN = 5; // Explicitly fetch the selected version once per request.
+  ATTACHMENT_POLL = 6; // Local status of LIST/OPEN. Only OPEN may return bytes once.
+  ATTACHMENT_CANCEL = 7; // Local cancellation of an outstanding controller request.
+}
+message AttachmentCommand {
+  string owner = 1;
+  string device_id = 2;
+  string host_id = 3; // Certificate fingerprint of the named device.
+  AttachmentAction action = 4;
+  string request_id = 5; // POLL/CANCEL only.
+  string id = 6; // OPEN/WITHDRAW only, from the last authenticated index.
+  uint32 revision = 7;
+  ToolAccessCommand source = 8; // OFFER only. Scope, receipt, revision. No other fields.
+}
+message AttachmentCard {
+  string id = 1;
+  uint32 revision = 2; // Immutable version of this offer.
+  string name = 3; // No local path or webpage URL.
+  string media_type = 4;
+  uint32 bytes = 5; // Preview size, at most 64 KiB.
+  uint32 expires = 6; // Unix seconds on the source.
+  AccessKind kind = 7;
+}
+enum AttachmentState {
+  ATTACHMENT_UNSET = 0;
+  ATTACHMENT_PENDING = 1;
+  ATTACHMENT_READY = 2;
+  ATTACHMENT_DENIED = 3;
+  ATTACHMENT_EXPIRED = 4;
+  ATTACHMENT_OFFLINE = 5;
+}
+message AttachmentReply {
+  AttachmentState state = 1;
+  repeated AttachmentCard cards = 2;
+  string request_id = 3;
+  bytes content = 4; // Only one local POLL for a user-requested OPEN.
+  uint32 lease_seconds = 5; // On OPEN renew via LIST before the short display lease ends.
 }
 
 enum AccessAction {

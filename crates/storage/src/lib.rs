@@ -1,6 +1,7 @@
 //! The single Host writer commits each state transition and its command
 //! receipt together. Pending work is never replayed from the database.
 mod conversations;
+pub use conversations::attachments::{AttachmentPreview, ATTACHMENT_KIND};
 pub use conversations::device_name::DEVICE_NAME_KIND;
 pub use conversations::groups::{GroupDirectory, GROUP_KIND};
 pub use conversations::harnesses::models::{ModelPermit, MODEL_KIND};
@@ -17,6 +18,7 @@ pub fn account_message(kind: &str) -> bool {
             | SETTINGS_KIND
             | INSPECTION_KIND
             | DEVICE_NAME_KIND
+            | ATTACHMENT_KIND
             | HARNESS_KIND
             | RESUME_KIND
             | MODEL_KIND

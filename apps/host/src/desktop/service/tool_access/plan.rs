@@ -9,6 +9,7 @@ use AccessKind::*;
 pub(super) struct Output {
     pub(super) media_type: &'static str,
     pub(super) bytes: Vec<u8>,
+    pub(super) thumbnail: Option<Vec<u8>>,
 }
 
 impl Output {
@@ -19,6 +20,7 @@ impl Output {
         Ok(Self {
             media_type: "text/plain",
             bytes,
+            thumbnail: None,
         })
     }
 
@@ -45,8 +47,21 @@ impl Output {
         if clean.get_ref().len() > IMAGE_MAX {
             return Err("图片预览大于 512 KiB，请缩小后再试。".into());
         }
+        let thumbnail = if clean.get_ref().len() > 64 * 1024 {
+            // Generate the derivative here on the bounded image worker, not
+            // while the single writer is serving a peer.
+            let small = pixels.thumbnail(112, 112).into_rgba8();
+            let mut png = Cursor::new(Vec::new());
+            small
+                .write_to(&mut png, ImageFormat::Png)
+                .map_err(|_| error)?;
+            Some(png.into_inner())
+        } else {
+            None
+        };
         Ok(Self {
             media_type,
+            thumbnail,
             bytes: clean.into_inner(),
         })
     }

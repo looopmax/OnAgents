@@ -171,6 +171,25 @@ impl Mobile {
                     ..Default::default()
                 });
             }
+            if let Some(op) = request.attachment()? {
+                let link = self.controller.as_ref().ok_or("请先连接已登录的账号。")?;
+                if op.owner != link.owner() {
+                    return Err("账号已更改。".into());
+                }
+                let db = self.chats.as_ref().ok_or("无法访问附件。")?;
+                let answer = db.attachment_command(
+                    op,
+                    &request.command().command_id,
+                    &link.view(),
+                    None,
+                    false,
+                )?;
+                return Ok(Reply {
+                    version: PROTOCOL_VERSION,
+                    attachment: Some(answer),
+                    ..Default::default()
+                });
+            }
             if request.tool_access()?.is_some() {
                 return Err("请在执行设备上审批本机操作。".into());
             }
@@ -308,6 +327,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
                 device_naming: true,
                 harness_management: true,
                 model_control: true,
+                device_attachments: true,
                 conversations: true,
                 ..Default::default()
             });

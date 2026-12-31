@@ -122,6 +122,7 @@ fn send(
 
 impl ConversationStore {
     pub fn clear_account_controls(&mut self) -> Result<(), String> {
+        self.attachments = Default::default();
         let tx = self.conn.transaction().map_err(db)?;
         inspection::clear(&tx)?;
         device_name::clear(&tx)?;

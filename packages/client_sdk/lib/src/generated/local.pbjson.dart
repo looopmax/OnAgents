@@ -44,6 +44,7 @@ const Operation$json = {
     {'1': 'INFERENCE_QUEUE', '2': 100},
     {'1': 'DEVICE_NAME', '2': 22},
     {'1': 'DEVICE_MODELS', '2': 240},
+    {'1': 'DEVICE_ATTACHMENT', '2': 270},
     {'1': 'REVIEW_TOOL', '2': 260},
     {'1': 'MANAGE_HARNESSES', '2': 150},
   ],
@@ -58,8 +59,9 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'VkVfVEVBTRANEhAKDFNVQk1JVF9JTlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1'
     'ZFUl9ERVZJQ0VTEBASEQoNRU5EX0RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENP'
     'TlZFUlNBVElPThATEhAKDEFDQ09VTlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORk'
-    'VSRU5DRV9RVUVVRRBkEg8KC0RFVklDRV9OQU1FEBYSEgoNREVWSUNFX01PREVMUxDwARIQCgtS'
-    'RVZJRVdfVE9PTBCEAhIVChBNQU5BR0VfSEFSTkVTU0VTEJYB');
+    'VSRU5DRV9RVUVVRRBkEg8KC0RFVklDRV9OQU1FEBYSEgoNREVWSUNFX01PREVMUxDwARIWChFE'
+    'RVZJQ0VfQVRUQUNITUVOVBCOAhIQCgtSRVZJRVdfVE9PTBCEAhIVChBNQU5BR0VfSEFSTkVTU0'
+    'VTEJYB');
 
 @$core.Deprecated('Use archiveActionDescriptor instead')
 const ArchiveAction$json = {
@@ -320,6 +322,47 @@ const InstallStage$json = {
 final $typed_data.Uint8List installStageDescriptor = $convert.base64Decode(
     'CgxJbnN0YWxsU3RhZ2USCwoHTUlTU0lORxAAEg8KC0RPV05MT0FESU5HEAESCwoHQ09QWUlORx'
     'ACEg0KCVZFUklGWUlORxADEgsKB1RFU1RJTkcQBBIJCgVSRUFEWRAF');
+
+@$core.Deprecated('Use attachmentActionDescriptor instead')
+const AttachmentAction$json = {
+  '1': 'AttachmentAction',
+  '2': [
+    {'1': 'ATTACHMENT_UNSPECIFIED', '2': 0},
+    {'1': 'ATTACHMENT_OFFER', '2': 1},
+    {'1': 'ATTACHMENT_OUTBOX', '2': 2},
+    {'1': 'ATTACHMENT_WITHDRAW', '2': 3},
+    {'1': 'ATTACHMENT_LIST', '2': 4},
+    {'1': 'ATTACHMENT_OPEN', '2': 5},
+    {'1': 'ATTACHMENT_POLL', '2': 6},
+    {'1': 'ATTACHMENT_CANCEL', '2': 7},
+  ],
+};
+
+/// Descriptor for `AttachmentAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List attachmentActionDescriptor = $convert.base64Decode(
+    'ChBBdHRhY2htZW50QWN0aW9uEhoKFkFUVEFDSE1FTlRfVU5TUEVDSUZJRUQQABIUChBBVFRBQ0'
+    'hNRU5UX09GRkVSEAESFQoRQVRUQUNITUVOVF9PVVRCT1gQAhIXChNBVFRBQ0hNRU5UX1dJVEhE'
+    'UkFXEAMSEwoPQVRUQUNITUVOVF9MSVNUEAQSEwoPQVRUQUNITUVOVF9PUEVOEAUSEwoPQVRUQU'
+    'NITUVOVF9QT0xMEAYSFQoRQVRUQUNITUVOVF9DQU5DRUwQBw==');
+
+@$core.Deprecated('Use attachmentStateDescriptor instead')
+const AttachmentState$json = {
+  '1': 'AttachmentState',
+  '2': [
+    {'1': 'ATTACHMENT_UNSET', '2': 0},
+    {'1': 'ATTACHMENT_PENDING', '2': 1},
+    {'1': 'ATTACHMENT_READY', '2': 2},
+    {'1': 'ATTACHMENT_DENIED', '2': 3},
+    {'1': 'ATTACHMENT_EXPIRED', '2': 4},
+    {'1': 'ATTACHMENT_OFFLINE', '2': 5},
+  ],
+};
+
+/// Descriptor for `AttachmentState`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List attachmentStateDescriptor = $convert.base64Decode(
+    'Cg9BdHRhY2htZW50U3RhdGUSFAoQQVRUQUNITUVOVF9VTlNFVBAAEhYKEkFUVEFDSE1FTlRfUE'
+    'VORElORxABEhQKEEFUVEFDSE1FTlRfUkVBRFkQAhIVChFBVFRBQ0hNRU5UX0RFTklFRBADEhYK'
+    'EkFUVEFDSE1FTlRfRVhQSVJFRBAEEhYKEkFUVEFDSE1FTlRfT0ZGTElORRAF');
 
 @$core.Deprecated('Use accessActionDescriptor instead')
 const AccessAction$json = {
@@ -1064,6 +1107,14 @@ const Command$json = {
       '6': '.onagents.local.v3.ToolAccessCommand',
       '10': 'toolAccess'
     },
+    {
+      '1': 'attachment',
+      '3': 270,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AttachmentCommand',
+      '10': 'attachment'
+    },
   ],
   '9': [
     {'1': 100, '2': 101},
@@ -1097,8 +1148,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'YW5kUgpkZXZpY2VOYW1lEjwKB2hhcm5lc3MYlgEgASgLMiEub25hZ2VudHMubG9jYWwudjMuSG'
     'FybmVzc0NvbW1hbmRSB2hhcm5lc3MSRQoNZGV2aWNlX21vZGVscxjwASABKAsyHy5vbmFnZW50'
     'cy5sb2NhbC52My5Nb2RlbENvbW1hbmRSDGRldmljZU1vZGVscxJGCgt0b29sX2FjY2VzcxiEAi'
-    'ABKAsyJC5vbmFnZW50cy5sb2NhbC52My5Ub29sQWNjZXNzQ29tbWFuZFIKdG9vbEFjY2Vzc0oE'
-    'CGQQZQ==');
+    'ABKAsyJC5vbmFnZW50cy5sb2NhbC52My5Ub29sQWNjZXNzQ29tbWFuZFIKdG9vbEFjY2VzcxJF'
+    'CgphdHRhY2htZW50GI4CIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkF0dGFjaG1lbnRDb21tYW'
+    '5kUgphdHRhY2htZW50SgQIZBBl');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1955,6 +2007,13 @@ const HostCapabilities$json = {
     {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
     {'1': 'device_naming', '3': 9, '4': 1, '5': 8, '10': 'deviceNaming'},
     {'1': 'model_control', '3': 240, '4': 1, '5': 8, '10': 'modelControl'},
+    {
+      '1': 'device_attachments',
+      '3': 270,
+      '4': 1,
+      '5': 8,
+      '10': 'deviceAttachments'
+    },
     {'1': 'scoped_tools', '3': 260, '4': 1, '5': 8, '10': 'scopedTools'},
     {
       '1': 'harness_management',
@@ -1975,9 +2034,10 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'dF9saW5rGAUgASgIUgthY2NvdW50TGluaxInCg9ob3N0X2luc3BlY3Rpb24YBiABKAhSDmhvc3'
     'RJbnNwZWN0aW9uEh0KCnRhc2tfdG9vbHMYByABKAhSCXRhc2tUb29scxIfCgtkZXZpY2Vfb25s'
     'eRgIIAEoCFIKZGV2aWNlT25seRIjCg1kZXZpY2VfbmFtaW5nGAkgASgIUgxkZXZpY2VOYW1pbm'
-    'cSJAoNbW9kZWxfY29udHJvbBjwASABKAhSDG1vZGVsQ29udHJvbBIiCgxzY29wZWRfdG9vbHMY'
-    'hAIgASgIUgtzY29wZWRUb29scxIuChJoYXJuZXNzX21hbmFnZW1lbnQYlgEgASgIUhFoYXJuZX'
-    'NzTWFuYWdlbWVudA==');
+    'cSJAoNbW9kZWxfY29udHJvbBjwASABKAhSDG1vZGVsQ29udHJvbBIuChJkZXZpY2VfYXR0YWNo'
+    'bWVudHMYjgIgASgIUhFkZXZpY2VBdHRhY2htZW50cxIiCgxzY29wZWRfdG9vbHMYhAIgASgIUg'
+    'tzY29wZWRUb29scxIuChJoYXJuZXNzX21hbmFnZW1lbnQYlgEgASgIUhFoYXJuZXNzTWFuYWdl'
+    'bWVudA==');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -2353,6 +2413,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.ToolAccessReply',
       '10': 'toolAccess'
     },
+    {
+      '1': 'attachment',
+      '3': 270,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AttachmentReply',
+      '10': 'attachment'
+    },
   ],
 };
 
@@ -2370,7 +2438,108 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     '9uYWdlbnRzLmxvY2FsLnYzLkhhcm5lc3NEaXJlY3RvcnlSB2hhcm5lc3MSRAoNZGV2aWNlX21v'
     'ZGVscxjwASABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Nb2RlbFJlcG9ydFIMZGV2aWNlTW9kZW'
     'xzEkQKC3Rvb2xfYWNjZXNzGIQCIAEoCzIiLm9uYWdlbnRzLmxvY2FsLnYzLlRvb2xBY2Nlc3NS'
-    'ZXBseVIKdG9vbEFjY2Vzcw==');
+    'ZXBseVIKdG9vbEFjY2VzcxJDCgphdHRhY2htZW50GI4CIAEoCzIiLm9uYWdlbnRzLmxvY2FsLn'
+    'YzLkF0dGFjaG1lbnRSZXBseVIKYXR0YWNobWVudA==');
+
+@$core.Deprecated('Use attachmentCommandDescriptor instead')
+const AttachmentCommand$json = {
+  '1': 'AttachmentCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'device_id', '3': 2, '4': 1, '5': 9, '10': 'deviceId'},
+    {'1': 'host_id', '3': 3, '4': 1, '5': 9, '10': 'hostId'},
+    {
+      '1': 'action',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AttachmentAction',
+      '10': 'action'
+    },
+    {'1': 'request_id', '3': 5, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'id', '3': 6, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 7, '4': 1, '5': 13, '10': 'revision'},
+    {
+      '1': 'source',
+      '3': 8,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ToolAccessCommand',
+      '10': 'source'
+    },
+  ],
+};
+
+/// Descriptor for `AttachmentCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List attachmentCommandDescriptor = $convert.base64Decode(
+    'ChFBdHRhY2htZW50Q29tbWFuZBIUCgVvd25lchgBIAEoCVIFb3duZXISGwoJZGV2aWNlX2lkGA'
+    'IgASgJUghkZXZpY2VJZBIXCgdob3N0X2lkGAMgASgJUgZob3N0SWQSOwoGYWN0aW9uGAQgASgO'
+    'MiMub25hZ2VudHMubG9jYWwudjMuQXR0YWNobWVudEFjdGlvblIGYWN0aW9uEh0KCnJlcXVlc3'
+    'RfaWQYBSABKAlSCXJlcXVlc3RJZBIOCgJpZBgGIAEoCVICaWQSGgoIcmV2aXNpb24YByABKA1S'
+    'CHJldmlzaW9uEjwKBnNvdXJjZRgIIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLlRvb2xBY2Nlc3'
+    'NDb21tYW5kUgZzb3VyY2U=');
+
+@$core.Deprecated('Use attachmentCardDescriptor instead')
+const AttachmentCard$json = {
+  '1': 'AttachmentCard',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'name', '3': 3, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'media_type', '3': 4, '4': 1, '5': 9, '10': 'mediaType'},
+    {'1': 'bytes', '3': 5, '4': 1, '5': 13, '10': 'bytes'},
+    {'1': 'expires', '3': 6, '4': 1, '5': 13, '10': 'expires'},
+    {
+      '1': 'kind',
+      '3': 7,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AccessKind',
+      '10': 'kind'
+    },
+  ],
+};
+
+/// Descriptor for `AttachmentCard`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List attachmentCardDescriptor = $convert.base64Decode(
+    'Cg5BdHRhY2htZW50Q2FyZBIOCgJpZBgBIAEoCVICaWQSGgoIcmV2aXNpb24YAiABKA1SCHJldm'
+    'lzaW9uEhIKBG5hbWUYAyABKAlSBG5hbWUSHQoKbWVkaWFfdHlwZRgEIAEoCVIJbWVkaWFUeXBl'
+    'EhQKBWJ5dGVzGAUgASgNUgVieXRlcxIYCgdleHBpcmVzGAYgASgNUgdleHBpcmVzEjEKBGtpbm'
+    'QYByABKA4yHS5vbmFnZW50cy5sb2NhbC52My5BY2Nlc3NLaW5kUgRraW5k');
+
+@$core.Deprecated('Use attachmentReplyDescriptor instead')
+const AttachmentReply$json = {
+  '1': 'AttachmentReply',
+  '2': [
+    {
+      '1': 'state',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AttachmentState',
+      '10': 'state'
+    },
+    {
+      '1': 'cards',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AttachmentCard',
+      '10': 'cards'
+    },
+    {'1': 'request_id', '3': 3, '4': 1, '5': 9, '10': 'requestId'},
+    {'1': 'content', '3': 4, '4': 1, '5': 12, '10': 'content'},
+    {'1': 'lease_seconds', '3': 5, '4': 1, '5': 13, '10': 'leaseSeconds'},
+  ],
+};
+
+/// Descriptor for `AttachmentReply`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List attachmentReplyDescriptor = $convert.base64Decode(
+    'Cg9BdHRhY2htZW50UmVwbHkSOAoFc3RhdGUYASABKA4yIi5vbmFnZW50cy5sb2NhbC52My5BdH'
+    'RhY2htZW50U3RhdGVSBXN0YXRlEjcKBWNhcmRzGAIgAygLMiEub25hZ2VudHMubG9jYWwudjMu'
+    'QXR0YWNobWVudENhcmRSBWNhcmRzEh0KCnJlcXVlc3RfaWQYAyABKAlSCXJlcXVlc3RJZBIYCg'
+    'djb250ZW50GAQgASgMUgdjb250ZW50EiMKDWxlYXNlX3NlY29uZHMYBSABKA1SDGxlYXNlU2Vj'
+    'b25kcw==');
 
 @$core.Deprecated('Use toolAccessCommandDescriptor instead')
 const ToolAccessCommand$json = {

@@ -435,6 +435,7 @@ impl Host {
             account_backup: true,
             model_control: true,
             scoped_tools: cfg!(target_os = "macos"),
+            device_attachments: true,
             task_tools: true,
             device_only: true,
         });
@@ -1372,6 +1373,9 @@ impl Host {
         let cmd = request.command();
         if let Some((op, digest)) = request.device_models()? {
             return self.manage_models(op, &cmd.command_id, digest);
+        }
+        if let Some(op) = request.attachment()? {
+            return self.attachment_request(op, &cmd.command_id).await;
         }
         if let Some(op) = request.tool_access()? {
             return self.tool_request(op, &cmd.command_id).await;

@@ -4,6 +4,7 @@ mod bookmark;
 mod command;
 mod plan;
 mod scoped;
+mod share;
 mod web;
 
 use super::*;
