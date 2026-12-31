@@ -55,6 +55,7 @@ class LiveHub:
         self.cut_sender = None
         self.armed = False
         self.phone_only = False
+        self.halted = False
         self.phone_offline = False
         self.repeat = 0
         self.disconnected = False
@@ -121,7 +122,7 @@ class LiveHub:
             }:
                 return
             with self.lock:
-                if phone and self.phone_offline:
+                if self.halted or (phone and self.phone_offline):
                     return
                 self.peers[sock] = topic
                 if self.disconnected and (phone or not self.phone_only):

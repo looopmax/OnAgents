@@ -579,6 +579,10 @@ const LinkAction$json = {
     {'1': 'LINK_LIVE', '2': 8},
     {'1': 'LINK_POLL_LIVE', '2': 9},
     {'1': 'LINK_RESET_LIVE', '2': 10},
+    {'1': 'LINK_NEAR_MATCH', '2': 160},
+    {'1': 'LINK_NEAR_OPEN', '2': 161},
+    {'1': 'LINK_NEAR_FRAME', '2': 162},
+    {'1': 'LINK_NEAR_STOP', '2': 163},
   ],
 };
 
@@ -587,7 +591,9 @@ final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
     'CgpMaW5rQWN0aW9uEhQKEExJTktfVU5TUEVDSUZJRUQQABINCglMSU5LX09QRU4QARISCg5MSU'
     '5LX0RJUkVDVE9SWRACEhAKDExJTktfUkVDRUlWRRADEg0KCUxJTktfVElDSxAEEg0KCUxJTktf'
     'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBxINCglMSU'
-    '5LX0xJVkUQCBISCg5MSU5LX1BPTExfTElWRRAJEhMKD0xJTktfUkVTRVRfTElWRRAK');
+    '5LX0xJVkUQCBISCg5MSU5LX1BPTExfTElWRRAJEhMKD0xJTktfUkVTRVRfTElWRRAKEhQKD0xJ'
+    'TktfTkVBUl9NQVRDSBCgARITCg5MSU5LX05FQVJfT1BFThChARIUCg9MSU5LX05FQVJfRlJBTU'
+    'UQogESEwoOTElOS19ORUFSX1NUT1AQowE=');
 
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
@@ -3436,6 +3442,15 @@ const LinkState$json = {
       '6': '.onagents.local.v3.DeviceProfile',
       '10': 'renamedDevice'
     },
+    {
+      '1': 'nearby_peer',
+      '3': 160,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AccountDevice',
+      '10': 'nearbyPeer'
+    },
+    {'1': 'nearby_verified', '3': 161, '4': 1, '5': 8, '10': 'nearbyVerified'},
   ],
 };
 
@@ -3447,7 +3462,9 @@ final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
     '91dGdvaW5nGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuTGlua0RlbGl2ZXJ5UghvdXRnb2lu'
     'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeRIdCgpsaXZlX3'
     'RvcGljGAggASgJUglsaXZlVG9waWMSRwoOcmVuYW1lZF9kZXZpY2UYCSABKAsyIC5vbmFnZW50'
-    'cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNl');
+    'cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNlEkIKC25lYXJieV9wZWVyGK'
+    'ABIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkFjY291bnREZXZpY2VSCm5lYXJieVBlZXISKAoP'
+    'bmVhcmJ5X3ZlcmlmaWVkGKEBIAEoCFIObmVhcmJ5VmVyaWZpZWQ=');
 
 @$core.Deprecated('Use linkDeliveryDescriptor instead')
 const LinkDelivery$json = {
@@ -3458,6 +3475,7 @@ const LinkDelivery$json = {
     {'1': 'kind', '3': 3, '4': 1, '5': 9, '10': 'kind'},
     {'1': 'sealed', '3': 4, '4': 1, '5': 12, '10': 'sealed'},
     {'1': 'ttl', '3': 5, '4': 1, '5': 13, '10': 'ttl'},
+    {'1': 'nearby', '3': 160, '4': 1, '5': 8, '10': 'nearby'},
   ],
 };
 
@@ -3465,4 +3483,5 @@ const LinkDelivery$json = {
 final $typed_data.Uint8List linkDeliveryDescriptor = $convert.base64Decode(
     'CgxMaW5rRGVsaXZlcnkSHwoLZGVsaXZlcnlfaWQYASABKAlSCmRlbGl2ZXJ5SWQSIAoMdG9fZG'
     'V2aWNlX2lkGAIgASgJUgp0b0RldmljZUlkEhIKBGtpbmQYAyABKAlSBGtpbmQSFgoGc2VhbGVk'
-    'GAQgASgMUgZzZWFsZWQSEAoDdHRsGAUgASgNUgN0dGw=');
+    'GAQgASgMUgZzZWFsZWQSEAoDdHRsGAUgASgNUgN0dGwSFwoGbmVhcmJ5GKABIAEoCFIGbmVhcm'
+    'J5');

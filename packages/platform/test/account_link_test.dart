@@ -10,6 +10,9 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/account_link.dart';
 
 class _Harness extends AccountTransport {
+  @override
+  NearbyMac? nearby;
+
   final frames = <LinkFrame>[];
   final wire = <Uint8List>[];
   final sent = Completer<void>();
@@ -309,6 +312,46 @@ void main() {
       'lease-user',
     );
   });
+
+  test(
+    'foreground restarts discovery, drops the old route and waits for fresh account identity',
+    () async {
+      final calls = <String>[];
+      final lan = NearbyMac((op, [value]) async {
+        calls.add(op);
+        return true;
+      });
+      final port = _Harness()..nearby = lan;
+      addTearDown(port.unbindAccount);
+      port.attach(MockClient((_) async => http.Response('[]', 200)));
+      await port.request(Command(version: 3));
+      await port.directory.future.timeout(wait);
+      lan.browse();
+      lan.peers['synthetic'] = AccountDevice(
+        id: 'mac',
+        name: '合成设备',
+        hostId: 'a' * 64,
+      );
+      lan.choose('synthetic');
+      port.pauseSync();
+      expect(lan.active, isFalse);
+      expect(lan.verified, isFalse);
+      expect(lan.peers, isEmpty);
+      expect(lan.selected, isTrue);
+      port.resumeSync();
+      await port.request(Command(version: 3));
+      expect(lan.active, isTrue);
+      expect(lan.verified, isFalse);
+      expect(calls, ['browse', 'connect', 'stop', 'browse']);
+      expect(
+        await lan.event('frame', {'generation': 1, 'data': Uint8List(10)}),
+        isFalse,
+      );
+      await port.unbindAccount();
+      expect(lan.selected, isFalse);
+      expect(lan.peers, isEmpty);
+    },
+  );
 
   test('a pre-suspension reply cannot reopen account polling', () async {
     final delay = Completer<void>();

@@ -9649,6 +9649,8 @@ class LinkState extends $pb.GeneratedMessage {
     $core.bool? refreshDirectory,
     $core.String? liveTopic,
     DeviceProfile? renamedDevice,
+    AccountDevice? nearbyPeer,
+    $core.bool? nearbyVerified,
   }) {
     final result = create();
     if (lease != null) result.lease = lease;
@@ -9660,6 +9662,8 @@ class LinkState extends $pb.GeneratedMessage {
     if (refreshDirectory != null) result.refreshDirectory = refreshDirectory;
     if (liveTopic != null) result.liveTopic = liveTopic;
     if (renamedDevice != null) result.renamedDevice = renamedDevice;
+    if (nearbyPeer != null) result.nearbyPeer = nearbyPeer;
+    if (nearbyVerified != null) result.nearbyVerified = nearbyVerified;
     return result;
   }
 
@@ -9688,6 +9692,9 @@ class LinkState extends $pb.GeneratedMessage {
     ..aOS(8, _omitFieldNames ? '' : 'liveTopic')
     ..aOM<DeviceProfile>(9, _omitFieldNames ? '' : 'renamedDevice',
         subBuilder: DeviceProfile.create)
+    ..aOM<AccountDevice>(160, _omitFieldNames ? '' : 'nearbyPeer',
+        subBuilder: AccountDevice.create)
+    ..aOB(161, _omitFieldNames ? '' : 'nearbyVerified')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9784,6 +9791,26 @@ class LinkState extends $pb.GeneratedMessage {
   void clearRenamedDevice() => $_clearField(9);
   @$pb.TagNumber(9)
   DeviceProfile ensureRenamedDevice() => $_ensure(8);
+
+  @$pb.TagNumber(160)
+  AccountDevice get nearbyPeer => $_getN(9);
+  @$pb.TagNumber(160)
+  set nearbyPeer(AccountDevice value) => $_setField(160, value);
+  @$pb.TagNumber(160)
+  $core.bool hasNearbyPeer() => $_has(9);
+  @$pb.TagNumber(160)
+  void clearNearbyPeer() => $_clearField(160);
+  @$pb.TagNumber(160)
+  AccountDevice ensureNearbyPeer() => $_ensure(9);
+
+  @$pb.TagNumber(161)
+  $core.bool get nearbyVerified => $_getBF(10);
+  @$pb.TagNumber(161)
+  set nearbyVerified($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(161)
+  $core.bool hasNearbyVerified() => $_has(10);
+  @$pb.TagNumber(161)
+  void clearNearbyVerified() => $_clearField(161);
 }
 
 class LinkDelivery extends $pb.GeneratedMessage {
@@ -9793,6 +9820,7 @@ class LinkDelivery extends $pb.GeneratedMessage {
     $core.String? kind,
     $core.List<$core.int>? sealed,
     $core.int? ttl,
+    $core.bool? nearby,
   }) {
     final result = create();
     if (deliveryId != null) result.deliveryId = deliveryId;
@@ -9800,6 +9828,7 @@ class LinkDelivery extends $pb.GeneratedMessage {
     if (kind != null) result.kind = kind;
     if (sealed != null) result.sealed = sealed;
     if (ttl != null) result.ttl = ttl;
+    if (nearby != null) result.nearby = nearby;
     return result;
   }
 
@@ -9823,6 +9852,7 @@ class LinkDelivery extends $pb.GeneratedMessage {
     ..a<$core.List<$core.int>>(
         4, _omitFieldNames ? '' : 'sealed', $pb.PbFieldType.OY)
     ..aI(5, _omitFieldNames ? '' : 'ttl', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(160, _omitFieldNames ? '' : 'nearby')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9888,6 +9918,15 @@ class LinkDelivery extends $pb.GeneratedMessage {
   $core.bool hasTtl() => $_has(4);
   @$pb.TagNumber(5)
   void clearTtl() => $_clearField(5);
+
+  @$pb.TagNumber(160)
+  $core.bool get nearby => $_getBF(5);
+  @$pb.TagNumber(160)
+  set nearby($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(160)
+  $core.bool hasNearby() => $_has(5);
+  @$pb.TagNumber(160)
+  void clearNearby() => $_clearField(160);
 }
 
 const $core.bool _omitFieldNames =

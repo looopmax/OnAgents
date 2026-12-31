@@ -225,6 +225,13 @@ def main():
             elif action == "interrupt_next_receipt":
                 fx.live.interrupt(phone_only=request.get("phone_only", False))
                 result = True
+            elif action == "disable_live_relay":
+                # Keep the local test directory available but drop all WebSocket
+                # clients, including both desktops, and reject later joins.
+                with fx.live.lock:
+                    fx.live.halted = True
+                fx.live.close()
+                result = True
             elif action == "reconnect_phone":
                 fx.live.reconnect_phone()
                 result = True

@@ -13,6 +13,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'src/live_channel.dart';
 import 'src/auth/supabase.dart' show AuthProject, Json, unixTime;
 
+part 'src/nearby.dart';
+
 typedef _Request = Future<Reply> Function(Command);
 
 /// One sync worker per foreground transport. A new login never inherits the
@@ -20,6 +22,7 @@ typedef _Request = Future<Reply> Function(Command);
 abstract class AccountTransport extends ForegroundTransport
     implements DeviceProfileChangeSource {
   _Worker? _worker;
+  NearbyMac? get nearby => null;
   DeviceProfile? _device;
   final _deviceProfileChanges = StreamController<DeviceProfile>.broadcast(
     sync: true,
@@ -92,6 +95,8 @@ abstract class AccountTransport extends ForegroundTransport
         _deviceProfileChanges.add(device.deepCopy());
       },
     );
+    worker.nearby = nearby;
+    nearby?._wake = worker.wake;
     _worker = worker;
     final device = _device;
     if (!_paused &&
@@ -234,6 +239,7 @@ class _Worker {
     this.onDeviceRenamed,
   );
   final _Request send;
+  NearbyMac? nearby;
   final String owner;
   final AuthProject project;
   String? Function() access;
@@ -280,6 +286,7 @@ class _Worker {
     }
     _device = device.deepCopy();
     if (_client == null) {
+      nearby?._foreground();
       _client = makeClient();
       wake();
     } else if (_heartbeat == 0) {
@@ -288,6 +295,7 @@ class _Worker {
   }
 
   void pause() {
+    nearby?.stop(suspend: true);
     _epoch++;
     _dropLive();
     _timer?.cancel();
@@ -307,6 +315,8 @@ class _Worker {
 
   Future<void> close() async {
     final lease = _identity?.lease;
+    nearby?.stop();
+    nearby = null;
     pause();
     if (lease == null) return;
     try {
@@ -591,6 +601,7 @@ class _Worker {
       rethrow;
     }
     _check(epoch);
+    nearby?._foreground();
     final local = _roster!.localDeviceId;
     final lease = _identity!.lease;
     final token = access()!;
@@ -620,7 +631,7 @@ class _Worker {
       unawaited(current.start());
     }
     final channel = _live;
-    void transmit(LinkState state) {
+    Future<void> transmit(LinkState state) async {
       _check(epoch);
       if (state.refreshDirectory) _directory = 0;
       if (state.localDeviceId != local) throw const FormatException();
@@ -638,15 +649,38 @@ class _Worker {
           _soon = true;
         }
       }
-      if (channel == null || !channel.ready || !channel.matches(access())) {
-        return;
-      }
+      final path = nearby;
+      path?._observe(state);
       for (final item in state.outgoing) {
-        channel.send(item.sealed);
+        if (item.nearby) {
+          if (path != null && path._ready) {
+            await path._native('write', item.sealed);
+            if (path.verified) path.framesSent++;
+            _check(epoch);
+          }
+        } else if (channel != null &&
+            channel.ready &&
+            channel.matches(access())) {
+          channel.send(item.sealed);
+        }
         _activeUntil = unixTime + 15;
       }
     }
 
+    final path = nearby;
+    if (path != null) {
+      await path._step(
+        (action, block) => _blocks(epoch, action, block),
+        () async {
+          await _ipc(
+            epoch,
+            LinkFrame(action: LinkAction.LINK_NEAR_STOP, lease: lease),
+          );
+        },
+        transmit,
+      );
+      _check(epoch);
+    }
     if (channel != null && channel.ready) {
       _backoff = 1;
       for (var i = 0; i < 8 && channel.pending; i++) {
@@ -655,12 +689,12 @@ class _Worker {
           LinkAction.LINK_LIVE,
           channel.take(),
         );
-        transmit(state);
+        await transmit(state);
       }
       if (channel.pending) _soon = true;
     }
     // Poll even while disconnected to apply local cancellation and deadlines.
-    transmit(
+    await transmit(
       await _ipc(
         epoch,
         LinkFrame(action: LinkAction.LINK_POLL_LIVE, lease: lease),
@@ -686,6 +720,7 @@ class _Worker {
       _errors = 0;
     } catch (error) {
       if (_epoch != epoch) return;
+      nearby?._suspend();
       _dropLive();
       _errors = min(_errors + 1, 5);
       // A transport exception and a remote account denial have different

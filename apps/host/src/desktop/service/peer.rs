@@ -11,6 +11,7 @@ impl Host {
         else {
             return Ok(());
         };
+        #[cfg(not(target_os = "macos"))]
         if !self.bridge_sync.connected() {
             return Ok(());
         }
