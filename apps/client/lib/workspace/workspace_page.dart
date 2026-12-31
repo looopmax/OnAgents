@@ -308,6 +308,9 @@ class _WorkspacePageState extends State<WorkspacePage>
             },
             child: Scaffold(
               key: scaffold,
+              // The active dialog handles its own keyboard insets. Resizing the
+              // obscured thread as well can leave less room than the composer.
+              resizeToAvoidBottomInset: ModalRoute.isCurrentOf(context) ?? true,
               drawer: drawer,
               onDrawerChanged: (open) => setState(() => drawerOpen = open),
               body: Stack(

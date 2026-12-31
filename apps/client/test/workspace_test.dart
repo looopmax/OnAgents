@@ -446,6 +446,49 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  testWidgets('协作目标在键盘高度变化时保留表单和底层会话', (t) async {
+    final link = _withSharedGroup(count: 4);
+    t.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    t.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    await _start(t, link, size: const Size(402, 874));
+    final thread = find.byType(ThreadPane);
+    final original = t.getSize(thread);
+    expect(original, const Size(402, 718));
+    await _tap(t, find.byTooltip('提交目标'));
+    final input = find.byKey(const ValueKey('goal-objective'));
+    await t.enterText(input, '核对活动安排并汇总。');
+    for (final inset in [
+      44.0,
+      350.0,
+      680.0,
+      744.0,
+      780.0,
+      820.0,
+      350.0,
+      -8.0,
+      0.0,
+    ]) {
+      t.view.viewInsets = FakeViewPadding(bottom: inset);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 120));
+      expect(t.takeException(), isNull, reason: 'inset $inset');
+      expect(t.getSize(thread), original);
+    }
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(input).controller!.text, '核对活动安排并汇总。');
+    final button = find.byKey(const ValueKey('start-goal'));
+    await t.ensureVisible(button);
+    await t.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await _tap(t, find.byTooltip('关闭').last);
+    // The active conversation must still resize for its own keyboard.
+    await t.tap(_input);
+    t.view.viewInsets = const FakeViewPadding(bottom: 340);
+    await t.pumpAndSettle();
+    expect(t.getSize(thread).height, lessThan(original.height));
+    expect(t.getBottomLeft(_input).dy, lessThanOrEqualTo(874 - 340));
+    await _close(t);
+  });
   testWidgets('闲置窗口跟随同账号选中会话，输入草稿时保持编辑位置', (t) async {
     final link = _ChatLink()
       ..last = 'agent/one'
