@@ -34,9 +34,10 @@
    - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
    - `supabase/migrations/20261229000800_device_activity.sql` 在设备表增加状态与心跳对应时间。原有身份和撤销策略继续生效。见[设备状态的判断规则](devices.md#如何判断远端状态)。
    - `supabase/migrations/20261229000900_task_copy_control.sql` 增加[任务副本核对与清除](#核对和清除云端任务副本)。安装时不清理数据。
+   - `supabase/migrations/20261231001100_archive_recovery.sql` 单独提供[加密档案与设备撤销](release.md#桌面加密备份与设备遗失恢复)。本次只在隔离库验证。常规发布脚本只处理至 `0009`，启用档案前还需核对 `0011` 和协调器版本。它不依赖候选 `0010`。
    - 新建项目按顺序执行迁移。已有 OnAgents 云项目的早期历史包含拆分版本，先对照[结构核对和发布流程](../apps/coordinator/README.md#云端部署)，避免重写迁移记录。
    - 2026-12-30 已部署至 `0009`。生产库共 12 条记录，含早期拆分迁移。协调器 v4 的源码指纹前 12 位为 `fa28af94df06`，详见[服务端验收](release.md#账号与服务)。
-3. 共 14 张表开启 RLS。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
+3. `0009` 的 14 张业务表开启 RLS。`0011` 另有 3 张独立的私有表，分别记录档案访问、退役身份和注册来源。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
    - `profiles`：公开用户资料（`id` 引用 `auth.users` 并级联删除），通过触发器随新用户注册自动建行，解决 `auth.users` 不能通过 PostgREST 查询的问题。
    - `devices`：设备目录（`id` uuid 主键、`cert_sha256`、`endpoints`、`space_id`、`last_seen_at`、`revoked_at`），`unique(user_id, cert_sha256)` 支撑心跳幂等 upsert。
    - `agents`：Agent 归属表，通过 `device_id uuid` 外键直接关联 `public.devices(id)`，`on delete cascade`（删除设备自动清理名下 Agent），`unique(device_id, agent_key)` 支撑 upsert；RLS 同时校验该 `device_id` 属于当前账号。

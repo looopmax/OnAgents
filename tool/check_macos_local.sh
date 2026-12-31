@@ -17,5 +17,12 @@ cargo test --locked --target "$target" -p onagents-host -p onagents-network \
 cargo build --locked --target "$target" -p onagents-host
 out=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 python3 -m unittest discover -s tool -p test_macos_build.py
-(cd tests/integration && flutter pub get --enforce-lockfile && \
-  python3 check_task_tools.py "$out/$target/debug/onagents-host")
+(
+  cd tests/integration
+  flutter pub get --enforce-lockfile
+  export OA_TEST_HOST="$out/$target/debug/onagents-host"
+  python3 check_task_tools.py "$OA_TEST_HOST"
+  dart --packages=.dart_tool/package_config.json account_smoke.dart --scoped-tools "$OA_TEST_HOST"
+  dart --packages=.dart_tool/package_config.json account_smoke.dart --attachments "$OA_TEST_HOST"
+  flutter test --no-pub --reporter expanded attachments_ui_test.dart
+)
