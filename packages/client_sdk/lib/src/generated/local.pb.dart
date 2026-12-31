@@ -8148,6 +8148,7 @@ class GoalStep extends $pb.GeneratedMessage {
     $core.int? pendingSeq,
     $core.int? attempts,
     $core.Iterable<GoalDispatch>? dispatches,
+    GoalStepContract? contract,
   }) {
     final result = create();
     if (memberId != null) result.memberId = memberId;
@@ -8159,6 +8160,7 @@ class GoalStep extends $pb.GeneratedMessage {
     if (pendingSeq != null) result.pendingSeq = pendingSeq;
     if (attempts != null) result.attempts = attempts;
     if (dispatches != null) result.dispatches.addAll(dispatches);
+    if (contract != null) result.contract = contract;
     return result;
   }
 
@@ -8187,6 +8189,8 @@ class GoalStep extends $pb.GeneratedMessage {
     ..aI(8, _omitFieldNames ? '' : 'attempts', fieldType: $pb.PbFieldType.OU3)
     ..pPM<GoalDispatch>(9, _omitFieldNames ? '' : 'dispatches',
         subBuilder: GoalDispatch.create)
+    ..aOM<GoalStepContract>(10, _omitFieldNames ? '' : 'contract',
+        subBuilder: GoalStepContract.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8275,6 +8279,85 @@ class GoalStep extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(9)
   $pb.PbList<GoalDispatch> get dispatches => $_getList(8);
+
+  @$pb.TagNumber(10)
+  GoalStepContract get contract => $_getN(9);
+  @$pb.TagNumber(10)
+  set contract(GoalStepContract value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasContract() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearContract() => $_clearField(10);
+  @$pb.TagNumber(10)
+  GoalStepContract ensureContract() => $_ensure(9);
+}
+
+/// A step may narrow the existing group authorization, never grant another source.
+class GoalStepContract extends $pb.GeneratedMessage {
+  factory GoalStepContract({
+    $core.bool? dependenciesOnly,
+    $core.String? completion,
+  }) {
+    final result = create();
+    if (dependenciesOnly != null) result.dependenciesOnly = dependenciesOnly;
+    if (completion != null) result.completion = completion;
+    return result;
+  }
+
+  GoalStepContract._();
+
+  factory GoalStepContract.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GoalStepContract.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GoalStepContract',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'dependenciesOnly')
+    ..aOS(2, _omitFieldNames ? '' : 'completion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalStepContract clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GoalStepContract copyWith(void Function(GoalStepContract) updates) =>
+      super.copyWith((message) => updates(message as GoalStepContract))
+          as GoalStepContract;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GoalStepContract create() => GoalStepContract._();
+  @$core.override
+  GoalStepContract createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GoalStepContract getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GoalStepContract>(create);
+  static GoalStepContract? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get dependenciesOnly => $_getBF(0);
+  @$pb.TagNumber(1)
+  set dependenciesOnly($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDependenciesOnly() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDependenciesOnly() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get completion => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set completion($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCompletion() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCompletion() => $_clearField(2);
 }
 
 class GoalDispatch extends $pb.GeneratedMessage {
@@ -8517,6 +8600,7 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     $core.int? step,
     $core.String? target,
     $core.String? assignment,
+    GoalStepContract? contract,
   }) {
     final result = create();
     if (generation != null) result.generation = generation;
@@ -8525,6 +8609,7 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     if (step != null) result.step = step;
     if (target != null) result.target = target;
     if (assignment != null) result.assignment = assignment;
+    if (contract != null) result.contract = contract;
     return result;
   }
 
@@ -8548,6 +8633,8 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     ..aI(4, _omitFieldNames ? '' : 'step', fieldType: $pb.PbFieldType.OU3)
     ..aOS(5, _omitFieldNames ? '' : 'target')
     ..aOS(6, _omitFieldNames ? '' : 'assignment')
+    ..aOM<GoalStepContract>(7, _omitFieldNames ? '' : 'contract',
+        subBuilder: GoalStepContract.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8622,6 +8709,17 @@ class GoalAdjustment extends $pb.GeneratedMessage {
   $core.bool hasAssignment() => $_has(5);
   @$pb.TagNumber(6)
   void clearAssignment() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  GoalStepContract get contract => $_getN(6);
+  @$pb.TagNumber(7)
+  set contract(GoalStepContract value) => $_setField(7, value);
+  @$pb.TagNumber(7)
+  $core.bool hasContract() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearContract() => $_clearField(7);
+  @$pb.TagNumber(7)
+  GoalStepContract ensureContract() => $_ensure(6);
 }
 
 class GoalEdition extends $pb.GeneratedMessage {

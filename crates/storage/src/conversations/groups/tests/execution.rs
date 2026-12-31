@@ -118,6 +118,106 @@ fn a_dependency_waits_and_uses_the_delivered_result() {
 }
 
 #[test]
+fn each_step_keeps_its_contract_through_delivery_restart_and_confirmed_replanning() {
+    let (mut a, mut b, mut c) = (Device::new("A"), Device::new("B"), Device::new("C"));
+    a.create(&["writer", "remote/agent-B", "remote/agent-C"], 0)
+        .unwrap();
+    a.say("PRE_GOAL_MARKER", "").unwrap();
+    a.apply(goal_cmd()).unwrap();
+    let initial = a.view().goal.unwrap();
+    assert!(initial.steps.iter().all(|s| s
+        .contract
+        .as_ref()
+        .is_some_and(onagents_scheduler::goals::valid_contract)));
+    a.db.conn
+        .execute(
+            "INSERT INTO goal_material(owner,thread,goal_id,body) VALUES(?,?,?,?)",
+            params![OWNER, THREAD, initial.id, "APPROVED_MARKER"],
+        )
+        .unwrap();
+    let planner = run(&mut a).unwrap();
+    assert!(planner.history.iter().any(|m| m.text == "APPROVED_MARKER"));
+    a.db.finish(&planner, Ok("1 | 0 | 列事实 | 前置产物 | 列出两个例子\n2 | 1 | 写摘要 | 群内上下文 | 一句话写明结论".into())).unwrap();
+    run(&mut a);
+    next(&mut a, &mut b, &mut c);
+    let home = a.view().goal.unwrap();
+    let guest = b.view().goal.unwrap();
+    assert_eq!(home.steps[1].contract, guest.steps[1].contract);
+    assert_eq!(guest.steps[1].member_id, "writer");
+    assert_eq!(guest.steps[1].assignment, "列事实");
+    let first = b.db.claim_incoming(OWNER).unwrap().unwrap();
+    assert!(first.text.contains("本步完成条件：列出两个例子"));
+    assert!(!first.history.iter().any(|m| m.text.contains("_MARKER")));
+    b.db.finish_incoming(&first, Some("两项事实")).unwrap();
+    deliver(&mut b, &mut a);
+    run(&mut a);
+    next(&mut a, &mut b, &mut c);
+    let second = c.db.claim_incoming(OWNER).unwrap().unwrap();
+    for expected in ["PRE_GOAL_MARKER", "APPROVED_MARKER", "两项事实"] {
+        assert!(
+            second.history.iter().any(|m| m.text == expected),
+            "{expected}"
+        );
+    }
+    a.apply(adjust(&a.view().goal.unwrap(), false)).unwrap();
+    let paused = a.view().goal.unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("plan.sqlite");
+    a.db.conn
+        .execute("VACUUM INTO ?1", [file.to_str().unwrap()])
+        .unwrap();
+    a.db = ConversationStore::open(&file).unwrap();
+    assert_eq!(a.view().goal.as_ref(), Some(&paused));
+
+    let mut edit = adjust(&paused, true);
+    let change = edit.adjustment.as_mut().unwrap();
+    change.step = 3;
+    change.target = "writer".into();
+    change.assignment = "给出摘要和日期".into();
+    change.contract = Some(GoalStepContract {
+        dependencies_only: true,
+        completion: "含日期和结果各一项".into(),
+    });
+    change.confirm_cost = false;
+    assert!(a.apply(edit.clone()).is_err());
+    assert!(run(&mut a).is_none());
+    assert_eq!(a.view().goal.as_ref(), Some(&paused));
+    edit.adjustment.as_mut().unwrap().confirm_cost = true;
+    let mut invalid = edit.clone();
+    invalid
+        .adjustment
+        .as_mut()
+        .unwrap()
+        .contract
+        .as_mut()
+        .unwrap()
+        .completion = "字".repeat(97);
+    assert!(a.apply(invalid).is_err());
+    assert_eq!(a.view().goal.as_ref(), Some(&paused));
+    a.apply(edit.clone()).unwrap();
+    assert!(a.apply(edit).is_err());
+    let changed = run(&mut a).unwrap();
+    assert!(changed.text.contains("本步完成条件：含日期和结果各一项"));
+    assert!(changed.history.iter().any(|m| m.text == "两项事实"));
+    assert!(changed.history.iter().all(|m| !m.text.contains("_MARKER")));
+    a.db.finish(&changed, Ok("12 月 31 日交付两项事实".into()))
+        .unwrap();
+    let last = run(&mut a).unwrap();
+    assert!(last.history.iter().any(|m| m.text.contains("12 月 31 日")));
+    a.db.finish(&last, Ok("汇总完成".into())).unwrap();
+    run(&mut a);
+    next(&mut a, &mut b, &mut c);
+    let final_goal = b.view().goal.unwrap();
+    assert_eq!(final_goal.state(), GoalState::GoalSucceeded);
+    assert_eq!(final_goal.steps[1].attempts, 1);
+    assert_eq!(final_goal.steps[2].attempts, 2);
+    assert_eq!(
+        final_goal.steps[2].contract.as_ref().unwrap().completion,
+        "含日期和结果各一项"
+    );
+}
+
+#[test]
 fn pausing_cancels_the_other_host_and_reassigns_only_the_unfinished_step() {
     let (mut a, mut b, mut c) = arranged("1 | 0 | 搜集\n2 | 0 | 设计");
     let early = a.view().goal.unwrap();

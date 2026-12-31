@@ -875,6 +875,12 @@ message GoalStep {
   uint32 pending_seq = 7; // In-flight slot on the ordering Host, never a remote command ID.
   uint32 attempts = 8;
   repeated GoalDispatch dispatches = 9; // Ordered reservations, never a provider billing record.
+  GoalStepContract contract = 10; // Absent on historical plans.
+}
+// A step may narrow the existing group authorization, never grant another source.
+message GoalStepContract {
+  bool dependencies_only = 1; // Omit pre-goal group chat and approved goal material.
+  string completion = 2; // Observable deliverable requested of this step.
 }
 enum DispatchState {
   DISPATCH_WAITING = 0;
@@ -906,6 +912,7 @@ message GoalAdjustment {
   uint32 step = 4; // One-based step to replace, or zero to keep the plan.
   string target = 5; // Optional existing contributor.
   string assignment = 6; // Optional replacement for this contribution only.
+  GoalStepContract contract = 7; // Optional replacement reviewed with this step.
 }
 message GoalEdition {
   uint32 result_seq = 1; // Stable home sequence, never interpreted as a guest's local sequence.

@@ -9,6 +9,7 @@ import 'goal_adjustment.dart';
 import 'goal_dispatches.dart';
 import 'goal_result.dart';
 import 'goal_review.dart';
+import 'goal_step_inputs.dart';
 import 'group_activity.dart';
 
 Future<bool> editGoal(BuildContext context, WorkspaceController state) async =>
@@ -528,10 +529,20 @@ class GoalProgress extends StatelessWidget {
                 if (step.assignment.isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Text(
-                    step.assignment,
+                    '目标：${step.assignment}',
                     style: type(13, color: body, height: 1.45),
                   ),
                 ],
+                Text(
+                  '输入范围：${goalInputLabel(goal, index)}',
+                  style: type(12, color: subtle),
+                ),
+                Text(
+                  step.hasContract()
+                      ? '完成条件：${step.contract.completion}'
+                      : '完成条件：旧计划未记录',
+                  style: type(12, color: subtle),
+                ),
                 if (step.dispatches.isNotEmpty) GoalDispatches(state, step),
               ],
             ),

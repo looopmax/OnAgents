@@ -167,6 +167,7 @@ Future<void> main(List<String> args) async {
             : null;
       });
       await exerciseGoalReview(a, b, atB, control);
+      await exerciseGoalReplan(a, b, control);
       return;
     }
     await Future.wait([save(a, '同名编辑'), save(b, '同名编辑'), save(c, '其他用户')]);

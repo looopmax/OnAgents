@@ -3,6 +3,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'goal_step_inputs.dart';
 
 Future<bool> adjustGoalDialog(
   BuildContext context,
@@ -31,6 +32,8 @@ class _Adjust extends StatefulWidget {
 
 class _AdjustState extends State<_Adjust> {
   final instruction = TextEditingController();
+  final completion = TextEditingController();
+  bool dependenciesOnly = false;
   int slot = 0;
   String target = '';
   bool confirmed = false;
@@ -40,6 +43,7 @@ class _AdjustState extends State<_Adjust> {
   @override
   void dispose() {
     instruction.dispose();
+    completion.dispose();
     super.dispose();
   }
 
@@ -60,6 +64,12 @@ class _AdjustState extends State<_Adjust> {
         step: slot,
         target: target,
         assignment: instruction.text.trim(),
+        contract: slot != 0 && widget.goal.steps[slot - 1].hasContract()
+            ? GoalStepContract(
+                dependenciesOnly: dependenciesOnly,
+                completion: completion.text.trim(),
+              )
+            : null,
       ),
     );
     if (!mounted) return;
@@ -71,6 +81,69 @@ class _AdjustState extends State<_Adjust> {
         error = state.error.isEmpty ? '进度已变化，请重新核对分工。' : state.error;
       });
     }
+  }
+
+  Widget preview() {
+    final goal = widget.goal;
+    final index = slot - 1;
+    final before = goal.steps[index];
+    final edits = <String>[];
+    void difference(String label, String oldValue, String newValue) {
+      edits.add('$label：$oldValue → $newValue');
+    }
+
+    if (before.memberId != target) {
+      String member(String id, String name) =>
+          '$name · ${widget.state.memberDeviceLabel(id)} ($id)';
+      difference(
+        '负责人',
+        member(before.memberId, before.name),
+        member(target, widget.state.findAgent(target)?.member.name ?? target),
+      );
+    }
+    if (before.assignment != instruction.text.trim()) {
+      difference('目标', before.assignment, instruction.text.trim());
+    }
+    if (before.hasContract()) {
+      if (before.contract.dependenciesOnly != dependenciesOnly) {
+        difference(
+          '输入范围',
+          goalInputLabel(goal, index),
+          goalInputLabel(goal, index, dependenciesOnly: dependenciesOnly),
+        );
+      }
+      if (before.contract.completion != completion.text.trim()) {
+        difference('完成条件', before.contract.completion, completion.text.trim());
+      }
+    }
+    final affected = <int>{if (edits.isNotEmpty) index};
+    final rows = <Widget>[
+      Text('计划变更预览', style: type(14, weight: FontWeight.w600)),
+    ];
+    for (var i = 0; i < goal.steps.length; i++) {
+      final step = goal.steps[i];
+      final String impact;
+      if (i == index && edits.isNotEmpty) {
+        impact = edits.join('\n');
+      } else if (step.resultSeq != 0) {
+        impact = '保留已交付成果';
+      } else if (goalDependencies(goal, i).any(affected.contains)) {
+        affected.add(i);
+        impact = '使用调整后的前置产物再执行';
+      } else {
+        impact = '按原分工继续';
+      }
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            '第 ${i + 1} 步 · ${step.name}\n$impact',
+            style: type(13, color: body),
+          ),
+        ),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
   }
 
   @override
@@ -112,6 +185,9 @@ class _AdjustState extends State<_Adjust> {
                   (slot == 0 ||
                       (instruction.text.trim().isNotEmpty &&
                           instruction.text.trim().runes.length <= 160 &&
+                          (!goal.steps[slot - 1].hasContract() ||
+                              (completion.text.trim().isNotEmpty &&
+                                  completion.text.trim().runes.length <= 96)) &&
                           state.canAddressMember(target)))));
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,6 +230,12 @@ class _AdjustState extends State<_Adjust> {
                         instruction.text = slot == 0
                             ? ''
                             : goal.steps[slot - 1].assignment;
+                        completion.text = slot == 0
+                            ? ''
+                            : goal.steps[slot - 1].contract.completion;
+                        dependenciesOnly =
+                            slot != 0 &&
+                            goal.steps[slot - 1].contract.dependenciesOnly;
                         confirmed = false;
                       }),
               ),
@@ -194,12 +276,40 @@ class _AdjustState extends State<_Adjust> {
                 onChanged: (_) => setState(() => confirmed = false),
                 decoration: const InputDecoration(labelText: '本步任务'),
               ),
+              if (goal.steps[slot - 1].hasContract()) ...[
+                DropdownButtonFormField<bool>(
+                  key: ValueKey('goal-inputs-$slot'),
+                  initialValue: dependenciesOnly,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '输入范围'),
+                  items: const [
+                    DropdownMenuItem(value: true, child: Text('仅目标与前置产物')),
+                    DropdownMenuItem(value: false, child: Text('含可用群聊与已批准资料')),
+                  ],
+                  onChanged: sending
+                      ? null
+                      : (value) => setState(() {
+                          dependenciesOnly = value == true;
+                          confirmed = false;
+                        }),
+                ),
+                TextField(
+                  key: const ValueKey('goal-change-completion'),
+                  controller: completion,
+                  maxLength: 96,
+                  enabled: !sending,
+                  onChanged: (_) => setState(() => confirmed = false),
+                  decoration: const InputDecoration(labelText: '本步完成条件'),
+                ),
+              ],
+              const SizedBox(height: 12),
+              preview(),
             ],
             CheckboxListTile(
               key: const ValueKey('goal-confirm-cost'),
               contentPadding: EdgeInsets.zero,
               title: Text(
-                '我确认继续执行可能产生额外费用',
+                slot == 0 ? '我确认继续执行可能产生额外费用' : '我已核对变更和后续影响，并确认继续执行可能产生额外费用',
                 style: type(14, weight: FontWeight.w600),
               ),
               subtitle: Text(

@@ -103,7 +103,10 @@ class InferenceFixture:
                         "actions": ["使用这个偏好"],
                     }, ensure_ascii=False)
                 elif any("你负责群内分工。" in text for text in texts):
-                    answer = "1 | 核对群里的关键事实并解释依据"
+                    if any("根据会议纪要准备一份可核对的简短说明" in text for text in texts):
+                        answer = "1 | 0 | 核对群里的关键事实并解释依据 | 群内上下文 | 列出事实及其依据"
+                    else:
+                        answer = "1 | 核对群里的关键事实并解释依据"
                 if any("核算蓝区座位" in text for text in texts):
                     prompts = texts[-1].count("本轮工具请求：")
                     answer = [

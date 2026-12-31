@@ -135,6 +135,9 @@ pub(super) fn replica(
             !group.agent_ids.contains(&s.member_id)
                 || !valid_name(&s.name)
                 || GoalRole::try_from(s.role).is_err()
+                || s.contract
+                    .as_ref()
+                    .is_some_and(|c| !plan::valid_contract(c))
                 || !valid_text(&s.assignment, 180)
         })
     {

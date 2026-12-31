@@ -49,7 +49,13 @@ pub(in crate::conversations) fn adjust(
             if step.role() != GoalRole::GoalContribute
                 || step.result_seq != 0
                 || step.pending_seq != 0
-                || (change.assignment.is_empty() && change.target.is_empty())
+                || (change.assignment.is_empty()
+                    && change.target.is_empty()
+                    && change.contract.is_none())
+                || change
+                    .contract
+                    .as_ref()
+                    .is_some_and(|c| !plan::valid_contract(c))
                 || goal
                     .consultation
                     .as_ref()
@@ -58,7 +64,8 @@ pub(in crate::conversations) fn adjust(
             {
                 return Err(MOVED.into());
             }
-            let previous = step.name.clone();
+            let previous_member = step.member_id.clone();
+            let previous_name = step.name.clone();
             if !change.target.is_empty() {
                 if !group.agent_ids.contains(&change.target) {
                     return Err(MOVED.into());
@@ -82,11 +89,28 @@ pub(in crate::conversations) fn adjust(
             if !assignment.is_empty() {
                 step.assignment = assignment.to_owned();
             }
-            note = format!(
-                "调整第 {} 步 · {} → {}\n{}",
-                change.step, previous, step.name, step.assignment
-            );
-        } else if !change.target.is_empty() || !change.assignment.is_empty() {
+            if let Some(contract) = &change.contract {
+                step.contract = Some(contract.clone());
+            }
+            note = format!("调整第 {} 步 · {}", change.step, step.assignment);
+            if previous_member != step.member_id {
+                note.push_str(&format!("\n重新分派：{} → {}", previous_name, step.name));
+            }
+            if let Some(contract) = &step.contract {
+                let inputs = if contract.dependencies_only {
+                    "仅目标与前置产物"
+                } else {
+                    "含可用群聊与已批准资料"
+                };
+                note.push_str(&format!(
+                    "\n输入范围：{inputs}\n完成条件：{}",
+                    contract.completion
+                ));
+            }
+        } else if !change.target.is_empty()
+            || !change.assignment.is_empty()
+            || change.contract.is_some()
+        {
             return Err(INVALID.into());
         }
         goal.set_state(GoalState::GoalActive);
@@ -103,6 +127,7 @@ pub(in crate::conversations) fn adjust(
             || change.step != 0
             || !change.target.is_empty()
             || !change.assignment.is_empty()
+            || change.contract.is_some()
         {
             return Err(if goal.resumes >= 3 { LIMIT } else { MOVED }.into());
         }

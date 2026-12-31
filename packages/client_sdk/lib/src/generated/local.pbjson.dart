@@ -3043,6 +3043,14 @@ const GoalStep$json = {
       '6': '.onagents.local.v3.GoalDispatch',
       '10': 'dispatches'
     },
+    {
+      '1': 'contract',
+      '3': 10,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GoalStepContract',
+      '10': 'contract'
+    },
   ],
 };
 
@@ -3053,7 +3061,29 @@ final $typed_data.Uint8List goalStepDescriptor = $convert.base64Decode(
     'CmFzc2lnbm1lbnQYBCABKAlSCmFzc2lnbm1lbnQSHQoKcmVzdWx0X3NlcRgFIAEoDVIJcmVzdW'
     'x0U2VxEhoKCHJlcXVpcmVzGAYgAygNUghyZXF1aXJlcxIfCgtwZW5kaW5nX3NlcRgHIAEoDVIK'
     'cGVuZGluZ1NlcRIaCghhdHRlbXB0cxgIIAEoDVIIYXR0ZW1wdHMSPwoKZGlzcGF0Y2hlcxgJIA'
-    'MoCzIfLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxEaXNwYXRjaFIKZGlzcGF0Y2hlcw==');
+    'MoCzIfLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxEaXNwYXRjaFIKZGlzcGF0Y2hlcxI/Cghjb250'
+    'cmFjdBgKIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkdvYWxTdGVwQ29udHJhY3RSCGNvbnRyYW'
+    'N0');
+
+@$core.Deprecated('Use goalStepContractDescriptor instead')
+const GoalStepContract$json = {
+  '1': 'GoalStepContract',
+  '2': [
+    {
+      '1': 'dependencies_only',
+      '3': 1,
+      '4': 1,
+      '5': 8,
+      '10': 'dependenciesOnly'
+    },
+    {'1': 'completion', '3': 2, '4': 1, '5': 9, '10': 'completion'},
+  ],
+};
+
+/// Descriptor for `GoalStepContract`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List goalStepContractDescriptor = $convert.base64Decode(
+    'ChBHb2FsU3RlcENvbnRyYWN0EisKEWRlcGVuZGVuY2llc19vbmx5GAEgASgIUhBkZXBlbmRlbm'
+    'NpZXNPbmx5Eh4KCmNvbXBsZXRpb24YAiABKAlSCmNvbXBsZXRpb24=');
 
 @$core.Deprecated('Use goalDispatchDescriptor instead')
 const GoalDispatch$json = {
@@ -3112,6 +3142,14 @@ const GoalAdjustment$json = {
     {'1': 'step', '3': 4, '4': 1, '5': 13, '10': 'step'},
     {'1': 'target', '3': 5, '4': 1, '5': 9, '10': 'target'},
     {'1': 'assignment', '3': 6, '4': 1, '5': 9, '10': 'assignment'},
+    {
+      '1': 'contract',
+      '3': 7,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GoalStepContract',
+      '10': 'contract'
+    },
   ],
 };
 
@@ -3120,7 +3158,8 @@ final $typed_data.Uint8List goalAdjustmentDescriptor = $convert.base64Decode(
     'Cg5Hb2FsQWRqdXN0bWVudBIeCgpnZW5lcmF0aW9uGAEgASgNUgpnZW5lcmF0aW9uEhYKBnJlc3'
     'VtZRgCIAEoCFIGcmVzdW1lEiEKDGNvbmZpcm1fY29zdBgDIAEoCFILY29uZmlybUNvc3QSEgoE'
     'c3RlcBgEIAEoDVIEc3RlcBIWCgZ0YXJnZXQYBSABKAlSBnRhcmdldBIeCgphc3NpZ25tZW50GA'
-    'YgASgJUgphc3NpZ25tZW50');
+    'YgASgJUgphc3NpZ25tZW50Ej8KCGNvbnRyYWN0GAcgASgLMiMub25hZ2VudHMubG9jYWwudjMu'
+    'R29hbFN0ZXBDb250cmFjdFIIY29udHJhY3Q=');
 
 @$core.Deprecated('Use goalEditionDescriptor instead')
 const GoalEdition$json = {
