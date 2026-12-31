@@ -12,8 +12,14 @@ import 'inference_usage.dart';
 import 'rows.dart';
 
 class ModelOverview extends StatefulWidget {
-  const ModelOverview({super.key, required this.state, required this.agentRow});
+  const ModelOverview({
+    super.key,
+    required this.state,
+    required this.agentRow,
+    required this.draft,
+  });
   final WorkspaceController state;
+  final ModelEditorDraft draft;
   final Widget Function(ChatAgent) agentRow;
   @override
   State<ModelOverview> createState() => _ModelOverviewState();
@@ -54,7 +60,8 @@ class _ModelOverviewState extends State<ModelOverview> {
   Future<void> _api({bool makeDefault = false}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ModelSettingsPage(makeDefault: makeDefault),
+        builder: (_) =>
+            ModelSettingsPage(makeDefault: makeDefault, draft: widget.draft),
       ),
     );
     if (mounted) await _load();
@@ -90,7 +97,10 @@ class _ModelOverviewState extends State<ModelOverview> {
     final error = await saveModelProviderSettings(next);
     if (mounted) {
       setState(() {
-        if (error == null) provider = next;
+        if (error == null) {
+          provider = next;
+          widget.draft.clear();
+        }
         saving = false;
         message = error == null ? null : '未能保存模型选择，请检查接口和本机服务。';
       });

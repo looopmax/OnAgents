@@ -2678,6 +2678,46 @@ void main() {
     await _close(t);
   });
 
+  for (final size in const [Size(360, 740), Size(1320, 860)]) {
+    testWidgets('settings show local data on demand at $size', (t) async {
+      await _start(t, _ChatLink(), size: size);
+      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '数据目录');
+      await t.pumpAndSettle();
+      await _tap(t, find.text('设备存储').first);
+      expect(find.text('关于 OnAgents'), findsOneWidget);
+      expect(find.text('model-provider.json'), findsNothing);
+      await _tap(t, find.text('关于 OnAgents'));
+      expect(find.text('本机数据目录'), findsOneWidget);
+      expect(find.byType(SelectableText), findsOneWidget);
+      for (final name in [
+        'model-provider.json',
+        'supabase-account.json',
+        'workspace.sqlite3',
+        'hosts.sqlite3',
+        'conversations.sqlite3',
+      ]) {
+        expect(find.text(name), findsOneWidget);
+      }
+      await _tap(t, find.text('关闭'));
+      if (size.width < 760) {
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+      await _tap(t, find.byKey(const ValueKey('settings-back')));
+      expect(find.byType(SettingsPage), findsNothing);
+      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+      await _tap(t, _settings);
+      expect(
+        find.text('关于 OnAgents'),
+        size.width < 760 ? findsNothing : findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+  }
+
   for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
     testWidgets('settings, model editor, and sign out at $size', (t) async {
       final old = IOOverrides.current;

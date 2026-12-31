@@ -49,6 +49,7 @@ class _WorkspacePageState extends State<WorkspacePage>
   bool showEditor = false;
   bool showMembers = false;
   bool drawerOpen = false;
+  SettingsSection? _lastSettingsSection;
   final _observedGroupTails = <String, int>{};
   bool _notificationBaselineReady = false;
   SystemNotifications get _notifications => SystemNotifications.instance;
@@ -196,12 +197,17 @@ class _WorkspacePageState extends State<WorkspacePage>
   void settings([SettingsSection? section]) {
     closeMenu();
     unawaited(state.flushDraft());
+    final restoreSection =
+        !state.session.embedded &&
+        MediaQuery.sizeOf(context).width >= SettingsPage.splitWidth;
+    final initial = section ?? (restoreSection ? _lastSettingsSection : null);
     Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => SettingsPage(
           state: state,
-          initial: section,
+          initial: initial,
+          onSectionChanged: (value) => _lastSettingsSection = value,
           onSignOut: widget.onSignOut,
           devices: _openDevices,
           manageAgent: (agent) => agentPanel(agent),

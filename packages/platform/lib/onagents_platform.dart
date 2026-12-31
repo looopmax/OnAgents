@@ -1,6 +1,7 @@
 export 'src/auth/github_auth.dart' show GitHubAuth;
 export 'src/auth/supabase.dart' show AuthProblem, GitHubAccount;
 export 'src/foreground.dart';
+export 'src/host_data.dart' show resolveHostDataDir;
 export 'src/model_settings.dart';
 export 'src/remote_sessions.dart';
 export 'src/files.dart';

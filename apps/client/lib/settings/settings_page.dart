@@ -8,12 +8,14 @@ import '../collaboration/agents.dart';
 import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
+import 'about_pane.dart';
 import 'acp_details.dart';
 import 'archive.dart';
 import 'device_naming.dart';
 import 'host_inspection.dart';
 import 'harness_manager.dart';
 import 'model_overview.dart';
+import 'model_settings_page.dart';
 import 'notification_settings.dart';
 import 'rows.dart';
 import 'settings_scroll.dart';
@@ -50,7 +52,7 @@ enum SettingsSection {
     '模型与推理',
     LucideIcons.cpu,
     '为这台设备上的智能体选择默认模型',
-    '模型接口 API OpenAI 本地模型 GGUF 下载 密钥',
+    '模型接口 API OpenAI DeepSeek Moonshot Ollama 本地模型 GGUF 下载 密钥',
   ),
   agents(
     '设备与智能体',
@@ -78,7 +80,7 @@ enum SettingsSection {
     '设备存储',
     LucideIcons.folder,
     '查看本机资料和存储情况',
-    '磁盘 保存 历史 诊断 故障 导出',
+    '磁盘 保存 历史 诊断 故障 导出 关于 OnAgents 版本 数据目录 配置文件',
   );
 
   const SettingsSection(
@@ -101,9 +103,12 @@ class SettingsPage extends StatefulWidget {
     required this.manageAgent,
     required this.manageGroup,
     this.initial,
+    this.onSectionChanged,
   });
+  static const splitWidth = 760.0;
   final WorkspaceController state;
   final SettingsSection? initial;
+  final ValueChanged<SettingsSection>? onSectionChanged;
   final Future<void> Function() onSignOut;
   final ValueChanged<BuildContext> devices;
   final ValueChanged<ChatAgent> manageAgent;
@@ -116,6 +121,16 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   WorkspaceController get state => widget.state;
   final search = TextEditingController();
+  var modelDraft = ModelEditorDraft();
+
+  @override
+  void didUpdateWidget(SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.account.id != state.account.id) {
+      modelDraft = ModelEditorDraft();
+    }
+  }
+
   late SettingsSection section = widget.initial ?? SettingsSection.account;
   late bool showDetail = widget.initial != null;
   String query = '';
@@ -127,6 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _open(SettingsSection page) {
+    widget.onSectionChanged?.call(page);
     setState(() {
       section = page;
       showDetail = true;
@@ -138,7 +154,7 @@ class _SettingsPageState extends State<SettingsPage> {
     listenable: state,
     builder: (context, _) => LayoutBuilder(
       builder: (context, limits) {
-        final compact = limits.maxWidth < 760;
+        final compact = limits.maxWidth < SettingsPage.splitWidth;
         return PopScope(
           canPop: !compact || !showDetail,
           onPopInvokedWithResult: (didPop, _) {
@@ -844,7 +860,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
         ];
       case SettingsSection.models:
-        return [ModelOverview(state: state, agentRow: _agent)];
+        return [
+          ModelOverview(state: state, agentRow: _agent, draft: modelDraft),
+        ];
       case SettingsSection.agents:
         Widget remoteAgents(AccountDevice peer) {
           // Only a live account route can be managed. A direct pairing
@@ -1050,6 +1068,7 @@ class _SettingsPageState extends State<SettingsPage> {
               '查看安装状态和模型大小',
               action: () => _open(SettingsSection.models),
             ),
+            AboutRow(embedded: session.embedded),
           ]),
           SettingsBlock('故障排查', [
             SettingsRow(

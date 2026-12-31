@@ -31,7 +31,8 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 在仓库根目录运行 `python3 tool/check_macos_launch.py` 验证独立沙箱中的调试包。脚本保留原签名权限，在临时应用标识下检查系统共享名、单窗口、界面暂停和重开、一次性文件批准、接收方变化与未授权路径拒绝。运行 `python3 tool/check_macos_launch.py --release` 复测临时签名的 Release 包。运行 `python3 tool/check_macos_launch.py --auth` 用 Debug 构建验证登录探针让原窗口回到前台。探针使用模拟身份，不会登录真实账号。系统文件选择器授权与分发签名另行验证。
 
 - 桌面客户端通过 Unix socket 连接本地 Harness（`LocalSession` 在本机 socket 缺失时也会自动拉起相邻 `onagents-host`，Host 带单例文件锁可重复接回同一进程）。关掉客户端窗口不影响本机 Host 后台运行。
-- 在「设置 → 模型与推理」添加兼容接口或选择本地模型。配置保存到数据目录 `model-provider.json`，权限为 0600，本机 Host 每秒检查更新。
+- 在「设置 → 模型与推理」添加接口，选择 OpenAI、DeepSeek、Moonshot、Ollama 本机预设或手动填写兼容服务。预设只填入地址和模型名，切换服务后需重新输入密钥。同一设置窗口内重新打开编辑器可继续填写未保存的参数，草稿不保留密钥。
+- 「设置 → 设备存储 → 关于 OnAgents」显示应用版本。Mac 和 Linux 桌面可点开查看本机数据目录与配置文件用途。macOS 通过系统钥匙串保护模型凭据和登录会话，请勿复制这些文件到其他设备。
 - [GitHub 登录](../../docs/supabase-account.md)成功后，客户端在本机 Host 数据目录写入权限为 0600 的会话文件。macOS 沙盒路径为 `~/Library/Containers/<bundle-id>/Data/.local/share/onagents/`。Host 每秒检查并重载 `AccountSync`，负责在线配对、打洞和认领协调器下发的任务。在左栏查看设备状态，点击设备名进入「我的设备」。macOS 默认名称取系统共享名；设备页里的改名只更新 OnAgents 显示名。其他系统的默认名称和改名限制见[设备说明](../../docs/devices.md#默认名称与远端改名)。
 
 ## iOS 与 iPadOS 控制端

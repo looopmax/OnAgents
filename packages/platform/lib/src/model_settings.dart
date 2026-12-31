@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'host_data.dart';
 import 'private_store.dart';
 
 /// Model provider configuration shared between the Settings UI and local Host.
@@ -57,22 +58,11 @@ class ModelProviderSettings {
   }
 }
 
-String? _resolveDir(String? dataDirOverride) {
-  if (dataDirOverride != null) return dataDirOverride;
-  final home = Platform.environment['HOME'];
-  final xdg = Platform.environment['XDG_DATA_HOME'];
-  if (xdg != null && xdg.startsWith('/')) return '$xdg/onagents';
-  if (home != null && home.startsWith('/')) {
-    return '$home/.local/share/onagents';
-  }
-  return null;
-}
-
 Future<ModelProviderSettings> loadModelProviderSettings({
   String? dataDirOverride,
 }) async {
   if (Platform.isIOS && dataDirOverride == null) return ModelProviderSettings();
-  final dir = _resolveDir(dataDirOverride);
+  final dir = resolveHostDataDir(override: dataDirOverride);
   if (dir == null) return ModelProviderSettings();
   final file = File('$dir/model-provider.json');
   if (!await file.exists()) return ModelProviderSettings();
@@ -138,7 +128,7 @@ Future<String?> saveModelProviderSettings(
     return '未找到相邻本机 Host，无法写入模型设置';
   }
 
-  final dir = _resolveDir(dataDirOverride);
+  final dir = resolveHostDataDir(override: dataDirOverride);
   if (dir == null) return '无法确定本机 Host 数据目录';
   try {
     final d = Directory(dir);
@@ -171,7 +161,7 @@ Future<String?> removeModelProviderSettings({String? dataDirOverride}) async {
     if (Platform.isMacOS && dataDirOverride == null) {
       await privateStore('remove_provider');
     } else {
-      final dir = _resolveDir(dataDirOverride);
+      final dir = resolveHostDataDir(override: dataDirOverride);
       if (dir == null) return '无法确定本机配置目录。';
       final file = File('$dir/model-provider.json');
       if (await file.exists()) await file.delete();

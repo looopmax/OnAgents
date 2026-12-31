@@ -5,11 +5,39 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'rows.dart';
 
+class _ProviderPreset {
+  const _ProviderPreset(this.name, this.baseUrl, this.model);
+  final String name, baseUrl, model;
+}
+
+const _presets = [
+  _ProviderPreset('OpenAI', 'https://api.openai.com/v1', 'gpt-4o-mini'),
+  _ProviderPreset('DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat'),
+  _ProviderPreset('Moonshot', 'https://api.moonshot.cn/v1', 'moonshot-v1-8k'),
+  _ProviderPreset('Ollama 本机', 'http://127.0.0.1:11434/v1', 'qwen2.5:7b'),
+];
+
+/// Owned by one settings window. Never retain the key or unvalidated URLs.
+class ModelEditorDraft {
+  ({
+    String url,
+    String model,
+    String tokens,
+    String timeout,
+    double temperature,
+    bool useApi,
+  })?
+  _values;
+
+  void clear() => _values = null;
+}
+
 /// The API can be configured without making it the default for other agents.
 class ModelSettingsPage extends StatefulWidget {
-  const ModelSettingsPage({super.key, this.makeDefault = false});
+  const ModelSettingsPage({super.key, this.makeDefault = false, this.draft});
 
   final bool makeDefault;
+  final ModelEditorDraft? draft;
 
   @override
   State<ModelSettingsPage> createState() => _ModelSettingsPageState();
@@ -23,6 +51,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   final tokens = TextEditingController();
   final timeout = TextEditingController();
   ModelProviderSettings? original;
+  bool edited = false;
   bool useApi = false;
   double temperature = .7;
   bool hidden = true;
@@ -49,22 +78,37 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     if (!mounted) return;
     setState(() {
       original = s;
-      useApi = widget.makeDefault || s.mode == 'openai';
-      url.text = s.baseUrl;
-      key.text = s.apiKey;
-      model.text = s.model;
-      tokens.text = '${s.maxTokens}';
-      timeout.text = '${s.timeoutSecs}';
-      temperature = s.temperature.clamp(0, 2).toDouble();
+      final draft = widget.draft?._values;
+      useApi = widget.makeDefault || (draft?.useApi ?? s.mode == 'openai');
+      url.text = draft?.url ?? s.baseUrl;
+      key.text = draft == null ? s.apiKey : '';
+      model.text = draft?.model ?? s.model;
+      tokens.text = draft?.tokens ?? '${s.maxTokens}';
+      timeout.text = draft?.timeout ?? '${s.timeoutSecs}';
+      temperature = draft?.temperature ?? s.temperature.clamp(0, 2).toDouble();
     });
   }
 
   @override
   void dispose() {
+    if (edited && widget.draft != null) {
+      widget.draft!._values = (
+        url: _urlProblem(url.text) == null ? url.text : '',
+        model: model.text,
+        tokens: tokens.text,
+        timeout: timeout.text,
+        temperature: temperature,
+        useApi: useApi,
+      );
+    }
     for (final field in [url, key, model, tokens, timeout]) {
       field.dispose();
     }
     super.dispose();
+  }
+
+  void _markEdited(String _) {
+    edited = true;
   }
 
   String? _urlProblem(String? value) {
@@ -139,6 +183,8 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     final error = await saveModelProviderSettings(s);
     if (!mounted) return;
     if (error == null) {
+      edited = false;
+      widget.draft?.clear();
       Navigator.pop(context);
       ScaffoldMessenger.of(
         context,
@@ -166,6 +212,8 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     final error = await removeModelProviderSettings();
     if (!mounted) return;
     if (error == null) {
+      edited = false;
+      widget.draft?.clear();
       Navigator.pop(context);
       return;
     }
@@ -227,8 +275,40 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             padding: const EdgeInsets.only(top: 22, bottom: 12),
             child: Column(
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final preset in _presets)
+                        ActionChip(
+                          label: Text(preset.name),
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  if (url.text.trim() != preset.baseUrl) {
+                                    key.clear();
+                                  }
+                                  url.text = preset.baseUrl;
+                                  model.text = preset.model;
+                                  setState(() {
+                                    hidden = true;
+                                    status = '';
+                                    edited = true;
+                                  });
+                                },
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: url,
+                  onChanged: (_) {
+                    edited = true;
+                    key.clear();
+                    if (!hidden) setState(() => hidden = true);
+                  },
                   validator: _urlProblem,
                   enabled: !busy,
                   autocorrect: false,
@@ -264,6 +344,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                 const SizedBox(height: 22),
                 TextFormField(
                   controller: model,
+                  onChanged: _markEdited,
                   enabled: !busy,
                   autocorrect: false,
                   validator: (s) =>
@@ -281,7 +362,12 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             '关闭后，跟随设备默认的智能体使用本地模型。',
             control: Switch(
               value: useApi,
-              onChanged: busy ? null : (v) => setState(() => useApi = v),
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() {
+                      edited = true;
+                      useApi = v;
+                    }),
             ),
           ),
         ]),
@@ -301,7 +387,10 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                     divisions: 20,
                     onChanged: busy
                         ? null
-                        : (v) => setState(() => temperature = v),
+                        : (v) => setState(() {
+                            edited = true;
+                            temperature = v;
+                          }),
                   ),
                 ),
               ],
@@ -312,6 +401,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                 Expanded(
                   child: TextField(
                     controller: tokens,
+                    onChanged: _markEdited,
                     enabled: !busy,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
@@ -324,6 +414,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                 Expanded(
                   child: TextField(
                     controller: timeout,
+                    onChanged: _markEdited,
                     enabled: !busy,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../host_data.dart';
 import '../private_store.dart';
 import 'supabase.dart';
 
@@ -53,7 +54,7 @@ class DesktopAuth extends NativeAuth {
 
   Directory get _root =>
       directory ??
-      Directory('${xdgRoot('XDG_DATA_HOME', '.local/share')}/onagents');
+      Directory(resolveHostDataDir() ?? (throw AuthProblem.storage));
   File get _file => File('${_root.path}/supabase-account.json');
 
   @override

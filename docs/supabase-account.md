@@ -85,7 +85,9 @@ python3 tool/supabase_login.py --check
 
 发行包应内置项目地址和公开密钥。Linux 构建脚本接受 `--auth-config`，macOS 构建脚本读取 `ONAGENTS_AUTH_CONFIG`，两者都用 `tool/client_config.py` 校验文件。Android 先运行同一校验，再将返回的绝对路径传给 Flutter 的 `--dart-define-from-file`。参见[客户端各端构建步骤](../apps/client/README.md)。
 
-登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。桌面将会话写入数据目录的 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。Android 以 Keystore 密钥保护会话和自定义地址模式的短时验证信息，轮换由客户端完成。退出只结束当前设备的会话并保留本地工作资料。`supabase_login.py --check` 仅检查只读状态。
+登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。退出只结束当前设备的会话并保留本地工作资料。`supabase_login.py --check` 仅检查只读状态。
+
+在桌面「设置 → 设备存储 → 关于 OnAgents」查看本机数据目录。桌面 Host 使用 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。macOS 应用通过系统钥匙串保护会话，文件中保存引用。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。iOS 通过系统钥匙串保存会话。Android 以 Keystore 密钥保护会话和自定义地址模式的短时验证信息，轮换由客户端完成。
 
 取消时客户端会关闭浏览器回调监听。若本地写入已经开始，先等待它结束并清除已写入的会话。若服务端在取消后才返回会话，或验证信息清理、首次写入失败，客户端使用原项目和这次签发的访问令牌请求 `logout?scope=local`。重试登录或其他设备的会话不受影响。网络中断时无法保证服务端已撤销。若本地清理也失败，工作台保持锁定，直到用户重试退出成功。
 
