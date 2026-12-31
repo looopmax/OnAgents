@@ -223,7 +223,7 @@ def window_driver(root, device):
 
 
 def exercise(device, root, host, previous=None, *, tablet=False, native_windows=False,
-             nearby=False, remote_models=False, deny_notifications=False):
+             nearby=False, remote_models=False, deny_notifications=False, attachments=False):
     automation = window_driver(root, device) if native_windows or deny_notifications else None
     gesture = automation if native_windows else None
 
@@ -261,6 +261,14 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
             "delivered": ["redelivered", "persisted", "logout"],
             "signed-out": [],
         }
+        if attachments:
+            config["attachments"] = True
+            where = expected["restore"].index("manager-denied")
+            expected["restore"][where:where] = [
+                "attachments-empty", "attachments-listed", "attachments-cancelled",
+                "attachment-text", "attachment-text-cleared", "attachment-image",
+                "attachments-revoked",
+            ]
         if remote_models:
             config["remoteModels"] = True
             where = expected["restore"].index("manager-denied") + 1
@@ -442,6 +450,14 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                     if stage == "restored" and previous:
                         require(request("safari_status")["exchanged"] == 1, "unexpected reauthentication")
                         print("PASS  in-place upgrade preserved identity, Keychain, history and draft")
+                    if stage in ("attachments-empty", "attachment-text",
+                                 "attachment-text-cleared", "attachment-image"):
+                        desktop(stage)
+                    if stage in ("attachments-listed", "attachments-cancelled"):
+                        request("resume_partition", enabled=stage == "attachments-listed")
+                    if stage == "attachments-revoked":
+                        print("PASS  preview cancellation and retry, text and image, "
+                              "live withdrawal and source revocation without Harness grants")
                     if stage in ("manager-denied", "manager-created", "renamed"):
                         desktop(stage)
                     if stage == "notifications-prompt":
@@ -508,12 +524,14 @@ def main():
                         help="drag an iPadOS window with XCUITest and check the reading position")
     parser.add_argument("--nearby", action="store_true",
                         help="only local Mac discovery, identity and delivery with relay unavailable")
+    parser.add_argument("--attachments", action="store_true",
+                        help="preview and revoke Mac attachments without granting management")
     parser.add_argument("--remote-models", action="store_true",
                         help="exercise separate model read grants, resource usage and revocation")
     parser.add_argument("--deny-notifications", action="store_true",
                         help="verify opt-in and refuse the test app notification prompt via XCUITest")
     args = parser.parse_args()
-    if args.nearby and (args.remote_models or args.deny_notifications):
+    if args.nearby and (args.remote_models or args.deny_notifications or args.attachments):
         parser.error("Device settings checks require the full account scenario")
     if args.native_windows and args.model != "iPad-Pro-11-inch-M4-8GB":
         parser.error("--native-windows requires --model iPad-Pro-11-inch-M4-8GB")
@@ -533,7 +551,8 @@ def main():
             temporary_tls(device, root)
             exercise(device, root, host, previous, tablet=args.model.startswith("iPad"),
                      native_windows=args.native_windows, nearby=args.nearby,
-                     remote_models=args.remote_models, deny_notifications=args.deny_notifications)
+                     remote_models=args.remote_models, deny_notifications=args.deny_notifications,
+                     attachments=args.attachments)
 
 
 if __name__ == "__main__":

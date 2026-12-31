@@ -9,6 +9,7 @@ import 'package:onagents_platform/native.dart';
 import 'account_smoke.dart' show save, until;
 import 'device_naming_smoke.dart' show exchange;
 import 'inspection_smoke.dart' show checkAcp;
+import 'ios_attachment.dart';
 import 'smoke_support.dart';
 
 Future<void> main(List<String> args) async {
@@ -45,6 +46,10 @@ Future<void> main(List<String> args) async {
   }
 
   final device = config['phone'] as String;
+  if (args.single.startsWith('attachment')) {
+    await exercisePhonePreview(a, device, args.single);
+    return;
+  }
   if (args.single == 'models-denied' || args.single == 'models-resources') {
     final roster = (await a.read('')).accountDirectory;
     final phone = roster.devices.singleWhere(

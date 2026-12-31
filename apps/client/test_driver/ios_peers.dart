@@ -807,6 +807,67 @@ Future<void> _scenario(
   await tap(key('manage-host-${desktop.hostId}'));
   await see(find.textContaining('无管理权限'));
   check(!shown(key('harness-onagents')), 'inspection became management');
+  if (config['attachments'] == true) {
+    final attachments = key('device-attachments-${desktop.id}');
+    final empty = find.text('没有可用附件。');
+    final refresh = find.byTooltip('刷新附件');
+    final preview = find.textContaining('只读预览 ·');
+    final body = find.byWidgetPredicate(
+      (w) =>
+          w is SelectableText &&
+          (w.data ?? '').contains('<script>throw Error()</script>'),
+    );
+    Future<void> openPreview() async {
+      await tap(find.text('打开预览'));
+      await see(find.text('打开只读预览？'));
+      await tap(find.text('打开预览').last);
+    }
+
+    await tap(attachments);
+    await see(empty);
+    await checkpoint('attachments-empty');
+    await tap(refresh);
+    await see(find.text('设备自检.txt'));
+    check(!shown(preview) && !shown(body), 'directory disclosed the file');
+    await checkpoint('attachments-listed');
+    await openPreview();
+    await tap(find.text('取消'));
+    await wait('attachment cancelled', () => !shown(find.text('取消')));
+    check(!shown(preview), 'cancelled preview remained visible');
+    await checkpoint('attachments-cancelled');
+    await tap(refresh);
+    await wait('directory refreshed', () => !shown(find.text('取消')));
+    await openPreview();
+    await see(body);
+    await driver.ensureVisible(body.first);
+    await checkpoint('attachment-text');
+    await wait(
+      'withdrawn preview disappeared',
+      () => !shown(preview) && !shown(body) && shown(empty),
+      seconds: 20,
+    );
+    await checkpoint('attachment-text-cleared');
+    await tap(refresh);
+    await see(find.text('OnAgents.png'));
+    check(!shown(preview), 'image opened without a user gesture');
+    await openPreview();
+    await see(find.text('只读预览 · image/png'));
+    final icon = find.byWidgetPredicate(
+      (w) => w is Image && (w.image is ResizeImage || w.image is MemoryImage),
+    );
+    await see(icon);
+    await driver.ensureVisible(icon.last);
+    await checkpoint('attachment-image');
+    await wait(
+      'revoked source disappeared',
+      () => !shown(preview) && !shown(icon) && shown(empty),
+      seconds: 20,
+    );
+    await checkpoint('attachments-revoked');
+    await tap(find.byTooltip('关闭').last);
+    await see(find.textContaining('无管理权限'));
+    check(!shown(key('harness-onagents')), 'attachment granted management');
+  }
   await checkpoint('manager-denied');
   await tap(key('refresh-harnesses'));
   await see(key('harness-onagents'));
