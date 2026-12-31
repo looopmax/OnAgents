@@ -43,15 +43,23 @@ Future<String?> chooseScopedToolDirectory() => getDirectoryPath();
 
 /// Makes an ephemeral implicit macOS bookmark in the Runner process. The
 /// bookmark is returned only to the caller and is never stored by this API.
-Future<List<int>> scopedDirectoryBookmark(String path) async {
+Future<List<int>> scopedDirectoryBookmark(String path) =>
+    _bookmark('directoryBookmark', path);
+
+Future<List<int>> scopedFileBookmark(String path) =>
+    _bookmark('fileBookmark', path);
+
+Future<List<int>> _bookmark(String method, String path) async {
   if (defaultTargetPlatform != TargetPlatform.macOS || path.isEmpty) {
     return const [];
   }
-  final bytes = await _scopedTools.invokeMethod<Uint8List>(
-    'directoryBookmark',
-    path,
-  );
-  return bytes ?? const [];
+  try {
+    final bytes = await _scopedTools.invokeMethod<Uint8List>(method, path);
+    if (bytes != null && bytes.isNotEmpty) return bytes;
+  } catch (_) {
+    // Platform errors may contain the original location.
+  }
+  throw const FormatException('授权已失效，请重新选择。');
 }
 
 Future<bool> saveMarkdown(String name, String text) async {

@@ -8,6 +8,7 @@ import 'package:onagents_platform/onagents_platform.dart'
     show
         chooseScopedToolFile,
         chooseScopedToolDirectory,
+        scopedFileBookmark,
         scopedDirectoryBookmark;
 
 /// Compact, local-only approval surface. A selected file path is handed to the
@@ -52,7 +53,9 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
   final _target = TextEditingController();
   final _text = TextEditingController();
   final _directory = TextEditingController();
-  List<int> _directoryBookmark = [];
+  List<int> _bookmark = const [];
+  bool _singleFile = false;
+  int _scope = 0;
   AccessKind _kind = AccessKind.ACCESS_READ;
   int _seconds = 0;
   bool _busy = false;
@@ -71,7 +74,13 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
         oldWidget.client.agentId != widget.client.agentId ||
         oldWidget.client.taskId != widget.client.taskId ||
         oldWidget.client.revision != widget.client.revision) {
+      _scope++;
+      _busy = false;
       _clearSensitive();
+      _target.clear();
+      _directory.clear();
+      _text.clear();
+      _message = '';
       _items = [];
       _receipt = '';
       unawaited(_list());
@@ -81,7 +90,8 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
   void _clearSensitive() {
     _poll?.cancel();
     _clearPreview?.cancel();
-    _directoryBookmark = [];
+    _bookmark = const [];
+    _singleFile = false;
     _content.clear();
     _mediaType = '';
   }
@@ -103,20 +113,25 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     super.dispose();
   }
 
-  Future<void> _run(Future<ToolAccessReply> Function() action) async {
+  Future<void> _run(
+    Future<ToolAccessReply> Function() action, {
+    bool preparing = false,
+  }) async {
     if (_busy) return;
+    final scope = _scope;
     setState(() {
       _busy = true;
       _message = '';
     });
     try {
       final reply = await action();
-      if (!mounted) return;
+      if (!mounted || scope != _scope) return;
       final hasPreview = reply.mediaType.isNotEmpty;
       setState(() {
         _items = reply.items;
-        if (reply.receipt.isNotEmpty) _receipt = reply.receipt;
-        if (_receipt.isEmpty && reply.items.isNotEmpty) {
+        if (reply.receipt.isNotEmpty) {
+          _receipt = reply.receipt;
+        } else if ((preparing || _receipt.isEmpty) && reply.items.isNotEmpty) {
           _receipt = reply.items.first.id;
         }
         if (reply.mediaType.isNotEmpty) {
@@ -149,9 +164,13 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _message = '操作未完成：$e');
+      if (!mounted || scope != _scope) return;
+      setState(() {
+        _clearSensitive();
+        _message = e is ScopedToolFailure ? e.message : '操作未完成，请重新选择目标后重试。';
+      });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && scope == _scope) setState(() => _busy = false);
     }
   }
 
@@ -185,7 +204,9 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(milliseconds: 900), (_) async {
       if (!mounted || _receipt != id || _busy) return;
+      final scope = _scope;
       await _run(() => client.list(id));
+      if (!mounted || scope != _scope || _receipt != id) return;
       final phase = _active?.phase;
       if (phase != AccessPhase.ACCESS_RUNNING &&
           phase != AccessPhase.ACCESS_PENDING) {
@@ -194,8 +215,64 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
     });
   }
 
+  Future<void> _choose({required bool file}) async {
+    final scope = _scope;
+    setState(() {
+      _busy = true;
+      _message = '';
+      _clearSensitive();
+      _target.clear();
+      _directory.clear();
+    });
+    try {
+      final path = await (file
+          ? chooseScopedToolFile()
+          : chooseScopedToolDirectory());
+      if (!mounted || scope != _scope) return;
+      if (path == null || path.isEmpty) {
+        setState(() => _message = '已取消选择。');
+        return;
+      }
+      final bookmark = await (file
+          ? scopedFileBookmark(path)
+          : scopedDirectoryBookmark(path));
+      if (!mounted || scope != _scope) return;
+      setState(() {
+        _singleFile = file;
+        _bookmark = bookmark;
+        if (file) {
+          final i = path.lastIndexOf(path.contains('/') ? '/' : r'\');
+          _directory.text = i < 0 ? '' : path.substring(0, i == 0 ? 1 : i);
+          _target.text = path.substring(i + 1);
+        } else {
+          _directory.text = path;
+        }
+      });
+    } catch (_) {
+      if (mounted && scope == _scope) {
+        setState(() => _message = '未能取得访问权限，请重新选择文件或目录。');
+      }
+    } finally {
+      if (mounted && scope == _scope) setState(() => _busy = false);
+    }
+  }
+
+  bool get _canPickFile => const {
+    AccessKind.ACCESS_READ,
+    AccessKind.ACCESS_COUNT,
+    AccessKind.ACCESS_SORT,
+  }.contains(_kind);
+
   Future<void> _prepare() async {
-    final target = _target.text.trim();
+    final target = _singleFile ? _target.text : _target.text.trim();
+    if (_kind == AccessKind.ACCESS_REMOVE &&
+        (target.contains('/') ||
+            target.contains(r'\') ||
+            target == '.' ||
+            target == '..')) {
+      setState(() => _message = '请先选择目录，再输入其中的文件名。');
+      return;
+    }
     final uri = _kind == AccessKind.ACCESS_WEB ? Uri.tryParse(target) : null;
     if (target.isEmpty) {
       setState(() => _message = '先选择文件或输入目标。');
@@ -212,20 +289,20 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
       setState(() => _message = '仅支持公开 HTTPS 地址，不能带查询参数或锚点。');
       return;
     }
-    await _run(() async {
-      final reply = await client.prepare(
+    await _run(
+      () => client.prepare(
         kind: _kind,
         directory: _kind == AccessKind.ACCESS_WEB ? '' : _directory.text,
         target: target,
         text: _kind == AccessKind.ACCESS_WRITE ? _text.text : '',
         seconds: _kind == AccessKind.ACCESS_READ ? _seconds : 0,
-        directoryBookmark: _kind == AccessKind.ACCESS_WEB
+        directoryBookmark: _singleFile || _kind == AccessKind.ACCESS_WEB
             ? const []
-            : _directoryBookmark,
-      );
-      if (reply.items.isNotEmpty) _receipt = reply.items.first.id;
-      return reply;
-    });
+            : _bookmark,
+        fileBookmark: _singleFile && _canPickFile ? _bookmark : const [],
+      ),
+      preparing: true,
+    );
   }
 
   String _phase(AccessPhase p) => switch (p) {
@@ -307,6 +384,9 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     : (v) => setState(() {
                         _kind = v ?? _kind;
                         _target.clear();
+                        _directory.clear();
+                        _text.clear();
+                        _message = '';
                         _clearSensitive();
                       }),
               ),
@@ -320,7 +400,10 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                   ],
                   onChanged: _busy
                       ? null
-                      : (v) => setState(() => _seconds = v ?? 0),
+                      : (v) => setState(() {
+                          _seconds = v ?? 0;
+                          _clearSensitive();
+                        }),
                 ),
               if (_kind != AccessKind.ACCESS_WEB) ...[
                 Row(
@@ -328,10 +411,13 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     Expanded(
                       child: TextField(
                         controller: _directory,
-                        onChanged: (_) {
-                          _directoryBookmark = [];
+                        enabled: !_busy,
+                        onChanged: (_) => setState(() {
                           _clearSensitive();
-                        },
+                          _message = _directory.text.isEmpty
+                              ? ''
+                              : '目录已更改，如需授权请重新选择目录。';
+                        }),
                         decoration: const InputDecoration(
                           labelText: '目录（留空为个人工作目录）',
                         ),
@@ -339,24 +425,7 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     ),
                     IconButton(
                       tooltip: '选择目录',
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final p = await chooseScopedToolDirectory();
-                              if (p != null) {
-                                final selectedKind = _kind;
-                                final bookmark = await scopedDirectoryBookmark(
-                                  p,
-                                );
-                                if (!mounted || selectedKind != _kind) return;
-                                setState(() {
-                                  _directory.text = p;
-                                  _directoryBookmark = bookmark;
-                                  _content.clear();
-                                  _mediaType = '';
-                                });
-                              }
-                            },
+                      onPressed: _busy ? null : () => _choose(file: false),
                       icon: const Icon(Icons.folder_open),
                     ),
                   ],
@@ -364,42 +433,28 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
               ],
               TextField(
                 controller: _target,
+                enabled: !_busy,
                 decoration: InputDecoration(
                   labelText: _kind == AccessKind.ACCESS_WEB
                       ? 'HTTPS 地址'
+                      : _kind == AccessKind.ACCESS_REMOVE
+                      ? '待删除的文件名'
                       : '文件或目标',
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) {
+                  if (_singleFile) {
+                    setState(() {
+                      _clearSensitive();
+                      _message = '文件名已更改，请重新选择文件或目录。';
+                    });
+                  }
+                },
               ),
-              if (_kind == AccessKind.ACCESS_READ ||
-                  _kind == AccessKind.ACCESS_REMOVE ||
-                  _kind == AccessKind.ACCESS_COUNT ||
-                  _kind == AccessKind.ACCESS_SORT)
+              if (_canPickFile)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final p = await chooseScopedToolFile();
-                            if (p != null) {
-                              final selectedKind = _kind;
-                              final sep = p.contains('/') ? '/' : '\\';
-                              final i = p.lastIndexOf(sep);
-                              final directory = i < 0 ? '' : p.substring(0, i);
-                              final bookmark = await scopedDirectoryBookmark(
-                                directory,
-                              );
-                              if (!mounted || selectedKind != _kind) return;
-                              setState(() {
-                                _directory.text = directory;
-                                _directoryBookmark = bookmark;
-                                _target.text = i < 0 ? p : p.substring(i + 1);
-                                _content.clear();
-                                _mediaType = '';
-                              });
-                            }
-                          },
+                    onPressed: _busy ? null : () => _choose(file: true),
                     icon: const Icon(Icons.attach_file),
                     label: const Text('从设备选择文件'),
                   ),

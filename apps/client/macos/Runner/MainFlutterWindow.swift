@@ -15,7 +15,8 @@ class MainFlutterWindow: NSWindow {
     let channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/scoped-tools.v1", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
-      guard call.method == "directoryBookmark" else {
+      let isDirectory = call.method == "directoryBookmark"
+      guard isDirectory || call.method == "fileBookmark" else {
         result(FlutterMethodNotImplemented)
         return
       }
@@ -24,8 +25,8 @@ class MainFlutterWindow: NSWindow {
         return
       }
       do {
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        let bookmark = try directory.bookmarkData(
+        let selected = URL(fileURLWithPath: path, isDirectory: isDirectory)
+        let bookmark = try selected.bookmarkData(
           options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
         result(FlutterStandardTypedData(bytes: bookmark))
       } catch {
