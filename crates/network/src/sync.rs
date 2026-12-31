@@ -1425,6 +1425,8 @@ mod tests {
     }
 
     fn serve_conn(mut stream: std::net::TcpStream, state: Arc<Mutex<MockState>>) {
+        // The listener polls for shutdown, the HTTP reader waits for data.
+        stream.set_nonblocking(false).unwrap();
         let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
         let mut data = Vec::new();
         let mut buf = [0u8; 2048];

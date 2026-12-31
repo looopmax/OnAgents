@@ -951,6 +951,9 @@ mod tests {
             while !stop_t.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
+                        // On Darwin the accepted stream can inherit O_NONBLOCK.
+                        // A client may connect before it sends the first HTTP byte.
+                        stream.set_nonblocking(false).unwrap();
                         stream.set_read_timeout(Some(Duration::from_secs(3))).ok();
                         stream.set_write_timeout(Some(Duration::from_secs(3))).ok();
                         let mut buf = Vec::new();
