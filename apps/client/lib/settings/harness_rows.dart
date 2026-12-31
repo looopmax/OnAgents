@@ -1,5 +1,16 @@
 part of 'harness_manager.dart';
 
+String agentSuffix(String id, Iterable<String> peers) {
+  final others = peers.where((other) => other != id);
+  if (others.isEmpty) return '';
+  var length = id.length.clamp(0, 8);
+  while (length < id.length &&
+      others.any((other) => other.startsWith(id.substring(0, length)))) {
+    length++;
+  }
+  return '#${id.substring(0, length)}';
+}
+
 extension _HarnessRows on _ManagerState {
   Widget directoryView() {
     final directory = data;
@@ -194,7 +205,7 @@ extension _HarnessRows on _ManagerState {
             if (usable)
               IconButton(
                 key: ValueKey('create-agent-$id'),
-                tooltip: '新建智能体',
+                tooltip: '在 ${_names[id] ?? id} 新建智能体',
                 icon: const Icon(LucideIcons.userPlus, size: 17),
                 onPressed: busy ? null : () => editName(item),
               ),
@@ -269,9 +280,10 @@ extension _HarnessRows on _ManagerState {
     final targets = directory.entries.where(
       (e) => e.id != agent.harnessId && e.available && e.enabled,
     );
-    final duplicate =
-        directory.agents.where((e) => e.name == agent.name).length > 1;
-    final prefix = agent.id.substring(0, agent.id.length.clamp(0, 8));
+    final suffix = agentSuffix(
+      agent.id,
+      directory.agents.where((e) => e.name == agent.name).map((e) => e.id),
+    );
     return Padding(
       key: ValueKey('managed-agent-${agent.id}'),
       padding: const EdgeInsets.only(left: 22),
@@ -291,10 +303,10 @@ extension _HarnessRows on _ManagerState {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (duplicate || !agent.listed || !agent.editable)
+                  if (suffix.isNotEmpty || !agent.listed || !agent.editable)
                     Text(
                       [
-                        if (duplicate) '#$prefix',
+                        if (suffix.isNotEmpty) suffix,
                         if (!agent.listed) '仅本机' else if (!agent.editable) '只读',
                       ].join(' · '),
                       style: type(12, color: subtle),
@@ -306,7 +318,7 @@ extension _HarnessRows on _ManagerState {
               PopupMenuButton<String>(
                 key: ValueKey('agent-menu-${agent.id}'),
                 enabled: !busy,
-                tooltip: '管理 ${agent.name}',
+                tooltip: '管理 ${agent.name}$suffix',
                 icon: const Icon(LucideIcons.moreHorizontal, size: 17),
                 onSelected: (id) =>
                     id == 'rename' ? editName(null, agent) : assign(agent, id),

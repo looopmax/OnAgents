@@ -726,8 +726,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                   state,
                                   other.account!,
                                 ),
-                                icon: const Icon(
+                                icon: Icon(
                                   LucideIcons.serverCog,
+                                  semanticLabel:
+                                      '${state.accountDeviceLabel(other.account!)} · ${other.status}',
                                   size: 17,
                                 ),
                               ),
@@ -739,7 +741,13 @@ class _SettingsPageState extends State<SettingsPage> {
                                   state,
                                   other.account!,
                                 ),
-                                icon: const Icon(LucideIcons.pencil, size: 16),
+                                icon: Icon(
+                                  LucideIcons.pencil,
+                                  size: 16,
+                                  semanticLabel: state.accountDeviceLabel(
+                                    other.account!,
+                                  ),
+                                ),
                               ),
                           ],
                         )
@@ -811,21 +819,6 @@ class _SettingsPageState extends State<SettingsPage> {
           final route = devices
               .where((d) => d.account?.id == peer.id && d.id == peer.hostId)
               .firstOrNull;
-          String suffix(AccountAgent agent) {
-            final others = peer.agents.where(
-              (a) => a.name == agent.name && a.id != agent.id,
-            );
-            if (others.isEmpty) return '';
-            var length = agent.id.length.clamp(0, 8);
-            while (length < agent.id.length &&
-                others.any(
-                  (a) => a.id.startsWith(agent.id.substring(0, length)),
-                )) {
-              length++;
-            }
-            return '#${agent.id.substring(0, length)}';
-          }
-
           final available =
               manage && peer.platform != 'iOS' && route?.accountOnline == true;
           final status = route?.syncPending == true
@@ -839,7 +832,12 @@ class _SettingsPageState extends State<SettingsPage> {
               for (final agent in peer.agents)
                 SettingsRow(
                   agent.name,
-                  suffix(agent),
+                  agentSuffix(
+                    agent.id,
+                    peer.agents
+                        .where((other) => other.name == agent.name)
+                        .map((other) => other.id),
+                  ),
                   compact: true,
                   icon: Avatar(agent.avatar, size: 34),
                 ),
@@ -848,7 +846,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? TextButton(
                     key: ValueKey('manage-agent-host-${peer.id}'),
                     onPressed: () => showHarnessManager(context, state, peer),
-                    child: const Text('管理'),
+                    child: Text(
+                      '管理',
+                      semanticsLabel: '管理 ${state.accountDeviceLabel(peer)}',
+                    ),
                   )
                 : Text(
                     route == null || route.accountOnline

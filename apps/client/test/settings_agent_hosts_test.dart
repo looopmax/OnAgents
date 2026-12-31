@@ -1,11 +1,15 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onagents/settings/harness_manager.dart';
 import 'package:onagents/settings/settings_page.dart';
 import 'package:onagents/workspace/controller.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
 class _Port implements LocalTransport {
+  HarnessDirectory? directory;
   final commands = <HarnessCommand>[];
 
   @override
@@ -16,10 +20,12 @@ class _Port implements LocalTransport {
     commands.add(command.harness);
     return Reply(
       version: protocolVersion,
-      harness: HarnessDirectory(
-        state: HarnessState.HARNESS_DENIED,
-        requestId: command.commandId,
-      ),
+      harness: directory == null
+          ? HarnessDirectory(
+              state: HarnessState.HARNESS_DENIED,
+              requestId: command.commandId,
+            )
+          : (directory!..requestId = command.commandId),
     );
   }
 }
@@ -47,6 +53,140 @@ AccountDevice _mac(String id, String pin) => AccountDevice(
 );
 
 void main() {
+  testWidgets('同名智能体共享八位前缀时仍能按菜单选择，创建按钮标明服务', (t) async {
+    final port = _Port()
+      ..directory = HarnessDirectory(
+        state: HarnessState.HARNESS_READY,
+        revision: 1,
+        seconds: 120,
+        grant: 'approved',
+        entries: [
+          for (final id in ['onagents', 'claude'])
+            HarnessEntry(
+              id: id,
+              enabled: true,
+              available: true,
+              service: AcpService(protocolVersion: 1),
+            ),
+        ],
+        agents: [
+          for (final id in ['reviewer1', 'reviewer2'])
+            ManagedAgent(
+              id: id,
+              name: '审阅',
+              harnessId: 'onagents',
+              editable: true,
+              listed: true,
+            ),
+        ],
+      );
+    final session = LocalSession(port);
+    addTearDown(session.dispose);
+    final peer = _mac('aaaaaa1', 'a');
+    final state = _Workspace(session, [peer]);
+    addTearDown(state.dispose);
+    session.online = true;
+    session.view = Snapshot(
+      capabilities: HostCapabilities(
+        conversations: true,
+        harnessManagement: true,
+      ),
+    );
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+    );
+    t.view.physicalSize = const Size(320, 812);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(t.view.reset);
+    await t.pumpAndSettle();
+    showHarnessManager(t.element(find.byType(Scaffold)), state, peer);
+    await t.pumpAndSettle();
+    for (final id in ['reviewer1', 'reviewer2']) {
+      expect(find.text('#$id'), findsOneWidget);
+      expect(
+        t
+            .getSemantics(
+              find.descendant(
+                of: find.byKey(ValueKey('agent-menu-$id')),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .tooltip,
+        contains('#$id'),
+      );
+    }
+    expect(
+      t.getSemantics(find.byKey(const ValueKey('create-agent-claude'))).tooltip,
+      contains('Claude Code'),
+    );
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('设备页同名主机的管理与改名可单独聚焦，离线时保留状态', (t) async {
+    t.view.physicalSize = const Size(320, 812);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(t.view.reset);
+    final port = _Port();
+    final session = LocalSession(port);
+    addTearDown(session.dispose);
+    final first = _mac('aaaaaa1', 'a');
+    final second = _mac('aaaaaa2', 'b');
+    final state = _Workspace(session, [first, second]);
+    addTearDown(state.dispose);
+    session.online = true;
+    session.view = Snapshot(
+      capabilities: HostCapabilities(
+        harnessManagement: true,
+        deviceNaming: true,
+        hostInspection: true,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: SettingsPage(
+          state: state,
+          initial: SettingsSection.devices,
+          onSignOut: () async {},
+          devices: (_) {},
+          manageAgent: (_) {},
+          manageGroup: (_) {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    for (final peer in [first, second]) {
+      final row = find.byKey(ValueKey('settings-host-${peer.hostId}'));
+      final manage = find.byKey(ValueKey('manage-host-${peer.hostId}'));
+      final rename = find.descendant(
+        of: row,
+        matching: find.byTooltip('修改设备名称'),
+      );
+      await t.ensureVisible(manage);
+      await t.pumpAndSettle();
+      for (final button in [manage, rename]) {
+        expect(button.hitTestable(), findsOneWidget);
+        final node = t.getSemantics(button);
+        expect(node.label, contains('书房 Mac · ${peer.id}'));
+        expect(node.tooltip, button == manage ? 'Harness 与智能体' : '修改设备名称');
+        expect(node.flagsCollection.isFocused, isNot(Tristate.none));
+      }
+      expect(t.getSemantics(manage).id, isNot(t.getSemantics(rename).id));
+    }
+    second.online = false;
+    state.notifyListeners();
+    await t.pumpAndSettle();
+    expect(find.text('离线'), findsWidgets);
+    expect(find.byTooltip('修改设备名称'), findsOneWidget);
+    final offline = find.byKey(ValueKey('manage-host-${second.hostId}'));
+    expect(t.getSemantics(offline).label, contains('书房 Mac · aaaaaa2 · 离线'));
+    expect(port.commands, isEmpty);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('管理同名设备只查询选中身份，未获授权时保留只读边界', (t) async {
     t.view.physicalSize = const Size(320, 812);
     t.view.devicePixelRatio = 1;
@@ -103,6 +243,8 @@ void main() {
     await refresh();
     expect(manage, findsOneWidget);
     await t.ensureVisible(manage);
+    await t.pumpAndSettle();
+    expect(t.getSemantics(manage).label, contains('书房 Mac · aaaaaa2'));
     await t.tap(manage);
     await t.pumpAndSettle();
     final query = port.commands.single;
