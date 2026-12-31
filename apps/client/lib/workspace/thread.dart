@@ -17,6 +17,7 @@ import 'group_activity.dart';
 import 'private_facts.dart';
 import 'shared_note.dart';
 import 'resume_conflict.dart';
+import 'scoped_tool_access.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({super.key, required this.state, required this.models});
@@ -979,6 +980,18 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                               ),
                             ),
                           if (state.privateFacts != null) FactButton(state),
+                          if (!state.isRemote &&
+                              state.agent != null &&
+                              state.session.view?.capabilities.scopedTools ==
+                                  true)
+                            ScopedToolAccessButton(
+                              client: ScopedToolClient.forAgent(
+                                state.session.transport,
+                                owner: state.account.id,
+                                agentId: state.agent!.id,
+                                revision: state.agent!.revision,
+                              ),
+                            ),
                           if (state.groupMemory != null)
                             IconButton(
                               tooltip: '群共享记忆',

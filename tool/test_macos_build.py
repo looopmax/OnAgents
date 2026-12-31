@@ -122,7 +122,7 @@ class MacBundle(unittest.TestCase):
             values = plistlib.loads((ROOT / RUNNER / (name + ".entitlements")).read_bytes())
             self.assertTrue(all(value is True for value in values.values()))
             return {name.removeprefix("com.apple.security.") for name in values}
-        app = {"app-sandbox", "network.client", "network.server"}
+        app = {"app-sandbox", "network.client", "network.server", "files.user-selected.read-write"}
         self.assertEqual(keys("Release"), app)
         self.assertEqual(keys("DebugProfile"), app | {"cs.allow-jit"})
         self.assertEqual(keys("Harness"), {"app-sandbox", "inherit"})
