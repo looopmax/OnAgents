@@ -257,7 +257,11 @@ class _WorkspacePageState extends State<WorkspacePage>
       // Older v3 and task-only embeddings retain the existing workspace.
       final view = widget.session.view;
       if (view != null && !view.capabilities.conversations) {
-        return LocalPage(session: widget.session, onSignOut: widget.onSignOut);
+        return LocalPage(
+          session: widget.session,
+          onSignOut: widget.onSignOut,
+          workspace: state,
+        );
       }
       return LayoutBuilder(
         builder: (context, limits) {

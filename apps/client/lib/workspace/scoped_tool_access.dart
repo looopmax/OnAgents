@@ -520,6 +520,16 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                             : () => _run(() => client.revoke(active.id)),
                         child: const Text('撤销访问'),
                       ),
+                    if (active.phase == AccessPhase.ACCESS_READY &&
+                        _readOperation &&
+                        active.expires >
+                            DateTime.now().millisecondsSinceEpoch ~/ 1000 &&
+                        widget.onAttachReceipt != null)
+                      OutlinedButton.icon(
+                        onPressed: () => widget.onAttachReceipt!(active),
+                        icon: const Icon(Icons.share_outlined, size: 17),
+                        label: const Text('共享此结果'),
+                      ),
                   ],
                 ),
               ],
@@ -558,14 +568,6 @@ class _ScopedToolAccessDialogState extends State<ScopedToolAccessDialog> {
                     Uint8List.fromList(_content),
                     fit: BoxFit.contain,
                     height: 220,
-                  ),
-                if (widget.onAttachReceipt != null)
-                  OutlinedButton.icon(
-                    onPressed: active == null
-                        ? null
-                        : () => widget.onAttachReceipt!(active),
-                    icon: const Icon(Icons.add_link),
-                    label: const Text('返回可发送的回执入口'),
                   ),
               ],
               const SizedBox(height: 8),

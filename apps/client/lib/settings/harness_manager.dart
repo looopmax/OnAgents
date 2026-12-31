@@ -7,6 +7,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
 import '../workspace/devices.dart';
+import 'attachments.dart';
 
 part 'harness_rows.dart';
 part 'harness_actions.dart';

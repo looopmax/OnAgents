@@ -164,11 +164,13 @@ abstract class AccountTransport extends ForegroundTransport
     final inspecting = command.operation == Operation.INSPECT_HOST;
     final naming = command.operation == Operation.DEVICE_NAME;
     final toolAccess = command.operation == Operation.REVIEW_TOOL;
+    final deviceAttachment = command.operation == Operation.DEVICE_ATTACHMENT;
     final accountCommand =
         command.operation == Operation.CONVERSATION ||
         inspecting ||
         naming ||
-        toolAccess;
+        toolAccess ||
+        deviceAttachment;
     if (accountCommand) {
       final owner = naming
           ? command.deviceName.owner
@@ -178,6 +180,8 @@ abstract class AccountTransport extends ForegroundTransport
           ? command.toolAccess.owner
           : toolAccess
           ? worker?.owner ?? ''
+          : deviceAttachment
+          ? command.attachment.owner
           : command.conversation.owner;
       if (worker == null || worker.owner != owner) {
         throw const HarnessInactive();
@@ -225,7 +229,9 @@ abstract class AccountTransport extends ForegroundTransport
       }
     } else if (accountCommand) {
       if (worker != _worker) throw const HarnessInactive();
-      if (toolAccess
+      if (deviceAttachment
+          ? command.attachment.action != AttachmentAction.ATTACHMENT_OUTBOX
+          : toolAccess
           ? command.toolAccess.action != AccessAction.ACCESS_LIST
           : naming
           ? command.deviceName.action != DeviceNameAction.CHECK_DEVICE_NAME

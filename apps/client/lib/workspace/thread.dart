@@ -18,6 +18,7 @@ import 'private_facts.dart';
 import 'shared_note.dart';
 import 'resume_conflict.dart';
 import 'scoped_tool_access.dart';
+import '../settings/attachments.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({super.key, required this.state, required this.models});
@@ -991,6 +992,27 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 agentId: state.agent!.id,
                                 revision: state.agent!.revision,
                               ),
+                              onAttachReceipt:
+                                  state
+                                          .session
+                                          .view
+                                          ?.capabilities
+                                          .deviceAttachments !=
+                                      true
+                                  ? null
+                                  : (receipt) => unawaited(
+                                      offerAttachmentReceipt(
+                                        context,
+                                        state,
+                                        ScopedToolClient.forAgent(
+                                          state.session.transport,
+                                          owner: state.account.id,
+                                          agentId: state.agent!.id,
+                                          revision: state.agent!.revision,
+                                        ),
+                                        receipt,
+                                      ),
+                                    ),
                             ),
                           if (state.groupMemory != null)
                             IconButton(

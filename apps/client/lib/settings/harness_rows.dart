@@ -31,6 +31,17 @@ extension _HarnessRows on _ManagerState {
               ),
             ),
             if (local && directory != null) mountButton(directory),
+            if (!local &&
+                current?.reachable() == true &&
+                state.session.view?.capabilities.deviceAttachments == true)
+              TextButton.icon(
+                key: ValueKey('device-attachments-${peer!.id}'),
+                onPressed: busy
+                    ? null
+                    : () => showDeviceAttachments(context, state, current!),
+                icon: const Icon(LucideIcons.paperclip, size: 16),
+                label: const Text('附件'),
+              ),
             IconButton(
               key: const ValueKey('refresh-harnesses'),
               tooltip: '刷新设备',

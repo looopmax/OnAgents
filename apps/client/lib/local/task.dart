@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Step;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -12,6 +14,8 @@ import 'inference_limits.dart';
 import 'inference_queue.dart';
 import 'task_tools.dart';
 import '../workspace/scoped_tool_access.dart';
+import '../workspace/controller.dart';
+import '../settings/attachments.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -395,9 +399,10 @@ void _notice(BuildContext context, String message) {
 }
 
 class LocalTaskPage extends StatefulWidget {
-  const LocalTaskPage(this.session, this.task, {super.key});
+  const LocalTaskPage(this.session, this.task, {super.key, this.workspace});
   final LocalSession session;
   final Task task;
+  final WorkspaceController? workspace;
   @override
   State<LocalTaskPage> createState() => _LocalTaskPageState();
 }
@@ -970,6 +975,26 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                               taskId: task.row.id,
                               revision: task.row.revision,
                             ),
+                            onAttachReceipt:
+                                widget.workspace == null ||
+                                    session
+                                            .view
+                                            ?.capabilities
+                                            .deviceAttachments !=
+                                        true
+                                ? null
+                                : (receipt) => unawaited(
+                                    offerAttachmentReceipt(
+                                      context,
+                                      widget.workspace!,
+                                      ScopedToolClient.forTask(
+                                        session.transport,
+                                        taskId: task.row.id,
+                                        revision: task.row.revision,
+                                      ),
+                                      receipt,
+                                    ),
+                                  ),
                           ),
                         ),
                       if (!wide)
