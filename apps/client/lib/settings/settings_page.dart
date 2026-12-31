@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/agents.dart';
+import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
 import 'acp_details.dart';
@@ -67,7 +68,13 @@ enum SettingsSection {
     '查看哪些内容保存在设备上，哪些会发送到其他地方',
     '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端 记忆 隐私',
   ),
-  storage('数据与隐私', '设备存储', LucideIcons.folder, '查看本机资料和存储情况', '磁盘 保存 历史');
+  storage(
+    '数据与隐私',
+    '设备存储',
+    LucideIcons.folder,
+    '查看本机资料和存储情况',
+    '磁盘 保存 历史 诊断 故障 导出',
+  );
 
   const SettingsSection(
     this.section,
@@ -848,6 +855,26 @@ class _SettingsPageState extends State<SettingsPage> {
               '本地模型',
               '查看安装状态和模型大小',
               action: () => _open(SettingsSection.models),
+            ),
+          ]),
+          SettingsBlock('故障排查', [
+            SettingsRow(
+              '诊断报告',
+              '预览并导出本机连接和错误状态',
+              action: () => showDiagnostics(
+                context,
+                DiagnosticReport.capture(
+                  session,
+                  directory: state.directoryPaused
+                      ? DirectoryHealth.paused
+                      : state.directoryReady
+                      ? DirectoryHealth.connected
+                      : state.hasDirectory
+                      ? DirectoryHealth.reconnecting
+                      : DirectoryHealth.unknown,
+                  conversationFailed: state.error.isNotEmpty,
+                ),
+              ),
             ),
           ]),
         ];

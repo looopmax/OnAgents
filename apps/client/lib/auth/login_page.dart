@@ -4,6 +4,8 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../diagnostics.dart';
+
 enum LoginPhase {
   restoring,
   ready,
@@ -193,6 +195,21 @@ class LoginPage extends StatelessWidget {
           if (problem == AuthProblem.network)
             TextButton(onPressed: onRetry, child: const Text('重新检查登录状态')),
         ],
+        if (ready &&
+            ((problem != null && problem != AuthProblem.cancelled) ||
+                (!session.online &&
+                    !session.connecting &&
+                    session.error.isNotEmpty)))
+          TextButton(
+            onPressed: () => showDiagnostics(
+              context,
+              DiagnosticReport.capture(
+                session,
+                login: problem == AuthProblem.cancelled ? null : problem,
+              ),
+            ),
+            child: const Text('查看诊断报告'),
+          ),
         const SizedBox(height: 35),
         const Divider(),
         const SizedBox(height: 18),
