@@ -36,7 +36,11 @@ impl Host {
                                 ticket: run.ticket,
                             },
                             run.call,
-                            run.remaining,
+                            run.remaining.min(
+                                cmd.execution_limits.as_ref().map_or(run.remaining, |l| {
+                                    Duration::from_secs(l.seconds.into())
+                                }),
+                            ),
                             provider,
                         ),
                         Err(error) => self

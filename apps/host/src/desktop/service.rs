@@ -1147,6 +1147,12 @@ impl Host {
             }
         }
         view.model_options = Some(self.model_provider.model_options());
+        view.supports_inference_queue = true;
+        view.group_queue = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .group_inference_queue(&op.owner)?;
         if let Some(key) = &self.account_user_key {
             view.inference_usage = self
                 .harness

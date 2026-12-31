@@ -661,6 +661,7 @@ message ChatPreferences {
   bool large_text = 5;
 }
 message ConversationCommand {
+  InferenceRunLimits execution_limits = 100;
   ConversationAction action = 1;
   string owner = 2; // Account namespace, not an authentication credential.
   string thread = 3; // agent/<id>, group/<id> or remote/<account-agent-id>.
@@ -796,6 +797,8 @@ message ChatSearchResults {
   uint32 before = 2; // Zero at end, even an empty page can have more to scan.
 }
 message ConversationView {
+  bool supports_inference_queue = 101;
+  repeated GroupInferenceSlot group_queue = 102;
   repeated InferenceUsageEntry inference_usage = 100; // This authenticated account on this Host.
   repeated ChatAgent agents = 1;
   repeated ChatGroup groups = 2;
@@ -845,12 +848,29 @@ message GroupTransfer {
 
 // Review is local to the ordering device. No paths, opaque file bindings,
 // grant identifiers or form payloads travel in a shared progress event.
+// Execution budget. An absent monetary cap explicitly permits an unpriced endpoint.
+message InferenceRunLimits {
+  uint32 calls = 1;
+  uint32 seconds = 2;
+  optional uint32 external_usd_cents = 3;
+  bool urgent = 4;
+}
+message GroupInferenceSlot {
+  string goal_id = 6;
+  uint32 generation = 7;
+  string thread = 1;
+  string objective = 2;
+  bool urgent = 3;
+  bool running = 4;
+  bool paused = 5;
+}
 message GoalOptions {
   bool ask = 1; // One local, structured design call.
   bool recall = 2; // A preview of the group's completed goals.
   repeated string paths = 3; // Untrusted candidates, never a read grant.
 }
 message GoalReview {
+  InferenceRunLimits execution_limits = 100;
   string id = 1; // Host-issued one-use ID.
   string objective = 2;
   uint32 group_revision = 3;
@@ -919,6 +939,8 @@ message GoalConsultation {
   uint32 answer_seq = 5;
 }
 message GoalAdjustment {
+  bool confirm_limits = 101;
+  InferenceRunLimits execution_limits = 100;
   uint32 generation = 1; // Compare and swap the observed scheduling checkpoint.
   bool resume = 2; // False pauses all in-flight steps.
   bool confirm_cost = 3; // Mandatory to issue new work.
@@ -933,6 +955,8 @@ message GoalEdition {
   string body = 3; // Local view only. Resolved from this participant's delivered transcript.
 }
 message ChatGoal {
+  optional uint32 preparation_calls = 101; // Home-only calls already reserved during preparation.
+  InferenceRunLimits execution_limits = 100;
   string id = 1;
   string objective = 2;
   GoalState state = 3;

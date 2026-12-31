@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../local/inference_limits.dart';
 import 'controller.dart';
 import 'goal_adjustment.dart';
 import 'goal_dispatches.dart';
@@ -30,6 +31,7 @@ class _GoalEditorState extends State<_GoalEditor> {
   bool busy = false;
   bool askLocal = false;
   bool allowConsult = false;
+  InferenceRunLimits? limits;
   bool recall = false;
   List<String> paths = const [];
 
@@ -78,10 +80,12 @@ class _GoalEditorState extends State<_GoalEditor> {
             objective.text.trim(),
             options,
             allowConsult: allowConsult,
+            limits: limits,
           )
         : await widget.state.startGoal(
             objective.text.trim(),
             allowConsult: allowConsult,
+            limits: limits,
           );
     if (!mounted) return;
     if (ok) {
@@ -173,6 +177,27 @@ class _GoalEditorState extends State<_GoalEditor> {
         ),
       ),
       const SizedBox(height: 12),
+      if (widget.state.book.supportsInferenceQueue)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('执行预算与优先级'),
+          subtitle: Text(
+            limits == null ? '普通优先级 · 默认调用预算 · 20 分钟' : limitsSummary(limits!),
+          ),
+          onTap: busy
+              ? null
+              : () async {
+                  final value = await editInferenceLimits(
+                    context,
+                    limits ??
+                        InferenceRunLimits(
+                          calls: members.length + 1 + (allowConsult ? 2 : 0),
+                          seconds: 1200,
+                        ),
+                  );
+                  if (mounted && value != null) setState(() => limits = value);
+                },
+        ),
       if (widget.state.book.supportsGoalControls)
         CheckboxListTile(
           key: const ValueKey('goal-consult'),
@@ -392,6 +417,41 @@ class GoalProgress extends StatelessWidget {
                       style: type(14, color: body, height: 1.55),
                     ),
                     const SizedBox(height: 12),
+                    if (current.hasExecutionLimits())
+                      Text(limitsSummary(current.executionLimits)),
+                    if (state.book.groupQueue.isNotEmpty)
+                      ExpansionTile(
+                        title: Text(
+                          '本机群任务队列 · ${state.book.groupQueue.length}',
+                        ),
+                        children: [
+                          for (final (i, item) in state.book.groupQueue.indexed)
+                            ListTile(
+                              title: Text(item.objective),
+                              trailing: IconButton(
+                                tooltip: '停止此群目标',
+                                icon: const Icon(Icons.stop_circle_outlined),
+                                onPressed: () async {
+                                  if (await confirm(
+                                    context,
+                                    '停止此群目标？',
+                                    item.objective,
+                                    '确认停止',
+                                  )) {
+                                    await state.cancelQueuedGoal(item);
+                                  }
+                                },
+                              ),
+                              subtitle: Text(
+                                item.paused
+                                    ? '已暂停'
+                                    : item.running
+                                    ? '执行中'
+                                    : '等待第 ${i + 1} 位${item.urgent ? " · 高优先" : ""}',
+                              ),
+                            ),
+                        ],
+                      ),
                     if (current.hasConsultation()) ...[
                       Text(
                         '群内求助 · ${current.consultation.answerSeq == 0 ? "等待答复" : "已答复"}',

@@ -127,7 +127,11 @@ class _State extends WorkspaceController {
   @override
   bool memberOnline(String id) => id != 'remote/c';
   @override
-  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
+  Future<bool> startGoal(
+    String objective, {
+    bool allowConsult = false,
+    InferenceRunLimits? limits,
+  }) async {
     started = objective;
     requestedConsult = allowConsult;
     return true;
@@ -137,6 +141,7 @@ class _State extends WorkspaceController {
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
+    InferenceRunLimits? limits,
     bool allowConsult = false,
   }) async {
     preparedObjective = objective;

@@ -408,3 +408,99 @@ fn legacy_pending_table_migrates_exactly_once_with_no_lost_envelopes() {
         )
         .is_err());
 }
+
+#[test]
+fn budgeted_dispatch_pauses_on_memory_model_drift_calls_and_timeout() {
+    let mut a = Device::new("A");
+    a.create(&["writer", "remote/agent-B"], 0).unwrap();
+    a.dir
+        .model_bindings
+        .insert("writer".into(), "original".into());
+    a.dir.memory_waiting.insert("writer".into());
+    let mut cmd = goal_cmd();
+    cmd.execution_limits = Some(InferenceRunLimits {
+        calls: 1,
+        seconds: 30,
+        ..Default::default()
+    });
+    a.apply(cmd).unwrap();
+    assert!(run(&mut a).is_none());
+    assert_eq!(a.db.group_inference_queue(OWNER).unwrap().len(), 1);
+    assert_eq!(a.view().goal.unwrap().steps[0].attempts, 0);
+    a.dir.memory_waiting.clear();
+    a.dir
+        .model_bindings
+        .insert("writer".into(), "changed".into());
+    assert!(run(&mut a).is_none());
+    let paused = a.view().goal.unwrap();
+    assert!(paused.paused && paused.error.contains("接收方"));
+    let mut resume = adjust(&paused, true);
+    let ch = resume.adjustment.as_mut().unwrap();
+    ch.confirm_limits = true;
+    ch.execution_limits = paused.execution_limits;
+    a.apply(resume).unwrap();
+    let job = run(&mut a).unwrap();
+    a.db.finish(&job, Ok("1 | 0 | 调研".into())).unwrap();
+    assert!(run(&mut a).is_none());
+    let paused = a.view().goal.unwrap();
+    assert!(paused.paused && paused.error.contains("次数上限") && paused.steps[1].attempts == 0);
+    assert!(a.apply(adjust(&paused, true)).is_err());
+    let mut resume = adjust(&paused, true);
+    let ch = resume.adjustment.as_mut().unwrap();
+    ch.confirm_limits = true;
+    ch.execution_limits = Some(InferenceRunLimits {
+        calls: 4,
+        seconds: 30,
+        ..Default::default()
+    });
+    a.apply(resume).unwrap();
+    let mut g = a.view().goal.unwrap();
+    g.deadline = now();
+    a.db.conn
+        .execute(
+            "UPDATE chat_goals SET goal=? WHERE owner=? AND thread=?",
+            params![g.encode_to_vec(), OWNER, THREAD],
+        )
+        .unwrap();
+    assert!(run(&mut a).is_none());
+    let timed = a.view().goal.unwrap();
+    assert!(timed.paused && timed.error.contains("执行时间上限"));
+}
+
+#[test]
+fn two_urgent_grants_yield_to_the_oldest_normal_goal_and_the_queue_is_bounded() {
+    let mut a = Device::new("A");
+    for i in 0..17 {
+        let id = format!("room{i}");
+        let thread = format!("group/{id}");
+        a.apply(ConversationCommand {
+            action: ConversationAction::SaveGroup.into(),
+            thread: thread.clone(),
+            group: Some(ChatGroup {
+                id,
+                name: "组".into(),
+                lead: "writer".into(),
+                agent_ids: vec!["writer".into(), "remote/agent-B".into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+        let mut cmd = goal_cmd();
+        cmd.thread = thread;
+        cmd.execution_limits = Some(InferenceRunLimits {
+            urgent: i > 0,
+            calls: 4,
+            seconds: 300,
+            ..Default::default()
+        });
+        assert_eq!(a.apply(cmd).is_ok(), i < 16);
+    }
+    let mut order = vec![];
+    for _ in 0..3 {
+        let job = run(&mut a).unwrap();
+        order.push(job.thread.clone());
+        a.db.finish(&job, Ok("1 | 0 | 调研".into())).unwrap();
+    }
+    assert_eq!(order, ["group/room1", "group/room2", "group/room0"]);
+}

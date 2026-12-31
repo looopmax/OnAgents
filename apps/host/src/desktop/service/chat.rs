@@ -18,10 +18,9 @@ impl Host {
             return Ok(GroupDirectory::default());
         };
         let roster = sync.directory();
-        if !roster.ready {
-            return Ok(GroupDirectory::default());
-        }
         let mut directory = GroupDirectory::from_roster(&roster);
+        let mut local_model = self.model.clone();
+        model::resources(&self.dir, &mut local_model);
         for a in self
             .chats
             .as_ref()
@@ -29,7 +28,29 @@ impl Host {
             .view(owner, "", 0)?
             .agents
         {
-            if !a.account_visible() {
+            let provider = self.chat_provider(&a);
+            let options = provider.model_options();
+            let identity = (if provider.is_openai() {
+                options.api
+            } else {
+                options.local
+            })
+            .and_then(|m| m.initial)
+            .map(|t| t.model_id)
+            .unwrap_or_default();
+            directory
+                .model_bindings
+                .insert(a.id.clone(), format!("{}:{}", a.revision, identity));
+            if !provider.is_openai()
+                && local_model.engine
+                && local_model.memory_mib < local_model.required_memory_mib
+            {
+                directory.memory_waiting.insert(a.id.clone());
+            }
+            if !provider.is_openai() {
+                directory.free_local_agents.insert(a.id.clone());
+            }
+            if !roster.ready || !a.account_visible() {
                 continue;
             }
             if let (Some(id), Some(member)) = (sync.local_profile_id(&chat_key(&a.id)), a.member) {

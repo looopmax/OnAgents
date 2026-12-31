@@ -338,6 +338,7 @@ class WorkspaceController extends ChangeNotifier {
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
+    InferenceRunLimits? limits,
     bool allowConsult = false,
   }) {
     final text = objective.trim();
@@ -352,6 +353,7 @@ class WorkspaceController extends ChangeNotifier {
       thread: selected,
       text: text,
       goalOptions: options.deepCopy(),
+      executionLimits: limits,
       allowConsult: allowConsult,
     );
     return _change(() => client.request(cmd));
@@ -414,20 +416,38 @@ class WorkspaceController extends ChangeNotifier {
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   bool get canStopGoal => ready && goalActive && !isGroupGuest;
 
-  final _goalRetries = <String, ({String text, String id, bool consult})>{};
-  Future<bool> startGoal(String objective, {bool allowConsult = false}) async {
+  final _goalRetries =
+      <
+        String,
+        ({String text, String id, bool consult, InferenceRunLimits? limits})
+      >{};
+  Future<bool> startGoal(
+    String objective, {
+    bool allowConsult = false,
+    InferenceRunLimits? limits,
+  }) async {
     final text = objective.trim();
     if (!canStartGoal || text.isEmpty || text.runes.length > 600) return false;
     final thread = selected;
     final last = _goalRetries[thread];
-    final id = last != null && last.text == text && last.consult == allowConsult
+    final id =
+        last != null &&
+            last.text == text &&
+            last.consult == allowConsult &&
+            last.limits == limits
         ? last.id
         : client.newId();
-    _goalRetries[thread] = (text: text, id: id, consult: allowConsult);
+    _goalRetries[thread] = (
+      text: text,
+      id: id,
+      consult: allowConsult,
+      limits: limits?.deepCopy(),
+    );
     final saved = await _change(
       () => client.request(
         ConversationCommand(
           action: ConversationAction.START_GOAL,
+          executionLimits: limits,
           allowConsult: allowConsult,
           thread: thread,
           text: text,
@@ -550,6 +570,22 @@ class WorkspaceController extends ChangeNotifier {
         ),
       ),
     );
+  }
+
+  Future<bool> cancelQueuedGoal(GroupInferenceSlot row) {
+    if (!ready || !book.groupQueue.contains(row)) return Future.value(false);
+    final current = selected;
+    return _change(() async {
+      await client.request(
+        ConversationCommand(
+          action: ConversationAction.STOP_GOAL,
+          thread: row.thread,
+          goalId: row.goalId,
+          goalVersion: row.generation,
+        ),
+      );
+      return client.read(current);
+    });
   }
 
   Future<bool> stopGoal() {

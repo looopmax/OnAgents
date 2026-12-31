@@ -39,6 +39,19 @@ pub(in crate::conversations) fn adjust(
         if goal.resumes >= 3 {
             return Err(LIMIT.into());
         }
+        if change.confirm_limits != change.execution_limits.is_some() {
+            return Err("请明确确认调整后的执行预算。".into());
+        }
+        if let Some(limits) = &change.execution_limits {
+            admission::validate(limits)?;
+            if limits.calls <= admission::calls(&goal) {
+                return Err("调用上限须大于已使用次数。".into());
+            }
+            goal.execution_limits = Some(limits.clone());
+        } else if goal.execution_limits.is_some() && goal.error.starts_with(admission::BUDGET_PAUSE)
+        {
+            return Err("请核对并确认新的次数、时限及费用上限。".into());
+        }
         let mut note = String::from("继续协作 · 保留已完成步骤");
         if change.step != 0 {
             let index = (change.step - 1) as usize;
@@ -113,17 +126,44 @@ pub(in crate::conversations) fn adjust(
         {
             return Err(INVALID.into());
         }
+        if goal.error.contains("外部费用未知")
+            && goal
+                .execution_limits
+                .as_ref()
+                .is_some_and(|l| l.external_usd_cents.is_some())
+            && goal
+                .steps
+                .iter()
+                .enumerate()
+                .find(|(_, s)| s.result_seq == 0)
+                .and_then(|(i, _)| plan::actor(&goal, i))
+                .is_some_and(|id| !dir.free_local_agents.contains(id))
+        {
+            return Err(
+                "当前目标仍使用未知价格的执行端。请改用本机模型或明确改为允许未知价格。".into(),
+            );
+        }
+        if goal.state() == GoalState::GoalFailed {
+            admission::admit(conn, owner, thread)?;
+        }
+        admission::bind(conn, owner, thread, &group, dir)?;
         goal.set_state(GoalState::GoalActive);
         goal.resumes += 1;
         goal.paused = false;
         goal.error.clear();
-        goal.deadline = now().saturating_add(plan::LIMIT_SECONDS);
+        goal.deadline = now().saturating_add(
+            goal.execution_limits
+                .as_ref()
+                .map_or(plan::LIMIT_SECONDS, |l| l.seconds),
+        );
         note
     } else {
         if goal.paused
             || goal.state() != GoalState::GoalActive
             || goal.resumes >= 3
             || change.confirm_cost
+            || change.confirm_limits
+            || change.execution_limits.is_some()
             || change.step != 0
             || !change.target.is_empty()
             || !change.assignment.is_empty()

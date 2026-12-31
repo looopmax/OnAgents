@@ -5888,6 +5888,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     FactSelection? factSelection,
     ChatSearch? search,
     $core.bool? editTuning,
+    InferenceRunLimits? executionLimits,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -5918,6 +5919,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (factSelection != null) result.factSelection = factSelection;
     if (search != null) result.search = search;
     if (editTuning != null) result.editTuning = editTuning;
+    if (executionLimits != null) result.executionLimits = executionLimits;
     return result;
   }
 
@@ -5978,6 +5980,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOM<ChatSearch>(27, _omitFieldNames ? '' : 'search',
         subBuilder: ChatSearch.create)
     ..aOB(28, _omitFieldNames ? '' : 'editTuning')
+    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6275,6 +6279,17 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasEditTuning() => $_has(27);
   @$pb.TagNumber(28)
   void clearEditTuning() => $_clearField(28);
+
+  @$pb.TagNumber(100)
+  InferenceRunLimits get executionLimits => $_getN(28);
+  @$pb.TagNumber(100)
+  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
+  @$pb.TagNumber(100)
+  $core.bool hasExecutionLimits() => $_has(28);
+  @$pb.TagNumber(100)
+  void clearExecutionLimits() => $_clearField(100);
+  @$pb.TagNumber(100)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(28);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -7480,6 +7495,8 @@ class ConversationView extends $pb.GeneratedMessage {
     $core.bool? deviceOnly,
     $core.Iterable<$core.int>? queuedMessages,
     $core.Iterable<InferenceUsageEntry>? inferenceUsage,
+    $core.bool? supportsInferenceQueue,
+    $core.Iterable<GroupInferenceSlot>? groupQueue,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -7522,6 +7539,9 @@ class ConversationView extends $pb.GeneratedMessage {
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
     if (queuedMessages != null) result.queuedMessages.addAll(queuedMessages);
     if (inferenceUsage != null) result.inferenceUsage.addAll(inferenceUsage);
+    if (supportsInferenceQueue != null)
+      result.supportsInferenceQueue = supportsInferenceQueue;
+    if (groupQueue != null) result.groupQueue.addAll(groupQueue);
     return result;
   }
 
@@ -7598,6 +7618,9 @@ class ConversationView extends $pb.GeneratedMessage {
         33, _omitFieldNames ? '' : 'queuedMessages', $pb.PbFieldType.KU3)
     ..pPM<InferenceUsageEntry>(100, _omitFieldNames ? '' : 'inferenceUsage',
         subBuilder: InferenceUsageEntry.create)
+    ..aOB(101, _omitFieldNames ? '' : 'supportsInferenceQueue')
+    ..pPM<GroupInferenceSlot>(102, _omitFieldNames ? '' : 'groupQueue',
+        subBuilder: GroupInferenceSlot.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7908,6 +7931,18 @@ class ConversationView extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(100)
   $pb.PbList<InferenceUsageEntry> get inferenceUsage => $_getList(33);
+
+  @$pb.TagNumber(101)
+  $core.bool get supportsInferenceQueue => $_getBF(34);
+  @$pb.TagNumber(101)
+  set supportsInferenceQueue($core.bool value) => $_setBool(34, value);
+  @$pb.TagNumber(101)
+  $core.bool hasSupportsInferenceQueue() => $_has(34);
+  @$pb.TagNumber(101)
+  void clearSupportsInferenceQueue() => $_clearField(101);
+
+  @$pb.TagNumber(102)
+  $pb.PbList<GroupInferenceSlot> get groupQueue => $_getList(35);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {
@@ -8039,6 +8074,226 @@ class GroupTransfer extends $pb.GeneratedMessage {
 
 /// Review is local to the ordering device. No paths, opaque file bindings,
 /// grant identifiers or form payloads travel in a shared progress event.
+/// Execution budget. An absent monetary cap explicitly permits an unpriced endpoint.
+class InferenceRunLimits extends $pb.GeneratedMessage {
+  factory InferenceRunLimits({
+    $core.int? calls,
+    $core.int? seconds,
+    $core.int? externalUsdCents,
+    $core.bool? urgent,
+  }) {
+    final result = create();
+    if (calls != null) result.calls = calls;
+    if (seconds != null) result.seconds = seconds;
+    if (externalUsdCents != null) result.externalUsdCents = externalUsdCents;
+    if (urgent != null) result.urgent = urgent;
+    return result;
+  }
+
+  InferenceRunLimits._();
+
+  factory InferenceRunLimits.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InferenceRunLimits.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InferenceRunLimits',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'calls', fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..aI(3, _omitFieldNames ? '' : 'externalUsdCents',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOB(4, _omitFieldNames ? '' : 'urgent')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceRunLimits clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceRunLimits copyWith(void Function(InferenceRunLimits) updates) =>
+      super.copyWith((message) => updates(message as InferenceRunLimits))
+          as InferenceRunLimits;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InferenceRunLimits create() => InferenceRunLimits._();
+  @$core.override
+  InferenceRunLimits createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InferenceRunLimits getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InferenceRunLimits>(create);
+  static InferenceRunLimits? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get calls => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set calls($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCalls() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCalls() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get seconds => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set seconds($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSeconds() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSeconds() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get externalUsdCents => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set externalUsdCents($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExternalUsdCents() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExternalUsdCents() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get urgent => $_getBF(3);
+  @$pb.TagNumber(4)
+  set urgent($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasUrgent() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearUrgent() => $_clearField(4);
+}
+
+class GroupInferenceSlot extends $pb.GeneratedMessage {
+  factory GroupInferenceSlot({
+    $core.String? thread,
+    $core.String? objective,
+    $core.bool? urgent,
+    $core.bool? running,
+    $core.bool? paused,
+    $core.String? goalId,
+    $core.int? generation,
+  }) {
+    final result = create();
+    if (thread != null) result.thread = thread;
+    if (objective != null) result.objective = objective;
+    if (urgent != null) result.urgent = urgent;
+    if (running != null) result.running = running;
+    if (paused != null) result.paused = paused;
+    if (goalId != null) result.goalId = goalId;
+    if (generation != null) result.generation = generation;
+    return result;
+  }
+
+  GroupInferenceSlot._();
+
+  factory GroupInferenceSlot.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GroupInferenceSlot.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GroupInferenceSlot',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'thread')
+    ..aOS(2, _omitFieldNames ? '' : 'objective')
+    ..aOB(3, _omitFieldNames ? '' : 'urgent')
+    ..aOB(4, _omitFieldNames ? '' : 'running')
+    ..aOB(5, _omitFieldNames ? '' : 'paused')
+    ..aOS(6, _omitFieldNames ? '' : 'goalId')
+    ..aI(7, _omitFieldNames ? '' : 'generation', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupInferenceSlot clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupInferenceSlot copyWith(void Function(GroupInferenceSlot) updates) =>
+      super.copyWith((message) => updates(message as GroupInferenceSlot))
+          as GroupInferenceSlot;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GroupInferenceSlot create() => GroupInferenceSlot._();
+  @$core.override
+  GroupInferenceSlot createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GroupInferenceSlot getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GroupInferenceSlot>(create);
+  static GroupInferenceSlot? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get thread => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set thread($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasThread() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearThread() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get objective => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set objective($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasObjective() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearObjective() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get urgent => $_getBF(2);
+  @$pb.TagNumber(3)
+  set urgent($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasUrgent() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearUrgent() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get running => $_getBF(3);
+  @$pb.TagNumber(4)
+  set running($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRunning() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRunning() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get paused => $_getBF(4);
+  @$pb.TagNumber(5)
+  set paused($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasPaused() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPaused() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get goalId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set goalId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasGoalId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearGoalId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get generation => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set generation($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasGeneration() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearGeneration() => $_clearField(7);
+}
+
 class GoalOptions extends $pb.GeneratedMessage {
   factory GoalOptions({
     $core.bool? ask,
@@ -8126,6 +8381,7 @@ class GoalReview extends $pb.GeneratedMessage {
     $0.UiSurface? surface,
     $core.String? error,
     $core.bool? allowConsult,
+    InferenceRunLimits? executionLimits,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -8140,6 +8396,7 @@ class GoalReview extends $pb.GeneratedMessage {
     if (surface != null) result.surface = surface;
     if (error != null) result.error = error;
     if (allowConsult != null) result.allowConsult = allowConsult;
+    if (executionLimits != null) result.executionLimits = executionLimits;
     return result;
   }
 
@@ -8172,6 +8429,8 @@ class GoalReview extends $pb.GeneratedMessage {
         subBuilder: $0.UiSurface.create)
     ..aOS(11, _omitFieldNames ? '' : 'error')
     ..aOB(12, _omitFieldNames ? '' : 'allowConsult')
+    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8295,6 +8554,17 @@ class GoalReview extends $pb.GeneratedMessage {
   $core.bool hasAllowConsult() => $_has(11);
   @$pb.TagNumber(12)
   void clearAllowConsult() => $_clearField(12);
+
+  @$pb.TagNumber(100)
+  InferenceRunLimits get executionLimits => $_getN(12);
+  @$pb.TagNumber(100)
+  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
+  @$pb.TagNumber(100)
+  $core.bool hasExecutionLimits() => $_has(12);
+  @$pb.TagNumber(100)
+  void clearExecutionLimits() => $_clearField(100);
+  @$pb.TagNumber(100)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(12);
 }
 
 class GoalStep extends $pb.GeneratedMessage {
@@ -8761,6 +9031,8 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     $core.String? target,
     $core.String? assignment,
     GoalStepContract? contract,
+    InferenceRunLimits? executionLimits,
+    $core.bool? confirmLimits,
   }) {
     final result = create();
     if (generation != null) result.generation = generation;
@@ -8770,6 +9042,8 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     if (target != null) result.target = target;
     if (assignment != null) result.assignment = assignment;
     if (contract != null) result.contract = contract;
+    if (executionLimits != null) result.executionLimits = executionLimits;
+    if (confirmLimits != null) result.confirmLimits = confirmLimits;
     return result;
   }
 
@@ -8795,6 +9069,9 @@ class GoalAdjustment extends $pb.GeneratedMessage {
     ..aOS(6, _omitFieldNames ? '' : 'assignment')
     ..aOM<GoalStepContract>(7, _omitFieldNames ? '' : 'contract',
         subBuilder: GoalStepContract.create)
+    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
+    ..aOB(101, _omitFieldNames ? '' : 'confirmLimits')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8880,6 +9157,26 @@ class GoalAdjustment extends $pb.GeneratedMessage {
   void clearContract() => $_clearField(7);
   @$pb.TagNumber(7)
   GoalStepContract ensureContract() => $_ensure(6);
+
+  @$pb.TagNumber(100)
+  InferenceRunLimits get executionLimits => $_getN(7);
+  @$pb.TagNumber(100)
+  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
+  @$pb.TagNumber(100)
+  $core.bool hasExecutionLimits() => $_has(7);
+  @$pb.TagNumber(100)
+  void clearExecutionLimits() => $_clearField(100);
+  @$pb.TagNumber(100)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(7);
+
+  @$pb.TagNumber(101)
+  $core.bool get confirmLimits => $_getBF(8);
+  @$pb.TagNumber(101)
+  set confirmLimits($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(101)
+  $core.bool hasConfirmLimits() => $_has(8);
+  @$pb.TagNumber(101)
+  void clearConfirmLimits() => $_clearField(101);
 }
 
 class GoalEdition extends $pb.GeneratedMessage {
@@ -8981,6 +9278,8 @@ class ChatGoal extends $pb.GeneratedMessage {
     $core.int? generation,
     $core.int? resumes,
     $core.int? objectiveSeq,
+    InferenceRunLimits? executionLimits,
+    $core.int? preparationCalls,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -9001,6 +9300,8 @@ class ChatGoal extends $pb.GeneratedMessage {
     if (generation != null) result.generation = generation;
     if (resumes != null) result.resumes = resumes;
     if (objectiveSeq != null) result.objectiveSeq = objectiveSeq;
+    if (executionLimits != null) result.executionLimits = executionLimits;
+    if (preparationCalls != null) result.preparationCalls = preparationCalls;
     return result;
   }
 
@@ -9042,6 +9343,10 @@ class ChatGoal extends $pb.GeneratedMessage {
         fieldType: $pb.PbFieldType.OU3)
     ..aI(17, _omitFieldNames ? '' : 'resumes', fieldType: $pb.PbFieldType.OU3)
     ..aI(18, _omitFieldNames ? '' : 'objectiveSeq',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
+    ..aI(101, _omitFieldNames ? '' : 'preparationCalls',
         fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
@@ -9214,6 +9519,26 @@ class ChatGoal extends $pb.GeneratedMessage {
   $core.bool hasObjectiveSeq() => $_has(17);
   @$pb.TagNumber(18)
   void clearObjectiveSeq() => $_clearField(18);
+
+  @$pb.TagNumber(100)
+  InferenceRunLimits get executionLimits => $_getN(18);
+  @$pb.TagNumber(100)
+  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
+  @$pb.TagNumber(100)
+  $core.bool hasExecutionLimits() => $_has(18);
+  @$pb.TagNumber(100)
+  void clearExecutionLimits() => $_clearField(100);
+  @$pb.TagNumber(100)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(18);
+
+  @$pb.TagNumber(101)
+  $core.int get preparationCalls => $_getIZ(19);
+  @$pb.TagNumber(101)
+  set preparationCalls($core.int value) => $_setUnsignedInt32(19, value);
+  @$pb.TagNumber(101)
+  $core.bool hasPreparationCalls() => $_has(19);
+  @$pb.TagNumber(101)
+  void clearPreparationCalls() => $_clearField(101);
 }
 
 /// Discovery only. A directory row grants no paired-host or file privileges.
