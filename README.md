@@ -27,7 +27,11 @@
 | ios-simulator | Debug 模拟器包，解压后通过 Xcode 模拟器安装 |
 | ios | 未签名的设备 Release 构建，只供检查，不能直接安装 |
 
-工作流不使用分发密钥。面向 iPhone 测试者时，需另用 Apple 开发者团队签名归档，上传 App Store Connect 后通过 [TestFlight](https://developer.apple.com/testflight/) 邀请测试。
+### iOS 自动发布
+
+候选包构建不使用分发密钥。[TestFlight 发布](https://github.com/looopmax/OnAgents/actions/workflows/testflight.yml) 单独运行。启用后，推送到 `main` 的最新提交通过 OnAgents checks 时，Xcode 自动归档、签名并上传 App Store Connect。其他平台的构建互不阻塞。手动运行默认仅导出验证，勾选 `upload` 才上传。Apple 处理完成后，在 [TestFlight](https://developer.apple.com/testflight/) 查看构建和测试组。此流程不提交 App Store 审核。
+
+将 GitHub 环境 `testflight` 限定在 `main`，配置环境密钥 `APPLE_TEAM_ID`、`ASC_KEY_ID`、`ASC_ISSUER_ID` 和 `ASC_PRIVATE_KEY`（原始多行 p8）。确认团队拥有 `dev.looopmax.onagents`、应用记录、自动签名与上传权限。手动验证成功后，将仓库变量 `TESTFLIGHT_ENABLED` 设置为 `true`。设成 `false` 可暂停自动上传。
 
 ## 从本地启动
 

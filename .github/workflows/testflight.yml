@@ -1,0 +1,110 @@
+name: Upload iOS to TestFlight
+on:
+  workflow_run:
+    workflows: ["OnAgents checks"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Optional positive iOS build number (increase if already used)
+        required: false
+        type: string
+      upload:
+        description: Upload to App Store Connect (off runs signing validation only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: onagents-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        vars.TESTFLIGHT_ENABLED == 'true'))
+    environment: testflight
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - name: Check Apple configuration
+        env:
+          HAS_TEAM: ${{ secrets.APPLE_TEAM_ID != '' }}
+          HAS_KEY: ${{ secrets.ASC_KEY_ID != '' }}
+          HAS_ISSUER: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY != '' }}
+          NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_TEAM$HAS_KEY$HAS_ISSUER$HAS_PRIVATE_KEY" != truetruetruetrue ]]; then
+            echo "::error::Configure APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY in the testflight environment."
+            exit 1
+          fi
+          number=${NUMBER:-$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))}
+          [[ "$number" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "::error::Invalid build number"; exit 1; }
+          echo "BUILD_NUMBER=$number" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.41.0'
+          channel: stable
+      - name: Prepare iOS release
+        run: |
+          set -euo pipefail
+          command -v protoc || brew install protobuf
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-ios
+          cd apps/client
+          flutter pub get --enforce-lockfile
+          flutter build ios --release --config-only --no-pub --no-codesign --build-number="$BUILD_NUMBER"
+      - name: Archive, sign and validate or upload
+        working-directory: apps/client
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          UPLOAD: ${{ github.event_name == 'workflow_run' || inputs.upload }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d "$RUNNER_TEMP/testflight.XXXXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$work/AuthKey.p8"
+          unset ASC_PRIVATE_KEY
+          openssl pkey -in "$work/AuthKey.p8" -noout -passin pass:
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$work/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          archive="$work/Runner.xcarchive"
+          xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
+          info="$archive/Products/Applications/Runner.app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
+          test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
+          destination=export
+          if [[ "$UPLOAD" == true ]]; then destination=upload; fi
+          options="$work/ExportOptions.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string "$destination" "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
+            -exportPath "$work/export" "${auth[@]}"
+          echo "OnAgents iOS build $BUILD_NUMBER · $destination succeeded" >> "$GITHUB_STEP_SUMMARY"
