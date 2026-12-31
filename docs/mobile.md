@@ -103,7 +103,7 @@ Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台�
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |
-| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已接入单窗口场景、系统钥匙串和构建阶段。仍需用 Xcode 链接及安装，验证系统授权回调、锁屏、分屏、系统终止 |
+| iOS / iPadOS | Rust 静态库、C 头文件、同一 Flutter 通道和 Dart 会话 | 已在 iPhone 和 iPad 模拟器完成 Xcode 链接、安装、Safari 回跳、钥匙串、应用重启与窗口恢复。正式账号、真机锁屏和签名分发待验证 |
 | 鸿蒙 | ARM64 Rust 库和同一 C 接口 | [OpenHarmony ARM64 HAP](ohos.md) 已链接。单例 UIAbility 经 ArkTS、N-API 收发字节。待商业版 SDK、签名、真机回环登录和系统安全存储验证 |
 
 三端都在工程中注册了生产通道。Android 使用独立服务进程。iOS 与鸿蒙通过各自的原生队列在前台持有 Harness，不承诺 UI 进程被回收后继续在本机执行。各平台都不能把暂时失焦当成离开前台，也不能用定时任务保活来绕开系统限制。
@@ -138,6 +138,17 @@ python3 tool/check_ios_peers.py --upgrade
 ```
 
 使用 `--model` 选择已安装的模拟器机型。带 `--upgrade` 时，工具在独立的 Xcode 构建目录生成两个构建号递增的调试包。检查签名后直接覆盖安装，中间不执行卸载，重新打开应用并核对本机身份、钥匙串、消息和草稿。
+
+#### iPhone 设备管理与覆盖升级
+
+在已安装 iOS 27.3 模拟器和 iPhone 16 Pro 机型的 Mac 上，本轮使用以下组合复测。拒绝系统通知弹窗由 XCUITest 操作，需要 Ruby 的 `xcodeproj`。
+
+```sh
+python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --upgrade \
+  --attachments --remote-models --deny-notifications
+```
+
+在[紧凑设备列表](screenshots/ios-devices-compact.png)选中一台 Mac，先确认只读状态不能开启管理。由执行端单独授权后，在[管理面板](screenshots/ios-agent-manager.png)创建和重命名智能体。核对另一台 Mac 的成员不变、撤权后列表清空。图文预览、模型用量和智能体管理分别授权。测试完成后删除临时模拟器。
 
 #### iPad 窗口和导航
 

@@ -2,9 +2,9 @@
 
 ## 登录与启动
 
-打开完整客户端时会同时启动本机 Harness 并检查登录状态。没有可恢复的会话时，点击「使用 GitHub 登录」。在系统浏览器完成授权后，客户端自动接收、校验并兑换本次结果；按成功页提示返回 OnAgents，登录成功后进入工作台。登录页会显示本机服务的真实连接状态，授权超时、拒绝、网络故障和存储错误都可在此重试。配置项目和管理会话由程序负责。
+打开完整客户端时会同时启动本机 Harness 并检查登录状态。没有可恢复的会话时，点击「使用 GitHub 登录」。在系统浏览器完成授权后，客户端校验结果并兑换本次会话。Mac 自动唤回原窗口，iPhone 和 iPad 自动关闭 Safari 授权页并进入工作台。登录页会显示本机服务的真实连接状态，授权超时、拒绝、网络故障和存储错误都可在此重试。配置项目和管理会话由程序负责。
 
-![Linux 实机 GitHub 登录页](screenshots/github-login.png)
+[iPhone 登录页](screenshots/ios-iphone-login.png) · [Safari 授权页](screenshots/ios-iphone-github.png) · [Linux 早期登录页](screenshots/github-login.png)
 
 Android 只显示 GitHub 入口。从 +17 起，系统浏览器完成授权后，通过应用的专用地址唤回 OnAgents。系统询问是否打开应用时请选择 OnAgents。客户端会检查本次登录请求的有效期和项目，然后自动兑换会话。取消登录后，迟到的授权结果不能覆盖新会话。
 
