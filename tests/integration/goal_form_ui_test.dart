@@ -101,11 +101,29 @@ void main() {
         await ui.visible(t, find.byType(ThreadPane));
 
         final countB = await _inferences(process, output, 'B');
+        const note = '群内核对标记 37A';
+        await ui.visible(t, find.byTooltip('群共享记忆'));
+        await ui.tap(t, find.byTooltip('群共享记忆'));
+        await t.enterText(find.byKey(const ValueKey('group-note-text')), note);
+        await ui.tap(t, find.byKey(const ValueKey('save-group-note')));
+        await until<bool>('note saved only on the ordering device', () async {
+          final view = await a.read(thread, visibleThrough: 0);
+          return view.groupMemory.text == note ? true : null;
+        }, seconds: 12);
+        expect(
+          (await b.read(thread, visibleThrough: 0)).groupMemory.text,
+          isEmpty,
+        );
+        expect(await _inferences(process, output, 'B'), countB);
         await ui.tap(t, find.text('提交目标'));
         await t.enterText(
           find.byKey(const ValueKey('goal-objective')),
           '为展览开场整理一份可核对的介绍。',
         );
+        final choice = find.byKey(const ValueKey('goal-group-memory'));
+        await ui.visible(t, choice);
+        expect(t.widget<CheckboxListTile>(choice).value, isFalse);
+        await ui.tap(t, choice);
         await ui.tap(t, find.byKey(const ValueKey('goal-ask-local')));
         await ui.tap(t, find.byKey(const ValueKey('start-goal')));
         await ui.visible(t, find.byKey(const ValueKey('goal-review-progress')));
@@ -136,7 +154,9 @@ void main() {
           reason: 'required form answer must be collected before approval',
         );
 
-        await ui.tap(t, find.text('简短摘要'));
+        final short = find.widgetWithText(FilterChip, '简短摘要');
+        await ui.tap(t, short);
+        expect(t.widget<FilterChip>(short).selected, isTrue);
         await ui.tap(t, find.text('使用这个偏好'));
         await ui.visible(t, find.textContaining('提问偏好：简短摘要'));
         await ui.tap(t, find.byKey(const ValueKey('approve-goal-review')));
@@ -152,7 +172,28 @@ void main() {
           countB + 1,
         )).join('\n');
         expect(prompt, contains('简短摘要'));
+        expect(prompt, contains(note));
+        expect(
+          (await b.read(thread, visibleThrough: 0)).groupMemory.text,
+          isEmpty,
+        );
         expect(prompt, isNot(contains('详细要点')));
+        await until<bool>('ordering device accepted the completion', () async {
+          final view = await a.read(thread, visibleThrough: 0);
+          return view.goal.state == GoalState.GOAL_SUCCEEDED ? true : null;
+        });
+        await ui.visible(t, find.text('提交目标'));
+        await ui.tap(t, find.byTooltip('群共享记忆'));
+        await ui.tap(t, find.text('撤销共享'));
+        await ui.visible(t, find.text('撤销群共享记忆？'));
+        await ui.tap(t, find.text('撤销共享').last);
+        await until<bool>('group note revoked in the UI', () async {
+          final view = await a.read(thread, visibleThrough: 0);
+          return view.groupMemory.text.isEmpty && view.groupMemory.revision > 1
+              ? true
+              : null;
+        }, seconds: 12);
+        expect(await _inferences(process, output, 'B'), countB + 1);
         expect(t.takeException(), isNull);
       } finally {
         await t.pumpWidget(const SizedBox.shrink());

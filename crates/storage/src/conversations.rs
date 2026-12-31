@@ -9,6 +9,7 @@ use std::{collections::HashSet, fs::File, path::Path};
 mod briefs;
 pub mod device_name;
 mod facts;
+mod group_memory;
 pub use briefs::DesignJob;
 mod goals;
 pub mod groups;
@@ -293,6 +294,7 @@ impl ConversationStore {
                 owner TEXT NOT NULL, id TEXT NOT NULL, digest BLOB NOT NULL, PRIMARY KEY(owner,id));"
         ).map_err(db)?;
         facts::initialize(&conn)?;
+        group_memory::initialize(&conn)?;
         remote::initialize(&conn)?;
         settings::initialize(&conn)?;
         inspection::initialize(&conn)?;
@@ -429,6 +431,7 @@ impl ConversationStore {
                 return Err("请先连接智能体的所属设备。".into());
             }
             ConversationAction::SaveGroup => groups::save(&tx, cmd, directory)?,
+            ConversationAction::SetGroupMemory => group_memory::replace(&tx, cmd, directory)?,
             ConversationAction::SaveDraft => {
                 if !valid_text(&cmd.text, 1500)
                     || tx
@@ -501,6 +504,18 @@ impl ConversationStore {
             .map_err(db)?;
         }
         tx.commit().map_err(db)?;
+        if matches!(
+            action,
+            ConversationAction::SetGroupMemory | ConversationAction::SaveGroup
+        ) {
+            let key = (cmd.owner.clone(), cmd.thread.clone());
+            if self
+                .preview(&cmd.owner, &cmd.thread)
+                .is_some_and(|p| p.group_memory.is_some())
+            {
+                self.reviews.remove(&key);
+            }
+        }
         Ok(job)
     }
 
@@ -656,6 +671,9 @@ impl ConversationStore {
                 view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
             }
             if thread.starts_with("group/") {
+                if before == 0 {
+                    view.group_memory = group_memory::current(&self.conn, owner, thread)?;
+                }
                 view.transfer = groups::handoff::status(&self.conn, owner, thread)?;
                 view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
                 goals::editions::links(&self.conn, owner, thread, &mut view.messages)?;

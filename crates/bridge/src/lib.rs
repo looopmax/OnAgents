@@ -156,6 +156,12 @@ impl Request {
                 expected.settings.clone_from(&op.settings);
             }
             ConversationAction::SaveGroup => expected.group.clone_from(&op.group),
+            ConversationAction::SetGroupMemory => {
+                expected.group_memory.clone_from(&op.group_memory);
+                if op.group_memory.is_none() || !op.thread.starts_with("group/") {
+                    return Err("请重新打开群记忆。".into());
+                }
+            }
             ConversationAction::SetTaskSync
             | ConversationAction::CheckTaskCopies
             | ConversationAction::DeleteTaskCopies => {

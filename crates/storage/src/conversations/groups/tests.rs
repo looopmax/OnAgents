@@ -542,7 +542,10 @@ fn remote_goal_keeps_a_valid_context_after_many_short_group_posts() {
     assert!(task.history.iter().all(|m| m.text != "第0条"));
 }
 
-#[cfg(all(target_os = "linux", not(target_env = "ohos")))]
+#[cfg(any(
+    target_os = "macos",
+    all(target_os = "linux", not(target_env = "ohos"))
+))]
 mod reviewed {
     use super::*;
     use onagents_scheduler::brief::Selection;
@@ -856,6 +859,7 @@ mod reviewed {
 
 mod execution;
 mod handoff;
+mod notes;
 mod reading;
 
 fn decision(goal: &ChatGoal, change: Option<&str>) -> ConversationCommand {

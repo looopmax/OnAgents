@@ -708,6 +708,8 @@ class ConversationAction extends $pb.ProtobufEnum {
       ConversationAction._(23, _omitEnumNames ? '' : 'REMOVE_FACT');
   static const ConversationAction SEARCH_CHAT =
       ConversationAction._(24, _omitEnumNames ? '' : 'SEARCH_CHAT');
+  static const ConversationAction SET_GROUP_MEMORY =
+      ConversationAction._(140, _omitEnumNames ? '' : 'SET_GROUP_MEMORY');
 
   static const $core.List<ConversationAction> values = <ConversationAction>[
     READ_CHAT,
@@ -735,12 +737,12 @@ class ConversationAction extends $pb.ProtobufEnum {
     SAVE_FACT,
     REMOVE_FACT,
     SEARCH_CHAT,
+    SET_GROUP_MEMORY,
   ];
 
-  static final $core.List<ConversationAction?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 24);
-  static ConversationAction? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, ConversationAction> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static ConversationAction? valueOf($core.int value) => _byValue[value];
 
   const ConversationAction._(super.value, super.name);
 }

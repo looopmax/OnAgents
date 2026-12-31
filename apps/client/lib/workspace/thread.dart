@@ -14,6 +14,7 @@ import 'goal_panel.dart';
 import 'goal_result.dart';
 import 'group_activity.dart';
 import 'private_facts.dart';
+import 'shared_note.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({super.key, required this.state, required this.models});
@@ -799,6 +800,14 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                               ),
                             ),
                           if (state.privateFacts != null) FactButton(state),
+                          if (state.groupMemory != null)
+                            IconButton(
+                              tooltip: '群共享记忆',
+                              icon: const Icon(LucideIcons.bookmark, size: 17),
+                              onPressed: state.ready
+                                  ? () => editGroupNote(context, state)
+                                  : null,
+                            ),
                           if (group != null &&
                               group.agentIds.length >= 2 &&
                               !group.archived) ...[

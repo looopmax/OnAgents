@@ -5735,6 +5735,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     FactSelection? factSelection,
     ChatSearch? search,
     $core.bool? editTuning,
+    GroupMemory? groupMemory,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -5765,6 +5766,7 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (factSelection != null) result.factSelection = factSelection;
     if (search != null) result.search = search;
     if (editTuning != null) result.editTuning = editTuning;
+    if (groupMemory != null) result.groupMemory = groupMemory;
     return result;
   }
 
@@ -5825,6 +5827,8 @@ class ConversationCommand extends $pb.GeneratedMessage {
     ..aOM<ChatSearch>(27, _omitFieldNames ? '' : 'search',
         subBuilder: ChatSearch.create)
     ..aOB(28, _omitFieldNames ? '' : 'editTuning')
+    ..aOM<GroupMemory>(140, _omitFieldNames ? '' : 'groupMemory',
+        subBuilder: GroupMemory.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6122,6 +6126,17 @@ class ConversationCommand extends $pb.GeneratedMessage {
   $core.bool hasEditTuning() => $_has(27);
   @$pb.TagNumber(28)
   void clearEditTuning() => $_clearField(28);
+
+  @$pb.TagNumber(140)
+  GroupMemory get groupMemory => $_getN(28);
+  @$pb.TagNumber(140)
+  set groupMemory(GroupMemory value) => $_setField(140, value);
+  @$pb.TagNumber(140)
+  $core.bool hasGroupMemory() => $_has(28);
+  @$pb.TagNumber(140)
+  void clearGroupMemory() => $_clearField(140);
+  @$pb.TagNumber(140)
+  GroupMemory ensureGroupMemory() => $_ensure(28);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -7326,6 +7341,7 @@ class ConversationView extends $pb.GeneratedMessage {
     ChatModelOptions? modelOptions,
     $core.bool? deviceOnly,
     $core.Iterable<$core.int>? queuedMessages,
+    GroupMemory? groupMemory,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -7367,6 +7383,7 @@ class ConversationView extends $pb.GeneratedMessage {
     if (modelOptions != null) result.modelOptions = modelOptions;
     if (deviceOnly != null) result.deviceOnly = deviceOnly;
     if (queuedMessages != null) result.queuedMessages.addAll(queuedMessages);
+    if (groupMemory != null) result.groupMemory = groupMemory;
     return result;
   }
 
@@ -7441,6 +7458,8 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOB(32, _omitFieldNames ? '' : 'deviceOnly')
     ..p<$core.int>(
         33, _omitFieldNames ? '' : 'queuedMessages', $pb.PbFieldType.KU3)
+    ..aOM<GroupMemory>(140, _omitFieldNames ? '' : 'groupMemory',
+        subBuilder: GroupMemory.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7748,6 +7767,17 @@ class ConversationView extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(33)
   $pb.PbList<$core.int> get queuedMessages => $_getList(32);
+
+  @$pb.TagNumber(140)
+  GroupMemory get groupMemory => $_getN(33);
+  @$pb.TagNumber(140)
+  set groupMemory(GroupMemory value) => $_setField(140, value);
+  @$pb.TagNumber(140)
+  $core.bool hasGroupMemory() => $_has(33);
+  @$pb.TagNumber(140)
+  void clearGroupMemory() => $_clearField(140);
+  @$pb.TagNumber(140)
+  GroupMemory ensureGroupMemory() => $_ensure(33);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {
@@ -7879,16 +7909,99 @@ class GroupTransfer extends $pb.GeneratedMessage {
 
 /// Review is local to the ordering device. No paths, opaque file bindings,
 /// grant identifiers or form payloads travel in a shared progress event.
+class GroupMemory extends $pb.GeneratedMessage {
+  factory GroupMemory({
+    $core.int? groupRevision,
+    $core.int? revision,
+    $core.String? text,
+  }) {
+    final result = create();
+    if (groupRevision != null) result.groupRevision = groupRevision;
+    if (revision != null) result.revision = revision;
+    if (text != null) result.text = text;
+    return result;
+  }
+
+  GroupMemory._();
+
+  factory GroupMemory.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GroupMemory.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GroupMemory',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aI(1, _omitFieldNames ? '' : 'groupRevision',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'text')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupMemory clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupMemory copyWith(void Function(GroupMemory) updates) =>
+      super.copyWith((message) => updates(message as GroupMemory))
+          as GroupMemory;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GroupMemory create() => GroupMemory._();
+  @$core.override
+  GroupMemory createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static GroupMemory getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<GroupMemory>(create);
+  static GroupMemory? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get groupRevision => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set groupRevision($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasGroupRevision() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearGroupRevision() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get text => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set text($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasText() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearText() => $_clearField(3);
+}
+
 class GoalOptions extends $pb.GeneratedMessage {
   factory GoalOptions({
     $core.bool? ask,
     $core.bool? recall,
     $core.Iterable<$core.String>? paths,
+    $core.int? groupMemoryRevision,
   }) {
     final result = create();
     if (ask != null) result.ask = ask;
     if (recall != null) result.recall = recall;
     if (paths != null) result.paths.addAll(paths);
+    if (groupMemoryRevision != null)
+      result.groupMemoryRevision = groupMemoryRevision;
     return result;
   }
 
@@ -7909,6 +8022,8 @@ class GoalOptions extends $pb.GeneratedMessage {
     ..aOB(1, _omitFieldNames ? '' : 'ask')
     ..aOB(2, _omitFieldNames ? '' : 'recall')
     ..pPS(3, _omitFieldNames ? '' : 'paths')
+    ..aI(140, _omitFieldNames ? '' : 'groupMemoryRevision',
+        fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -7950,6 +8065,15 @@ class GoalOptions extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(3)
   $pb.PbList<$core.String> get paths => $_getList(2);
+
+  @$pb.TagNumber(140)
+  $core.int get groupMemoryRevision => $_getIZ(3);
+  @$pb.TagNumber(140)
+  set groupMemoryRevision($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(140)
+  $core.bool hasGroupMemoryRevision() => $_has(3);
+  @$pb.TagNumber(140)
+  void clearGroupMemoryRevision() => $_clearField(140);
 }
 
 class GoalReview extends $pb.GeneratedMessage {
@@ -7966,6 +8090,7 @@ class GoalReview extends $pb.GeneratedMessage {
     $0.UiSurface? surface,
     $core.String? error,
     $core.bool? allowConsult,
+    GroupMemory? groupMemory,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -7980,6 +8105,7 @@ class GoalReview extends $pb.GeneratedMessage {
     if (surface != null) result.surface = surface;
     if (error != null) result.error = error;
     if (allowConsult != null) result.allowConsult = allowConsult;
+    if (groupMemory != null) result.groupMemory = groupMemory;
     return result;
   }
 
@@ -8012,6 +8138,8 @@ class GoalReview extends $pb.GeneratedMessage {
         subBuilder: $0.UiSurface.create)
     ..aOS(11, _omitFieldNames ? '' : 'error')
     ..aOB(12, _omitFieldNames ? '' : 'allowConsult')
+    ..aOM<GroupMemory>(140, _omitFieldNames ? '' : 'groupMemory',
+        subBuilder: GroupMemory.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8135,6 +8263,17 @@ class GoalReview extends $pb.GeneratedMessage {
   $core.bool hasAllowConsult() => $_has(11);
   @$pb.TagNumber(12)
   void clearAllowConsult() => $_clearField(12);
+
+  @$pb.TagNumber(140)
+  GroupMemory get groupMemory => $_getN(12);
+  @$pb.TagNumber(140)
+  set groupMemory(GroupMemory value) => $_setField(140, value);
+  @$pb.TagNumber(140)
+  $core.bool hasGroupMemory() => $_has(12);
+  @$pb.TagNumber(140)
+  void clearGroupMemory() => $_clearField(140);
+  @$pb.TagNumber(140)
+  GroupMemory ensureGroupMemory() => $_ensure(12);
 }
 
 class GoalStep extends $pb.GeneratedMessage {

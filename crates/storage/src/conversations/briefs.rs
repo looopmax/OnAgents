@@ -225,7 +225,10 @@ impl ConversationStore {
         if cmd.action() != ConversationAction::PrepareGoal
             || objective.is_empty()
             || !valid_text(&objective, plan::MAX_OBJECTIVE)
-            || (!options.ask && !options.recall && options.paths.is_empty())
+            || (!options.ask
+                && !options.recall
+                && options.paths.is_empty()
+                && options.group_memory_revision == 0)
             || cmd.allow_files
             || cmd.skip_questions
             || cmd.answer.is_some()
@@ -251,6 +254,12 @@ impl ConversationStore {
             expires: now().saturating_add(TTL),
             sources: files.manifest(),
             recall: options.recall,
+            group_memory: group_memory::select(
+                &self.conn,
+                &cmd.owner,
+                &cmd.thread,
+                options.group_memory_revision,
+            )?,
             designing: options.ask,
             allow_consult: cmd.allow_consult,
             ..Default::default()
@@ -356,6 +365,9 @@ impl ConversationStore {
         }
         let g = scope(&self.conn, cmd, dir)?;
         if preview.group_revision != g.revision
+            || (preview.group_memory.is_some()
+                && preview.group_memory
+                    != group_memory::current(&self.conn, &cmd.owner, &cmd.thread)?)
             || snapshot(&self.conn, &cmd.owner, &g)? != review.snapshot
         {
             return Err(CHANGED.into());
@@ -390,7 +402,7 @@ impl ConversationStore {
                     now(),
                     &fingerprint[..],
                     preview.sources.len(),
-                    !preview.memory.is_empty(),
+                    !preview.memory.is_empty() || preview.group_memory.is_some(),
                     cmd.answer.is_some()
                 ],
             )
@@ -406,7 +418,12 @@ impl ConversationStore {
         if documents.len() != review.preview.sources.len() {
             return Err(CHANGED.into());
         }
-        let material = brief::context(&answer, &review.preview.memory, &documents);
+        let note = review
+            .preview
+            .group_memory
+            .as_ref()
+            .map_or("", |item| item.text.as_str());
+        let material = brief::reviewed_context(&answer, &review.preview.memory, note, &documents);
         let start = ConversationCommand {
             action: ConversationAction::StartGoal as i32,
             owner: cmd.owner.clone(),

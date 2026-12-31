@@ -413,6 +413,7 @@ const ConversationAction$json = {
     {'1': 'SAVE_FACT', '2': 22},
     {'1': 'REMOVE_FACT', '2': 23},
     {'1': 'SEARCH_CHAT', '2': 24},
+    {'1': 'SET_GROUP_MEMORY', '2': 140},
   ],
 };
 
@@ -426,7 +427,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     '8KC1JFVklTRV9HT0FMEA4SDwoLQUNDRVBUX0dPQUwQDxIPCgtBREpVU1RfR09BTBAQEhIKDlRS'
     'QU5TRkVSX0dST1VQEBESEQoNU0VUX1RBU0tfU1lOQxASEhUKEUNIRUNLX1RBU0tfQ09QSUVTEB'
     'MSFgoSREVMRVRFX1RBU0tfQ09QSUVTEBQSDwoLU09VUkNFX0ZBQ1QQFRINCglTQVZFX0ZBQ1QQ'
-    'FhIPCgtSRU1PVkVfRkFDVBAXEg8KC1NFQVJDSF9DSEFUEBg=');
+    'FhIPCgtSRU1PVkVfRkFDVBAXEg8KC1NFQVJDSF9DSEFUEBgSFQoQU0VUX0dST1VQX01FTU9SWR'
+    'CMAQ==');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -2376,6 +2378,14 @@ const ConversationCommand$json = {
       '10': 'search'
     },
     {'1': 'edit_tuning', '3': 28, '4': 1, '5': 8, '10': 'editTuning'},
+    {
+      '1': 'group_memory',
+      '3': 140,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemory',
+      '10': 'groupMemory'
+    },
   ],
   '8': [
     {'1': '_visible_through'},
@@ -2406,8 +2416,9 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'QYGSABKAsyGy5vbmFnZW50cy5sb2NhbC52My5GYWN0RWRpdFIEZmFjdBJHCg5mYWN0X3NlbGVj'
     'dGlvbhgaIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkZhY3RTZWxlY3Rpb25SDWZhY3RTZWxlY3'
     'Rpb24SNQoGc2VhcmNoGBsgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQ2hhdFNlYXJjaFIGc2Vh'
-    'cmNoEh8KC2VkaXRfdHVuaW5nGBwgASgIUgplZGl0VHVuaW5nQhIKEF92aXNpYmxlX3Rocm91Z2'
-    'g=');
+    'cmNoEh8KC2VkaXRfdHVuaW5nGBwgASgIUgplZGl0VHVuaW5nEkIKDGdyb3VwX21lbW9yeRiMAS'
+    'ABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Hcm91cE1lbW9yeVILZ3JvdXBNZW1vcnlCEgoQX3Zp'
+    'c2libGVfdGhyb3VnaA==');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -2871,6 +2882,14 @@ const ConversationView$json = {
     },
     {'1': 'device_only', '3': 32, '4': 1, '5': 8, '10': 'deviceOnly'},
     {'1': 'queued_messages', '3': 33, '4': 3, '5': 13, '10': 'queuedMessages'},
+    {
+      '1': 'group_memory',
+      '3': 140,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemory',
+      '10': 'groupMemory'
+    },
   ],
   '3': [
     ConversationView_UnreadEntry$json,
@@ -2932,9 +2951,10 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'oPc3VwcG9ydHNfc2VhcmNoGB4gASgIUg5zdXBwb3J0c1NlYXJjaBJICg1tb2RlbF9vcHRpb25z'
     'GB8gASgLMiMub25hZ2VudHMubG9jYWwudjMuQ2hhdE1vZGVsT3B0aW9uc1IMbW9kZWxPcHRpb2'
     '5zEh8KC2RldmljZV9vbmx5GCAgASgIUgpkZXZpY2VPbmx5EicKD3F1ZXVlZF9tZXNzYWdlcxgh'
-    'IAMoDVIOcXVldWVkTWVzc2FnZXMaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFA'
-    'oFdmFsdWUYAiABKA1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgASgJ'
-    'UgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'IAMoDVIOcXVldWVkTWVzc2FnZXMSQgoMZ3JvdXBfbWVtb3J5GIwBIAEoCzIeLm9uYWdlbnRzLm'
+    'xvY2FsLnYzLkdyb3VwTWVtb3J5Ugtncm91cE1lbW9yeRo5CgtVbnJlYWRFbnRyeRIQCgNrZXkY'
+    'ASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbHNFbnRyeR'
+    'IQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {
@@ -2957,6 +2977,21 @@ final $typed_data.Uint8List groupTransferDescriptor = $convert.base64Decode(
     'GAQgASgIUgljb21taXR0ZWQSGAoHZXhwaXJlZBgFIAEoCFIHZXhwaXJlZBIcCgljb25maXJtZW'
     'QYBiABKA1SCWNvbmZpcm1lZBIYCgdkZXZpY2VzGAcgASgNUgdkZXZpY2Vz');
 
+@$core.Deprecated('Use groupMemoryDescriptor instead')
+const GroupMemory$json = {
+  '1': 'GroupMemory',
+  '2': [
+    {'1': 'group_revision', '3': 1, '4': 1, '5': 13, '10': 'groupRevision'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'text', '3': 3, '4': 1, '5': 9, '10': 'text'},
+  ],
+};
+
+/// Descriptor for `GroupMemory`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List groupMemoryDescriptor = $convert.base64Decode(
+    'CgtHcm91cE1lbW9yeRIlCg5ncm91cF9yZXZpc2lvbhgBIAEoDVINZ3JvdXBSZXZpc2lvbhIaCg'
+    'hyZXZpc2lvbhgCIAEoDVIIcmV2aXNpb24SEgoEdGV4dBgDIAEoCVIEdGV4dA==');
+
 @$core.Deprecated('Use goalOptionsDescriptor instead')
 const GoalOptions$json = {
   '1': 'GoalOptions',
@@ -2964,13 +2999,21 @@ const GoalOptions$json = {
     {'1': 'ask', '3': 1, '4': 1, '5': 8, '10': 'ask'},
     {'1': 'recall', '3': 2, '4': 1, '5': 8, '10': 'recall'},
     {'1': 'paths', '3': 3, '4': 3, '5': 9, '10': 'paths'},
+    {
+      '1': 'group_memory_revision',
+      '3': 140,
+      '4': 1,
+      '5': 13,
+      '10': 'groupMemoryRevision'
+    },
   ],
 };
 
 /// Descriptor for `GoalOptions`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List goalOptionsDescriptor = $convert.base64Decode(
     'CgtHb2FsT3B0aW9ucxIQCgNhc2sYASABKAhSA2FzaxIWCgZyZWNhbGwYAiABKAhSBnJlY2FsbB'
-    'IUCgVwYXRocxgDIAMoCVIFcGF0aHM=');
+    'IUCgVwYXRocxgDIAMoCVIFcGF0aHMSMwoVZ3JvdXBfbWVtb3J5X3JldmlzaW9uGIwBIAEoDVIT'
+    'Z3JvdXBNZW1vcnlSZXZpc2lvbg==');
 
 @$core.Deprecated('Use goalReviewDescriptor instead')
 const GoalReview$json = {
@@ -3002,6 +3045,14 @@ const GoalReview$json = {
     },
     {'1': 'error', '3': 11, '4': 1, '5': 9, '10': 'error'},
     {'1': 'allow_consult', '3': 12, '4': 1, '5': 8, '10': 'allowConsult'},
+    {
+      '1': 'group_memory',
+      '3': 140,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.GroupMemory',
+      '10': 'groupMemory'
+    },
   ],
 };
 
@@ -3014,7 +3065,8 @@ final $typed_data.Uint8List goalReviewDescriptor = $convert.base64Decode(
     'cnkSGgoIZGVzaWduZXIYCCABKAlSCGRlc2lnbmVyEhwKCWRlc2lnbmluZxgJIAEoCFIJZGVzaW'
     'duaW5nEjMKB3N1cmZhY2UYCiABKAsyGS5vbmFnZW50cy51aS52MS5VaVN1cmZhY2VSB3N1cmZh'
     'Y2USFAoFZXJyb3IYCyABKAlSBWVycm9yEiMKDWFsbG93X2NvbnN1bHQYDCABKAhSDGFsbG93Q2'
-    '9uc3VsdA==');
+    '9uc3VsdBJCCgxncm91cF9tZW1vcnkYjAEgASgLMh4ub25hZ2VudHMubG9jYWwudjMuR3JvdXBN'
+    'ZW1vcnlSC2dyb3VwTWVtb3J5');
 
 @$core.Deprecated('Use goalStepDescriptor instead')
 const GoalStep$json = {

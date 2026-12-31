@@ -571,6 +571,7 @@ enum ConversationAction {
   SAVE_FACT = 22; // Explicit user confirmation only.
   REMOVE_FACT = 23;
   SEARCH_CHAT = 24; // Local read only. Never advances selection, badges or prompts.
+  SET_GROUP_MEMORY = 140; // Explicit, ordering-device only. Empty text revokes.
 }
 enum ChatBackend {
   DEVICE_DEFAULT = 0;
@@ -680,6 +681,7 @@ message ConversationCommand {
   FactSelection fact_selection = 26; // Optional one-send selection.
   ChatSearch search = 27;
   bool edit_tuning = 28; // SAVE_AGENT only. Presence distinguishes reset from older editors.
+  GroupMemory group_memory = 140; // SET_GROUP_MEMORY. Both revisions must match.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -819,6 +821,7 @@ message ConversationView {
   ChatModelOptions model_options = 31; // Only when local per-agent inference is available.
   bool device_only = 32; // No server-side tasks, mailbox or coordinator jobs.
   repeated uint32 queued_messages = 33; // Sender-local pending reply sequences without a receipt.
+  GroupMemory group_memory = 140; // Local group settings, never a relay payload.
 }
 message GroupTransfer {
   string device_id = 1;
@@ -832,10 +835,16 @@ message GroupTransfer {
 
 // Review is local to the ordering device. No paths, opaque file bindings,
 // grant identifiers or form payloads travel in a shared progress event.
+message GroupMemory {
+  uint32 group_revision = 1;
+  uint32 revision = 2; // Advances even on revocation. Never reuse an old selection.
+  string text = 3;
+}
 message GoalOptions {
   bool ask = 1; // One local, structured design call.
   bool recall = 2; // A preview of the group's completed goals.
   repeated string paths = 3; // Untrusted candidates, never a read grant.
+  uint32 group_memory_revision = 140; // Nonzero selects a single version for review.
 }
 message GoalReview {
   string id = 1; // Host-issued one-use ID.
@@ -850,6 +859,7 @@ message GoalReview {
   onagents.ui.v1.UiSurface surface = 10;
   string error = 11;
   bool allow_consult = 12;
+  GroupMemory group_memory = 140; // Exact value to show before approval.
 }
 
 // A group goal is one explicitly requested, bounded execution. Step order

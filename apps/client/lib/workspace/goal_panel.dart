@@ -31,6 +31,9 @@ class _GoalEditorState extends State<_GoalEditor> {
   bool askLocal = false;
   bool allowConsult = false;
   bool recall = false;
+  int noteRevision = 0;
+  bool get needsReview =>
+      askLocal || recall || paths.isNotEmpty || noteRevision != 0;
   List<String> paths = const [];
 
   @override
@@ -64,8 +67,21 @@ class _GoalEditorState extends State<_GoalEditor> {
 
   Future<void> _start() async {
     if (!validObjective || busy) return;
-    final options = GoalOptions(ask: askLocal, recall: recall, paths: paths);
-    final useReview = options.ask || options.recall || options.paths.isNotEmpty;
+    if (noteRevision != 0 &&
+        noteRevision != widget.state.groupMemory?.revision) {
+      setState(() {
+        error = '共享记忆已变化，请重新选择。';
+        noteRevision = 0;
+      });
+      return;
+    }
+    final options = GoalOptions(
+      ask: askLocal,
+      recall: recall,
+      paths: paths,
+      groupMemoryRevision: noteRevision,
+    );
+    final useReview = needsReview;
     if (useReview ? !widget.state.canPrepareGoal : !widget.state.canStartGoal) {
       return;
     }
@@ -187,7 +203,7 @@ class _GoalEditorState extends State<_GoalEditor> {
             style: type(12, color: subtle),
           ),
         ),
-      if (widget.state.canPrepareGoal || askLocal || recall || paths.isNotEmpty)
+      if (widget.state.canPrepareGoal || needsReview)
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -222,6 +238,27 @@ class _GoalEditorState extends State<_GoalEditor> {
                 ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
+              if (widget.state.groupMemory case final note?
+                  when note.text.isNotEmpty)
+                CheckboxListTile(
+                  key: const ValueKey('goal-group-memory'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: noteRevision != 0 && noteRevision == note.revision,
+                  onChanged: !busy && widget.state.canPrepareGoal
+                      ? (value) => setState(
+                          () =>
+                              noteRevision = value == true ? note.revision : 0,
+                        )
+                      : null,
+                  title: const Text('本次引用群共享记忆'),
+                  subtitle: Text(
+                    note.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               CheckboxListTile(
                 key: const ValueKey('goal-recall'),
                 contentPadding: EdgeInsets.zero,
@@ -310,7 +347,7 @@ class _GoalEditorState extends State<_GoalEditor> {
             key: const ValueKey('start-goal'),
             onPressed:
                 busy ||
-                    !(askLocal || recall || paths.isNotEmpty
+                    !(needsReview
                         ? widget.state.canPrepareGoal
                         : widget.state.canStartGoal) ||
                     !validObjective
@@ -322,9 +359,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(LucideIcons.play, size: 16),
-            label: Text(
-              askLocal || recall || paths.isNotEmpty ? '准备并审核' : '开始协作',
-            ),
+            label: Text(needsReview ? '准备并审核' : '开始协作'),
           ),
         ],
       ),

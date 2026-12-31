@@ -335,6 +335,37 @@ class WorkspaceController extends ChangeNotifier {
   bool get canPrepareGoal =>
       book.supportsGoalReview && !isGroupGuest && canStartGoal;
 
+  GroupMemory? get groupMemory =>
+      selected.startsWith('group/') &&
+          book.thread == selected &&
+          book.supportsGoalReview &&
+          book.hasGroupMemory() &&
+          group?.archived == false &&
+          !isGroupGuest &&
+          book.groupMemory.groupRevision == group?.revision
+      ? book.groupMemory
+      : null;
+
+  Future<bool> saveGroupMemory(String thread, GroupMemory base, String text) {
+    if (thread != selected ||
+        groupMemory != base ||
+        !canEditGroup ||
+        goalActive) {
+      error = '群成员或共享记忆已变化，请重新核对。';
+      return Future.value(false);
+    }
+    final edit = base.deepCopy()..text = text.trim();
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          thread: thread,
+          action: ConversationAction.SET_GROUP_MEMORY,
+          groupMemory: edit,
+        ),
+      ),
+    );
+  }
+
   Future<bool> prepareGoal(
     String objective,
     GoalOptions options, {
@@ -344,7 +375,13 @@ class WorkspaceController extends ChangeNotifier {
     if (!canPrepareGoal ||
         text.isEmpty ||
         text.runes.length > 600 ||
-        (!options.ask && !options.recall && options.paths.isEmpty)) {
+        (options.groupMemoryRevision != 0 &&
+            (groupMemory?.revision != options.groupMemoryRevision ||
+                groupMemory!.text.isEmpty)) ||
+        (!options.ask &&
+            !options.recall &&
+            options.paths.isEmpty &&
+            options.groupMemoryRevision == 0)) {
       return Future.value(false);
     }
     final cmd = ConversationCommand(

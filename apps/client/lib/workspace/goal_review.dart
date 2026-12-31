@@ -442,6 +442,17 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                     ),
                   ),
               ],
+              if (current.hasGroupMemory()) ...[
+                const SizedBox(height: 14),
+                Text(
+                  '群共享记忆 · 第 ${current.groupMemory.revision} 版',
+                  style: type(13, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 5),
+                SelectableText(current.groupMemory.text),
+                const SizedBox(height: 5),
+                const Text('只为本次目标提供给上方成员及其模型。请核对后批准。'),
+              ],
               if (current.recall) ...[
                 const SizedBox(height: 14),
                 Text('群目标摘录预览', style: type(13, weight: FontWeight.w700)),

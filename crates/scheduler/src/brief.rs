@@ -63,7 +63,14 @@ impl Selection {
 /// Keep material separate from instructions. The renderer and the relay
 /// receive no capability, file path or unchecked model surface.
 pub fn context(answer: &str, memory: &str, files: &[String]) -> String {
+    reviewed_context(answer, memory, "", files)
+}
+
+pub fn reviewed_context(answer: &str, memory: &str, note: &str, files: &[String]) -> String {
     let mut parts = Vec::new();
+    if !note.is_empty() {
+        parts.push(format!("本次获准使用的群共享记忆\n{note}"));
+    }
     if !answer.is_empty() {
         parts.push(format!("用户确认的偏好\n{answer}"));
     }
