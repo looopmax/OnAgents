@@ -19,6 +19,7 @@ const Operation$json = {
   '1': 'Operation',
   '2': [
     {'1': 'SYNC', '2': 0},
+    {'1': 'ACCOUNT_BACKUP', '2': 220},
     {'1': 'SAVE_MEMBER', '2': 1},
     {'1': 'IMPORT_MODEL', '2': 2},
     {'1': 'DOWNLOAD_MODEL', '2': 3},
@@ -47,14 +48,32 @@ const Operation$json = {
 
 /// Descriptor for `Operation`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
-    'CglPcGVyYXRpb24SCAoEU1lOQxAAEg8KC1NBVkVfTUVNQkVSEAESEAoMSU1QT1JUX01PREVMEA'
-    'ISEgoORE9XTkxPQURfTU9ERUwQAxISCg5DQU5DRUxfSU5TVEFMTBAEEgkKBVNUQVJUEAUSCwoH'
-    'QVBQUk9WRRAGEgsKB0RFQ0xJTkUQBxIKCgZSRVZJU0UQCBIKCgZBQ0NFUFQQCRIKCgZDQU5DRU'
-    'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
-    'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
-    'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
-    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORkVSRU5DRV9RVUVVRRBkEg8KC0RFVk'
-    'lDRV9OQU1FEBY=');
+    'CglPcGVyYXRpb24SCAoEU1lOQxAAEhMKDkFDQ09VTlRfQkFDS1VQENwBEg8KC1NBVkVfTUVNQk'
+    'VSEAESEAoMSU1QT1JUX01PREVMEAISEgoORE9XTkxPQURfTU9ERUwQAxISCg5DQU5DRUxfSU5T'
+    'VEFMTBAEEgkKBVNUQVJUEAUSCwoHQVBQUk9WRRAGEgsKB0RFQ0xJTkUQBxIKCgZSRVZJU0UQCB'
+    'IKCgZBQ0NFUFQQCRIKCgZDQU5DRUwQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNB'
+    'VkVfVEVBTRANEhAKDFNVQk1JVF9JTlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1'
+    'ZFUl9ERVZJQ0VTEBASEQoNRU5EX0RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENP'
+    'TlZFUlNBVElPThATEhAKDEFDQ09VTlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORk'
+    'VSRU5DRV9RVUVVRRBkEg8KC0RFVklDRV9OQU1FEBY=');
+
+@$core.Deprecated('Use archiveActionDescriptor instead')
+const ArchiveAction$json = {
+  '1': 'ArchiveAction',
+  '2': [
+    {'1': 'ARCHIVE_LIST', '2': 0},
+    {'1': 'ARCHIVE_CREATE', '2': 1},
+    {'1': 'ARCHIVE_RESTORE', '2': 2},
+    {'1': 'ARCHIVE_READ', '2': 3},
+    {'1': 'ARCHIVE_ROTATE', '2': 4},
+  ],
+};
+
+/// Descriptor for `ArchiveAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List archiveActionDescriptor = $convert.base64Decode(
+    'Cg1BcmNoaXZlQWN0aW9uEhAKDEFSQ0hJVkVfTElTVBAAEhIKDkFSQ0hJVkVfQ1JFQVRFEAESEw'
+    'oPQVJDSElWRV9SRVNUT1JFEAISEAoMQVJDSElWRV9SRUFEEAMSEgoOQVJDSElWRV9ST1RBVEUQ'
+    'BA==');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -608,10 +627,120 @@ final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
     'U0VOVBAFEg4KCkxJTktfQ0xPU0UQBhIZChVMSU5LX0RJUkVDVE9SWV9QQVVTRUQQBxINCglMSU'
     '5LX0xJVkUQCBISCg5MSU5LX1BPTExfTElWRRAJEhMKD0xJTktfUkVTRVRfTElWRRAK');
 
+@$core.Deprecated('Use archiveControlDescriptor instead')
+const ArchiveControl$json = {
+  '1': 'ArchiveControl',
+  '2': [
+    {
+      '1': 'action',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.ArchiveAction',
+      '10': 'action'
+    },
+    {'1': 'owner', '3': 2, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'path', '3': 3, '4': 1, '5': 9, '10': 'path'},
+    {'1': 'archive_id', '3': 4, '4': 1, '5': 9, '10': 'archiveId'},
+    {'1': 'recovery_code', '3': 5, '4': 1, '5': 9, '10': 'recoveryCode'},
+    {'1': 'new_code', '3': 6, '4': 1, '5': 9, '10': 'newCode'},
+    {'1': 'offset', '3': 7, '4': 1, '5': 13, '10': 'offset'},
+    {'1': 'retire_origin', '3': 8, '4': 1, '5': 8, '10': 'retireOrigin'},
+  ],
+};
+
+/// Descriptor for `ArchiveControl`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List archiveControlDescriptor = $convert.base64Decode(
+    'Cg5BcmNoaXZlQ29udHJvbBI4CgZhY3Rpb24YASABKA4yIC5vbmFnZW50cy5sb2NhbC52My5Bcm'
+    'NoaXZlQWN0aW9uUgZhY3Rpb24SFAoFb3duZXIYAiABKAlSBW93bmVyEhIKBHBhdGgYAyABKAlS'
+    'BHBhdGgSHQoKYXJjaGl2ZV9pZBgEIAEoCVIJYXJjaGl2ZUlkEiMKDXJlY292ZXJ5X2NvZGUYBS'
+    'ABKAlSDHJlY292ZXJ5Q29kZRIZCghuZXdfY29kZRgGIAEoCVIHbmV3Q29kZRIWCgZvZmZzZXQY'
+    'ByABKA1SBm9mZnNldBIjCg1yZXRpcmVfb3JpZ2luGAggASgIUgxyZXRpcmVPcmlnaW4=');
+
+@$core.Deprecated('Use archiveEntryDescriptor instead')
+const ArchiveEntry$json = {
+  '1': 'ArchiveEntry',
+  '2': [
+    {'1': 'kind', '3': 1, '4': 1, '5': 9, '10': 'kind'},
+    {'1': 'thread', '3': 2, '4': 1, '5': 9, '10': 'thread'},
+    {'1': 'title', '3': 3, '4': 1, '5': 9, '10': 'title'},
+    {'1': 'body', '3': 4, '4': 1, '5': 9, '10': 'body'},
+    {'1': 'member', '3': 5, '4': 1, '5': 9, '10': 'member'},
+    {'1': 'sequence', '3': 6, '4': 1, '5': 13, '10': 'sequence'},
+    {'1': 'goal_id', '3': 7, '4': 1, '5': 9, '10': 'goalId'},
+    {'1': 'version', '3': 8, '4': 1, '5': 13, '10': 'version'},
+    {'1': 'created', '3': 9, '4': 1, '5': 13, '10': 'created'},
+  ],
+};
+
+/// Descriptor for `ArchiveEntry`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List archiveEntryDescriptor = $convert.base64Decode(
+    'CgxBcmNoaXZlRW50cnkSEgoEa2luZBgBIAEoCVIEa2luZBIWCgZ0aHJlYWQYAiABKAlSBnRocm'
+    'VhZBIUCgV0aXRsZRgDIAEoCVIFdGl0bGUSEgoEYm9keRgEIAEoCVIEYm9keRIWCgZtZW1iZXIY'
+    'BSABKAlSBm1lbWJlchIaCghzZXF1ZW5jZRgGIAEoDVIIc2VxdWVuY2USFwoHZ29hbF9pZBgHIA'
+    'EoCVIGZ29hbElkEhgKB3ZlcnNpb24YCCABKA1SB3ZlcnNpb24SGAoHY3JlYXRlZBgJIAEoDVIH'
+    'Y3JlYXRlZA==');
+
+@$core.Deprecated('Use archiveContentsDescriptor instead')
+const ArchiveContents$json = {
+  '1': 'ArchiveContents',
+  '2': [
+    {
+      '1': 'entries',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ArchiveEntry',
+      '10': 'entries'
+    },
+  ],
+};
+
+/// Descriptor for `ArchiveContents`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List archiveContentsDescriptor = $convert.base64Decode(
+    'Cg9BcmNoaXZlQ29udGVudHMSOQoHZW50cmllcxgBIAMoCzIfLm9uYWdlbnRzLmxvY2FsLnYzLk'
+    'FyY2hpdmVFbnRyeVIHZW50cmllcw==');
+
+@$core.Deprecated('Use archiveResultDescriptor instead')
+const ArchiveResult$json = {
+  '1': 'ArchiveResult',
+  '2': [
+    {'1': 'archive_id', '3': 1, '4': 1, '5': 9, '10': 'archiveId'},
+    {
+      '1': 'entries',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.ArchiveEntry',
+      '10': 'entries'
+    },
+    {'1': 'total', '3': 3, '4': 1, '5': 13, '10': 'total'},
+    {'1': 'restored_ids', '3': 4, '4': 3, '5': 9, '10': 'restoredIds'},
+    {'1': 'origin_device', '3': 5, '4': 1, '5': 9, '10': 'originDevice'},
+    {'1': 'can_retire_origin', '3': 6, '4': 1, '5': 8, '10': 'canRetireOrigin'},
+  ],
+};
+
+/// Descriptor for `ArchiveResult`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List archiveResultDescriptor = $convert.base64Decode(
+    'Cg1BcmNoaXZlUmVzdWx0Eh0KCmFyY2hpdmVfaWQYASABKAlSCWFyY2hpdmVJZBI5CgdlbnRyaW'
+    'VzGAIgAygLMh8ub25hZ2VudHMubG9jYWwudjMuQXJjaGl2ZUVudHJ5UgdlbnRyaWVzEhQKBXRv'
+    'dGFsGAMgASgNUgV0b3RhbBIhCgxyZXN0b3JlZF9pZHMYBCADKAlSC3Jlc3RvcmVkSWRzEiMKDW'
+    '9yaWdpbl9kZXZpY2UYBSABKAlSDG9yaWdpbkRldmljZRIqChFjYW5fcmV0aXJlX29yaWdpbhgG'
+    'IAEoCFIPY2FuUmV0aXJlT3JpZ2lu');
+
 @$core.Deprecated('Use commandDescriptor instead')
 const Command$json = {
   '1': 'Command',
   '2': [
+    {
+      '1': 'archive',
+      '3': 220,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ArchiveControl',
+      '10': 'archive'
+    },
     {
       '1': 'execution_limits',
       '3': 102,
@@ -741,28 +870,29 @@ const Command$json = {
 
 /// Descriptor for `Command`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
-    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZiABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
-    '5JbmZlcmVuY2VSdW5MaW1pdHNSD2V4ZWN1dGlvbkxpbWl0cxJNCg1xdWV1ZV9jb250cm9sGGUg'
-    'ASgLMigub25hZ2VudHMubG9jYWwudjMuSW5mZXJlbmNlUXVldWVDb250cm9sUgxxdWV1ZUNvbn'
-    'Ryb2wSGAoHdmVyc2lvbhgBIAEoDVIHdmVyc2lvbhIdCgpjb21tYW5kX2lkGAIgASgJUgljb21t'
-    'YW5kSWQSOgoJb3BlcmF0aW9uGAMgASgOMhwub25hZ2VudHMubG9jYWwudjMuT3BlcmF0aW9uUg'
-    'lvcGVyYXRpb24SFwoHdGFza19pZBgEIAEoDVIGdGFza0lkEhoKCHJldmlzaW9uGAUgASgNUghy'
-    'ZXZpc2lvbhIjCg1kcmFmdF92ZXJzaW9uGAYgASgNUgxkcmFmdFZlcnNpb24SMQoGbWVtYmVyGA'
-    'cgASgLMhkub25hZ2VudHMubG9jYWwudjMuTWVtYmVyUgZtZW1iZXISEgoEdGV4dBgIIAEoCVIE'
-    'dGV4dBIUCgVwYXRocxgJIAMoCVIFcGF0aHMSFgoGb2Zmc2V0GAogASgNUgZvZmZzZXQSKwoRZX'
-    'hwZWN0ZWRfYWN0aXZpdHkYCyABKAlSEGV4cGVjdGVkQWN0aXZpdHkSKwoEdGVhbRgMIAEoCzIX'
-    'Lm9uYWdlbnRzLmxvY2FsLnYzLlRlYW1SBHRlYW0SIwoNcmVxdWVzdF9pbnB1dBgNIAEoCFIMcm'
-    'VxdWVzdElucHV0EjIKCHVpX2V2ZW50GA4gASgLMhcub25hZ2VudHMudWkudjEuVWlFdmVudFIH'
-    'dWlFdmVudBIjCg1jb250aW51ZV9mcm9tGA8gASgNUgxjb250aW51ZUZyb20SGwoJZGV2aWNlX2'
-    'lkGBAgASgJUghkZXZpY2VJZBI0CgVob3N0cxgRIAEoCzIeLm9uYWdlbnRzLmxvY2FsLnYzLkhv'
-    'c3RDb250cm9sUgVob3N0cxJKCgxjb252ZXJzYXRpb24YEiABKAsyJi5vbmFnZW50cy5sb2NhbC'
-    '52My5Db252ZXJzYXRpb25Db21tYW5kUgxjb252ZXJzYXRpb24SPwoMYWNjb3VudF9saW5rGBMg'
-    'ASgLMhwub25hZ2VudHMubG9jYWwudjMuTGlua0ZyYW1lUgthY2NvdW50TGluaxJECgppbnNwZW'
-    'N0aW9uGBQgASgLMiQub25hZ2VudHMubG9jYWwudjMuSW5zcGVjdGlvbkNvbW1hbmRSCmluc3Bl'
-    'Y3Rpb24SMgoFdG9vbHMYFSABKAsyHC5vbmFnZW50cy5sb2NhbC52My5UYXNrVG9vbHNSBXRvb2'
-    'xzEi0KEmV4cGVjdGVkX3JlY2lwaWVudBgWIAEoCVIRZXhwZWN0ZWRSZWNpcGllbnQSRQoLZGV2'
-    'aWNlX25hbWUYFyABKAsyJC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VOYW1lQ29tbWFuZFIKZG'
-    'V2aWNlTmFtZUoECGQQZQ==');
+    'CgdDb21tYW5kEjwKB2FyY2hpdmUY3AEgASgLMiEub25hZ2VudHMubG9jYWwudjMuQXJjaGl2ZU'
+    'NvbnRyb2xSB2FyY2hpdmUSUAoQZXhlY3V0aW9uX2xpbWl0cxhmIAEoCzIlLm9uYWdlbnRzLmxv'
+    'Y2FsLnYzLkluZmVyZW5jZVJ1bkxpbWl0c1IPZXhlY3V0aW9uTGltaXRzEk0KDXF1ZXVlX2Nvbn'
+    'Ryb2wYZSABKAsyKC5vbmFnZW50cy5sb2NhbC52My5JbmZlcmVuY2VRdWV1ZUNvbnRyb2xSDHF1'
+    'ZXVlQ29udHJvbBIYCgd2ZXJzaW9uGAEgASgNUgd2ZXJzaW9uEh0KCmNvbW1hbmRfaWQYAiABKA'
+    'lSCWNvbW1hbmRJZBI6CglvcGVyYXRpb24YAyABKA4yHC5vbmFnZW50cy5sb2NhbC52My5PcGVy'
+    'YXRpb25SCW9wZXJhdGlvbhIXCgd0YXNrX2lkGAQgASgNUgZ0YXNrSWQSGgoIcmV2aXNpb24YBS'
+    'ABKA1SCHJldmlzaW9uEiMKDWRyYWZ0X3ZlcnNpb24YBiABKA1SDGRyYWZ0VmVyc2lvbhIxCgZt'
+    'ZW1iZXIYByABKAsyGS5vbmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJlchISCgR0ZXh0GA'
+    'ggASgJUgR0ZXh0EhQKBXBhdGhzGAkgAygJUgVwYXRocxIWCgZvZmZzZXQYCiABKA1SBm9mZnNl'
+    'dBIrChFleHBlY3RlZF9hY3Rpdml0eRgLIAEoCVIQZXhwZWN0ZWRBY3Rpdml0eRIrCgR0ZWFtGA'
+    'wgASgLMhcub25hZ2VudHMubG9jYWwudjMuVGVhbVIEdGVhbRIjCg1yZXF1ZXN0X2lucHV0GA0g'
+    'ASgIUgxyZXF1ZXN0SW5wdXQSMgoIdWlfZXZlbnQYDiABKAsyFy5vbmFnZW50cy51aS52MS5VaU'
+    'V2ZW50Ugd1aUV2ZW50EiMKDWNvbnRpbnVlX2Zyb20YDyABKA1SDGNvbnRpbnVlRnJvbRIbCglk'
+    'ZXZpY2VfaWQYECABKAlSCGRldmljZUlkEjQKBWhvc3RzGBEgASgLMh4ub25hZ2VudHMubG9jYW'
+    'wudjMuSG9zdENvbnRyb2xSBWhvc3RzEkoKDGNvbnZlcnNhdGlvbhgSIAEoCzImLm9uYWdlbnRz'
+    'LmxvY2FsLnYzLkNvbnZlcnNhdGlvbkNvbW1hbmRSDGNvbnZlcnNhdGlvbhI/CgxhY2NvdW50X2'
+    'xpbmsYEyABKAsyHC5vbmFnZW50cy5sb2NhbC52My5MaW5rRnJhbWVSC2FjY291bnRMaW5rEkQK'
+    'Cmluc3BlY3Rpb24YFCABKAsyJC5vbmFnZW50cy5sb2NhbC52My5JbnNwZWN0aW9uQ29tbWFuZF'
+    'IKaW5zcGVjdGlvbhIyCgV0b29scxgVIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tUb29s'
+    'c1IFdG9vbHMSLQoSZXhwZWN0ZWRfcmVjaXBpZW50GBYgASgJUhFleHBlY3RlZFJlY2lwaWVudB'
+    'JFCgtkZXZpY2VfbmFtZRgXIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkRldmljZU5hbWVDb21t'
+    'YW5kUgpkZXZpY2VOYW1lSgQIZBBl');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1608,6 +1738,7 @@ final $typed_data.Uint8List modelDescriptor = $convert.base64Decode(
 const HostCapabilities$json = {
   '1': 'HostCapabilities',
   '2': [
+    {'1': 'account_backup', '3': 220, '4': 1, '5': 8, '10': 'accountBackup'},
     {'1': 'inference', '3': 1, '4': 1, '5': 8, '10': 'inference'},
     {'1': 'model_management', '3': 2, '4': 1, '5': 8, '10': 'modelManagement'},
     {'1': 'nearby_discovery', '3': 3, '4': 1, '5': 8, '10': 'nearbyDiscovery'},
@@ -1622,13 +1753,14 @@ const HostCapabilities$json = {
 
 /// Descriptor for `HostCapabilities`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
-    'ChBIb3N0Q2FwYWJpbGl0aWVzEhwKCWluZmVyZW5jZRgBIAEoCFIJaW5mZXJlbmNlEikKEG1vZG'
-    'VsX21hbmFnZW1lbnQYAiABKAhSD21vZGVsTWFuYWdlbWVudBIpChBuZWFyYnlfZGlzY292ZXJ5'
-    'GAMgASgIUg9uZWFyYnlEaXNjb3ZlcnkSJAoNY29udmVyc2F0aW9ucxgEIAEoCFINY29udmVyc2'
-    'F0aW9ucxIhCgxhY2NvdW50X2xpbmsYBSABKAhSC2FjY291bnRMaW5rEicKD2hvc3RfaW5zcGVj'
-    'dGlvbhgGIAEoCFIOaG9zdEluc3BlY3Rpb24SHQoKdGFza190b29scxgHIAEoCFIJdGFza1Rvb2'
-    'xzEh8KC2RldmljZV9vbmx5GAggASgIUgpkZXZpY2VPbmx5EiMKDWRldmljZV9uYW1pbmcYCSAB'
-    'KAhSDGRldmljZU5hbWluZw==');
+    'ChBIb3N0Q2FwYWJpbGl0aWVzEiYKDmFjY291bnRfYmFja3VwGNwBIAEoCFINYWNjb3VudEJhY2'
+    't1cBIcCglpbmZlcmVuY2UYASABKAhSCWluZmVyZW5jZRIpChBtb2RlbF9tYW5hZ2VtZW50GAIg'
+    'ASgIUg9tb2RlbE1hbmFnZW1lbnQSKQoQbmVhcmJ5X2Rpc2NvdmVyeRgDIAEoCFIPbmVhcmJ5RG'
+    'lzY292ZXJ5EiQKDWNvbnZlcnNhdGlvbnMYBCABKAhSDWNvbnZlcnNhdGlvbnMSIQoMYWNjb3Vu'
+    'dF9saW5rGAUgASgIUgthY2NvdW50TGluaxInCg9ob3N0X2luc3BlY3Rpb24YBiABKAhSDmhvc3'
+    'RJbnNwZWN0aW9uEh0KCnRhc2tfdG9vbHMYByABKAhSCXRhc2tUb29scxIfCgtkZXZpY2Vfb25s'
+    'eRgIIAEoCFIKZGV2aWNlT25seRIjCg1kZXZpY2VfbmFtaW5nGAkgASgIUgxkZXZpY2VOYW1pbm'
+    'c=');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -1929,6 +2061,14 @@ final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
 const Reply$json = {
   '1': 'Reply',
   '2': [
+    {
+      '1': 'archive',
+      '3': 220,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ArchiveResult',
+      '10': 'archive'
+    },
     {'1': 'version', '3': 1, '4': 1, '5': 13, '10': 'version'},
     {'1': 'error', '3': 2, '4': 1, '5': 9, '10': 'error'},
     {
@@ -1977,14 +2117,15 @@ const Reply$json = {
 
 /// Descriptor for `Reply`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
-    'CgVSZXBseRIYCgd2ZXJzaW9uGAEgASgNUgd2ZXJzaW9uEhQKBWVycm9yGAIgASgJUgVlcnJvch'
-    'I3CghzbmFwc2hvdBgDIAEoCzIbLm9uYWdlbnRzLmxvY2FsLnYzLlNuYXBzaG90UghzbmFwc2hv'
-    'dBIaCghzdG9wcGluZxgEIAEoCFIIc3RvcHBpbmcSRwoMY29udmVyc2F0aW9uGAUgASgLMiMub2'
-    '5hZ2VudHMubG9jYWwudjMuQ29udmVyc2F0aW9uVmlld1IMY29udmVyc2F0aW9uEj8KDGFjY291'
-    'bnRfbGluaxgGIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtTdGF0ZVILYWNjb3VudExpbm'
-    'sSQwoKaW5zcGVjdGlvbhgHIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25SZXN1'
-    'bHRSCmluc3BlY3Rpb24SRAoLZGV2aWNlX25hbWUYCCABKAsyIy5vbmFnZW50cy5sb2NhbC52My'
-    '5EZXZpY2VOYW1lUmVzdWx0UgpkZXZpY2VOYW1l');
+    'CgVSZXBseRI7CgdhcmNoaXZlGNwBIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkFyY2hpdmVSZX'
+    'N1bHRSB2FyY2hpdmUSGAoHdmVyc2lvbhgBIAEoDVIHdmVyc2lvbhIUCgVlcnJvchgCIAEoCVIF'
+    'ZXJyb3ISNwoIc25hcHNob3QYAyABKAsyGy5vbmFnZW50cy5sb2NhbC52My5TbmFwc2hvdFIIc2'
+    '5hcHNob3QSGgoIc3RvcHBpbmcYBCABKAhSCHN0b3BwaW5nEkcKDGNvbnZlcnNhdGlvbhgFIAEo'
+    'CzIjLm9uYWdlbnRzLmxvY2FsLnYzLkNvbnZlcnNhdGlvblZpZXdSDGNvbnZlcnNhdGlvbhI/Cg'
+    'xhY2NvdW50X2xpbmsYBiABKAsyHC5vbmFnZW50cy5sb2NhbC52My5MaW5rU3RhdGVSC2FjY291'
+    'bnRMaW5rEkMKCmluc3BlY3Rpb24YByABKAsyIy5vbmFnZW50cy5sb2NhbC52My5JbnNwZWN0aW'
+    '9uUmVzdWx0UgppbnNwZWN0aW9uEkQKC2RldmljZV9uYW1lGAggASgLMiMub25hZ2VudHMubG9j'
+    'YWwudjMuRGV2aWNlTmFtZVJlc3VsdFIKZGV2aWNlTmFtZQ==');
 
 @$core.Deprecated('Use deviceNameCommandDescriptor instead')
 const DeviceNameCommand$json = {

@@ -9,6 +9,7 @@ import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
 import '../workspace/controller.dart';
 import 'acp_details.dart';
+import 'archive.dart';
 import 'device_naming.dart';
 import 'host_inspection.dart';
 import 'model_overview.dart';
@@ -804,6 +805,15 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.sync:
         return [
+          if (widget.state.session.view?.capabilities.accountBackup == true)
+            SettingsBlock('加密备份', [
+              SettingsRow(
+                '备份与恢复',
+                '保存本账号已发布的聊天、成员和成果版本，在新设备恢复只读档案。',
+                value: '管理',
+                action: () => openArchives(context, state.client),
+              ),
+            ]),
           const SettingsBlock('工作台', [
             SettingsRow(
               '草稿和聊天记录',

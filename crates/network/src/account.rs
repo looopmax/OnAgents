@@ -494,6 +494,38 @@ impl SupabaseClient {
         Ok(serde_json::json!({"http_status": status, "data": data}))
     }
 
+    /// Only wrapped backup keys and temporary proof of the separately held
+    /// recovery code use this fixed account RPC. Never forward service errors.
+    pub async fn backup_grant(
+        &self,
+        session: &mut SessionFile,
+        path: &Path,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let mut response = self
+            .rest(
+                reqwest::Method::POST,
+                &format!("{}/rest/v1/rpc/onagents_backup_access", self.base_url),
+                None,
+                Some(&body),
+                session,
+                path,
+            )
+            .await
+            .map_err(|_| "账号服务未授权此备份操作。请核对恢复码、设备状态和服务版本。")?;
+        if response.content_length().is_some_and(|n| n > 1024) {
+            return Err("无效的备份授权。".into());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| "无效的备份授权。")? {
+            if bytes.len() + chunk.len() > 1024 {
+                return Err("无效的备份授权。".into());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| "无效的备份授权。".into())
+    }
+
     pub async fn list_devices(
         &self,
         session: &mut SessionFile,

@@ -94,6 +94,9 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
         {
             return Err("该执行预算需要支持队列的本机桌面服务。".into());
         }
+        if op == Operation::AccountBackup || cmd.archive.is_some() {
+            return Err("备份只能由本机桌面账号服务操作。".into());
+        }
         if op == Operation::DeviceName || cmd.device_name.is_some() {
             return Err("同账号设备改名须由本机账号适配器处理。".into());
         }

@@ -6,9 +6,14 @@ import { MemoryGroupStore } from './memory_store.ts';
 
 const alice = 'aaaaaaaa-0000-0000-0000-000000000001';
 
-async function request(token: string, user: unknown, action = 'net.whoami', status = 200) {
+async function request(token: string, user: unknown, action = 'net.whoami', status = 200, active = true) {
   let calls = 0;
   const fakeAuth: typeof fetch = async (input, init) => {
+    if (String(input).endsWith('/rpc/onagents_github_session')) {
+      assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${token}`);
+      assert.equal(init?.method,'POST');
+      return Response.json(active);
+    }
     calls += 1;
     assert.equal(String(input), 'https://auth.test/auth/v1/user');
     assert.equal(init?.redirect, 'error');
@@ -57,4 +62,11 @@ test('reject ambiguous, anonymous, third-party and non-OAuth sessions', async ()
   }
   const removed = { id: alice, app_metadata: { provider: 'email' } };
   assert.equal((await request(userToken(alice), removed)).status, 403);
+});
+
+test('a retired login cannot enter any coordinator user route after valid GitHub Auth', async () => {
+  for (const action of ['net.whoami','group.list','relay.pull','session.push']) {
+    const r=await request(userToken(alice),githubUser(alice),action,200,false);
+    assert.equal(r.status,403); assert.equal((await r.json()).code,'SESSION_RETIRED');
+  }
 });

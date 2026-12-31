@@ -68,10 +68,14 @@ abstract class BinaryTransport implements LocalTransport {
               reply.hasAccountLink(),
               reply.hasInspection(),
               reply.hasDeviceName(),
+              reply.hasArchive(),
               reply.stopping,
               reply.error.isNotEmpty,
             ].where((value) => value).length !=
             1 ||
+        (reply.error.isEmpty &&
+            reply.hasArchive() !=
+                (command.operation == Operation.ACCOUNT_BACKUP)) ||
         (reply.stopping && command.operation != Operation.STOP_HOST) ||
         (reply.error.isEmpty &&
             reply.hasAccountLink() !=

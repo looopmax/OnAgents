@@ -17,6 +17,8 @@ import 'package:protobuf/protobuf.dart' as $pb;
 /// Unix sockets prefix each message with its big-endian u32 size. Native bindings use raw bytes.
 class Operation extends $pb.ProtobufEnum {
   static const Operation SYNC = Operation._(0, _omitEnumNames ? '' : 'SYNC');
+  static const Operation ACCOUNT_BACKUP =
+      Operation._(220, _omitEnumNames ? '' : 'ACCOUNT_BACKUP');
   static const Operation SAVE_MEMBER =
       Operation._(1, _omitEnumNames ? '' : 'SAVE_MEMBER');
   static const Operation IMPORT_MODEL =
@@ -64,6 +66,7 @@ class Operation extends $pb.ProtobufEnum {
 
   static const $core.List<Operation> values = <Operation>[
     SYNC,
+    ACCOUNT_BACKUP,
     SAVE_MEMBER,
     IMPORT_MODEL,
     DOWNLOAD_MODEL,
@@ -94,6 +97,34 @@ class Operation extends $pb.ProtobufEnum {
   static Operation? valueOf($core.int value) => _byValue[value];
 
   const Operation._(super.value, super.name);
+}
+
+class ArchiveAction extends $pb.ProtobufEnum {
+  static const ArchiveAction ARCHIVE_LIST =
+      ArchiveAction._(0, _omitEnumNames ? '' : 'ARCHIVE_LIST');
+  static const ArchiveAction ARCHIVE_CREATE =
+      ArchiveAction._(1, _omitEnumNames ? '' : 'ARCHIVE_CREATE');
+  static const ArchiveAction ARCHIVE_RESTORE =
+      ArchiveAction._(2, _omitEnumNames ? '' : 'ARCHIVE_RESTORE');
+  static const ArchiveAction ARCHIVE_READ =
+      ArchiveAction._(3, _omitEnumNames ? '' : 'ARCHIVE_READ');
+  static const ArchiveAction ARCHIVE_ROTATE =
+      ArchiveAction._(4, _omitEnumNames ? '' : 'ARCHIVE_ROTATE');
+
+  static const $core.List<ArchiveAction> values = <ArchiveAction>[
+    ARCHIVE_LIST,
+    ARCHIVE_CREATE,
+    ARCHIVE_RESTORE,
+    ARCHIVE_READ,
+    ARCHIVE_ROTATE,
+  ];
+
+  static final $core.List<ArchiveAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static ArchiveAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ArchiveAction._(super.value, super.name);
 }
 
 /// Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
