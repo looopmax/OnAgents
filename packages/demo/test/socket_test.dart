@@ -7,7 +7,7 @@ import 'package:test/test.dart';
 
 void main() {
   late Directory tmp;
-  late DemoServer server;
+  DemoServer? server;
   late String url, cert;
   setUpAll(() async {
     tmp = await Directory.systemTemp.createTemp('onagents-');
@@ -15,11 +15,33 @@ void main() {
     // Use a short-lived local CA as the trust anchor and a separate server
     // certificate with explicit key usage on all platforms.
     // No fixture is added to the user's Keychain.
+    // LibreSSL can inherit conflicting extensions from a runner's default
+    // configuration. Keep both profiles isolated from the build machine.
+    final config = File('${tmp.path}/openssl.cnf');
+    await config.writeAsString("""
+[req]
+distinguished_name = subject
+prompt = no
+[subject]
+CN = localhost
+[root]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+[server]
+basicConstraints = critical,CA:FALSE
+subjectAltName = DNS:localhost
+extendedKeyUsage = serverAuth
+keyUsage = critical,digitalSignature,keyEncipherment
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always
+""");
     Future<void> issue(List<String> args) async {
       final result = await Process.run(
         'openssl',
         args,
         workingDirectory: tmp.path,
+        environment: {'OPENSSL_CONF': config.path},
       );
       if (result.exitCode != 0) fail(result.stderr.toString());
     }
@@ -35,10 +57,12 @@ void main() {
       '1',
       '-subj',
       '/CN=OnAgents WSS Test CA',
-      '-addext',
-      'basicConstraints=critical,CA:TRUE,pathlen:0',
-      '-addext',
-      'keyUsage=critical,keyCertSign,cRLSign',
+      '-config',
+      config.path,
+      '-extensions',
+      'root',
+      '-set_serial',
+      '1',
       '-keyout',
       'ca.key',
       '-out',
@@ -51,6 +75,8 @@ void main() {
       'rsa:2048',
       '-nodes',
       '-sha256',
+      '-config',
+      config.path,
       '-subj',
       '/CN=localhost',
       '-keyout',
@@ -58,12 +84,6 @@ void main() {
       '-out',
       'server.csr',
     ]);
-    await File('${tmp.path}/server.ext').writeAsString(
-      'subjectAltName=DNS:localhost\n'
-      'extendedKeyUsage=serverAuth\n'
-      'basicConstraints=critical,CA:FALSE\n'
-      'keyUsage=critical,digitalSignature,keyEncipherment\n',
-    );
     await issue([
       'x509',
       '-req',
@@ -73,14 +93,17 @@ void main() {
       'ca.pem',
       '-CAkey',
       'ca.key',
-      '-CAcreateserial',
+      '-set_serial',
+      '2',
       '-out',
       pem,
       '-days',
       '1',
       '-sha256',
       '-extfile',
-      'server.ext',
+      config.path,
+      '-extensions',
+      'server',
     ]);
     await issue(['verify', '-purpose', 'sslserver', '-CAfile', 'ca.pem', pem]);
     if (Platform.isMacOS) {
@@ -103,13 +126,12 @@ void main() {
         fail('localhost certificate: ${check.stdout} ${check.stderr}');
       }
     }
-    final der = await Process.run('openssl', [
-      'x509',
-      '-in',
-      '${tmp.path}/ca.pem',
-      '-outform',
-      'DER',
-    ], stdoutEncoding: null);
+    final der = await Process.run(
+      'openssl',
+      ['x509', '-in', '${tmp.path}/ca.pem', '-outform', 'DER'],
+      environment: {'OPENSSL_CONF': config.path},
+      stdoutEncoding: null,
+    );
     if (der.exitCode != 0) fail(der.stderr.toString());
     cert = base64Encode(der.stdout as List<int>);
     server = await DemoServer.start(
@@ -119,10 +141,10 @@ void main() {
     );
     // Keep the listener on IPv4 loopback. Use a DNS SAN for the TLS identity
     // so the same host name reaches the native trust policy on every runner.
-    url = 'wss://localhost:${server.port}/demo';
+    url = 'wss://localhost:${server!.port}/demo';
   });
   tearDownAll(() async {
-    await server.close();
+    await server?.close();
     await tmp.delete(recursive: true);
   });
   test('reject unsupported protocol and insecure transports', () async {
@@ -135,7 +157,7 @@ void main() {
     await expectLater(untrusted.connect(), throwsA(isA<HandshakeException>()));
     await untrusted.close();
     final wrongHost = secureLink(
-      'wss://127.0.0.1:${server.port}/demo',
+      'wss://127.0.0.1:${server!.port}/demo',
       certificate: cert,
     );
     await expectLater(wrongHost.connect(), throwsA(isA<HandshakeException>()));
