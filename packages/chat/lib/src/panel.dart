@@ -54,6 +54,7 @@ class AgentReply extends StatelessWidget {
       final before = text.substring(0, match.start).trimRight();
       final after = text.substring(match.end + end.end).trimLeft();
       return Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (before.isNotEmpty) _plain(before),

@@ -48,6 +48,8 @@ jobs:
           set -euo pipefail
           ./tool/check_macos_local.sh
           ./tool/check_controller.sh
+          ./tool/check_controller.sh --revision-only
+          (cd tests/integration && flutter test --no-pub soak_panel_test.dart)
           python3 -m unittest discover -s tool -p 'test_native*.py'
           python3 -m unittest discover -s tool -p 'test_summarize_soak.py'
           python3 -m unittest discover -s tests/integration -p 'test_*.py'

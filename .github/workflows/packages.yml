@@ -42,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v protoc || brew install protobuf
+          command -v cmake || brew install cmake
           rustup update stable
           rustup default stable
           rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios

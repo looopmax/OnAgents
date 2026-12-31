@@ -8,19 +8,19 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 String reply(Object data) =>
     '说明\n```onagents-panel\n${jsonEncode(data)}\n```\n结论';
 const chart = {
-  'title': '访问量',
-  'source': '示例',
-  'labels': ['春季', '夏季', '秋季', '冬季'],
-  'unit': '人次',
-  'values': [18, 42, -5, 58],
+  'title': 'Host A 相邻采样内存变化',
+  'source': 'Mac 长测',
+  'labels': ['32 秒', '50 秒', '68 秒', '86 秒'],
+  'unit': 'KiB',
+  'values': [272, 320, -336, 112],
 };
 final table = {
   'type': 'table',
-  'title': '月报',
-  'source': '合成数据',
-  'columns': ['月份', '访问量'],
+  'title': '双向消息回归',
+  'source': '测试样本',
+  'columns': ['检查点', '累计往返'],
   'rows': [
-    for (int i = 1; i <= 12; i++) ['$i 月', i * 24],
+    for (int i = 1; i <= 12; i++) ['采样 $i', i * 2],
   ],
 };
 
@@ -61,16 +61,16 @@ void main() {
             brightness: width < 300 ? Brightness.dark : Brightness.light,
           ),
         );
-        expect(find.text('成员标注来源 · 示例'), findsNWidgets(2));
-        expect(find.text('趋势 · 单位 人次'), findsOneWidget);
-        expect(find.text('对比 · 单位 人次'), findsOneWidget);
-        expect(find.bySemanticsLabel(RegExp('秋季 -5')), findsNWidgets(2));
+        expect(find.text('成员标注来源 · Mac 长测'), findsNWidgets(2));
+        expect(find.text('趋势 · 单位 KiB'), findsOneWidget);
+        expect(find.text('对比 · 单位 KiB'), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('68 秒 -336')), findsNWidgets(2));
         expect(tester.takeException(), isNull);
       }
       await tester.tap(find.text('查看数据表').first);
       await tester.pumpAndSettle();
-      expect(find.text('数值（人次）'), findsNWidgets(4));
-      expect(find.bySemanticsLabel('数值（人次），-5'), findsOneWidget);
+      expect(find.text('数值（KiB）'), findsNWidgets(4));
+      expect(find.bySemanticsLabel('数值（KiB），-336'), findsOneWidget);
     },
   );
 
@@ -80,14 +80,14 @@ void main() {
     await tester.pumpWidget(
       host(AgentReply(reply(table), style: const TextStyle())),
     );
-    expect(find.text('月份'), findsNWidgets(6));
-    expect(find.text('12 月'), findsNothing);
+    expect(find.text('检查点'), findsNWidgets(6));
+    expect(find.text('采样 12'), findsNothing);
     await tester.ensureVisible(find.text('展开更多（6 / 12）'));
     await tester.tap(find.text('展开更多（6 / 12）'));
     await tester.pumpAndSettle();
-    expect(find.text('12 月'), findsOneWidget);
-    expect(find.text('访问量'), findsNWidgets(12));
-    expect(find.text('成员标注来源 · 合成数据'), findsOneWidget);
+    expect(find.text('采样 12'), findsOneWidget);
+    expect(find.text('累计往返'), findsNWidgets(12));
+    expect(find.text('成员标注来源 · 测试样本'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
