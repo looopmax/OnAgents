@@ -248,6 +248,11 @@ fn save_head(c: &Connection, owner: &str, thread: &str, v: &Version) -> Result<b
     }
     Ok(true)
 }
+enum Edit<'a> {
+    From(Option<&'a str>),
+    Resolve,
+}
+
 fn local(
     c: &Connection,
     owner: &str,
@@ -255,9 +260,12 @@ fn local(
     kind: &str,
     value: &str,
     to: Target,
-    base: Option<&str>,
-    merge: bool,
+    edit: Edit<'_>,
 ) -> Result<(), String> {
+    let (base, merge) = match edit {
+        Edit::From(base) => (base, false),
+        Edit::Resolve => (None, true),
+    };
     let (device, enabled) = policy(c, owner)?;
     if device.is_empty() || kind == "draft" && !enabled {
         return Ok(());
@@ -366,8 +374,7 @@ pub(super) fn write_draft(
             "draft",
             &cmd.text,
             to,
-            cmd.resume_draft_base.as_deref(),
-            false,
+            Edit::From(cmd.resume_draft_base.as_deref()),
         )?;
     }
     Ok(())
@@ -482,7 +489,7 @@ pub(super) fn edit(
                 };
                 for (thread, draft) in existing {
                     if let Some(to) = known_target(c, owner, &thread, dir, "draft")? {
-                        local(c, owner, &thread, "draft", &draft, to, None, false)?;
+                        local(c, owner, &thread, "draft", &draft, to, Edit::From(None))?;
                     }
                 }
             } else {
@@ -508,7 +515,7 @@ pub(super) fn edit(
                 } else {
                     String::new()
                 };
-                local(c, owner, thread, kind, &value, to, None, false)?;
+                local(c, owner, thread, kind, &value, to, Edit::From(None))?;
             }
         }
         "resolve" if matches!(e.kind.as_str(), "draft" | "selection" | "position") => {
@@ -529,8 +536,7 @@ pub(super) fn edit(
                 &e.kind,
                 &keep.v.value,
                 keep.v.target.clone(),
-                None,
-                true,
+                Edit::Resolve,
             )?;
         }
         _ => return Err(INVALID.into()),

@@ -7,3 +7,4 @@ export 'src/files.dart';
 export 'transport.dart';
 export 'src/appearance.dart';
 export 'account_link.dart' show NearbyMac;
+export 'src/system_notifications.dart';

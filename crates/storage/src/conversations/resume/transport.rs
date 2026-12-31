@@ -230,8 +230,7 @@ impl ConversationStore {
                             "draft",
                             &old,
                             v.target.clone(),
-                            None,
-                            false,
+                            Edit::From(None),
                         )?;
                     }
                 }

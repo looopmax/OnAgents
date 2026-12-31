@@ -54,5 +54,7 @@ out="$BUILT_PRODUCTS_DIR/libonagents_mobile.a"
 stage=$(mktemp -d "$BUILT_PRODUCTS_DIR/.harness-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 xcrun lipo -create "${archives[@]}" -output "$stage/merged.a"
-xcrun lipo "$stage/merged.a" -verify_arch $ARCHS
+for arch in $ARCHS; do
+  xcrun lipo "$stage/merged.a" -verify_arch "$arch"
+done
 mv -f "$stage/merged.a" "$out"
