@@ -37,6 +37,10 @@ impl Request {
         })
     }
 
+    pub fn digest(&self) -> &[u8; 32] {
+        &self.digest
+    }
+
     pub fn command(&self) -> &Command {
         &self.command
     }

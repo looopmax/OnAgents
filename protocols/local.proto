@@ -26,9 +26,12 @@ enum Operation {
   CONVERSATION = 19; // Private chat journal, separate from task and peer commands.
   ACCOUNT_LINK = 20; // Local foreground adapter only. Never a peer or model command.
   INSPECT_HOST = 21; // Local owner only. No remote control or task dispatch.
+  INFERENCE_QUEUE = 100; // Owner-local queue control only.
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
 }
 message Command {
+  InferenceRunLimits execution_limits = 100; // A new local START may wait for capacity.
+  InferenceQueueControl queue_control = 101;
   uint32 version = 1;
   string command_id = 2;
   Operation operation = 3;
@@ -428,7 +431,30 @@ message InferenceUsageEntry {
   uint64 output_tokens = 7;
   uint32 missing_usage = 8;
 }
+message InferenceQueueControl {
+  string id = 1;
+  uint32 revision = 2;
+  bool cancel = 3;
+  InferenceRunLimits limits = 4;
+  bool confirm = 5;
+  string recipient = 6;
+}
+message InferenceQueueRow {
+  string id = 1;
+  string label = 2;
+  uint32 revision = 3;
+  bool paused = 4;
+  string reason = 5;
+  InferenceRunLimits limits = 6;
+  uint32 calls = 7;
+  uint32 task_id = 8;
+  bool ended = 9;
+}
+message LocalInferenceQueue {
+  repeated InferenceQueueRow rows = 1;
+}
 message Snapshot {
+  LocalInferenceQueue inference_queue = 101; // Present only on capable local desktop Hosts.
   repeated InferenceUsageEntry inference_usage = 100; // Device workspace only.
   Member member = 1;
   Model model = 2;

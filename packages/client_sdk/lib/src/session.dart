@@ -66,6 +66,7 @@ class LocalSession {
   int? _legacyVersion;
   bool get legacy => _legacyVersion != null;
   String error = '';
+  bool lastStartQueued = false;
   Snapshot? view;
   int offset = 0;
   int _selected = 0;
@@ -417,6 +418,8 @@ class LocalSession {
     UiEvent? uiEvent,
     DeviceProfile? device,
     HostControl? hosts,
+    InferenceRunLimits? executionLimits,
+    InferenceQueueControl? queueControl,
   }) async {
     if (!online || sending || _disposed) return false;
     if (op == Operation.MANAGE_HOSTS &&
@@ -438,6 +441,8 @@ class LocalSession {
       revision: device?.revision ?? target?.row.revision,
       deviceId: device?.id,
       hosts: hosts,
+      executionLimits: executionLimits,
+      queueControl: queueControl,
       draftVersion: target?.drafts.lastOrNull?.version,
       member: member,
       team: op == Operation.START && team != null
@@ -457,7 +462,12 @@ class LocalSession {
       final reply = await transport.request(command);
       if (!_current(generation)) return false;
       _update(reply);
-      if (reply.error.isEmpty && op == Operation.START) offset = 0;
+      if (reply.error.isEmpty && op == Operation.START) {
+        offset = 0;
+        lastStartQueued = reply.snapshot.inferenceQueue.rows.any(
+          (r) => r.id == command.commandId && r.taskId == 0,
+        );
+      }
       return reply.error.isEmpty;
     } catch (_) {
       if (!_current(generation)) return false;

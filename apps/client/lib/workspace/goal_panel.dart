@@ -170,7 +170,7 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: 7),
             Text(
-              '调用预算：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''} · 执行最多 20 分钟',
+              '分工预计调用：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''}',
               style: type(13, color: body),
             ),
           ],
@@ -191,7 +191,11 @@ class _GoalEditorState extends State<_GoalEditor> {
                     context,
                     limits ??
                         InferenceRunLimits(
-                          calls: members.length + 1 + (allowConsult ? 2 : 0),
+                          calls:
+                              members.length +
+                              1 +
+                              (askLocal ? 1 : 0) +
+                              (allowConsult ? 2 : 0),
                           seconds: 1200,
                         ),
                   );

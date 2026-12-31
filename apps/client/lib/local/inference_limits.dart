@@ -9,17 +9,18 @@ Future<InferenceRunLimits?> editInferenceLimits(
   BuildContext context,
   InferenceRunLimits initial, {
   int used = 0,
+  int maxSeconds = 1200,
 }) => panel<InferenceRunLimits>(
   context,
   '执行预算与优先级',
-  _Editor(initial, used),
+  _Editor(initial, used, maxSeconds),
   width: 460,
 );
 
 class _Editor extends StatefulWidget {
-  const _Editor(this.initial, this.used);
+  const _Editor(this.initial, this.used, this.maxSeconds);
   final InferenceRunLimits initial;
-  final int used;
+  final int used, maxSeconds;
   @override
   State<_Editor> createState() => _EditorState();
 }
@@ -57,13 +58,13 @@ class _EditorState extends State<_Editor> {
         n <= 48 &&
         t != null &&
         t >= 1 &&
-        t <= 1200 &&
+        t <= widget.maxSeconds &&
         (!capped || (c != null && c >= 0 && c <= 100000000));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         number('调用总上限（已用 ${widget.used} 次，最多 48 次）', calls),
-        number('本轮执行时限（秒，最多 1200）', seconds),
+        number('本轮执行时限（秒，最多 ${widget.maxSeconds}）', seconds),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('高优先级'),

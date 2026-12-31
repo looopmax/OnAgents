@@ -129,20 +129,37 @@ fn linux_kib(file: &str, name: &str) -> Option<u64> {
         }
     })
 }
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+fn available_macos_memory() -> u64 {
+    // mach_host_self returns a send right. Retain one for the Host lifetime.
+    static HOST: std::sync::OnceLock<libc::mach_port_t> = std::sync::OnceLock::new();
+    unsafe {
+        let host = *HOST.get_or_init(|| libc::mach_host_self());
+        let mut stats = std::mem::MaybeUninit::<libc::vm_statistics64>::zeroed();
+        let mut count = libc::HOST_VM_INFO64_COUNT;
+        let page = libc::sysconf(libc::_SC_PAGESIZE);
+        if page <= 0
+            || libc::host_statistics64(
+                host,
+                libc::HOST_VM_INFO64,
+                stats.as_mut_ptr().cast(),
+                &mut count,
+            ) != libc::KERN_SUCCESS
+            || count < libc::HOST_VM_INFO64_COUNT
+        {
+            return 0;
+        }
+        let stats = stats.assume_init();
+        (u64::from(stats.free_count) + u64::from(stats.inactive_count)) * page as u64
+    }
+}
 pub fn resources(dir: &Path, info: &mut Model) {
     info.disk_mib = (fs2::available_space(dir).unwrap_or(0) / MIB).min(u32::MAX.into()) as u32;
     #[cfg(target_os = "linux")]
     let mut available = linux_kib("/proc/meminfo", "MemAvailable:").unwrap_or(0) * 1024;
     #[cfg(target_os = "macos")]
-    let available = unsafe {
-        let pages = libc::sysconf(libc::_SC_PHYS_PAGES);
-        let page_size = libc::sysconf(libc::_SC_PAGESIZE);
-        if pages > 0 && page_size > 0 {
-            ((pages as u64) * (page_size as u64)) / 2
-        } else {
-            0
-        }
-    };
+    let available = available_macos_memory();
     #[cfg(target_os = "linux")]
     let cgroup = |name: &str| -> Option<u64> {
         fs::read_to_string(format!("/sys/fs/cgroup/memory.{name}"))

@@ -206,7 +206,7 @@ class _AdjustState extends State<_Adjust> {
             )
           else ...[
             Text(
-              '保留已完成的 ${goal.steps.length - remaining} 步。重新执行未完成的部分，最多调用 ${remaining + extra} 次，限时 20 分钟。不会重新读取原始文件。',
+              '保留已完成的 ${goal.steps.length - remaining} 步。本次剩余分工预计需要 ${remaining + extra} 次调用。不会重新读取原始文件。',
               style: type(14, color: body, height: 1.6),
             ),
             if (widget.state.book.supportsInferenceQueue)
@@ -224,7 +224,7 @@ class _AdjustState extends State<_Adjust> {
                     ? null
                     : () async {
                         final used = goal.steps.fold<int>(
-                          0,
+                          goal.preparationCalls,
                           (n, s) => n + s.attempts,
                         );
                         final changed = await editInferenceLimits(

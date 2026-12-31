@@ -271,7 +271,11 @@ impl Host {
             }
         }
         let directory = self.group_directory()?;
-        if let (Some((_, owner)), Ok(store)) = (&self.account_user_key, &mut self.chats) {
+        self.abort_stopped_chat().await?;
+        let (Some((_, owner)), Ok(store)) = (&self.account_user_key, &mut self.chats) else {
+            return Ok(());
+        };
+        let Some(sync) = &self.supabase else {
             if let Some(job) = store.poll_goals(
                 owner,
                 &directory,
@@ -279,23 +283,9 @@ impl Host {
             )? {
                 return self.launch_workbench_chat(job);
             }
-        }
-        self.abort_stopped_chat().await?;
-        let (Some((_, owner)), Some(sync), Ok(store)) =
-            (&self.account_user_key, &self.supabase, &mut self.chats)
-        else {
             return Ok(());
         };
         let roster = sync.directory();
-        if roster.ready {
-            if let Some(job) = store.poll_groups(
-                owner,
-                &directory,
-                self.running.is_none() && self.installing.is_none(),
-            )? {
-                return self.launch_workbench_chat(job);
-            }
-        }
         let time = clock_seconds() as u32;
         let outgoing = store.deliveries(owner, time)?;
         if roster.ready && self.bridge_sync.connected() {
@@ -319,26 +309,43 @@ impl Host {
                 }
             }
         }
-        if !roster.ready || self.running.is_some() || self.installing.is_some() {
-            return Ok(());
+        let first = self.next_account_source;
+        for offset in 0..3 {
+            let source = (first + offset) % 3;
+            let free = self.running.is_none() && self.installing.is_none();
+            let job = match source {
+                0 => store.poll_goals(owner, &directory, free)?,
+                1 if roster.ready => store.poll_groups(owner, &directory, free)?,
+                2 if roster.ready && free => {
+                    if let Some(job) = store.claim_incoming(owner)? {
+                        self.next_account_source = 0;
+                        let agent = if !job.interrupted
+                            && roster.devices.iter().any(|d| d.id == job.peer)
+                        {
+                            let book = store.view(owner, "", 0)?;
+                            sync.local_profile_key(&job.agent_id).and_then(|key| {
+                                book.agents
+                                    .into_iter()
+                                    .find(|a| a.account_visible() && chat_key(&a.id) == key)
+                            })
+                        } else {
+                            None
+                        };
+                        return match agent {
+                            Some(agent) => self.launch_incoming(job, agent),
+                            None => store.finish_incoming(&job, None),
+                        };
+                    }
+                    None
+                }
+                _ => None,
+            };
+            if let Some(job) = job {
+                self.next_account_source = (source + 1) % 3;
+                return self.launch_workbench_chat(job);
+            }
         }
-        let Some(job) = store.claim_incoming(owner)? else {
-            return Ok(());
-        };
-        let agent = if !job.interrupted && roster.devices.iter().any(|d| d.id == job.peer) {
-            let book = store.view(owner, "", 0)?;
-            sync.local_profile_key(&job.agent_id).and_then(|key| {
-                book.agents
-                    .into_iter()
-                    .find(|a| a.account_visible() && chat_key(&a.id) == key)
-            })
-        } else {
-            None
-        };
-        let Some(agent) = agent else {
-            return store.finish_incoming(&job, None);
-        };
-        self.launch_incoming(job, agent)
+        Ok(())
     }
 
     fn launch_incoming(&mut self, job: IncomingChat, agent: ChatAgent) -> Result<(), String> {

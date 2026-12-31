@@ -47,6 +47,8 @@ class Command extends $pb.GeneratedMessage {
     TaskTools? tools,
     $core.String? expectedRecipient,
     DeviceNameCommand? deviceName,
+    InferenceRunLimits? executionLimits,
+    InferenceQueueControl? queueControl,
   }) {
     final result = create();
     if (version != null) result.version = version;
@@ -72,6 +74,8 @@ class Command extends $pb.GeneratedMessage {
     if (tools != null) result.tools = tools;
     if (expectedRecipient != null) result.expectedRecipient = expectedRecipient;
     if (deviceName != null) result.deviceName = deviceName;
+    if (executionLimits != null) result.executionLimits = executionLimits;
+    if (queueControl != null) result.queueControl = queueControl;
     return result;
   }
 
@@ -122,6 +126,10 @@ class Command extends $pb.GeneratedMessage {
     ..aOS(22, _omitFieldNames ? '' : 'expectedRecipient')
     ..aOM<DeviceNameCommand>(23, _omitFieldNames ? '' : 'deviceName',
         subBuilder: DeviceNameCommand.create)
+    ..aOM<InferenceRunLimits>(100, _omitFieldNames ? '' : 'executionLimits',
+        subBuilder: InferenceRunLimits.create)
+    ..aOM<InferenceQueueControl>(101, _omitFieldNames ? '' : 'queueControl',
+        subBuilder: InferenceQueueControl.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -360,6 +368,28 @@ class Command extends $pb.GeneratedMessage {
   void clearDeviceName() => $_clearField(23);
   @$pb.TagNumber(23)
   DeviceNameCommand ensureDeviceName() => $_ensure(22);
+
+  @$pb.TagNumber(100)
+  InferenceRunLimits get executionLimits => $_getN(23);
+  @$pb.TagNumber(100)
+  set executionLimits(InferenceRunLimits value) => $_setField(100, value);
+  @$pb.TagNumber(100)
+  $core.bool hasExecutionLimits() => $_has(23);
+  @$pb.TagNumber(100)
+  void clearExecutionLimits() => $_clearField(100);
+  @$pb.TagNumber(100)
+  InferenceRunLimits ensureExecutionLimits() => $_ensure(23);
+
+  @$pb.TagNumber(101)
+  InferenceQueueControl get queueControl => $_getN(24);
+  @$pb.TagNumber(101)
+  set queueControl(InferenceQueueControl value) => $_setField(101, value);
+  @$pb.TagNumber(101)
+  $core.bool hasQueueControl() => $_has(24);
+  @$pb.TagNumber(101)
+  void clearQueueControl() => $_clearField(101);
+  @$pb.TagNumber(101)
+  InferenceQueueControl ensureQueueControl() => $_ensure(24);
 }
 
 class HostControl extends $pb.GeneratedMessage {
@@ -3839,6 +3869,329 @@ class InferenceUsageEntry extends $pb.GeneratedMessage {
   void clearMissingUsage() => $_clearField(8);
 }
 
+class InferenceQueueControl extends $pb.GeneratedMessage {
+  factory InferenceQueueControl({
+    $core.String? id,
+    $core.int? revision,
+    $core.bool? cancel,
+    InferenceRunLimits? limits,
+    $core.bool? confirm,
+    $core.String? recipient,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (revision != null) result.revision = revision;
+    if (cancel != null) result.cancel = cancel;
+    if (limits != null) result.limits = limits;
+    if (confirm != null) result.confirm = confirm;
+    if (recipient != null) result.recipient = recipient;
+    return result;
+  }
+
+  InferenceQueueControl._();
+
+  factory InferenceQueueControl.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InferenceQueueControl.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InferenceQueueControl',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'cancel')
+    ..aOM<InferenceRunLimits>(4, _omitFieldNames ? '' : 'limits',
+        subBuilder: InferenceRunLimits.create)
+    ..aOB(5, _omitFieldNames ? '' : 'confirm')
+    ..aOS(6, _omitFieldNames ? '' : 'recipient')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceQueueControl clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceQueueControl copyWith(
+          void Function(InferenceQueueControl) updates) =>
+      super.copyWith((message) => updates(message as InferenceQueueControl))
+          as InferenceQueueControl;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InferenceQueueControl create() => InferenceQueueControl._();
+  @$core.override
+  InferenceQueueControl createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InferenceQueueControl getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InferenceQueueControl>(create);
+  static InferenceQueueControl? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get cancel => $_getBF(2);
+  @$pb.TagNumber(3)
+  set cancel($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCancel() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCancel() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  InferenceRunLimits get limits => $_getN(3);
+  @$pb.TagNumber(4)
+  set limits(InferenceRunLimits value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLimits() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLimits() => $_clearField(4);
+  @$pb.TagNumber(4)
+  InferenceRunLimits ensureLimits() => $_ensure(3);
+
+  @$pb.TagNumber(5)
+  $core.bool get confirm => $_getBF(4);
+  @$pb.TagNumber(5)
+  set confirm($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasConfirm() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearConfirm() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get recipient => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set recipient($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRecipient() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRecipient() => $_clearField(6);
+}
+
+class InferenceQueueRow extends $pb.GeneratedMessage {
+  factory InferenceQueueRow({
+    $core.String? id,
+    $core.String? label,
+    $core.int? revision,
+    $core.bool? paused,
+    $core.String? reason,
+    InferenceRunLimits? limits,
+    $core.int? calls,
+    $core.int? taskId,
+    $core.bool? ended,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (label != null) result.label = label;
+    if (revision != null) result.revision = revision;
+    if (paused != null) result.paused = paused;
+    if (reason != null) result.reason = reason;
+    if (limits != null) result.limits = limits;
+    if (calls != null) result.calls = calls;
+    if (taskId != null) result.taskId = taskId;
+    if (ended != null) result.ended = ended;
+    return result;
+  }
+
+  InferenceQueueRow._();
+
+  factory InferenceQueueRow.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory InferenceQueueRow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InferenceQueueRow',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'label')
+    ..aI(3, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(4, _omitFieldNames ? '' : 'paused')
+    ..aOS(5, _omitFieldNames ? '' : 'reason')
+    ..aOM<InferenceRunLimits>(6, _omitFieldNames ? '' : 'limits',
+        subBuilder: InferenceRunLimits.create)
+    ..aI(7, _omitFieldNames ? '' : 'calls', fieldType: $pb.PbFieldType.OU3)
+    ..aI(8, _omitFieldNames ? '' : 'taskId', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(9, _omitFieldNames ? '' : 'ended')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceQueueRow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InferenceQueueRow copyWith(void Function(InferenceQueueRow) updates) =>
+      super.copyWith((message) => updates(message as InferenceQueueRow))
+          as InferenceQueueRow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static InferenceQueueRow create() => InferenceQueueRow._();
+  @$core.override
+  InferenceQueueRow createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static InferenceQueueRow getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InferenceQueueRow>(create);
+  static InferenceQueueRow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get label => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set label($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLabel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLabel() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get revision => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set revision($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRevision() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRevision() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get paused => $_getBF(3);
+  @$pb.TagNumber(4)
+  set paused($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPaused() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPaused() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get reason => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set reason($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasReason() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearReason() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  InferenceRunLimits get limits => $_getN(5);
+  @$pb.TagNumber(6)
+  set limits(InferenceRunLimits value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasLimits() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearLimits() => $_clearField(6);
+  @$pb.TagNumber(6)
+  InferenceRunLimits ensureLimits() => $_ensure(5);
+
+  @$pb.TagNumber(7)
+  $core.int get calls => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set calls($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasCalls() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearCalls() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get taskId => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set taskId($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTaskId() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTaskId() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.bool get ended => $_getBF(8);
+  @$pb.TagNumber(9)
+  set ended($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasEnded() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearEnded() => $_clearField(9);
+}
+
+class LocalInferenceQueue extends $pb.GeneratedMessage {
+  factory LocalInferenceQueue({
+    $core.Iterable<InferenceQueueRow>? rows,
+  }) {
+    final result = create();
+    if (rows != null) result.rows.addAll(rows);
+    return result;
+  }
+
+  LocalInferenceQueue._();
+
+  factory LocalInferenceQueue.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory LocalInferenceQueue.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LocalInferenceQueue',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..pPM<InferenceQueueRow>(1, _omitFieldNames ? '' : 'rows',
+        subBuilder: InferenceQueueRow.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LocalInferenceQueue clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LocalInferenceQueue copyWith(void Function(LocalInferenceQueue) updates) =>
+      super.copyWith((message) => updates(message as LocalInferenceQueue))
+          as LocalInferenceQueue;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static LocalInferenceQueue create() => LocalInferenceQueue._();
+  @$core.override
+  LocalInferenceQueue createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static LocalInferenceQueue getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LocalInferenceQueue>(create);
+  static LocalInferenceQueue? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<InferenceQueueRow> get rows => $_getList(0);
+}
+
 class Snapshot extends $pb.GeneratedMessage {
   factory Snapshot({
     Member? member,
@@ -3861,6 +4214,7 @@ class Snapshot extends $pb.GeneratedMessage {
     TaskRecipient? taskRecipient,
     AcpService? acp,
     $core.Iterable<InferenceUsageEntry>? inferenceUsage,
+    LocalInferenceQueue? inferenceQueue,
   }) {
     final result = create();
     if (member != null) result.member = member;
@@ -3883,6 +4237,7 @@ class Snapshot extends $pb.GeneratedMessage {
     if (taskRecipient != null) result.taskRecipient = taskRecipient;
     if (acp != null) result.acp = acp;
     if (inferenceUsage != null) result.inferenceUsage.addAll(inferenceUsage);
+    if (inferenceQueue != null) result.inferenceQueue = inferenceQueue;
     return result;
   }
 
@@ -3934,6 +4289,8 @@ class Snapshot extends $pb.GeneratedMessage {
         subBuilder: AcpService.create)
     ..pPM<InferenceUsageEntry>(100, _omitFieldNames ? '' : 'inferenceUsage',
         subBuilder: InferenceUsageEntry.create)
+    ..aOM<LocalInferenceQueue>(101, _omitFieldNames ? '' : 'inferenceQueue',
+        subBuilder: LocalInferenceQueue.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4131,6 +4488,17 @@ class Snapshot extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(100)
   $pb.PbList<InferenceUsageEntry> get inferenceUsage => $_getList(19);
+
+  @$pb.TagNumber(101)
+  LocalInferenceQueue get inferenceQueue => $_getN(20);
+  @$pb.TagNumber(101)
+  set inferenceQueue(LocalInferenceQueue value) => $_setField(101, value);
+  @$pb.TagNumber(101)
+  $core.bool hasInferenceQueue() => $_has(20);
+  @$pb.TagNumber(101)
+  void clearInferenceQueue() => $_clearField(101);
+  @$pb.TagNumber(101)
+  LocalInferenceQueue ensureInferenceQueue() => $_ensure(20);
 }
 
 class Reply extends $pb.GeneratedMessage {

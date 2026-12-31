@@ -56,7 +56,7 @@ class _InferenceUsageState extends State<InferenceUsage> {
                     '$calls 次调用 · $amounts',
                     if (missing != 0) '$missing 次尚无完整用量报告',
                     external ? '接口费用未知' : '外部模型费用为零',
-                  ].join('\\n'),
+                  ].join('\n'),
                 ),
               );
             },

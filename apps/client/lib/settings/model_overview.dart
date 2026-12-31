@@ -5,6 +5,7 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../local/setup.dart';
+import '../local/inference_queue.dart';
 import '../workspace/controller.dart';
 import 'model_settings_page.dart';
 import 'inference_usage.dart';
@@ -249,6 +250,7 @@ class _ModelOverviewState extends State<ModelOverview> {
                 ],
               ),
             ]),
+          InferenceQueueList(s),
           SettingsBlock('智能体使用情况', [
             if (state.book.agents.isEmpty)
               const SettingsRow('还没有智能体', '添加智能体后，可以单独选择模型。'),

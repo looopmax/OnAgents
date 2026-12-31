@@ -57,6 +57,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(20, _omitEnumNames ? '' : 'ACCOUNT_LINK');
   static const Operation INSPECT_HOST =
       Operation._(21, _omitEnumNames ? '' : 'INSPECT_HOST');
+  static const Operation INFERENCE_QUEUE =
+      Operation._(100, _omitEnumNames ? '' : 'INFERENCE_QUEUE');
   static const Operation DEVICE_NAME =
       Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
 
@@ -83,13 +85,13 @@ class Operation extends $pb.ProtobufEnum {
     CONVERSATION,
     ACCOUNT_LINK,
     INSPECT_HOST,
+    INFERENCE_QUEUE,
     DEVICE_NAME,
   ];
 
-  static final $core.List<Operation?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 22);
-  static Operation? valueOf($core.int value) =>
-      value < 0 || value >= _byValue.length ? null : _byValue[value];
+  static final $core.Map<$core.int, Operation> _byValue =
+      $pb.ProtobufEnum.initByValue(values);
+  static Operation? valueOf($core.int value) => _byValue[value];
 
   const Operation._(super.value, super.name);
 }

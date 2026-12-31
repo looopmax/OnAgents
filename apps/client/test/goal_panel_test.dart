@@ -205,7 +205,7 @@ void main() {
     );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('调用预算：4 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：4 次'), findsOneWidget);
     expect(find.textContaining('平板'), findsWidgets);
     expect(find.textContaining('不会授予工具权限'), findsOneWidget);
     expect(find.byKey(const ValueKey('goal-recall')), findsNothing);
@@ -312,7 +312,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
     await tester.tap(find.byKey(const ValueKey('goal-ask-local')));
     await tester.pump();
-    expect(find.textContaining('调用预算：5 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：5 次'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('goal-recall')));
     await tester.tap(find.byKey(const ValueKey('goal-recall')));
     await tester.pump();
@@ -350,7 +350,7 @@ void main() {
     await t.ensureVisible(allow);
     await t.tap(allow);
     await t.pumpAndSettle();
-    expect(find.textContaining('调用预算：6 次'), findsOneWidget);
+    expect(find.textContaining('分工预计调用：6 次'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('goal-objective')), '一起规划');
     await t.pumpAndSettle();
     final button = find.byKey(const ValueKey('start-goal'));

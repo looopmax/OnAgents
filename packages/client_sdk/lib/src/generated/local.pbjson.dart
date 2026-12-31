@@ -40,6 +40,7 @@ const Operation$json = {
     {'1': 'CONVERSATION', '2': 19},
     {'1': 'ACCOUNT_LINK', '2': 20},
     {'1': 'INSPECT_HOST', '2': 21},
+    {'1': 'INFERENCE_QUEUE', '2': 100},
     {'1': 'DEVICE_NAME', '2': 22},
   ],
 };
@@ -52,7 +53,8 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'wQChIJCgVSRVRSWRALEg0KCVNUT1BfSE9TVBAMEg0KCVNBVkVfVEVBTRANEhAKDFNVQk1JVF9J'
     'TlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1ZFUl9ERVZJQ0VTEBASEQoNRU5EX0'
     'RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENPTlZFUlNBVElPThATEhAKDEFDQ09V'
-    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEg8KC0RFVklDRV9OQU1FEBY=');
+    'TlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORkVSRU5DRV9RVUVVRRBkEg8KC0RFVk'
+    'lDRV9OQU1FEBY=');
 
 @$core.Deprecated('Use hostActionDescriptor instead')
 const HostAction$json = {
@@ -591,6 +593,22 @@ final $typed_data.Uint8List linkActionDescriptor = $convert.base64Decode(
 const Command$json = {
   '1': 'Command',
   '2': [
+    {
+      '1': 'execution_limits',
+      '3': 100,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InferenceRunLimits',
+      '10': 'executionLimits'
+    },
+    {
+      '1': 'queue_control',
+      '3': 101,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InferenceQueueControl',
+      '10': 'queueControl'
+    },
     {'1': 'version', '3': 1, '4': 1, '5': 13, '10': 'version'},
     {'1': 'command_id', '3': 2, '4': 1, '5': 9, '10': 'commandId'},
     {
@@ -701,25 +719,28 @@ const Command$json = {
 
 /// Descriptor for `Command`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
-    'CgdDb21tYW5kEhgKB3ZlcnNpb24YASABKA1SB3ZlcnNpb24SHQoKY29tbWFuZF9pZBgCIAEoCV'
-    'IJY29tbWFuZElkEjoKCW9wZXJhdGlvbhgDIAEoDjIcLm9uYWdlbnRzLmxvY2FsLnYzLk9wZXJh'
-    'dGlvblIJb3BlcmF0aW9uEhcKB3Rhc2tfaWQYBCABKA1SBnRhc2tJZBIaCghyZXZpc2lvbhgFIA'
-    'EoDVIIcmV2aXNpb24SIwoNZHJhZnRfdmVyc2lvbhgGIAEoDVIMZHJhZnRWZXJzaW9uEjEKBm1l'
-    'bWJlchgHIAEoCzIZLm9uYWdlbnRzLmxvY2FsLnYzLk1lbWJlclIGbWVtYmVyEhIKBHRleHQYCC'
-    'ABKAlSBHRleHQSFAoFcGF0aHMYCSADKAlSBXBhdGhzEhYKBm9mZnNldBgKIAEoDVIGb2Zmc2V0'
-    'EisKEWV4cGVjdGVkX2FjdGl2aXR5GAsgASgJUhBleHBlY3RlZEFjdGl2aXR5EisKBHRlYW0YDC'
-    'ABKAsyFy5vbmFnZW50cy5sb2NhbC52My5UZWFtUgR0ZWFtEiMKDXJlcXVlc3RfaW5wdXQYDSAB'
-    'KAhSDHJlcXVlc3RJbnB1dBIyCgh1aV9ldmVudBgOIAEoCzIXLm9uYWdlbnRzLnVpLnYxLlVpRX'
-    'ZlbnRSB3VpRXZlbnQSIwoNY29udGludWVfZnJvbRgPIAEoDVIMY29udGludWVGcm9tEhsKCWRl'
-    'dmljZV9pZBgQIAEoCVIIZGV2aWNlSWQSNAoFaG9zdHMYESABKAsyHi5vbmFnZW50cy5sb2NhbC'
-    '52My5Ib3N0Q29udHJvbFIFaG9zdHMSSgoMY29udmVyc2F0aW9uGBIgASgLMiYub25hZ2VudHMu'
-    'bG9jYWwudjMuQ29udmVyc2F0aW9uQ29tbWFuZFIMY29udmVyc2F0aW9uEj8KDGFjY291bnRfbG'
-    'luaxgTIAEoCzIcLm9uYWdlbnRzLmxvY2FsLnYzLkxpbmtGcmFtZVILYWNjb3VudExpbmsSRAoK'
-    'aW5zcGVjdGlvbhgUIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkluc3BlY3Rpb25Db21tYW5kUg'
-    'ppbnNwZWN0aW9uEjIKBXRvb2xzGBUgASgLMhwub25hZ2VudHMubG9jYWwudjMuVGFza1Rvb2xz'
-    'UgV0b29scxItChJleHBlY3RlZF9yZWNpcGllbnQYFiABKAlSEWV4cGVjdGVkUmVjaXBpZW50Ek'
-    'UKC2RldmljZV9uYW1lGBcgASgLMiQub25hZ2VudHMubG9jYWwudjMuRGV2aWNlTmFtZUNvbW1h'
-    'bmRSCmRldmljZU5hbWU=');
+    'CgdDb21tYW5kElAKEGV4ZWN1dGlvbl9saW1pdHMYZCABKAsyJS5vbmFnZW50cy5sb2NhbC52My'
+    '5JbmZlcmVuY2VSdW5MaW1pdHNSD2V4ZWN1dGlvbkxpbWl0cxJNCg1xdWV1ZV9jb250cm9sGGUg'
+    'ASgLMigub25hZ2VudHMubG9jYWwudjMuSW5mZXJlbmNlUXVldWVDb250cm9sUgxxdWV1ZUNvbn'
+    'Ryb2wSGAoHdmVyc2lvbhgBIAEoDVIHdmVyc2lvbhIdCgpjb21tYW5kX2lkGAIgASgJUgljb21t'
+    'YW5kSWQSOgoJb3BlcmF0aW9uGAMgASgOMhwub25hZ2VudHMubG9jYWwudjMuT3BlcmF0aW9uUg'
+    'lvcGVyYXRpb24SFwoHdGFza19pZBgEIAEoDVIGdGFza0lkEhoKCHJldmlzaW9uGAUgASgNUghy'
+    'ZXZpc2lvbhIjCg1kcmFmdF92ZXJzaW9uGAYgASgNUgxkcmFmdFZlcnNpb24SMQoGbWVtYmVyGA'
+    'cgASgLMhkub25hZ2VudHMubG9jYWwudjMuTWVtYmVyUgZtZW1iZXISEgoEdGV4dBgIIAEoCVIE'
+    'dGV4dBIUCgVwYXRocxgJIAMoCVIFcGF0aHMSFgoGb2Zmc2V0GAogASgNUgZvZmZzZXQSKwoRZX'
+    'hwZWN0ZWRfYWN0aXZpdHkYCyABKAlSEGV4cGVjdGVkQWN0aXZpdHkSKwoEdGVhbRgMIAEoCzIX'
+    'Lm9uYWdlbnRzLmxvY2FsLnYzLlRlYW1SBHRlYW0SIwoNcmVxdWVzdF9pbnB1dBgNIAEoCFIMcm'
+    'VxdWVzdElucHV0EjIKCHVpX2V2ZW50GA4gASgLMhcub25hZ2VudHMudWkudjEuVWlFdmVudFIH'
+    'dWlFdmVudBIjCg1jb250aW51ZV9mcm9tGA8gASgNUgxjb250aW51ZUZyb20SGwoJZGV2aWNlX2'
+    'lkGBAgASgJUghkZXZpY2VJZBI0CgVob3N0cxgRIAEoCzIeLm9uYWdlbnRzLmxvY2FsLnYzLkhv'
+    'c3RDb250cm9sUgVob3N0cxJKCgxjb252ZXJzYXRpb24YEiABKAsyJi5vbmFnZW50cy5sb2NhbC'
+    '52My5Db252ZXJzYXRpb25Db21tYW5kUgxjb252ZXJzYXRpb24SPwoMYWNjb3VudF9saW5rGBMg'
+    'ASgLMhwub25hZ2VudHMubG9jYWwudjMuTGlua0ZyYW1lUgthY2NvdW50TGluaxJECgppbnNwZW'
+    'N0aW9uGBQgASgLMiQub25hZ2VudHMubG9jYWwudjMuSW5zcGVjdGlvbkNvbW1hbmRSCmluc3Bl'
+    'Y3Rpb24SMgoFdG9vbHMYFSABKAsyHC5vbmFnZW50cy5sb2NhbC52My5UYXNrVG9vbHNSBXRvb2'
+    'xzEi0KEmV4cGVjdGVkX3JlY2lwaWVudBgWIAEoCVIRZXhwZWN0ZWRSZWNpcGllbnQSRQoLZGV2'
+    'aWNlX25hbWUYFyABKAsyJC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VOYW1lQ29tbWFuZFIKZG'
+    'V2aWNlTmFtZQ==');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1625,10 +1646,96 @@ final $typed_data.Uint8List inferenceUsageEntryDescriptor = $convert.base64Decod
     'Rva2VucxIjCg1vdXRwdXRfdG9rZW5zGAcgASgEUgxvdXRwdXRUb2tlbnMSIwoNbWlzc2luZ191'
     'c2FnZRgIIAEoDVIMbWlzc2luZ1VzYWdl');
 
+@$core.Deprecated('Use inferenceQueueControlDescriptor instead')
+const InferenceQueueControl$json = {
+  '1': 'InferenceQueueControl',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'revision', '3': 2, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'cancel', '3': 3, '4': 1, '5': 8, '10': 'cancel'},
+    {
+      '1': 'limits',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InferenceRunLimits',
+      '10': 'limits'
+    },
+    {'1': 'confirm', '3': 5, '4': 1, '5': 8, '10': 'confirm'},
+    {'1': 'recipient', '3': 6, '4': 1, '5': 9, '10': 'recipient'},
+  ],
+};
+
+/// Descriptor for `InferenceQueueControl`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List inferenceQueueControlDescriptor = $convert.base64Decode(
+    'ChVJbmZlcmVuY2VRdWV1ZUNvbnRyb2wSDgoCaWQYASABKAlSAmlkEhoKCHJldmlzaW9uGAIgAS'
+    'gNUghyZXZpc2lvbhIWCgZjYW5jZWwYAyABKAhSBmNhbmNlbBI9CgZsaW1pdHMYBCABKAsyJS5v'
+    'bmFnZW50cy5sb2NhbC52My5JbmZlcmVuY2VSdW5MaW1pdHNSBmxpbWl0cxIYCgdjb25maXJtGA'
+    'UgASgIUgdjb25maXJtEhwKCXJlY2lwaWVudBgGIAEoCVIJcmVjaXBpZW50');
+
+@$core.Deprecated('Use inferenceQueueRowDescriptor instead')
+const InferenceQueueRow$json = {
+  '1': 'InferenceQueueRow',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'label', '3': 2, '4': 1, '5': 9, '10': 'label'},
+    {'1': 'revision', '3': 3, '4': 1, '5': 13, '10': 'revision'},
+    {'1': 'paused', '3': 4, '4': 1, '5': 8, '10': 'paused'},
+    {'1': 'reason', '3': 5, '4': 1, '5': 9, '10': 'reason'},
+    {
+      '1': 'limits',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.InferenceRunLimits',
+      '10': 'limits'
+    },
+    {'1': 'calls', '3': 7, '4': 1, '5': 13, '10': 'calls'},
+    {'1': 'task_id', '3': 8, '4': 1, '5': 13, '10': 'taskId'},
+    {'1': 'ended', '3': 9, '4': 1, '5': 8, '10': 'ended'},
+  ],
+};
+
+/// Descriptor for `InferenceQueueRow`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List inferenceQueueRowDescriptor = $convert.base64Decode(
+    'ChFJbmZlcmVuY2VRdWV1ZVJvdxIOCgJpZBgBIAEoCVICaWQSFAoFbGFiZWwYAiABKAlSBWxhYm'
+    'VsEhoKCHJldmlzaW9uGAMgASgNUghyZXZpc2lvbhIWCgZwYXVzZWQYBCABKAhSBnBhdXNlZBIW'
+    'CgZyZWFzb24YBSABKAlSBnJlYXNvbhI9CgZsaW1pdHMYBiABKAsyJS5vbmFnZW50cy5sb2NhbC'
+    '52My5JbmZlcmVuY2VSdW5MaW1pdHNSBmxpbWl0cxIUCgVjYWxscxgHIAEoDVIFY2FsbHMSFwoH'
+    'dGFza19pZBgIIAEoDVIGdGFza0lkEhQKBWVuZGVkGAkgASgIUgVlbmRlZA==');
+
+@$core.Deprecated('Use localInferenceQueueDescriptor instead')
+const LocalInferenceQueue$json = {
+  '1': 'LocalInferenceQueue',
+  '2': [
+    {
+      '1': 'rows',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.InferenceQueueRow',
+      '10': 'rows'
+    },
+  ],
+};
+
+/// Descriptor for `LocalInferenceQueue`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List localInferenceQueueDescriptor = $convert.base64Decode(
+    'ChNMb2NhbEluZmVyZW5jZVF1ZXVlEjgKBHJvd3MYASADKAsyJC5vbmFnZW50cy5sb2NhbC52My'
+    '5JbmZlcmVuY2VRdWV1ZVJvd1IEcm93cw==');
+
 @$core.Deprecated('Use snapshotDescriptor instead')
 const Snapshot$json = {
   '1': 'Snapshot',
   '2': [
+    {
+      '1': 'inference_queue',
+      '3': 101,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.LocalInferenceQueue',
+      '10': 'inferenceQueue'
+    },
     {
       '1': 'inference_usage',
       '3': 100,
@@ -1770,27 +1877,28 @@ const Snapshot_PendingByTeamEntry$json = {
 
 /// Descriptor for `Snapshot`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List snapshotDescriptor = $convert.base64Decode(
-    'CghTbmFwc2hvdBJPCg9pbmZlcmVuY2VfdXNhZ2UYZCADKAsyJi5vbmFnZW50cy5sb2NhbC52My'
-    '5JbmZlcmVuY2VVc2FnZUVudHJ5Ug5pbmZlcmVuY2VVc2FnZRIxCgZtZW1iZXIYASABKAsyGS5v'
-    'bmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJlchIuCgVtb2RlbBgCIAEoCzIYLm9uYWdlbn'
-    'RzLmxvY2FsLnYzLk1vZGVsUgVtb2RlbBI0CgdoaXN0b3J5GAMgAygLMhoub25hZ2VudHMubG9j'
-    'YWwudjMuVGFza1Jvd1IHaGlzdG9yeRIUCgV0b3RhbBgEIAEoDVIFdG90YWwSGwoJYnVzeV90YX'
-    'NrGAUgASgNUghidXN5VGFzaxIzCghzZWxlY3RlZBgGIAEoCzIXLm9uYWdlbnRzLmxvY2FsLnYz'
-    'LlRhc2tSCHNlbGVjdGVkEh8KC2FjdGl2aXR5X2lkGAcgASgJUgphY3Rpdml0eUlkEi0KBXRlYW'
-    '1zGAggAygLMhcub25hZ2VudHMubG9jYWwudjMuVGVhbVIFdGVhbXMSVgoPcGVuZGluZ19ieV90'
-    'ZWFtGAkgAygLMi4ub25hZ2VudHMubG9jYWwudjMuU25hcHNob3QuUGVuZGluZ0J5VGVhbUVudH'
-    'J5Ug1wZW5kaW5nQnlUZWFtEjgKB3Nlc3Npb24YCiABKAsyHi5vbmFnZW50cy5sb2NhbC52My5T'
-    'ZXNzaW9uVmlld1IHc2Vzc2lvbhI+CglkaXNjb3ZlcnkYDCABKAsyIC5vbmFnZW50cy5sb2NhbC'
-    '52My5EaXNjb3ZlcnlWaWV3UglkaXNjb3ZlcnkSOAoGZGV2aWNlGAsgASgLMiAub25hZ2VudHMu'
-    'bG9jYWwudjMuRGV2aWNlUHJvZmlsZVIGZGV2aWNlEkcKDGNhcGFiaWxpdGllcxgNIAEoCzIjLm'
-    '9uYWdlbnRzLmxvY2FsLnYzLkhvc3RDYXBhYmlsaXRpZXNSDGNhcGFiaWxpdGllcxI2CgVob3N0'
-    'cxgOIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkhvc3REaXJlY3RvcnlSBWhvc3RzEjkKC2xvY2'
-    'FsX21vZGVsGA8gASgLMhgub25hZ2VudHMubG9jYWwudjMuTW9kZWxSCmxvY2FsTW9kZWwSGwoJ'
-    'YXBpX3JlYWR5GBAgASgIUghhcGlSZWFkeRIfCgthcGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYX'
-    'VsdBJHCg50YXNrX3JlY2lwaWVudBgSIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSZWNp'
-    'cGllbnRSDXRhc2tSZWNpcGllbnQSLwoDYWNwGBMgASgLMh0ub25hZ2VudHMubG9jYWwudjMuQW'
-    'NwU2VydmljZVIDYWNwGkAKElBlbmRpbmdCeVRlYW1FbnRyeRIQCgNrZXkYASABKA1SA2tleRIU'
-    'CgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
+    'CghTbmFwc2hvdBJPCg9pbmZlcmVuY2VfcXVldWUYZSABKAsyJi5vbmFnZW50cy5sb2NhbC52My'
+    '5Mb2NhbEluZmVyZW5jZVF1ZXVlUg5pbmZlcmVuY2VRdWV1ZRJPCg9pbmZlcmVuY2VfdXNhZ2UY'
+    'ZCADKAsyJi5vbmFnZW50cy5sb2NhbC52My5JbmZlcmVuY2VVc2FnZUVudHJ5Ug5pbmZlcmVuY2'
+    'VVc2FnZRIxCgZtZW1iZXIYASABKAsyGS5vbmFnZW50cy5sb2NhbC52My5NZW1iZXJSBm1lbWJl'
+    'chIuCgVtb2RlbBgCIAEoCzIYLm9uYWdlbnRzLmxvY2FsLnYzLk1vZGVsUgVtb2RlbBI0CgdoaX'
+    'N0b3J5GAMgAygLMhoub25hZ2VudHMubG9jYWwudjMuVGFza1Jvd1IHaGlzdG9yeRIUCgV0b3Rh'
+    'bBgEIAEoDVIFdG90YWwSGwoJYnVzeV90YXNrGAUgASgNUghidXN5VGFzaxIzCghzZWxlY3RlZB'
+    'gGIAEoCzIXLm9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSCHNlbGVjdGVkEh8KC2FjdGl2aXR5X2lk'
+    'GAcgASgJUgphY3Rpdml0eUlkEi0KBXRlYW1zGAggAygLMhcub25hZ2VudHMubG9jYWwudjMuVG'
+    'VhbVIFdGVhbXMSVgoPcGVuZGluZ19ieV90ZWFtGAkgAygLMi4ub25hZ2VudHMubG9jYWwudjMu'
+    'U25hcHNob3QuUGVuZGluZ0J5VGVhbUVudHJ5Ug1wZW5kaW5nQnlUZWFtEjgKB3Nlc3Npb24YCi'
+    'ABKAsyHi5vbmFnZW50cy5sb2NhbC52My5TZXNzaW9uVmlld1IHc2Vzc2lvbhI+CglkaXNjb3Zl'
+    'cnkYDCABKAsyIC5vbmFnZW50cy5sb2NhbC52My5EaXNjb3ZlcnlWaWV3UglkaXNjb3ZlcnkSOA'
+    'oGZGV2aWNlGAsgASgLMiAub25hZ2VudHMubG9jYWwudjMuRGV2aWNlUHJvZmlsZVIGZGV2aWNl'
+    'EkcKDGNhcGFiaWxpdGllcxgNIAEoCzIjLm9uYWdlbnRzLmxvY2FsLnYzLkhvc3RDYXBhYmlsaX'
+    'RpZXNSDGNhcGFiaWxpdGllcxI2CgVob3N0cxgOIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkhv'
+    'c3REaXJlY3RvcnlSBWhvc3RzEjkKC2xvY2FsX21vZGVsGA8gASgLMhgub25hZ2VudHMubG9jYW'
+    'wudjMuTW9kZWxSCmxvY2FsTW9kZWwSGwoJYXBpX3JlYWR5GBAgASgIUghhcGlSZWFkeRIfCgth'
+    'cGlfZGVmYXVsdBgRIAEoCFIKYXBpRGVmYXVsdBJHCg50YXNrX3JlY2lwaWVudBgSIAEoCzIgLm'
+    '9uYWdlbnRzLmxvY2FsLnYzLlRhc2tSZWNpcGllbnRSDXRhc2tSZWNpcGllbnQSLwoDYWNwGBMg'
+    'ASgLMh0ub25hZ2VudHMubG9jYWwudjMuQWNwU2VydmljZVIDYWNwGkAKElBlbmRpbmdCeVRlYW'
+    '1FbnRyeRIQCgNrZXkYASABKA1SA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use replyDescriptor instead')
 const Reply$json = {
