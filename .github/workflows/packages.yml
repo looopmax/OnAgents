@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - target: macos
-            runner: xcode-27
+            runner: macos-26
           - target: ios
             runner: macos-26
           - target: ios-simulator
