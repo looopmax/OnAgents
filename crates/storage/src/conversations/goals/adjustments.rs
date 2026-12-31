@@ -47,7 +47,7 @@ pub(in crate::conversations) fn adjust(
             if limits.calls <= admission::calls(&goal) {
                 return Err("调用上限须大于已使用次数。".into());
             }
-            goal.execution_limits = Some(limits.clone());
+            goal.execution_limits = Some(*limits);
         } else if goal.execution_limits.is_some() && goal.error.starts_with(admission::BUDGET_PAUSE)
         {
             return Err("请核对并确认新的次数、时限及费用上限。".into());

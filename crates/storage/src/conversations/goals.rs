@@ -222,7 +222,7 @@ pub(super) fn begin_with_preparation(
     admission::admit(conn, &cmd.owner, &cmd.thread)?;
     admission::bind(conn, &cmd.owner, &cmd.thread, group, dir)?;
     goal.preparation_calls = (preparation_calls != 0).then_some(preparation_calls);
-    goal.execution_limits = cmd.execution_limits.clone();
+    goal.execution_limits = cmd.execution_limits;
     if let Some(limits) = &goal.execution_limits {
         admission::validate(limits)?;
         goal.deadline = goal.started.saturating_add(limits.seconds);

@@ -265,7 +265,7 @@ impl ConversationStore {
             )?,
             designing: options.ask,
             allow_consult: cmd.allow_consult,
-            execution_limits: cmd.execution_limits.clone(),
+            execution_limits: cmd.execution_limits,
             ..Default::default()
         };
         if options.recall {
@@ -445,7 +445,7 @@ impl ConversationStore {
             thread: cmd.thread.clone(),
             text: review.preview.objective.clone(),
             allow_consult: review.preview.allow_consult,
-            execution_limits: review.preview.execution_limits.clone(),
+            execution_limits: review.preview.execution_limits,
             ..Default::default()
         };
         let tx = self.conn.transaction().map_err(db)?;
