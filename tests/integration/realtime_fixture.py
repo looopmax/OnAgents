@@ -53,6 +53,7 @@ class LiveHub:
         self.peers = {}
         self.frames = self.duplicates = self.rejoins = 0
         self.cut_sender = None
+        self.cut_when = None
         self.armed = False
         self.phone_only = False
         self.halted = False
@@ -79,13 +80,14 @@ class LiveHub:
         with self.lock:
             self.phone_offline = False
 
-    def interrupt(self, *, phone_only=False):
+    def interrupt(self, *, phone_only=False, cut_when=None):
         # Probe, proof of presence, then ciphertext. Drop the data sender
         # before the peer can return a receipt. No access to sealed headers.
         with self.lock:
             self.cut_sender = None
             self.armed = True
             self.phone_only = phone_only
+            self.cut_when = cut_when
             self.disconnected = self.recovered = False
 
     def serve(self, handler, fixture, key):
@@ -149,6 +151,23 @@ class LiveHub:
                         continue
                     if self.disconnected and self.rejoins and (phone or not self.phone_only):
                         self.recovered = True
+                    # The upgraded client also emits presence, resume and
+                    # directory traffic. Cut the return path only once the
+                    # receiving test Host has durably accepted a new turn.
+                    if self.armed and self.cut_when is not None:
+                        if phone:
+                            self.cut_sender = sock
+                        elif self.cut_sender is not None and self.cut_when():
+                            sender = self.cut_sender
+                            self.cut_sender = self.cut_when = None
+                            self.armed = False
+                            self.disconnected = self.phone_offline = True
+                            self.rejoins = 0
+                            self.peers.pop(sender, None)
+                            try:
+                                sender.shutdown(socket.SHUT_RDWR)
+                            except OSError:
+                                pass
                     copies = 1 + int(self.repeat > 0)
                     if self.repeat:
                         self.repeat -= 1
@@ -164,7 +183,7 @@ class LiveHub:
                     del data
                     # Other connections may also be probing. Count frames
                     # from the initiating connection, never the whole room.
-                    if self.armed and self.phone_only and not phone:
+                    if self.cut_when is not None or self.armed and self.phone_only and not phone:
                         continue
                     if self.armed and self.cut_sender is None:
                         self.cut_sender = sock

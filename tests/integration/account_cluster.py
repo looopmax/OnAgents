@@ -238,7 +238,24 @@ def main():
             elif action == "revoke":
                 result = fx.revoke("shared", request["device"])
             elif action == "interrupt_next_receipt":
-                fx.live.interrupt(phone_only=request.get("phone_only", False))
+                cut_when = None
+                if request.get("phone_only") and "phone" in request:
+                    from contextlib import closing
+                    import sqlite3
+                    target_db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
+                    phone_id = request["phone"]
+
+                    def last_turn():
+                        with closing(sqlite3.connect(target_db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+                            return conn.execute("select coalesce(max(rowid),0) from chat_incoming where peer=?",
+                                                (phone_id,)).fetchone()[0]
+
+                    cursor = last_turn()
+
+                    def cut_when():
+                        return last_turn() > cursor
+
+                fx.live.interrupt(phone_only=request.get("phone_only", False), cut_when=cut_when)
                 result = True
             elif action == "disable_live_relay":
                 # Keep the local test directory available but drop all WebSocket

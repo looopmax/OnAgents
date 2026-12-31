@@ -373,13 +373,10 @@ def exercise(device, root, host, previous=None, *, tablet=False, native_windows=
                         before = request("inferences", host="B")
                         writer_leases(documents.parent, held=True)
                         if stage == "before-resend":
-                            # Expire the previous 15-second presence grant. The
-                            # first mobile frame is then a probe and the second
-                            # is the encrypted turn. Block reconnection until
-                            # this process exits, even during an immediate retry.
+                            # Use the target Host's committed row as the cut
+                            # point. Background sync must not consume the fault.
                             wait_for(lambda: outgoing_drained(documents.parent), "stop not acknowledged")
-                            time.sleep(16)
-                            request("interrupt_next_receipt", phone_only=True)
+                            request("interrupt_next_receipt", phone_only=True, phone=config["phone"])
                         request("hold")
                     if stage in ("generating", "lost-receipt"):
                         wait_for(lambda: request("inferences", host="B") == before + 1,
