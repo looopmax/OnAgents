@@ -10,7 +10,7 @@ mod web;
 use super::*;
 use onagents_runtime::Repository;
 use plan::{Output, Plan};
-use scoped::workspace;
+use scoped::{workspace, MutationError};
 use std::{
     collections::BTreeMap,
     time::{SystemTime, UNIX_EPOCH},
@@ -215,8 +215,12 @@ impl Host {
         } else {
             Some(bookmark::resolve(&cmd.directory_bookmark, &cmd.directory)?)
         };
-        let (receipt, plan) = Plan::prepare(scope, cmd, id)?;
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
+        let (receipt, plan) = Plan::prepare(scope, cmd, id, |dir, name| {
+            store.check_unreviewed_tool(&scope.key, |old_dir, old_name| {
+                plan::same_file_target(dir, name, old_dir, old_name)
+            })
+        })?;
         store.prepare_tool(&scope.key, &receipt)?;
         self.tools.live.insert(
             id.into(),
@@ -247,6 +251,14 @@ impl Host {
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
         let ttl = receipt.timeout_seconds;
         let expires = now() + ttl;
+        if matches!(
+            receipt.kind(),
+            AccessKind::AccessWrite | AccessKind::AccessRemove
+        ) {
+            store.check_unreviewed_tool(&scope.key, |dir, name| {
+                plan::same_file_target(&receipt.location, &receipt.target, dir, name)
+            })?;
+        }
         store.move_tool(&scope.key, id, AccessRunning, expires, "")?;
         let State::Pending(plan) = &mut live.state else {
             return Err(GONE.into());
@@ -257,10 +269,21 @@ impl Host {
         if plan.mutation() {
             let result = plan.apply(id);
             self.tools.live.remove(id);
-            return match result {
-                Ok(()) => store.move_tool(&scope.key, id, AccessReady, 0, ""),
-                Err(e) => store.move_tool(&scope.key, id, AccessFailed, 0, &e),
+            let (phase, issue) = match &result {
+                Ok(()) => (AccessReady, ""),
+                Err(MutationError::Rejected(reason)) => (AccessFailed, reason.as_str()),
+                Err(MutationError::Interrupted(reason)) => (AccessInterrupted, *reason),
             };
+            if store.move_tool(&scope.key, id, phase, 0, issue).is_err() {
+                return store.move_tool(
+                    &scope.key,
+                    id,
+                    AccessInterrupted,
+                    0,
+                    "文件操作的完成回执未能保存。请核对目标和副本。",
+                );
+            }
+            return Ok(());
         }
         live.expires = expires;
         live.until = Instant::now() + Duration::from_secs(ttl.into());
@@ -337,6 +360,7 @@ impl Host {
         let scope = self.access_scope(cmd)?;
         self.reap_tools().await?;
         let store = self.chats.as_mut().map_err(|e| e.clone())?;
+        store.interrupt_unfinished_mutations(&scope.key)?;
         // A changed member or task must never inherit an outstanding grant.
         let stale: Vec<_> = self
             .tools

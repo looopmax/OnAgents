@@ -129,6 +129,24 @@ fn inspect(dir: &File, name: &str) -> Result<Option<(File, Version)>, String> {
     Ok(Some((f, v)))
 }
 
+#[derive(Debug)]
+pub(super) enum MutationError {
+    Rejected(String),
+    Interrupted(&'static str),
+}
+
+impl From<String> for MutationError {
+    fn from(value: String) -> Self {
+        Self::Rejected(value)
+    }
+}
+
+impl From<&str> for MutationError {
+    fn from(value: &str) -> Self {
+        Self::Rejected(value.into())
+    }
+}
+
 impl Selection {
     pub fn prepare(root: &str, name: &str, mode: ModeOfUse) -> Result<Self, String> {
         if !sane(name) || name.starts_with('.') || name.starts_with("onagents-previous-") {
@@ -210,7 +228,25 @@ impl Selection {
 
     /// Atomic no-clobber renames pin the previous file under its recovery
     /// name. A concurrent replacement is never unlinked or overwritten.
-    pub fn apply(&self, receipt: &str, value: &str) -> Result<(), String> {
+    pub(super) fn apply(&self, receipt: &str, value: &str) -> Result<(), MutationError> {
+        self.apply_with(
+            receipt,
+            value,
+            |dir, from, to| {
+                renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
+                    .map_err(|_| CONFLICT.to_owned())
+            },
+            File::sync_all,
+        )
+    }
+
+    fn apply_with(
+        &self,
+        receipt: &str,
+        value: &str,
+        rename: impl Fn(&File, &str, &str) -> Result<(), String>,
+        sync: impl Fn(&File) -> std::io::Result<()>,
+    ) -> Result<(), MutationError> {
         if receipt.len() != 32
             || !receipt.bytes().all(|b| b.is_ascii_hexdigit())
             || self.mode == ModeOfUse::Read
@@ -224,9 +260,16 @@ impl Selection {
         let dir = &self.directory;
         let stage = format!(".onagents-write-{receipt}");
         let recovery = format!("onagents-previous-{receipt}.bak");
-        let rename = |from: &str, to: &str| {
-            renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
-                .map_err(|_| CONFLICT.to_owned())
+        let sync_changes = || {
+            sync(dir).map_err(|_| {
+                MutationError::Interrupted("目录写入未能确认。请核对目标和保留的副本。")
+            })
+        };
+        let restore = || {
+            rename(dir, &recovery, &self.name).map_err(|_| {
+                MutationError::Interrupted("原件已移至保留副本，恢复原名失败。请核对目标和副本。")
+            })?;
+            sync_changes()
         };
         let staged = if self.mode == ModeOfUse::Write {
             let mut out = File::from(
@@ -251,7 +294,7 @@ impl Selection {
         };
         let pinned = self.current()?;
         if let Some(previous) = &self.previous {
-            rename(&self.name, &recovery)?;
+            rename(dir, &self.name, &recovery)?;
             let matches = inspect(dir, &recovery)
                 .ok()
                 .flatten()
@@ -261,7 +304,7 @@ impl Selection {
                         && v.length == previous.length
                 });
             if !matches {
-                rename(&recovery, &self.name)?;
+                restore()?;
                 return Err(CHANGED.into());
             }
         }
@@ -270,17 +313,109 @@ impl Selection {
                 .ok()
                 .flatten()
                 .is_some_and(|(_, v)| v == version);
-            if !live || rename(&stage, &self.name).is_err() {
+            if !live || rename(dir, &stage, &self.name).is_err() {
                 if pinned.is_some() {
-                    rename(&recovery, &self.name)?;
+                    restore()?;
                 }
                 return Err(CONFLICT.into());
             }
         }
-        dir.sync_all()
-            .map_err(|_| "操作已提交，请核对目录中的实际文件。".into())
+        sync_changes()
     }
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod interruption_tests {
+    use super::*;
+    #[test]
+    fn lost_directory_sync_after_create_overwrite_or_remove_requires_review() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        for (i, mode) in [ModeOfUse::Write, ModeOfUse::Write, ModeOfUse::Remove]
+            .into_iter()
+            .enumerate()
+        {
+            let name = format!("note{i}.txt");
+            let path = root.join(&name);
+            if i > 0 {
+                std::fs::write(&path, "old").unwrap();
+            }
+            let id = format!("{i:032x}");
+            let op = Selection::prepare(root.to_str().unwrap(), &name, mode).unwrap();
+            let text = if mode == ModeOfUse::Write { "new" } else { "" };
+            let result = op.apply_with(
+                &id,
+                text,
+                |dir, from, to| {
+                    renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
+                        .map_err(|e| e.to_string())
+                },
+                |_| Err(std::io::Error::other("test sync error")),
+            );
+            assert!(matches!(result, Err(MutationError::Interrupted(_))));
+            if mode == ModeOfUse::Write {
+                assert_eq!(std::fs::read_to_string(path).unwrap(), "new");
+            } else {
+                assert!(!path.exists());
+            }
+            if i > 0 {
+                assert_eq!(
+                    std::fs::read_to_string(root.join(format!("onagents-previous-{id}.bak")))
+                        .unwrap(),
+                    "old"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rollback_only_counts_as_rejected_when_restored_and_synced() {
+        for (fail_restore, fail_sync) in [(false, false), (false, true), (true, false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let target = root.join("note.txt");
+            std::fs::write(&target, "old").unwrap();
+            let op =
+                Selection::prepare(root.to_str().unwrap(), "note.txt", ModeOfUse::Write).unwrap();
+            let id = "a".repeat(32);
+            let result = op.apply_with(
+                &id,
+                "new",
+                |dir, from, to| {
+                    if from.starts_with(".onagents-write-")
+                        || fail_restore && from.starts_with("onagents-previous-")
+                    {
+                        return Err("test rename error".into());
+                    }
+                    renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
+                        .map_err(|e| e.to_string())
+                },
+                |dir| {
+                    if fail_sync {
+                        Err(std::io::Error::other("test sync error"))
+                    } else {
+                        dir.sync_all()
+                    }
+                },
+            );
+            if fail_sync || fail_restore {
+                assert!(matches!(result, Err(MutationError::Interrupted(_))));
+            } else {
+                assert!(matches!(result, Err(MutationError::Rejected(_))));
+            }
+            if fail_restore {
+                assert!(!target.exists());
+                assert_eq!(
+                    std::fs::read_to_string(root.join(format!("onagents-previous-{id}.bak")))
+                        .unwrap(),
+                    "old"
+                );
+            } else {
+                assert_eq!(std::fs::read_to_string(target).unwrap(), "old");
+            }
+        }
+    }
+}

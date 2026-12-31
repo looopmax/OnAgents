@@ -9,6 +9,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
            seq INTEGER PRIMARY KEY, scope TEXT NOT NULL, id TEXT NOT NULL UNIQUE,
            phase INTEGER NOT NULL, expires INTEGER NOT NULL, metadata BLOB NOT NULL);
         CREATE INDEX IF NOT EXISTS tool_scope ON tool_access(scope, seq);
+        CREATE INDEX IF NOT EXISTS tool_scope_phase ON tool_access(scope, phase);
         CREATE TABLE IF NOT EXISTS tool_shares(
            id TEXT PRIMARY KEY,receipt TEXT NOT NULL,peer TEXT NOT NULL,pin TEXT NOT NULL,
            created INTEGER NOT NULL,expires INTEGER NOT NULL,withdrawn INTEGER NOT NULL DEFAULT 0);
@@ -44,7 +45,7 @@ fn item(row: &rusqlite::Row<'_>) -> rusqlite::Result<AccessReceipt> {
         AccessReceipt::decode(body.as_slice()).map_err(|_| rusqlite::Error::InvalidQuery)?;
     receipt.phase = row.get(1)?;
     receipt.expires = row.get(2)?;
-    if receipt.phase() == AccessInterrupted {
+    if receipt.phase() == AccessInterrupted && receipt.issue.is_empty() {
         receipt.issue = "操作期间服务已中断。请核对目标和副本，确认后再决定是否另行申请。".into();
     }
     Ok(receipt)
@@ -52,11 +53,80 @@ fn item(row: &rusqlite::Row<'_>) -> rusqlite::Result<AccessReceipt> {
 
 impl ConversationStore {
     pub fn tool_receipts(&self, scope: &str) -> Result<Vec<AccessReceipt>, String> {
-        let mut query=self.conn.prepare(
-            "SELECT metadata,phase,expires FROM tool_access WHERE scope=? ORDER BY seq DESC LIMIT 24"
-        ).map_err(db)?;
-        let rows = query.query_map([scope], item).map_err(db)?;
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT metadata,phase,expires FROM tool_access WHERE scope=?
+             ORDER BY (phase=?2) DESC, CASE WHEN phase=?2 THEN seq END ASC, seq DESC LIMIT 24",
+            )
+            .map_err(db)?;
+        let rows = query
+            .query_map(params![scope, AccessInterrupted as i32], item)
+            .map_err(db)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(db)
+    }
+
+    /// File mutations finish synchronously under the Host writer. On the next
+    /// request a remaining Running write/delete has lost its completion receipt.
+    pub fn interrupt_unfinished_mutations(&mut self, scope: &str) -> Result<(), String> {
+        let mut query = self
+            .conn
+            .prepare("SELECT metadata,phase,expires FROM tool_access WHERE scope=? AND phase=?")
+            .map_err(db)?;
+        let mut ids = Vec::new();
+        for row in query
+            .query_map(params![scope, AccessRunning as i32], item)
+            .map_err(db)?
+        {
+            let r = row.map_err(db)?;
+            if matches!(r.kind(), AccessKind::AccessWrite | AccessKind::AccessRemove) {
+                ids.push(r.id);
+            }
+        }
+        drop(query);
+        for id in ids {
+            self.move_tool(
+                scope,
+                &id,
+                AccessInterrupted,
+                0,
+                "文件操作的完成回执未能保存。请核对目标和副本。",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The single Host writer calls this before creating a mutation or consuming approval.
+    /// A receipt created by an older Host only needs its existing location and filename.
+    pub fn check_unreviewed_tool(
+        &self,
+        scope: &str,
+        same_target: impl Fn(&str, &str) -> bool,
+    ) -> Result<(), String> {
+        let mut query = self
+            .conn
+            .prepare(
+                "SELECT metadata,phase,expires FROM tool_access WHERE scope=? AND phase IN (?,?)",
+            )
+            .map_err(db)?;
+        let rows = query
+            .query_map(
+                params![scope, AccessRunning as i32, AccessInterrupted as i32],
+                item,
+            )
+            .map_err(db)?;
+        for row in rows {
+            let r = row.map_err(db)?;
+            if matches!(r.kind(), AccessKind::AccessWrite | AccessKind::AccessRemove)
+                && same_target(&r.location, &r.target)
+            {
+                return Err(
+                    "此文件有尚未核对的写入或删除记录。请先核对目标和副本，再在操作记录中确认。"
+                        .into(),
+                );
+            }
+        }
+        Ok(())
     }
 
     pub fn tool_receipt(&self, scope: &str, id: &str) -> Result<AccessReceipt, String> {
@@ -175,6 +245,62 @@ mod tests {
             .unwrap();
         assert_eq!(n, 4);
     }
+    #[test]
+    fn unconfirmed_writes_stay_visible_and_only_block_the_original_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fixture.sqlite");
+        let same_file = |dir: &str, name: &str| dir == "private" && name == "note.txt";
+        let write = "e".repeat(32);
+        let read = "f".repeat(32);
+        {
+            let mut db = ConversationStore::open(&path).unwrap();
+            for (id, kind) in [
+                (&write, AccessKind::AccessWrite),
+                (&read, AccessKind::AccessRead),
+            ] {
+                let item = AccessReceipt {
+                    kind: kind.into(),
+                    location: "private".into(),
+                    target: "note.txt".into(),
+                    ..receipt(id)
+                };
+                db.prepare_tool("owner", &item).unwrap();
+                db.move_tool("owner", id, AccessRunning, now() + 45, "")
+                    .unwrap();
+            }
+            db.interrupt_unfinished_mutations("owner").unwrap();
+            assert_eq!(
+                db.tool_receipt("owner", &write).unwrap().phase(),
+                AccessInterrupted
+            );
+            assert_eq!(
+                db.tool_receipt("owner", &read).unwrap().phase(),
+                AccessRunning
+            );
+            for n in 0..26 {
+                let id = format!("{n:032x}");
+                db.prepare_tool("owner", &receipt(&id)).unwrap();
+                db.move_tool("owner", &id, AccessRefused, 0, "").unwrap();
+            }
+            let recent = db.tool_receipts("owner").unwrap();
+            assert_eq!(recent.len(), 24);
+            assert_eq!(recent[0].id, write);
+            assert!(!recent[0].issue.is_empty());
+        }
+        let mut db = ConversationStore::open(&path).unwrap();
+        assert!(db.check_unreviewed_tool("owner", same_file).is_err());
+        assert!(db.check_unreviewed_tool("other", same_file).is_ok());
+        assert!(db
+            .check_unreviewed_tool("owner", |_, n| n == "other.txt")
+            .is_ok());
+        db.move_tool("owner", &write, AccessReconciled, 0, "")
+            .unwrap();
+        assert!(db.check_unreviewed_tool("owner", same_file).is_ok());
+        assert!(db
+            .move_tool("owner", &write, AccessRunning, now() + 45, "")
+            .is_err());
+    }
+
     #[test]
     fn crash_never_repeats_inflight_or_completed_side_effects() {
         let tmp = tempfile::tempdir().unwrap();
