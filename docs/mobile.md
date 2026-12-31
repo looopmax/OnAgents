@@ -152,16 +152,17 @@ python3 -B tool/check_ios_peers.py --model iPhone-16-Pro --upgrade \
 
 #### iPhone 设置页无障碍
 
-先按上文生成普通模拟器构建，在 Mac 上安装 Ruby `xcodeproj` 和对应的 iOS 模拟器。从仓库根目录分别运行两条命令。每次使用两台同名 Mac 的离线测试数据，自动创建并清理专属模拟器，无需登录或启动桌面 Host。
+先按上文生成普通模拟器构建，在 Mac 上安装 Ruby `xcodeproj` 和对应的 iOS 模拟器。从仓库根目录分别运行下列命令。每次使用两台同名 Mac 的离线测试数据，自动创建并清理专属模拟器，无需登录或启动桌面 Host。
 
 ```sh
 python3 tool/check_ios_peers.py --model iPhone-16-Pro --accessibility
 python3 tool/check_ios_peers.py --model iPhone-16-Pro --accessibility-audit
+python3 tool/check_ios_peers.py --model iPad-Pro-11-inch-M4-8GB --accessibility-audit
 ```
 
-第一条命令用 XCTest 按系统无障碍树顺序核对两台设备的管理和改名按钮，四个按钮各自带设备标识且均可点击。第二条命令在深色、提高对比度和 `accessibility-medium` 字号下复查按钮，确认系统能找到「设备与 Harness，设置详情」滚动区域，并审计元素描述、特征、对比度和文字截断。本轮在 iPhone 16 Pro、iOS 27.3 模拟器上通过了这四项审计。
+第一条命令用 XCTest 按系统无障碍树顺序核对两台设备的管理和改名按钮，四个按钮各自带设备标识且均可点击。后两条命令在深色、提高对比度和 `accessibility-medium` 字号下复查按钮，确认系统能找到「设备与 Harness，设置详情」滚动区域，并审计元素描述、特征、对比度和文字截断。本轮在 iOS 27.3 的 iPhone 16 Pro 和 11 英寸 iPad Pro M4 模拟器上通过了这四项审计。
 
-[设置详情](../apps/client/lib/settings/settings_scroll.dart)由 Flutter 处理滚动手势，向 iOS 暴露具名滚动区域和独立子控件。[组件测试](../apps/client/test/settings_agent_hosts_test.dart)在 320 宽、两倍字号下验证上下翻页和跳转到指定位置。真人使用 VoiceOver 连续朗读仍待验证。
+[设置详情](../apps/client/lib/settings/settings_scroll.dart)由 Flutter 处理滚动手势，向 iOS 暴露具名滚动区域和独立子控件。[组件测试](../apps/client/test/settings_agent_hosts_test.dart)在 320 宽、两倍字号下验证上下翻页和跳转到指定位置。1024 × 768 双栏组件测试确认通过状态栏回顶时，详情栏回到顶部，导航列表保留原位置。真人使用 VoiceOver 连续朗读仍待验证。
 
 #### iPad 窗口和导航
 

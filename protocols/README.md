@@ -8,6 +8,10 @@
 
 本机 `onagents.local.v3` 新增可选 `Snapshot.hosts` 与 `MANAGE_HOSTS`。旧服务缺少该字段时客户端隐藏关联入口。`HostControl.expected_change` 必须来自用户看到的视图。确认和移除要求完整目标指纹，只有加入可以附邀请，只有改址可以附 IPv4。管理操作不写入工作区命令回执，重放时旧版本失效。丢失回执后先刷新，禁止自动重复操作。
 
+支持接任的 Host 通过 `HostDirectory.supports_manager_recovery` 声明能力。管理端用 `SET_RECOVERY_MANAGER` 指定一位已配对成员，以 `CLEAR_RECOVERY_MANAGER` 取消，两次操作都核对完整目标指纹并提升信任版本。成员只接受已认证名册的 `Roster.recovery_manager_id`。同版本不能替换指派。名册未携带该字段时，本机没有接任资格。
+
+只有收到指派并已暂停的成员可发送 `RECOVER_MANAGEMENT`，其中 `host_id` 必须是原管理端完整指纹。事务保留空间编号，停用旧指纹，清除既有成员绑定和临时连接，接任后仍暂停。其余参与者在原空间内执行 `RETIRE_LOST_MANAGER` 后，重新加入同一编号时必须命中最后同步的指派，还需新邀请和双向确认。离线设备可能保留旧名册，详见[管理端遗失处置](../docs/hosts.md)。
+
 `HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
 
 ## 同账号设备状态
@@ -85,6 +89,10 @@
 桌面 Host 在 `Snapshot.task_recipient` 返回接收方显示名、接口标记和本次配置标识。客户端把界面展示的标识放入 `Command.expected_recipient`，适用于 `START`、`APPROVE`、`SUBMIT_INPUT`、`RETRY` 和 `REVISE`。有标识时始终检查。启用工具或批准把资料交给 API 时必须携带有效标识。重启 Host 或修改配置都会让旧标识失效。它不能授予权限，也不包含接口密钥。
 
 `REVIEW_TOOL` 的 `ToolAccessCommand.directory_bookmark` 是可选的临时 macOS 隐式目录书签，只随一次 `PREPARE` 传给 Harness。Runner 在用户完成 NSOpenPanel 选择后创建它；客户端不写入磁盘、不放入列表回执，也不附在后续按 receipt 操作中。用户改目录、换操作或离开当前成员时清空内存中的字节。空目录表示个人工作目录，Web 请求不携带书签。旧客户端与其他平台省略此字段；Harness 将其当作可选输入，并继续执行自己的授权与路径校验。仅有路径文本不代表已经取得子进程访问许可。
+
+单文件选择使用 `ToolAccessCommand.file_bookmark = 13`，与目录书签互斥，限于 `PREPARE` 阶段的预览、计数和排序。文件名、路径和当前文件版本必须匹配，授权不扩展到父目录。写入和删除不能复用该书签。
+
+导入本机模型时，`Command.model_bookmark = 280` 仅允许用于 `IMPORT_MODEL`，最多 16 KiB。Host 打开获准文件后立即释放临时授权，通过已打开的文件描述符校验和复制。重启后只使用私有副本。两个字段均不得出现在同步快照、持久化回执或其他命令里。复验见[macOS 临时授权演练](../tests/integration/macos_bookmark.md)。
 
 `Task.tool_events` 是本地元数据，受每任务 12 次模型调用上限约束。它没有请求正文或结果字段，不作为设备间授权依据。执行规则及复测命令见[工具循环](../docs/agent-loop.md#tools)。
 
