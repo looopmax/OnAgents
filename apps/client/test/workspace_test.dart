@@ -1061,6 +1061,9 @@ void main() {
     expect(find.text('已同步'), findsOneWidget);
     expect(find.textContaining('仅用于控制'), findsOneWidget);
     expect(find.byKey(const ValueKey('local-harnesses')), findsNothing);
+    expect(find.text('服务操作'), findsNothing);
+    expect(find.text('停止本机服务'), findsNothing);
+    expect(find.text('停止本机控制端'), findsOneWidget);
     for (final id in [first, second]) {
       final row = find.byKey(ValueKey('settings-host-$id'));
       final manage = find.byKey(ValueKey('manage-host-$id'));
@@ -1087,6 +1090,18 @@ void main() {
       find.byKey(ValueKey('manage-host-$second')).hitTestable(),
       findsOneWidget,
     );
+    await _tap(t, find.text('停止本机控制端'));
+    expect(find.text('停止本机控制端？'), findsOneWidget);
+    expect(find.textContaining('远程 Mac 的服务不会被关闭'), findsOneWidget);
+    await _tap(
+      t,
+      find.descendant(
+        of: find.byType(Dialog).last,
+        matching: find.byTooltip('关闭'),
+      ),
+    );
+    expect(find.text('停止本机控制端？'), findsNothing);
+    expect(find.byKey(ValueKey('manage-host-$second')), findsOneWidget);
     expect(link.inspections, isEmpty);
     expect(t.takeException(), isNull);
     await _close(t);

@@ -432,6 +432,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) await widget.onSignOut();
   }
 
+  bool get _controllerOnly =>
+      state.session.view?.capabilities.deviceOnly == true &&
+      !state.session.supportsInference;
+
   Future<void> _stop() async {
     final session = state.session;
     final snapshot = session.view;
@@ -442,10 +446,24 @@ class _SettingsPageState extends State<SettingsPage> {
       if (snapshot.hosts.collaboration.activeId.isNotEmpty) '设备间请求处理中',
       if (state.book.pending != 0) '正在生成的聊天回复',
     ];
-    final hint = work.isEmpty
-        ? '停止后无法在这台设备生成回复或接收新的任务。'
-        : '以下工作会被中断，且不会自动重试。\n${work.join('、')}';
-    if (!await confirm(context, '停止本机服务？', hint, '停止服务') || !mounted) return;
+    final controller = _controllerOnly;
+    final hint = [
+      if (controller)
+        '这台设备将停止收发消息和管理其他设备。远程 Mac 的服务不会被关闭。要继续使用，请手动启动本机控制端。'
+      else if (work.isEmpty)
+        '停止后无法在这台设备生成回复或接收新的任务。',
+      if (work.isNotEmpty)
+        controller
+            ? '请重新连接后核对以下工作的进度。\n${work.join('、')}'
+            : '以下工作会被中断，且不会自动重试。\n${work.join('、')}',
+    ].join('\n');
+    final agreed = await confirm(
+      context,
+      controller ? '停止本机控制端？' : '停止本机服务？',
+      hint,
+      controller ? '确认停止' : '停止服务',
+    );
+    if (!agreed || !mounted) return;
     await state.flushDraft();
     await session.submit(
       Operation.STOP_HOST,
@@ -633,9 +651,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ]),
         ];
       case SettingsSection.devices:
-        final controller =
-            session.view?.capabilities.deviceOnly == true &&
-            !session.supportsInference;
+        final controller = _controllerOnly;
         final system = [
           if (device?.platform.isNotEmpty == true) device!.platform,
           if (device?.architecture.isNotEmpty == true) device!.architecture,
@@ -793,30 +809,39 @@ class _SettingsPageState extends State<SettingsPage> {
                   )
                 : null,
           ),
-          SettingsBlock('服务操作', [
-            if (session.online)
-              SettingsRow(
-                '停止本机服务',
-                '正在执行的工作会中断',
-                control: TextButton(
-                  onPressed: session.sending ? null : _stop,
-                  child: Text('停止', style: TextStyle(color: danger)),
-                ),
-              )
-            else
-              SettingsRow(
-                '启动本机服务',
-                session.error,
-                control: FilledButton(
-                  onPressed: session.connecting
-                      ? null
-                      : () => session.connect(
-                          restart: session.embedded && session.stopped,
-                        ),
-                  child: const Text('启动'),
-                ),
+          if (controller && session.online)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: session.sending ? null : _stop,
+                child: Text('停止本机控制端', style: TextStyle(color: danger)),
               ),
-          ]),
+            )
+          else
+            SettingsBlock(controller ? '本机控制端' : '服务操作', [
+              if (session.online)
+                SettingsRow(
+                  '停止本机服务',
+                  '正在执行的工作会中断',
+                  control: TextButton(
+                    onPressed: session.sending ? null : _stop,
+                    child: Text('停止', style: TextStyle(color: danger)),
+                  ),
+                )
+              else
+                SettingsRow(
+                  controller ? '启动本机控制端' : '启动本机服务',
+                  session.error,
+                  control: FilledButton(
+                    onPressed: session.connecting
+                        ? null
+                        : () => session.connect(
+                            restart: session.embedded && session.stopped,
+                          ),
+                    child: const Text('启动'),
+                  ),
+                ),
+            ]),
         ];
       case SettingsSection.models:
         return [ModelOverview(state: state, agentRow: _agent)];
