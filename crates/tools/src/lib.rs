@@ -8,6 +8,9 @@ pub mod registry;
 #[cfg(all(feature = "linux-files", any(target_os = "linux", target_os = "macos")))]
 pub mod linux;
 
+#[cfg(all(feature = "linux-files", any(target_os = "linux", target_os = "macos")))]
+pub mod scoped;
+
 pub const MAX_FILES: usize = 3;
 pub const MAX_TOTAL_BYTES: u64 = 12 * 1024;
 

@@ -21,6 +21,7 @@ pub mod remote;
 pub(crate) mod resume;
 mod search;
 pub mod settings;
+mod tool_access;
 use groups::GroupDirectory;
 
 const PAGE: usize = 16;
@@ -308,6 +309,7 @@ impl ConversationStore {
         harnesses::initialize(&conn)?;
         harnesses::models::initialize(&conn)?;
         settings::initialize(&conn)?;
+        tool_access::initialize(&conn)?;
         inspection::initialize(&conn)?;
         device_name::initialize(&conn)?;
         conn.execute(

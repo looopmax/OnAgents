@@ -1,0 +1,285 @@
+//! The scope is one pinned directory and one immediate child. The host retains
+//! a capability, never a model-supplied path, across the approval boundary.
+use rustix::fs::{mkdirat, openat, renameat_with, Mode, OFlags, RenameFlags, CWD};
+use rustix::io::Errno;
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+pub const TEXT_MAX: usize = 32 * 1024;
+pub const IMAGE_MAX: usize = 512 * 1024;
+const CHANGED: &str = "目录或文件已变化，请重新选择并批准。";
+const DENIED: &str = "无法访问所选目录或文件。请检查权限、文件类型和符号链接。";
+const CONFLICT: &str = "目标名称已被占用，请检查目录及保留的副本。";
+const DIR: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::CLOEXEC)
+    .union(OFlags::NOFOLLOW);
+const READ: OFlags = OFlags::RDONLY
+    .union(OFlags::CLOEXEC)
+    .union(OFlags::NONBLOCK)
+    .union(OFlags::NOFOLLOW);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModeOfUse {
+    Read,
+    Write,
+    Remove,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Version {
+    node: (u64, u64),
+    length: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl Version {
+    fn from(file: &File) -> Result<Self, String> {
+        let m = file.metadata().map_err(|_| DENIED)?;
+        if !m.is_file() || m.nlink() != 1 || m.len() > IMAGE_MAX as u64 {
+            return Err(DENIED.into());
+        }
+        Ok(Self {
+            node: (m.dev(), m.ino()),
+            length: m.len(),
+            modified: (m.mtime(), m.mtime_nsec()),
+            changed: (m.ctime(), m.ctime_nsec()),
+        })
+    }
+}
+
+fn sane(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 255 && !matches!(name, "." | "..")
+        && !name.contains(['/', '\\']) && !name.chars().any(|c| c.is_control() ||
+            matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}'))
+}
+
+fn directory(path: &str) -> Result<File, String> {
+    if !path.starts_with('/') || path.len() > 4096 || !path[1..].split('/').all(sane) {
+        return Err(DENIED.into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Safari-style bookmarks may allow this directory but not its parents.
+        openat(
+            CWD,
+            path,
+            DIR.difference(OFlags::NOFOLLOW) | OFlags::NOFOLLOW_ANY,
+            Mode::empty(),
+        )
+        .map(File::from)
+        .map_err(|_| DENIED.into())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut d = openat(CWD, "/", DIR, Mode::empty()).map_err(|_| DENIED)?;
+        for item in path[1..].split('/') {
+            d = openat(&d, item, DIR, Mode::empty()).map_err(|_| DENIED)?;
+        }
+        Ok(File::from(d))
+    }
+}
+
+/// Fresh private subdirectories are 0700. Never chmod through a path.
+pub fn workspace(root: &Path, scope: &str) -> Result<String, String> {
+    if scope.len() != 64 || !scope.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(DENIED.into());
+    }
+    let mut path = root.to_path_buf();
+    let mut parent = directory(path.to_str().ok_or(DENIED)?)?;
+    let uid = parent.metadata().map_err(|_| DENIED)?.uid();
+    for name in ["agent-files", scope] {
+        match mkdirat(&parent, name, Mode::from_bits_truncate(0o700)) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(_) => return Err(DENIED.into()),
+        }
+        parent = File::from(openat(&parent, name, DIR, Mode::empty()).map_err(|_| DENIED)?);
+        let meta = parent.metadata().map_err(|_| DENIED)?;
+        if meta.uid() != uid || meta.mode() & 0o077 != 0 {
+            return Err(DENIED.into());
+        }
+        path.push(name);
+    }
+    path.into_os_string()
+        .into_string()
+        .map_err(|_| DENIED.into())
+}
+
+#[derive(Debug)]
+pub struct Selection {
+    root: String,
+    name: String,
+    directory: File,
+    mode: ModeOfUse,
+    previous: Option<Version>,
+    image: bool,
+}
+
+fn inspect(dir: &File, name: &str) -> Result<Option<(File, Version)>, String> {
+    let f = match openat(dir, name, READ, Mode::empty()) {
+        Ok(fd) => File::from(fd),
+        Err(Errno::NOENT) => return Ok(None),
+        Err(_) => return Err(DENIED.into()),
+    };
+    let v = Version::from(&f)?;
+    Ok(Some((f, v)))
+}
+
+impl Selection {
+    pub fn prepare(root: &str, name: &str, mode: ModeOfUse) -> Result<Self, String> {
+        if !sane(name) || name.starts_with('.') || name.starts_with("onagents-previous-") {
+            return Err(DENIED.into());
+        }
+        let ext = name.rsplit_once('.').ok_or(DENIED)?.1.to_ascii_lowercase();
+        let image = matches!(ext.as_str(), "png" | "jpg" | "jpeg");
+        if !(matches!(ext.as_str(), "txt" | "md" | "csv" | "json" | "log")
+            || image && mode == ModeOfUse::Read)
+        {
+            return Err("请选择文本、Markdown、CSV、JSON、日志或只读 PNG、JPEG 图片。".into());
+        }
+        let directory = directory(root)?;
+        let previous = inspect(&directory, name)?.map(|(_, v)| v);
+        if previous.is_none() && mode != ModeOfUse::Write {
+            return Err("找不到待操作的文件。".into());
+        }
+        if !image
+            && previous
+                .as_ref()
+                .is_some_and(|v| v.length > TEXT_MAX as u64)
+        {
+            return Err("文本超过 32 KiB，无法在本次授权中使用。".into());
+        }
+        Ok(Self {
+            root: root.into(),
+            name: name.into(),
+            directory,
+            mode,
+            previous,
+            image,
+        })
+    }
+
+    pub fn bytes(&self) -> Option<u64> {
+        self.previous.as_ref().map(|v| v.length)
+    }
+    pub fn image(&self) -> bool {
+        self.image
+    }
+
+    pub fn check(&self) -> Result<(), String> {
+        self.current().map(|_| ())
+    }
+
+    fn current(&self) -> Result<Option<File>, String> {
+        let old = self.directory.metadata().map_err(|_| CHANGED)?;
+        let new = directory(&self.root)?.metadata().map_err(|_| CHANGED)?;
+        if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
+            return Err(CHANGED.into());
+        }
+        match (inspect(&self.directory, &self.name)?, &self.previous) {
+            (Some((file, version)), Some(v)) if &version == v => Ok(Some(file)),
+            (None, None) => Ok(None),
+            _ => Err(CHANGED.into()),
+        }
+    }
+
+    pub fn read(&self) -> Result<Vec<u8>, String> {
+        if self.mode != ModeOfUse::Read {
+            return Err(DENIED.into());
+        }
+        let file = self.current()?.ok_or(CHANGED)?;
+        let v = self.previous.as_ref().ok_or(CHANGED)?;
+        let mut bytes = Vec::with_capacity(v.length as usize);
+        (&file)
+            .take(v.length + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| CHANGED)?;
+        if bytes.len() as u64 != v.length || &Version::from(&file)? != v {
+            return Err(CHANGED.into());
+        }
+        self.check()?;
+        if !self.image && (std::str::from_utf8(&bytes).is_err() || bytes.contains(&0)) {
+            return Err("只能预览 UTF-8 文本。".into());
+        }
+        Ok(bytes)
+    }
+
+    /// Atomic no-clobber renames pin the previous file under its recovery
+    /// name. A concurrent replacement is never unlinked or overwritten.
+    pub fn apply(&self, receipt: &str, value: &str) -> Result<(), String> {
+        if receipt.len() != 32
+            || !receipt.bytes().all(|b| b.is_ascii_hexdigit())
+            || self.mode == ModeOfUse::Read
+            || (self.mode == ModeOfUse::Remove && !value.is_empty())
+            || value.len() > TEXT_MAX
+            || value.contains('\0')
+        {
+            return Err(DENIED.into());
+        }
+        self.check()?;
+        let dir = &self.directory;
+        let stage = format!(".onagents-write-{receipt}");
+        let recovery = format!("onagents-previous-{receipt}.bak");
+        let rename = |from: &str, to: &str| {
+            renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
+                .map_err(|_| CONFLICT.to_owned())
+        };
+        let staged = if self.mode == ModeOfUse::Write {
+            let mut out = File::from(
+                openat(
+                    dir,
+                    stage.as_str(),
+                    OFlags::CREATE
+                        | OFlags::EXCL
+                        | OFlags::WRONLY
+                        | OFlags::NOFOLLOW
+                        | OFlags::CLOEXEC,
+                    Mode::from_bits_truncate(0o600),
+                )
+                .map_err(|_| CONFLICT)?,
+            );
+            out.write_all(value.as_bytes())
+                .and_then(|()| out.sync_all())
+                .map_err(|_| "无法完整写入临时文件。")?;
+            Some(Version::from(&out)?)
+        } else {
+            None
+        };
+        let pinned = self.current()?;
+        if let Some(previous) = &self.previous {
+            rename(&self.name, &recovery)?;
+            let matches = inspect(dir, &recovery)
+                .ok()
+                .flatten()
+                .is_some_and(|(_, v)| {
+                    v.node == previous.node
+                        && v.modified == previous.modified
+                        && v.length == previous.length
+                });
+            if !matches {
+                rename(&recovery, &self.name)?;
+                return Err(CHANGED.into());
+            }
+        }
+        if let Some(version) = staged {
+            let live = inspect(dir, &stage)
+                .ok()
+                .flatten()
+                .is_some_and(|(_, v)| v == version);
+            if !live || rename(&stage, &self.name).is_err() {
+                if pinned.is_some() {
+                    rename(&recovery, &self.name)?;
+                }
+                return Err(CONFLICT.into());
+            }
+        }
+        dir.sync_all()
+            .map_err(|_| "操作已提交，请核对目录中的实际文件。".into())
+    }
+}
+
+#[cfg(test)]
+mod tests;

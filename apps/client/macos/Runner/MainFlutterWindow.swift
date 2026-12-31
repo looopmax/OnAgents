@@ -9,6 +9,31 @@ class MainFlutterWindow: NSWindow {
   private static var instanceLock: FileHandle?
   private var github: FlutterMethodChannel?
   private var notifications: SystemNotificationBridge?
+  private var scopedTools: FlutterMethodChannel?
+
+  private func registerScopedTools(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "dev.looopmax.onagents/scoped-tools.v1", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "directoryBookmark" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let path = call.arguments as? String, !path.isEmpty else {
+        result(FlutterError(code: "invalid", message: nil, details: nil))
+        return
+      }
+      do {
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        let bookmark = try directory.bookmarkData(
+          options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        result(FlutterStandardTypedData(bytes: bookmark))
+      } catch {
+        result(FlutterError(code: "bookmark", message: nil, details: nil))
+      }
+    }
+    scopedTools = channel
+  }
 
   // The desktop account worker and client still coordinate the session
   // through the same private, locked file. Only the public URL goes to Cocoa.
@@ -86,6 +111,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerGitHub(flutterViewController.engine.binaryMessenger)
     notifications = SystemNotificationBridge(messenger: flutterViewController.engine.binaryMessenger)
+    registerScopedTools(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

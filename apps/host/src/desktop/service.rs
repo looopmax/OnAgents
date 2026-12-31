@@ -9,6 +9,7 @@ mod peer;
 mod queue;
 mod review;
 mod task_copies;
+mod tool_access;
 use super::{
     bridge_sync::{BridgeSyncRunner, BridgeTransport},
     engine, model,
@@ -123,6 +124,7 @@ pub struct Host {
     next_chat_check: Instant,
     installing: Option<Installation>,
     probe: Option<harnesses::Probe>,
+    tools: tool_access::Tools,
     checkpoint: Instant,
 }
 
@@ -227,6 +229,7 @@ impl Host {
             discovery: None,
             installing: None,
             probe: None,
+            tools: Default::default(),
             checkpoint: Instant::now(),
         };
         host.reload_account_if_changed()?;
@@ -429,6 +432,7 @@ impl Host {
             harness_management: true,
             account_backup: true,
             model_control: true,
+            scoped_tools: cfg!(target_os = "macos"),
             task_tools: true,
             device_only: true,
         });
@@ -764,6 +768,7 @@ impl Host {
 
         // Tear down A *before* opening B, including when B's setup fails.
         self.clear_adapters();
+        self.tools = Default::default();
         self.supabase = None;
         self.account_user_key = None;
         self.bridge_sync.reset_account();
@@ -928,6 +933,7 @@ impl Host {
     }
 
     pub async fn shutdown(&mut self) -> Result<(), String> {
+        self.tools = Default::default();
         self.cancel_run().await;
         self.cancel_install().await;
         self.discovery = None;
@@ -940,6 +946,7 @@ impl Host {
 
     pub async fn tick(&mut self) -> Result<(), String> {
         self.refresh_account().await?;
+        self.reap_tools().await?;
         self.reload_provider_if_changed();
         let model_ready_for_links = self.effective_model_ready();
         if let Ok(links) = &mut self.links {
@@ -1363,6 +1370,9 @@ impl Host {
         let cmd = request.command();
         if let Some((op, digest)) = request.device_models()? {
             return self.manage_models(op, &cmd.command_id, digest);
+        }
+        if let Some(op) = request.tool_access()? {
+            return self.tool_request(op, &cmd.command_id).await;
         }
         if let Some((op, digest)) = request.harness()? {
             return self.manage_harnesses(op, &cmd.command_id, digest).await;

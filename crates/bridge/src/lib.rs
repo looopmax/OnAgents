@@ -70,6 +70,30 @@ impl Request {
         Ok(Some((op, &self.digest)))
     }
 
+    /// A local approval never rides alongside a prompt, adapter selection
+    /// or another peer operation. Its id also names a safe recovery file.
+    pub fn tool_access(&self) -> Result<Option<&onagents_core::wire::ToolAccessCommand>, String> {
+        let cmd = self.command();
+        if cmd.operation != Operation::ReviewTool as i32 && cmd.tool_access.is_none() {
+            return Ok(None);
+        }
+        let op = cmd.tool_access.as_ref().ok_or("缺少审批操作。")?;
+        if cmd.command_id.len() != 32
+            || !cmd.command_id.bytes().all(|b| b.is_ascii_hexdigit())
+            || cmd
+                != &(Command {
+                    version: PROTOCOL_VERSION,
+                    command_id: cmd.command_id.clone(),
+                    operation: Operation::ReviewTool as i32,
+                    tool_access: Some(op.clone()),
+                    ..Default::default()
+                })
+        {
+            return Err("工具操作不能与其他操作混用。".into());
+        }
+        Ok(Some(op))
+    }
+
     /// Do not admit mixed task, credential, inspection or peer operations.
     pub fn harness(
         &self,

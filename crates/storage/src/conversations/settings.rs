@@ -127,6 +127,7 @@ impl ConversationStore {
         device_name::clear(&tx)?;
         harnesses::clear(&tx)?;
         harnesses::models::clear(&tx)?;
+        tool_access::retire(&tx)?;
         tx.execute_batch("DELETE FROM settings_exchange; DELETE FROM settings_grant;")
             .map_err(db)?;
         tx.execute("DELETE FROM chat_outbox WHERE kind=?", [SETTINGS_KIND])

@@ -44,6 +44,7 @@ const Operation$json = {
     {'1': 'INFERENCE_QUEUE', '2': 100},
     {'1': 'DEVICE_NAME', '2': 22},
     {'1': 'DEVICE_MODELS', '2': 240},
+    {'1': 'REVIEW_TOOL', '2': 260},
     {'1': 'MANAGE_HARNESSES', '2': 150},
   ],
 };
@@ -57,8 +58,8 @@ final $typed_data.Uint8List operationDescriptor = $convert.base64Decode(
     'VkVfVEVBTRANEhAKDFNVQk1JVF9JTlBVVBAOEhEKDVJFTkFNRV9ERVZJQ0UQDxIUChBESVNDT1'
     'ZFUl9ERVZJQ0VTEBASEQoNRU5EX0RJU0NPVkVSWRAREhAKDE1BTkFHRV9IT1NUUxASEhAKDENP'
     'TlZFUlNBVElPThATEhAKDEFDQ09VTlRfTElOSxAUEhAKDElOU1BFQ1RfSE9TVBAVEhMKD0lORk'
-    'VSRU5DRV9RVUVVRRBkEg8KC0RFVklDRV9OQU1FEBYSEgoNREVWSUNFX01PREVMUxDwARIVChBN'
-    'QU5BR0VfSEFSTkVTU0VTEJYB');
+    'VSRU5DRV9RVUVVRRBkEg8KC0RFVklDRV9OQU1FEBYSEgoNREVWSUNFX01PREVMUxDwARIQCgtS'
+    'RVZJRVdfVE9PTBCEAhIVChBNQU5BR0VfSEFSTkVTU0VTEJYB');
 
 @$core.Deprecated('Use archiveActionDescriptor instead')
 const ArchiveAction$json = {
@@ -319,6 +320,76 @@ const InstallStage$json = {
 final $typed_data.Uint8List installStageDescriptor = $convert.base64Decode(
     'CgxJbnN0YWxsU3RhZ2USCwoHTUlTU0lORxAAEg8KC0RPV05MT0FESU5HEAESCwoHQ09QWUlORx'
     'ACEg0KCVZFUklGWUlORxADEgsKB1RFU1RJTkcQBBIJCgVSRUFEWRAF');
+
+@$core.Deprecated('Use accessActionDescriptor instead')
+const AccessAction$json = {
+  '1': 'AccessAction',
+  '2': [
+    {'1': 'ACCESS_UNKNOWN', '2': 0},
+    {'1': 'ACCESS_LIST', '2': 1},
+    {'1': 'ACCESS_PREPARE', '2': 2},
+    {'1': 'ACCESS_ALLOW', '2': 3},
+    {'1': 'ACCESS_REFUSE', '2': 4},
+    {'1': 'ACCESS_CANCEL', '2': 5},
+    {'1': 'ACCESS_REVOKE', '2': 6},
+    {'1': 'ACCESS_REVEAL', '2': 7},
+    {'1': 'ACCESS_ACKNOWLEDGE', '2': 8},
+  ],
+};
+
+/// Descriptor for `AccessAction`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List accessActionDescriptor = $convert.base64Decode(
+    'CgxBY2Nlc3NBY3Rpb24SEgoOQUNDRVNTX1VOS05PV04QABIPCgtBQ0NFU1NfTElTVBABEhIKDk'
+    'FDQ0VTU19QUkVQQVJFEAISEAoMQUNDRVNTX0FMTE9XEAMSEQoNQUNDRVNTX1JFRlVTRRAEEhEK'
+    'DUFDQ0VTU19DQU5DRUwQBRIRCg1BQ0NFU1NfUkVWT0tFEAYSEQoNQUNDRVNTX1JFVkVBTBAHEh'
+    'YKEkFDQ0VTU19BQ0tOT1dMRURHRRAI');
+
+@$core.Deprecated('Use accessKindDescriptor instead')
+const AccessKind$json = {
+  '1': 'AccessKind',
+  '2': [
+    {'1': 'ACCESS_UNSPECIFIED', '2': 0},
+    {'1': 'ACCESS_READ', '2': 1},
+    {'1': 'ACCESS_WRITE', '2': 2},
+    {'1': 'ACCESS_REMOVE', '2': 3},
+    {'1': 'ACCESS_COUNT', '2': 4},
+    {'1': 'ACCESS_SORT', '2': 5},
+    {'1': 'ACCESS_WEB', '2': 6},
+  ],
+};
+
+/// Descriptor for `AccessKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List accessKindDescriptor = $convert.base64Decode(
+    'CgpBY2Nlc3NLaW5kEhYKEkFDQ0VTU19VTlNQRUNJRklFRBAAEg8KC0FDQ0VTU19SRUFEEAESEA'
+    'oMQUNDRVNTX1dSSVRFEAISEQoNQUNDRVNTX1JFTU9WRRADEhAKDEFDQ0VTU19DT1VOVBAEEg8K'
+    'C0FDQ0VTU19TT1JUEAUSDgoKQUNDRVNTX1dFQhAG');
+
+@$core.Deprecated('Use accessPhaseDescriptor instead')
+const AccessPhase$json = {
+  '1': 'AccessPhase',
+  '2': [
+    {'1': 'ACCESS_UNSET', '2': 0},
+    {'1': 'ACCESS_PENDING', '2': 1},
+    {'1': 'ACCESS_RUNNING', '2': 2},
+    {'1': 'ACCESS_READY', '2': 3},
+    {'1': 'ACCESS_REFUSED', '2': 4},
+    {'1': 'ACCESS_CANCELLED', '2': 5},
+    {'1': 'ACCESS_REVOKED', '2': 6},
+    {'1': 'ACCESS_EXPIRED', '2': 7},
+    {'1': 'ACCESS_FAILED', '2': 8},
+    {'1': 'ACCESS_INTERRUPTED', '2': 9},
+    {'1': 'ACCESS_RECONCILED', '2': 10},
+    {'1': 'ACCESS_CONSUMED', '2': 11},
+  ],
+};
+
+/// Descriptor for `AccessPhase`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List accessPhaseDescriptor = $convert.base64Decode(
+    'CgtBY2Nlc3NQaGFzZRIQCgxBQ0NFU1NfVU5TRVQQABISCg5BQ0NFU1NfUEVORElORxABEhIKDk'
+    'FDQ0VTU19SVU5OSU5HEAISEAoMQUNDRVNTX1JFQURZEAMSEgoOQUNDRVNTX1JFRlVTRUQQBBIU'
+    'ChBBQ0NFU1NfQ0FOQ0VMTEVEEAUSEgoOQUNDRVNTX1JFVk9LRUQQBhISCg5BQ0NFU1NfRVhQSV'
+    'JFRBAHEhEKDUFDQ0VTU19GQUlMRUQQCBIWChJBQ0NFU1NfSU5URVJSVVBURUQQCRIVChFBQ0NF'
+    'U1NfUkVDT05DSUxFRBAKEhMKD0FDQ0VTU19DT05TVU1FRBAL');
 
 @$core.Deprecated('Use deviceNameActionDescriptor instead')
 const DeviceNameAction$json = {
@@ -985,6 +1056,14 @@ const Command$json = {
       '6': '.onagents.local.v3.ModelCommand',
       '10': 'deviceModels'
     },
+    {
+      '1': 'tool_access',
+      '3': 260,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ToolAccessCommand',
+      '10': 'toolAccess'
+    },
   ],
   '9': [
     {'1': 100, '2': 101},
@@ -1017,7 +1096,9 @@ final $typed_data.Uint8List commandDescriptor = $convert.base64Decode(
     'JFCgtkZXZpY2VfbmFtZRgXIAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkRldmljZU5hbWVDb21t'
     'YW5kUgpkZXZpY2VOYW1lEjwKB2hhcm5lc3MYlgEgASgLMiEub25hZ2VudHMubG9jYWwudjMuSG'
     'FybmVzc0NvbW1hbmRSB2hhcm5lc3MSRQoNZGV2aWNlX21vZGVscxjwASABKAsyHy5vbmFnZW50'
-    'cy5sb2NhbC52My5Nb2RlbENvbW1hbmRSDGRldmljZU1vZGVsc0oECGQQZQ==');
+    'cy5sb2NhbC52My5Nb2RlbENvbW1hbmRSDGRldmljZU1vZGVscxJGCgt0b29sX2FjY2VzcxiEAi'
+    'ABKAsyJC5vbmFnZW50cy5sb2NhbC52My5Ub29sQWNjZXNzQ29tbWFuZFIKdG9vbEFjY2Vzc0oE'
+    'CGQQZQ==');
 
 @$core.Deprecated('Use hostControlDescriptor instead')
 const HostControl$json = {
@@ -1874,6 +1955,7 @@ const HostCapabilities$json = {
     {'1': 'device_only', '3': 8, '4': 1, '5': 8, '10': 'deviceOnly'},
     {'1': 'device_naming', '3': 9, '4': 1, '5': 8, '10': 'deviceNaming'},
     {'1': 'model_control', '3': 240, '4': 1, '5': 8, '10': 'modelControl'},
+    {'1': 'scoped_tools', '3': 260, '4': 1, '5': 8, '10': 'scopedTools'},
     {
       '1': 'harness_management',
       '3': 150,
@@ -1893,8 +1975,9 @@ final $typed_data.Uint8List hostCapabilitiesDescriptor = $convert.base64Decode(
     'dF9saW5rGAUgASgIUgthY2NvdW50TGluaxInCg9ob3N0X2luc3BlY3Rpb24YBiABKAhSDmhvc3'
     'RJbnNwZWN0aW9uEh0KCnRhc2tfdG9vbHMYByABKAhSCXRhc2tUb29scxIfCgtkZXZpY2Vfb25s'
     'eRgIIAEoCFIKZGV2aWNlT25seRIjCg1kZXZpY2VfbmFtaW5nGAkgASgIUgxkZXZpY2VOYW1pbm'
-    'cSJAoNbW9kZWxfY29udHJvbBjwASABKAhSDG1vZGVsQ29udHJvbBIuChJoYXJuZXNzX21hbmFn'
-    'ZW1lbnQYlgEgASgIUhFoYXJuZXNzTWFuYWdlbWVudA==');
+    'cSJAoNbW9kZWxfY29udHJvbBjwASABKAhSDG1vZGVsQ29udHJvbBIiCgxzY29wZWRfdG9vbHMY'
+    'hAIgASgIUgtzY29wZWRUb29scxIuChJoYXJuZXNzX21hbmFnZW1lbnQYlgEgASgIUhFoYXJuZX'
+    'NzTWFuYWdlbWVudA==');
 
 @$core.Deprecated('Use taskRecipientDescriptor instead')
 const TaskRecipient$json = {
@@ -2262,6 +2345,14 @@ const Reply$json = {
       '6': '.onagents.local.v3.ModelReport',
       '10': 'deviceModels'
     },
+    {
+      '1': 'tool_access',
+      '3': 260,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.ToolAccessReply',
+      '10': 'toolAccess'
+    },
   ],
 };
 
@@ -2278,7 +2369,135 @@ final $typed_data.Uint8List replyDescriptor = $convert.base64Decode(
     'YWwudjMuRGV2aWNlTmFtZVJlc3VsdFIKZGV2aWNlTmFtZRI+CgdoYXJuZXNzGJYBIAEoCzIjLm'
     '9uYWdlbnRzLmxvY2FsLnYzLkhhcm5lc3NEaXJlY3RvcnlSB2hhcm5lc3MSRAoNZGV2aWNlX21v'
     'ZGVscxjwASABKAsyHi5vbmFnZW50cy5sb2NhbC52My5Nb2RlbFJlcG9ydFIMZGV2aWNlTW9kZW'
-    'xz');
+    'xzEkQKC3Rvb2xfYWNjZXNzGIQCIAEoCzIiLm9uYWdlbnRzLmxvY2FsLnYzLlRvb2xBY2Nlc3NS'
+    'ZXBseVIKdG9vbEFjY2Vzcw==');
+
+@$core.Deprecated('Use toolAccessCommandDescriptor instead')
+const ToolAccessCommand$json = {
+  '1': 'ToolAccessCommand',
+  '2': [
+    {'1': 'owner', '3': 1, '4': 1, '5': 9, '10': 'owner'},
+    {'1': 'agent_id', '3': 2, '4': 1, '5': 9, '10': 'agentId'},
+    {'1': 'task_id', '3': 3, '4': 1, '5': 13, '10': 'taskId'},
+    {'1': 'revision', '3': 4, '4': 1, '5': 13, '10': 'revision'},
+    {
+      '1': 'action',
+      '3': 5,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AccessAction',
+      '10': 'action'
+    },
+    {'1': 'receipt', '3': 6, '4': 1, '5': 9, '10': 'receipt'},
+    {
+      '1': 'kind',
+      '3': 7,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AccessKind',
+      '10': 'kind'
+    },
+    {'1': 'directory', '3': 8, '4': 1, '5': 9, '10': 'directory'},
+    {'1': 'target', '3': 9, '4': 1, '5': 9, '10': 'target'},
+    {'1': 'text', '3': 10, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'seconds', '3': 11, '4': 1, '5': 13, '10': 'seconds'},
+    {
+      '1': 'directory_bookmark',
+      '3': 12,
+      '4': 1,
+      '5': 12,
+      '10': 'directoryBookmark'
+    },
+  ],
+};
+
+/// Descriptor for `ToolAccessCommand`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List toolAccessCommandDescriptor = $convert.base64Decode(
+    'ChFUb29sQWNjZXNzQ29tbWFuZBIUCgVvd25lchgBIAEoCVIFb3duZXISGQoIYWdlbnRfaWQYAi'
+    'ABKAlSB2FnZW50SWQSFwoHdGFza19pZBgDIAEoDVIGdGFza0lkEhoKCHJldmlzaW9uGAQgASgN'
+    'UghyZXZpc2lvbhI3CgZhY3Rpb24YBSABKA4yHy5vbmFnZW50cy5sb2NhbC52My5BY2Nlc3NBY3'
+    'Rpb25SBmFjdGlvbhIYCgdyZWNlaXB0GAYgASgJUgdyZWNlaXB0EjEKBGtpbmQYByABKA4yHS5v'
+    'bmFnZW50cy5sb2NhbC52My5BY2Nlc3NLaW5kUgRraW5kEhwKCWRpcmVjdG9yeRgIIAEoCVIJZG'
+    'lyZWN0b3J5EhYKBnRhcmdldBgJIAEoCVIGdGFyZ2V0EhIKBHRleHQYCiABKAlSBHRleHQSGAoH'
+    'c2Vjb25kcxgLIAEoDVIHc2Vjb25kcxItChJkaXJlY3RvcnlfYm9va21hcmsYDCABKAxSEWRpcm'
+    'VjdG9yeUJvb2ttYXJr');
+
+@$core.Deprecated('Use accessReceiptDescriptor instead')
+const AccessReceipt$json = {
+  '1': 'AccessReceipt',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {
+      '1': 'kind',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AccessKind',
+      '10': 'kind'
+    },
+    {
+      '1': 'phase',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AccessPhase',
+      '10': 'phase'
+    },
+    {'1': 'created', '3': 4, '4': 1, '5': 13, '10': 'created'},
+    {'1': 'expires', '3': 5, '4': 1, '5': 13, '10': 'expires'},
+    {'1': 'actor', '3': 6, '4': 1, '5': 9, '10': 'actor'},
+    {'1': 'target', '3': 7, '4': 1, '5': 9, '10': 'target'},
+    {'1': 'location', '3': 8, '4': 1, '5': 9, '10': 'location'},
+    {'1': 'impact', '3': 9, '4': 1, '5': 9, '10': 'impact'},
+    {'1': 'recipient', '3': 10, '4': 1, '5': 9, '10': 'recipient'},
+    {'1': 'bytes', '3': 11, '4': 1, '5': 13, '10': 'bytes'},
+    {'1': 'seconds', '3': 12, '4': 1, '5': 13, '10': 'seconds'},
+    {'1': 'timeout_seconds', '3': 13, '4': 1, '5': 13, '10': 'timeoutSeconds'},
+    {'1': 'command', '3': 14, '4': 1, '5': 9, '10': 'command'},
+    {'1': 'recovery', '3': 15, '4': 1, '5': 9, '10': 'recovery'},
+    {'1': 'issue', '3': 16, '4': 1, '5': 9, '10': 'issue'},
+    {'1': 'revision', '3': 17, '4': 1, '5': 13, '10': 'revision'},
+  ],
+};
+
+/// Descriptor for `AccessReceipt`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List accessReceiptDescriptor = $convert.base64Decode(
+    'Cg1BY2Nlc3NSZWNlaXB0Eg4KAmlkGAEgASgJUgJpZBIxCgRraW5kGAIgASgOMh0ub25hZ2VudH'
+    'MubG9jYWwudjMuQWNjZXNzS2luZFIEa2luZBI0CgVwaGFzZRgDIAEoDjIeLm9uYWdlbnRzLmxv'
+    'Y2FsLnYzLkFjY2Vzc1BoYXNlUgVwaGFzZRIYCgdjcmVhdGVkGAQgASgNUgdjcmVhdGVkEhgKB2'
+    'V4cGlyZXMYBSABKA1SB2V4cGlyZXMSFAoFYWN0b3IYBiABKAlSBWFjdG9yEhYKBnRhcmdldBgH'
+    'IAEoCVIGdGFyZ2V0EhoKCGxvY2F0aW9uGAggASgJUghsb2NhdGlvbhIWCgZpbXBhY3QYCSABKA'
+    'lSBmltcGFjdBIcCglyZWNpcGllbnQYCiABKAlSCXJlY2lwaWVudBIUCgVieXRlcxgLIAEoDVIF'
+    'Ynl0ZXMSGAoHc2Vjb25kcxgMIAEoDVIHc2Vjb25kcxInCg90aW1lb3V0X3NlY29uZHMYDSABKA'
+    '1SDnRpbWVvdXRTZWNvbmRzEhgKB2NvbW1hbmQYDiABKAlSB2NvbW1hbmQSGgoIcmVjb3ZlcnkY'
+    'DyABKAlSCHJlY292ZXJ5EhQKBWlzc3VlGBAgASgJUgVpc3N1ZRIaCghyZXZpc2lvbhgRIAEoDV'
+    'IIcmV2aXNpb24=');
+
+@$core.Deprecated('Use toolAccessReplyDescriptor instead')
+const ToolAccessReply$json = {
+  '1': 'ToolAccessReply',
+  '2': [
+    {'1': 'workspace', '3': 1, '4': 1, '5': 9, '10': 'workspace'},
+    {
+      '1': 'items',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.onagents.local.v3.AccessReceipt',
+      '10': 'items'
+    },
+    {'1': 'receipt', '3': 3, '4': 1, '5': 9, '10': 'receipt'},
+    {'1': 'media_type', '3': 4, '4': 1, '5': 9, '10': 'mediaType'},
+    {'1': 'content', '3': 5, '4': 1, '5': 12, '10': 'content'},
+  ],
+};
+
+/// Descriptor for `ToolAccessReply`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List toolAccessReplyDescriptor = $convert.base64Decode(
+    'Cg9Ub29sQWNjZXNzUmVwbHkSHAoJd29ya3NwYWNlGAEgASgJUgl3b3Jrc3BhY2USNgoFaXRlbX'
+    'MYAiADKAsyIC5vbmFnZW50cy5sb2NhbC52My5BY2Nlc3NSZWNlaXB0UgVpdGVtcxIYCgdyZWNl'
+    'aXB0GAMgASgJUgdyZWNlaXB0Eh0KCm1lZGlhX3R5cGUYBCABKAlSCW1lZGlhVHlwZRIYCgdjb2'
+    '50ZW50GAUgASgMUgdjb250ZW50');
 
 @$core.Deprecated('Use deviceNameCommandDescriptor instead')
 const DeviceNameCommand$json = {

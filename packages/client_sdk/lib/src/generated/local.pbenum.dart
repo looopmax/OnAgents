@@ -65,6 +65,8 @@ class Operation extends $pb.ProtobufEnum {
       Operation._(22, _omitEnumNames ? '' : 'DEVICE_NAME');
   static const Operation DEVICE_MODELS =
       Operation._(240, _omitEnumNames ? '' : 'DEVICE_MODELS');
+  static const Operation REVIEW_TOOL =
+      Operation._(260, _omitEnumNames ? '' : 'REVIEW_TOOL');
   static const Operation MANAGE_HARNESSES =
       Operation._(150, _omitEnumNames ? '' : 'MANAGE_HARNESSES');
 
@@ -95,6 +97,7 @@ class Operation extends $pb.ProtobufEnum {
     INFERENCE_QUEUE,
     DEVICE_NAME,
     DEVICE_MODELS,
+    REVIEW_TOOL,
     MANAGE_HARNESSES,
   ];
 
@@ -551,6 +554,129 @@ class InstallStage extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const InstallStage._(super.value, super.name);
+}
+
+class AccessAction extends $pb.ProtobufEnum {
+  static const AccessAction ACCESS_UNKNOWN =
+      AccessAction._(0, _omitEnumNames ? '' : 'ACCESS_UNKNOWN');
+  static const AccessAction ACCESS_LIST =
+      AccessAction._(1, _omitEnumNames ? '' : 'ACCESS_LIST');
+  static const AccessAction ACCESS_PREPARE =
+      AccessAction._(2, _omitEnumNames ? '' : 'ACCESS_PREPARE');
+  static const AccessAction ACCESS_ALLOW =
+      AccessAction._(3, _omitEnumNames ? '' : 'ACCESS_ALLOW');
+  static const AccessAction ACCESS_REFUSE =
+      AccessAction._(4, _omitEnumNames ? '' : 'ACCESS_REFUSE');
+  static const AccessAction ACCESS_CANCEL =
+      AccessAction._(5, _omitEnumNames ? '' : 'ACCESS_CANCEL');
+  static const AccessAction ACCESS_REVOKE =
+      AccessAction._(6, _omitEnumNames ? '' : 'ACCESS_REVOKE');
+  static const AccessAction ACCESS_REVEAL =
+      AccessAction._(7, _omitEnumNames ? '' : 'ACCESS_REVEAL');
+  static const AccessAction ACCESS_ACKNOWLEDGE =
+      AccessAction._(8, _omitEnumNames ? '' : 'ACCESS_ACKNOWLEDGE');
+
+  static const $core.List<AccessAction> values = <AccessAction>[
+    ACCESS_UNKNOWN,
+    ACCESS_LIST,
+    ACCESS_PREPARE,
+    ACCESS_ALLOW,
+    ACCESS_REFUSE,
+    ACCESS_CANCEL,
+    ACCESS_REVOKE,
+    ACCESS_REVEAL,
+    ACCESS_ACKNOWLEDGE,
+  ];
+
+  static final $core.List<AccessAction?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 8);
+  static AccessAction? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessAction._(super.value, super.name);
+}
+
+class AccessKind extends $pb.ProtobufEnum {
+  static const AccessKind ACCESS_UNSPECIFIED =
+      AccessKind._(0, _omitEnumNames ? '' : 'ACCESS_UNSPECIFIED');
+  static const AccessKind ACCESS_READ =
+      AccessKind._(1, _omitEnumNames ? '' : 'ACCESS_READ');
+  static const AccessKind ACCESS_WRITE =
+      AccessKind._(2, _omitEnumNames ? '' : 'ACCESS_WRITE');
+  static const AccessKind ACCESS_REMOVE =
+      AccessKind._(3, _omitEnumNames ? '' : 'ACCESS_REMOVE');
+  static const AccessKind ACCESS_COUNT =
+      AccessKind._(4, _omitEnumNames ? '' : 'ACCESS_COUNT');
+  static const AccessKind ACCESS_SORT =
+      AccessKind._(5, _omitEnumNames ? '' : 'ACCESS_SORT');
+  static const AccessKind ACCESS_WEB =
+      AccessKind._(6, _omitEnumNames ? '' : 'ACCESS_WEB');
+
+  static const $core.List<AccessKind> values = <AccessKind>[
+    ACCESS_UNSPECIFIED,
+    ACCESS_READ,
+    ACCESS_WRITE,
+    ACCESS_REMOVE,
+    ACCESS_COUNT,
+    ACCESS_SORT,
+    ACCESS_WEB,
+  ];
+
+  static final $core.List<AccessKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
+  static AccessKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessKind._(super.value, super.name);
+}
+
+class AccessPhase extends $pb.ProtobufEnum {
+  static const AccessPhase ACCESS_UNSET =
+      AccessPhase._(0, _omitEnumNames ? '' : 'ACCESS_UNSET');
+  static const AccessPhase ACCESS_PENDING =
+      AccessPhase._(1, _omitEnumNames ? '' : 'ACCESS_PENDING');
+  static const AccessPhase ACCESS_RUNNING =
+      AccessPhase._(2, _omitEnumNames ? '' : 'ACCESS_RUNNING');
+  static const AccessPhase ACCESS_READY =
+      AccessPhase._(3, _omitEnumNames ? '' : 'ACCESS_READY');
+  static const AccessPhase ACCESS_REFUSED =
+      AccessPhase._(4, _omitEnumNames ? '' : 'ACCESS_REFUSED');
+  static const AccessPhase ACCESS_CANCELLED =
+      AccessPhase._(5, _omitEnumNames ? '' : 'ACCESS_CANCELLED');
+  static const AccessPhase ACCESS_REVOKED =
+      AccessPhase._(6, _omitEnumNames ? '' : 'ACCESS_REVOKED');
+  static const AccessPhase ACCESS_EXPIRED =
+      AccessPhase._(7, _omitEnumNames ? '' : 'ACCESS_EXPIRED');
+  static const AccessPhase ACCESS_FAILED =
+      AccessPhase._(8, _omitEnumNames ? '' : 'ACCESS_FAILED');
+  static const AccessPhase ACCESS_INTERRUPTED =
+      AccessPhase._(9, _omitEnumNames ? '' : 'ACCESS_INTERRUPTED');
+  static const AccessPhase ACCESS_RECONCILED =
+      AccessPhase._(10, _omitEnumNames ? '' : 'ACCESS_RECONCILED');
+  static const AccessPhase ACCESS_CONSUMED =
+      AccessPhase._(11, _omitEnumNames ? '' : 'ACCESS_CONSUMED');
+
+  static const $core.List<AccessPhase> values = <AccessPhase>[
+    ACCESS_UNSET,
+    ACCESS_PENDING,
+    ACCESS_RUNNING,
+    ACCESS_READY,
+    ACCESS_REFUSED,
+    ACCESS_CANCELLED,
+    ACCESS_REVOKED,
+    ACCESS_EXPIRED,
+    ACCESS_FAILED,
+    ACCESS_INTERRUPTED,
+    ACCESS_RECONCILED,
+    ACCESS_CONSUMED,
+  ];
+
+  static final $core.List<AccessPhase?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 11);
+  static AccessPhase? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AccessPhase._(super.value, super.name);
 }
 
 /// Edits use the revision read from the owner, never a mutable display name.

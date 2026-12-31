@@ -30,6 +30,7 @@ enum Operation {
   INFERENCE_QUEUE = 100; // Owner-local queue control only.
   DEVICE_NAME = 22; // Same-account display name only, never a task or grant.
   DEVICE_MODELS = 240;
+  REVIEW_TOOL = 260; // Local-only selection, decision and execution receipts.
   MANAGE_HARNESSES = 150; // Local IPC. Peers receive only typed, scoped management requests.
 }
 enum ArchiveAction { ARCHIVE_LIST = 0; ARCHIVE_CREATE = 1; ARCHIVE_RESTORE = 2; ARCHIVE_READ = 3; ARCHIVE_ROTATE = 4; }
@@ -76,6 +77,7 @@ message Command {
   DeviceNameCommand device_name = 23;
   HarnessCommand harness = 150;
   ModelCommand device_models = 240;
+  ToolAccessCommand tool_access = 260;
 }
 // Peer identity is the complete SHA-256 fingerprint of its pinned TLS certificate.
 // Never substitute a discovery token, display name or private DeviceProfile.id.
@@ -437,6 +439,7 @@ message HostCapabilities {
   bool device_only = 8; // This Harness cannot dispatch content to the legacy account database.
   bool device_naming = 9; // This local adapter supports same-account name requests.
   bool model_control = 240;
+  bool scoped_tools = 260; // Member/task scoped approvals and on-device previews.
   bool harness_management = 150; // Mobile controllers can manage a consenting desktop.
 }
 message TaskRecipient {
@@ -514,6 +517,82 @@ message Reply {
   DeviceNameResult device_name = 8;
   HarnessDirectory harness = 150;
   ModelReport device_models = 240;
+  ToolAccessReply tool_access = 260;
+}
+
+enum AccessAction {
+  ACCESS_UNKNOWN = 0;
+  ACCESS_LIST = 1;
+  ACCESS_PREPARE = 2;
+  ACCESS_ALLOW = 3;
+  ACCESS_REFUSE = 4;
+  ACCESS_CANCEL = 5;
+  ACCESS_REVOKE = 6;
+  ACCESS_REVEAL = 7;
+  ACCESS_ACKNOWLEDGE = 8; // No replay after an interrupted side effect.
+}
+enum AccessKind {
+  ACCESS_UNSPECIFIED = 0;
+  ACCESS_READ = 1;
+  ACCESS_WRITE = 2;
+  ACCESS_REMOVE = 3;
+  ACCESS_COUNT = 4;
+  ACCESS_SORT = 5;
+  ACCESS_WEB = 6;
+}
+enum AccessPhase {
+  ACCESS_UNSET = 0;
+  ACCESS_PENDING = 1;
+  ACCESS_RUNNING = 2;
+  ACCESS_READY = 3;
+  ACCESS_REFUSED = 4;
+  ACCESS_CANCELLED = 5;
+  ACCESS_REVOKED = 6;
+  ACCESS_EXPIRED = 7;
+  ACCESS_FAILED = 8;
+  ACCESS_INTERRUPTED = 9;
+  ACCESS_RECONCILED = 10;
+  ACCESS_CONSUMED = 11;
+}
+message ToolAccessCommand {
+  string owner = 1; // Required with agent_id. Local tasks use the active profile.
+  string agent_id = 2;
+  uint32 task_id = 3;
+  uint32 revision = 4; // Revision of this agent or task, not a display name.
+  AccessAction action = 5;
+  string receipt = 6; // Existing operation only. Never replay its input.
+  AccessKind kind = 7; // The following fields are only accepted for PREPARE.
+  string directory = 8; // Empty selects the private member directory.
+  string target = 9; // One immediate child or one HTTPS resource.
+  string text = 10; // User-edited content for a text write.
+  uint32 seconds = 11; // 0 for a single preview, 300 for temporary read-only access.
+  bytes directory_bookmark = 12; // Ephemeral macOS directory grant; PREPARE only.
+}
+message AccessReceipt {
+  string id = 1;
+  AccessKind kind = 2;
+  AccessPhase phase = 3;
+  uint32 created = 4;
+  uint32 expires = 5;
+  string actor = 6;
+  string target = 7;
+  string location = 8;
+  string impact = 9;
+  string recipient = 10;
+  uint32 bytes = 11;
+  uint32 seconds = 12;
+  uint32 timeout_seconds = 13;
+  string command = 14;
+  string recovery = 15;
+  string issue = 16;
+  uint32 revision = 17;
+}
+message ToolAccessReply {
+  string workspace = 1;
+  repeated AccessReceipt items = 2; // Newest first. No result or credentials in the journal.
+  string receipt = 3;
+  string media_type = 4; // Only on successful, explicit REVEAL.
+  bytes content = 5;
 }
 
 // Edits use the revision read from the owner, never a mutable display name.

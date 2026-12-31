@@ -11,6 +11,7 @@ import 'setup.dart';
 import 'inference_limits.dart';
 import 'inference_queue.dart';
 import 'task_tools.dart';
+import '../workspace/scoped_tool_access.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -960,6 +961,17 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       InferenceQueueList(session, taskId: task.row.id),
+                      if (session.view?.capabilities.scopedTools == true)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: ScopedToolAccessButton(
+                            client: ScopedToolClient.forTask(
+                              session.transport,
+                              taskId: task.row.id,
+                              revision: task.row.revision,
+                            ),
+                          ),
+                        ),
                       if (!wide)
                         Align(
                           alignment: Alignment.centerLeft,
