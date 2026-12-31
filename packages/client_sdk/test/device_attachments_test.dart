@@ -67,6 +67,8 @@ void main() {
   test(
     'OPEN sends once and polls the same request for the bounded preview',
     () async {
+      // The real Host freezes the lease deadline when the card is offered.
+      final card = _card();
       final port = _Port()
         ..respond = (command) async {
           if (command.attachment.action == AttachmentAction.ATTACHMENT_OPEN) {
@@ -80,13 +82,12 @@ void main() {
           return _reply(
             AttachmentReply(
               state: AttachmentState.ATTACHMENT_READY,
-              cards: [_card()],
+              cards: [card.deepCopy()],
               content: [65, 66],
               leaseSeconds: 8,
             ),
           );
         };
-      final card = _card();
       final result = await DeviceAttachments(
         port,
         'owner-1',
@@ -111,6 +112,33 @@ void main() {
       );
     },
   );
+
+  test('OPEN rejects a changed source deadline even for the same id', () async {
+    final card = _card();
+    final port = _Port()
+      ..respond = (command) async {
+        if (command.attachment.action == AttachmentAction.ATTACHMENT_OPEN) {
+          return _reply(
+            AttachmentReply(
+              state: AttachmentState.ATTACHMENT_PENDING,
+              requestId: command.commandId,
+            ),
+          );
+        }
+        return _reply(
+          AttachmentReply(
+            state: AttachmentState.ATTACHMENT_READY,
+            cards: [card.deepCopy()..expires = card.expires + 1],
+            content: [65, 66],
+            leaseSeconds: 8,
+          ),
+        );
+      };
+    await expectLater(
+      DeviceAttachments(port, 'owner-1', _peer()).open(card),
+      throwsA(isA<AttachmentFailure>()),
+    );
+  });
 
   test('LIST polls pending once and requires a short lease', () async {
     final port = _Port()

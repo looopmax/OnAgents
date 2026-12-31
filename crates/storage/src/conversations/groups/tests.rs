@@ -589,7 +589,9 @@ mod reviewed {
         let mut a = Device::new("A");
         a.create(&["writer", "remote/agent-B"], 0).unwrap();
         let temporary = tempfile::tempdir().unwrap();
-        let path = temporary.path().join("private.txt");
+        // macOS may return /var or /tmp aliases for the sandbox root.
+        // Resolve only the fixture root. Selection must still reject links.
+        let path = temporary.path().canonicalize().unwrap().join("private.txt");
         fs::write(&path, "仅限本次的样本").unwrap();
         let mut cmd = prepare(&mut a, path.to_str().unwrap(), "prepare");
         cmd.allow_files = false;
@@ -646,10 +648,11 @@ mod reviewed {
         let mut a = Device::new("A");
         a.create(&["writer", "remote/agent-B"], 0).unwrap();
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("notes.md");
+        let root = temp.path().canonicalize().unwrap();
+        let path = root.join("notes.md");
         fs::write(&path, "允许的资料").unwrap();
         let cmd = prepare(&mut a, path.to_str().unwrap(), "prep-a");
-        let replacement = temp.path().join("replacement.md");
+        let replacement = root.join("replacement.md");
         fs::write(&replacement, "更换的资料").unwrap();
         fs::rename(&replacement, &path).unwrap();
         assert!(a
