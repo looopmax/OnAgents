@@ -145,6 +145,7 @@ jobs:
           python3 -c 'import plistlib,sys; info=plistlib.load(open(sys.argv[1],"rb")); sdk=str(info.get("DTSDKName","")); assert info.get("DTPlatformName")=="iphoneos" and sdk.startswith("iphoneos") and int(sdk.split(".")[0][8:])>=26, sdk; print("Archive SDK check passed:", sdk)' "$info"
           test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
           test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
+          bash ../../tool/prepare_ios_entitlements.sh "$app" ios/Runner/Runner.entitlements "$APPLE_TEAM_ID"
           options="$work/ExportOptions.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
