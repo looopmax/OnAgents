@@ -99,7 +99,10 @@ def windows_arch(file):
 def build_app(target, work):
     env = {key: val for key, val in os.environ.items()
            if not key.startswith(("ONAGENTS_", "SUPABASE_", "NOTARY_"))}
+    from client_config import validate_config
+    auth_config = validate_config(CLIENT / "production-auth.json")
     if target == "macos":
+        env["ONAGENTS_AUTH_CONFIG"] = str(auth_config)
         # Match the native runner, avoiding a universal client with a single-slice helper.
         arch = platform.machine()
         require(arch in ("arm64", "x86_64"), "unsupported-runner")
@@ -115,6 +118,7 @@ def build_app(target, work):
             "ios-simulator": ["ios", "--debug", "--simulator"],
             "windows": ["windows", "--release"]}
     cmd = [flutter, "build", *args[target], "--no-pub", "--target=lib/main.dart"]
+    cmd.append(f"--dart-define-from-file={auth_config}")
     try:
         subprocess.run(cmd, check=True, cwd=CLIENT, env=env)
     except subprocess.CalledProcessError:

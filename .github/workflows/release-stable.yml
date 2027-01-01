@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify production login and coordinator
+        run: python3 tool/production_auth.py --live
       - id: tag
         run: |
           set -euo pipefail
@@ -111,7 +113,7 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           set -euo pipefail
-          python3 tool/build_linux.py
+          python3 tool/build_linux.py --auth-config apps/client/production-auth.json
           archive=$(ls dist/OnAgents-*-linux-x64.tar.gz)
           stage=$(mktemp -d)
           tar -xzf "$archive" -C "$stage"
@@ -144,7 +146,7 @@ jobs:
           mkdir -p out
           if [ -n "${KS_B64:-}" ] && [ -n "${KS_PASS:-}" ] && [ -n "${KS_ALIAS:-}" ] && [ -n "${KS_CERT_SHA256:-}" ]; then
             export ONAGENTS_ANDROID_PACKAGE=unsigned
-            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --split-per-abi --no-pub $defines)
+            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --dart-define-from-file=production-auth.json --split-per-abi --no-pub $defines)
             keydir=$(mktemp -d)
             chmod 700 "$keydir"
             printf '%s' "$KS_B64" | base64 -d > "$keydir/release.keystore"
@@ -157,7 +159,7 @@ jobs:
           else
             echo "::warning::Android release keystore secrets not configured; building preview-signed installable APKs"
             export ONAGENTS_ANDROID_PACKAGE=preview
-            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --split-per-abi --no-pub $defines)
+            (cd apps/client && flutter pub get --enforce-lockfile && flutter build apk --release --dart-define-from-file=production-auth.json --split-per-abi --no-pub $defines)
             cp apps/client/build/app/outputs/flutter-apk/app-{armeabi-v7a,arm64-v8a,x86_64}-release.apk out/
           fi
       - name: Build macOS (signed + notarized when credentials present)
@@ -175,16 +177,8 @@ jobs:
           if [ -n "${ONAGENTS_MACOS_SIGN_IDENTITY:-}" ] && [ -n "${APPLE_NOTARY_KEY:-}" ]; then
             echo "$APPLE_NOTARY_KEY" > "$RUNNER_TEMP/notary-key.p8"
             export APPLE_NOTARY_KEY="$RUNNER_TEMP/notary-key.p8"
-            export ONAGENTS_AUTH_CONFIG="$RUNNER_TEMP/auth.json"
+            export ONAGENTS_AUTH_CONFIG="$GITHUB_WORKSPACE/apps/client/production-auth.json"
             export ONAGENTS_EXTRA_DART_DEFINE="ONAGENTS_UPDATE_PUBLIC_KEY_HEX=${PUBKEY_HEX:-}"
-            python3 - <<'PY'
-            import json, os
-            from pathlib import Path
-            Path(os.environ['ONAGENTS_AUTH_CONFIG']).write_text(json.dumps({
-                'supabase_url': 'https://ayfuibribjgawvkhyxpj.supabase.co',
-                'anon_key': 'sb_publishable_o6pC27I-1AUuyes-t5m0nw_azbgkrz-',
-            }))
-            PY
             HOST_FEATURES=inference bash tool/build_macos.sh --release
             python3 scripts/package-macos-release.py \
               --app apps/client/build/macos/Build/Products/Release/OnAgents.app \
@@ -198,6 +192,8 @@ jobs:
         if: matrix.target == 'windows'
         shell: pwsh
         run: |
+          python tool/package_native.py windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ("${{ secrets.WINDOWS_SIGNTOOL_ARGS }}".Trim()) {
             ./scripts/package-windows.ps1 -Directory dist/native/windows -SigntoolArgs "${{ secrets.WINDOWS_SIGNTOOL_ARGS }}"
           } else {

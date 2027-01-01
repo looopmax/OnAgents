@@ -85,7 +85,7 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           set -euo pipefail
-          python tool/build_linux.py
+          python tool/build_linux.py --auth-config apps/client/production-auth.json
           mkdir -p dist/native/linux
           mv dist/OnAgents-*-linux-x64.tar.gz dist/native/linux/
           cd dist/native/linux
@@ -109,7 +109,7 @@ jobs:
           (
             cd apps/client
             flutter pub get --enforce-lockfile
-            flutter build apk --release --target-platform android-arm64 --split-per-abi --no-pub
+            flutter build apk --release --dart-define-from-file=production-auth.json --target-platform android-arm64 --split-per-abi --no-pub
           )
           ./tool/check_android_apks.sh arm64-v8a
           mkdir -p dist/native/android
@@ -151,6 +151,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Verify production login and coordinator before publishing
+        run: python3 tool/production_auth.py --live
       - name: Wait for checks on this commit and publish all clients
         env:
           GH_TOKEN: ${{ github.token }}

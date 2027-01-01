@@ -58,6 +58,8 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
+      - name: Verify production login and coordinator
+        run: python3 tool/production_auth.py --live
       - name: Ensure Sign in with Apple for OnAgents
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -94,7 +96,7 @@ jobs:
           rustup target add aarch64-apple-ios
           cd apps/client
           flutter pub get --enforce-lockfile
-          flutter build ios --release --config-only --no-pub --no-codesign --build-number="$BUILD_NUMBER"
+          flutter build ios --release --dart-define-from-file=production-auth.json --config-only --no-pub --no-codesign --build-number="$BUILD_NUMBER"
       - name: Archive, sign and validate or upload
         working-directory: apps/client
         env:
