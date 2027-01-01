@@ -15,11 +15,12 @@ enum LoginPhase {
   signedIn,
 }
 
-typedef EmailLoginCallback = Future<bool> Function(
-  String email,
-  String password, {
-  required bool register,
-});
+typedef EmailLoginCallback =
+    Future<bool> Function(
+      String email,
+      String password, {
+      required bool register,
+    });
 
 class LoginPage extends StatelessWidget {
   const LoginPage({
