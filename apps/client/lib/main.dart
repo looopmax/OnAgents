@@ -171,6 +171,30 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     }
   }
 
+  Future<bool> _email(
+    String email,
+    String password, {
+    required bool register,
+  }) async {
+    try {
+      final signedIn = await (auth as EmailAuth).signInEmail(
+        email,
+        password,
+        register: register,
+      );
+      if (mounted && signedIn && auth.account != null) {
+        setState(() {
+          problem = null;
+          phase = LoginPhase.signedIn;
+        });
+      }
+      return signedIn;
+    } on AuthProblem catch (error) {
+      if (error == AuthProblem.cleanup) _failed(error);
+      rethrow;
+    }
+  }
+
   Future<void> _signOut() async {
     setState(() {
       problem = null;
@@ -223,6 +247,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         phase: phase,
         problem: problem,
         onLogin: _login,
+        onEmail: auth is EmailAuth ? _email : null,
         onCancel: () => auth.cancel().catchError(_failed),
         onRetry: phase == LoginPhase.signOutFailed
             ? _signOut

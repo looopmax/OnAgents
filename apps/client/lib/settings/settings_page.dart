@@ -563,14 +563,21 @@ class _SettingsPageState extends State<SettingsPage> {
               value: state.name,
               action: state.ready ? _rename : null,
             ),
+            if (state.account.isEmail)
+              SettingsRow('邮箱', '已验证', value: state.account.name)
+            else
+              SettingsRow(
+                'GitHub 用户名',
+                '与当前账户关联的 GitHub 身份',
+                value: state.account.login.isEmpty
+                    ? '已授权'
+                    : '@${state.account.login}',
+              ),
             SettingsRow(
-              'GitHub 用户名',
-              '与当前账户关联的 GitHub 身份',
-              value: state.account.login.isEmpty
-                  ? '已授权'
-                  : '@${state.account.login}',
+              '登录方式',
+              '用于验证你的身份',
+              value: state.account.isEmail ? '邮箱' : 'GitHub',
             ),
-            const SettingsRow('登录方式', '用于验证你的身份', value: 'GitHub'),
           ]),
           SettingsBlock('账户安全', [
             SettingsRow(
@@ -592,7 +599,10 @@ class _SettingsPageState extends State<SettingsPage> {
               value: '已登录',
               valueColor: teal,
             ),
-            const SettingsRow('身份验证', '由 GitHub 在系统浏览器中授权', value: 'GitHub'),
+            if (state.account.isEmail)
+              const SettingsRow('身份验证', '通过邮箱和密码登录', value: '邮箱')
+            else
+              const SettingsRow('身份验证', '由 GitHub 在系统浏览器中授权', value: 'GitHub'),
             SettingsRow(
               '执行设备',
               '账号登录与设备间授权分别管理',

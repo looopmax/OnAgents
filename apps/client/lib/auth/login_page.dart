@@ -15,6 +15,13 @@ enum LoginPhase {
   signedIn,
 }
 
+typedef EmailLoginCallback =
+    Future<bool> Function(
+      String email,
+      String password, {
+      required bool register,
+    });
+
 class LoginPage extends StatelessWidget {
   const LoginPage({
     super.key,
@@ -22,6 +29,7 @@ class LoginPage extends StatelessWidget {
     required this.phase,
     required this.problem,
     required this.onLogin,
+    this.onEmail,
     required this.onCancel,
     required this.onRetry,
   });
@@ -29,6 +37,7 @@ class LoginPage extends StatelessWidget {
   final LocalSession session;
   final LoginPhase phase;
   final AuthProblem? problem;
+  final EmailLoginCallback? onEmail;
   final VoidCallback onLogin, onCancel, onRetry;
 
   @override
@@ -180,6 +189,29 @@ class LoginPage extends StatelessWidget {
             ),
           ),
         ),
+        if (ready && !upgrade && onEmail != null) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              onPressed: session.online || session.embedded
+                  ? () => showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => _EmailDialog(onEmail!),
+                    )
+                  : null,
+              icon: const Icon(LucideIcons.mail, size: 20),
+              label: const Text('使用邮箱登录或注册'),
+            ),
+          ),
+        ],
         if (upgrade && session.error.contains('仍在工作'))
           Text(session.error, style: type(13, color: subtle)),
         if (waiting)
@@ -263,16 +295,189 @@ class LoginPage extends StatelessWidget {
     );
   }
 
-  String _message(AuthProblem problem) => switch (problem) {
+  static String _message(AuthProblem problem) => switch (problem) {
     AuthProblem.unavailable => '暂时无法连接登录服务，请检查应用版本后重试。',
     AuthProblem.browser => '无法打开授权页面，请检查默认浏览器并重试。',
     AuthProblem.denied => '尚未获得 GitHub 授权，请重新登录。',
     AuthProblem.timeout => '授权等待超时，请重新登录。',
     AuthProblem.network => '无法验证登录状态，请检查网络连接。',
-    AuthProblem.expired => '登录已过期，请再次使用 GitHub 登录。',
+    AuthProblem.expired => '登录已过期，请重新登录。',
+    AuthProblem.invalidCredentials => '邮箱或密码错误，请重试。',
+    AuthProblem.emailUnconfirmed => '请先在邮箱中完成验证，然后登录。',
+    AuthProblem.registrationFailed => '注册失败，请检查邮箱和密码，或尝试登录。',
+    AuthProblem.rateLimited => '请求过于频繁，请稍后再试。',
     AuthProblem.storage => '无法更新本机登录状态，请检查设备存储和权限。',
     AuthProblem.cleanup => '请重试退出登录，以清除本机登录状态。',
     AuthProblem.invalid => '无法确认本次授权，请重新登录。',
     AuthProblem.cancelled => '',
   };
+}
+
+class _EmailDialog extends StatefulWidget {
+  const _EmailDialog(this.submit);
+  final EmailLoginCallback submit;
+
+  @override
+  State<_EmailDialog> createState() => _EmailDialogState();
+}
+
+class _EmailDialogState extends State<_EmailDialog> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool register = false;
+  bool busy = false;
+  bool obscure = true;
+  String? error;
+  bool verify = false;
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    if (busy) return;
+    final address = email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(address)) {
+      setState(() => error = '请输入有效的邮箱地址。');
+      return;
+    }
+    if (password.text.isEmpty || (register && password.text.length < 6)) {
+      setState(() => error = register ? '密码至少需要 6 个字符。' : '请输入密码。');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+      verify = false;
+    });
+    try {
+      final signedIn = await widget.submit(
+        address,
+        password.text,
+        register: register,
+      );
+      if (!mounted) return;
+      if (signedIn) {
+        Navigator.of(context).pop();
+        return;
+      }
+      password.clear();
+      setState(() {
+        register = false;
+        verify = true;
+        obscure = true;
+      });
+    } catch (problem) {
+      if (!mounted) return;
+      if (problem == AuthProblem.cleanup) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(
+        () => error = LoginPage._message(
+          problem is AuthProblem ? problem : AuthProblem.unavailable,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !busy,
+    child: AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.all(16),
+      title: Text(register ? '邮箱注册' : '邮箱登录'),
+      content: SizedBox(
+        width: 340,
+        child: AutofillGroup(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: email,
+                enabled: !busy,
+                autocorrect: false,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.email],
+                decoration: const InputDecoration(labelText: '邮箱'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: password,
+                enabled: !busy,
+                obscureText: obscure,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: [
+                  register ? AutofillHints.newPassword : AutofillHints.password,
+                ],
+                onSubmitted: (_) => submit(),
+                decoration: InputDecoration(
+                  labelText: '密码',
+                  hintText: register ? '至少 6 个字符' : null,
+                  suffixIcon: IconButton(
+                    tooltip: obscure ? '显示密码' : '隐藏密码',
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => obscure = !obscure),
+                    icon: Icon(
+                      obscure ? LucideIcons.eye : LucideIcons.eyeOff,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ),
+              if (error != null || verify) ...[
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error ?? '请查看邮箱，点击验证链接后返回登录。',
+                    style: type(14, color: error != null ? danger : teal),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy ? null : submit,
+                child: Text(
+                  busy
+                      ? '请稍候…'
+                      : register
+                      ? '注册账号'
+                      : '登录账号',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  register = !register;
+                  error = null;
+                  verify = false;
+                  obscure = true;
+                  password.clear();
+                }),
+          child: Text(register ? '已有账号，去登录' : '没有账号，去注册'),
+        ),
+      ],
+    ),
+  );
 }

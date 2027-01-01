@@ -160,6 +160,125 @@ void main() {
     expect(logout.single.headers['Authorization'], 'Bearer $access');
   }
 
+  const email = 'oak@example.com';
+  const password = ' test password! ';
+  Json emailUser() => {
+    ...user(provider: 'email'),
+    'email': email,
+    'email_confirmed_at': '2026-01-01T00:00:00Z',
+  };
+  Json emailGrant() => {...token(), 'user': emailUser()};
+  http.Response ok(Json value) =>
+      http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
+
+  test(
+    'registration waits for confirmation without creating a session',
+    () async {
+      final auth = login();
+      handler = (_) async => ok(user(provider: 'email'));
+      expect(
+        await auth.signInEmail(' $email ', password, register: true),
+        isFalse,
+      );
+      expect(calls.single.url, project.endpoint('signup'));
+      expect(calls.single.followRedirects, isFalse);
+      expect(calls.single.headers['apikey'], project.key);
+      expect(jsonDecode(calls.single.body), {
+        'email': email,
+        'password': password,
+      });
+      expect(platform.opened.isCompleted, isFalse);
+      expect(platform.stored, isNull);
+      expect(auth.account, isNull);
+      handler = (_) async => ok(emailGrant());
+      expect(await auth.signInEmail(email, password, register: true), isTrue);
+      expect(auth.account!.isEmail, isTrue);
+    },
+  );
+
+  test(
+    'email password sign-in persists only session fields and restores and refreshes',
+    () async {
+      handler = (_) async => ok(emailGrant());
+      final auth = login();
+      expect(await auth.signInEmail(email, password, register: false), isTrue);
+      expect(
+        calls.single.url,
+        project.endpoint('token', {'grant_type': 'password'}),
+      );
+      expect(jsonDecode(calls.single.body), {
+        'email': email,
+        'password': password,
+      });
+      expect(platform.stored!['provider'], 'email');
+      expect(jsonEncode(platform.stored), isNot(contains(password)));
+      expect(jsonEncode(platform.stored), isNot(contains(email)));
+      expect(auth.account!.name, email);
+      expect(auth.account!.login, isEmpty);
+      expect(platform.pending, isNull);
+      handler = (_) async => ok(emailUser());
+      expect(await login().restore(), isTrue);
+      expect(calls.last.url, project.endpoint('user'));
+      platform.stored!['expires_at'] = unixTime - 1;
+      handler = (_) async => ok({...emailGrant(), 'refresh_token': 'rotated'});
+      final renewed = login();
+      expect(await renewed.restore(), isTrue);
+      expect(calls.last.url.queryParameters['grant_type'], 'refresh_token');
+      expect(platform.stored!['refresh_token'], 'rotated');
+      expect(platform.stored!['provider'], 'email');
+      await renewed.signOut();
+      expect(platform.stored, isNull);
+      expectLocalRevocation('access');
+    },
+  );
+
+  test(
+    'email grant requires server confirmation and the original provider',
+    () async {
+      final auth = login();
+      handler = (_) async => ok({...token(), 'user': user(provider: 'email')});
+      await expectLater(
+        auth.signInEmail(email, password, register: false),
+        throwsA(AuthProblem.emailUnconfirmed),
+      );
+      expect(platform.stored, isNull);
+      handler = (_) async => ok(token());
+      await expectLater(
+        auth.signInEmail(email, password, register: false),
+        throwsA(AuthProblem.denied),
+      );
+      platform.stored = AuthSession.fromToken(
+        emailGrant(),
+        provider: LoginProvider.email,
+      ).forDisk(project)..['expires_at'] = unixTime - 1;
+      await expectLater(auth.restore(), throwsA(AuthProblem.denied));
+      expect(auth.account, isNull);
+    },
+  );
+
+  test(
+    'email failures map to safe errors without exposing server responses',
+    () async {
+      final auth = login();
+      for (final (register, code, status, problem) in [
+        (false, 'invalid_credentials', 400, AuthProblem.invalidCredentials),
+        (false, 'email_not_confirmed', 400, AuthProblem.emailUnconfirmed),
+        (true, 'weak_password', 422, AuthProblem.registrationFailed),
+        (true, 'over_email_send_rate_limit', 429, AuthProblem.rateLimited),
+      ]) {
+        handler = (_) async => http.Response(
+          jsonEncode({'error_code': code, 'message': password}),
+          status,
+        );
+        await expectLater(
+          auth.signInEmail(email, password, register: register),
+          throwsA(problem),
+        );
+        expect(platform.stored, isNull);
+      }
+    },
+  );
+
   test(
     'device details use the current account and deletion requires a confirmed RPC',
     () async {

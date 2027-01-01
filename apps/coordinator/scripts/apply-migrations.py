@@ -31,6 +31,7 @@ def apply() -> None:
         args.extend(["-f", str(matches[0])])
     args.extend(["-f", str(MIGRATIONS / "20261231001100_archive_recovery.sql")])
     args.extend(["-f", str(MIGRATIONS / "20261231001200_remove_account_device.sql")])
+    args.extend(["-f", str(MIGRATIONS / "20270101000100_email_sessions.sql")])
     subprocess.run(args, env=env, check=True)
 
 

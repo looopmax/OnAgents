@@ -1,4 +1,4 @@
-"""Offline checks for project selection and GitHub-only authentication."""
+"""Offline checks for project selection and GitHub and verified email authentication."""
 
 import io
 import json
@@ -14,6 +14,10 @@ from urllib.parse import parse_qs, urlsplit
 import supabase_login as login
 import configure_github_auth as config
 from client_config import validate_config
+
+
+READY = {"external": {"github": True, "email": True}, "disable_signup": False,
+         "mailer_autoconfirm": False}
 
 
 class SupabaseLogin(unittest.TestCase):
@@ -33,7 +37,7 @@ class SupabaseLogin(unittest.TestCase):
         self.enterContext(redirect_stderr(self.console))
 
     def test_check_only_reads_public_endpoints(self):
-        self.http.side_effect = [{"external": {"github": True, "email": False}}, {"ok": True, "service": "onagents-coordinator"}]
+        self.http.side_effect = [READY, {"ok": True, "service": "onagents-coordinator"}]
         self.assertEqual(login.main(["--check"]), 0)
         self.assertEqual(self.http.call_args_list, [
             call(self.base + "/auth/v1/settings", "test-key"),
@@ -43,7 +47,7 @@ class SupabaseLogin(unittest.TestCase):
         self.assertNotIn("test-key", self.console.getvalue())
 
     def test_unrelated_health_response_is_not_success(self):
-        self.http.side_effect = [{"external": {"github": True, "email": False}}, {"ok": True, "service": "other"}]
+        self.http.side_effect = [READY, {"ok": True, "service": "other"}]
         self.assertEqual(login.main(["--check"]), 1)
 
     def test_missing_or_partial_config_does_not_send_any_credentials(self):
@@ -54,11 +58,16 @@ class SupabaseLogin(unittest.TestCase):
         self.assertEqual(login.main(["--check"]), 2)
         self.http.assert_not_called()
 
-    def test_disabled_or_additional_provider_is_not_github_only(self):
-        for providers in [{}, {"github": False}, {"email": True, "github": True},
-                          {"github": True, "google": True}]:
-            self.http.side_effect = [{"external": providers}, {"ok": True, "service": "onagents-coordinator"}]
+    def test_missing_additional_or_unverified_provider_fails(self):
+        for providers in [{}, {"github": False}, {"email": False, "github": True},
+                          {"github": True, "email": True, "google": True}]:
+            self.http.side_effect = [READY | {"external": providers}]
             self.assertEqual(login.main(["--check"]), 1)
+
+        for flag in ("disable_signup", "mailer_autoconfirm"):
+            for value in (True, None):
+                self.http.side_effect = [READY | {flag: value}]
+                self.assertEqual(login.main(["--check"]), 1)
 
     def test_check_never_logs_remote_error_bodies(self):
         self.http.side_effect = HTTPError(self.base, 401, "error", {}, io.BytesIO(b"private-error"))
@@ -94,10 +103,12 @@ class FlutterBuild(unittest.TestCase):
 
 class GitHubProjectConfig(unittest.TestCase):
     def setUp(self):
-        self.current = {"external_github_enabled": True, "external_email_enabled": True,
+        self.current = {"external_github_enabled": True, "external_email_enabled": False,
+                        "mailer_autoconfirm": True, "disable_signup": True,
                         "uri_allow_list": "https://example.invalid/a," + config.RETURNS[1],
                         "external_github_secret": "must-not-log"}
-        self.patch = {"external_email_enabled": False, "uri_allow_list":
+        self.patch = {"external_email_enabled": True, "mailer_autoconfirm": False,
+                      "disable_signup": False, "uri_allow_list":
                       self.current["uri_allow_list"] + "," + config.RETURNS[0]}
         self.enterContext(patch.dict(os.environ, SUPABASE_ACCESS_TOKEN="test-token"))
         self.request = self.enterContext(patch.object(config, "auth_config", return_value=self.current))
@@ -157,7 +168,8 @@ class GitHubProjectConfig(unittest.TestCase):
 
     def test_no_change_without_github_or_complete_settings(self):
         for field, value in [("external_github_enabled", False), ("uri_allow_list", []),
-                             ("external_email_enabled", None)]:
+                             ("external_email_enabled", None), ("disable_signup", None),
+                             ("mailer_autoconfirm", None)]:
             self.request.reset_mock()
             self.request.return_value = {**self.current, field: value}
             self.assertEqual(config.main(["--apply"]), 1)

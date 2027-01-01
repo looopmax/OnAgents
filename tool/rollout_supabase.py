@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan or apply the existing OnAgents project's 0006–0009 and coordinator update.
+"""Plan or apply the existing OnAgents project's account migrations and coordinator update.
 
 The Cloud HTTP secret is used only at api.supabase.com. Database credentials,
 user sessions and service-role keys are neither needed nor read.
@@ -20,13 +20,17 @@ from urllib.error import HTTPError
 from urllib.request import build_opener, Request
 
 from configure_github_auth import PROJECT, RETURNS, changes, check_return
-from supabase_login import NoRedirect, project, request_json
+from supabase_login import NoRedirect, auth_ready, project, request_json
 
 ROOT = Path(__file__).resolve().parents[1]
 API = f"https://api.supabase.com/v1/projects/{PROJECT}"
 PUBLIC = f"https://{PROJECT}.supabase.co"
 PROBE = Path(__file__).with_name("supabase_rollout.sql").read_text()
-MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("20261229000[6-9]00_*.sql"))
+SQL = ROOT / "supabase/migrations"
+BACKUP = SQL / "20261231001100_archive_recovery.sql"
+REMOVE = SQL / "20261231001200_remove_account_device.sql"
+EMAIL = SQL / "20270101000100_email_sessions.sql"
+MIGRATIONS = sorted(SQL.glob("20261229000[6-9]00_*.sql")) + [BACKUP, REMOVE, EMAIL]
 FUNCTION = ROOT / "supabase/functions/coordinator"
 # The original SQL Editor deployment used different spacing around INSERT
 # column lists. Its body was compared with 0004 before adding this exact hash.
@@ -44,23 +48,35 @@ def function_hash(migration: Path, function: str, schema: str = "public") -> str
 
 def plan(row: dict, history: list[dict]) -> list[Path]:
     """Use catalog state as well as history. Never edit the remote ledger."""
-    if len(MIGRATIONS) != 4 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
+    if len(MIGRATIONS) != 7 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
         raise Stop("基础表、RLS、服务权限或 0005 结构未通过，请先核对。")
     sweep = "coordinator_sweep_expired"
     old = ROOT / "supabase/migrations/20261229000400_global_coordinator.sql"
     old_policy = "(auth.uid() = user_id)"
     new_policy = "((auth.uid() = user_id) AND (revoked_at IS NULL))"
+    # 0011 and the email migration replace the original restrictive predicate.
+    predicate = row["github_hash"]
+    original_predicate = function_hash(MIGRATIONS[1], "onagents_github_session")
+    backup_predicate = function_hash(BACKUP, "onagents_github_session")
+    email_predicate = function_hash(EMAIL, "onagents_github_session")
     # Each pair means (intact previous state, intact target state).
     states = [
         (row["sweep_hash"] in (function_hash(old, sweep), SPLIT_SWEEP) and row["device_policy"] == old_policy,
          row["sweep_hash"] == function_hash(MIGRATIONS[0], sweep) and row["device_policy"] == new_policy),
         (row["github_count"] == 0 and row["github_hash"] is None,
          row["github_policies"] and row["github_grants"]
-         and row["github_hash"] == function_hash(MIGRATIONS[1], "onagents_github_session")),
+         and predicate in (original_predicate, backup_predicate, email_predicate)),
         (row["activity_count"] == 0, row["activity_ready"]),
         (row["copy_absent"], row["copy_ready"]
          and row["copy_hash"] == function_hash(MIGRATIONS[3], "onagents_task_copies")
          and row["guard_hash"] == function_hash(MIGRATIONS[3], "guard_copy", "onagents_task_private")),
+        (row["backup_absent"] and predicate in (None, original_predicate),
+         row["backup_hash"] == function_hash(BACKUP, "onagents_backup_session_active")
+         and predicate in (backup_predicate, email_predicate)),
+        (row["remove_absent"], row["remove_hash"] == function_hash(REMOVE, "remove_account_device")),
+        (row["email_absent"] and predicate != email_predicate,
+         row["email_hash"] == function_hash(EMAIL, "onagents_email_confirmed")
+         and predicate == email_predicate),
     ]
     pending = []
     for path, (original, installed) in zip(MIGRATIONS, states):
@@ -162,10 +178,13 @@ def snapshot_schema(admin: Admin, directory: Path) -> None:
     """Keep the pre-change DDL outside the checkout. No user rows or Auth secrets."""
     if directory.resolve().is_relative_to(ROOT):
         raise Stop("请使用仓库之外的私人备份目录。")
-    # 0006 replaces this policy and function. 0007–0009 are additive and the
-    # plan has already excluded unexpected definitions of those new objects.
+    # Preserve the functions and device policies replaced by these migrations.
     sql = """
         select pg_get_functiondef('public.coordinator_sweep_expired(integer)'::regprocedure) as sweep,
+               pg_get_functiondef(to_regprocedure('public.onagents_github_session()')) as predicate,
+               (select row_to_json(d) from pg_catalog.pg_policies d
+                where d.schemaname = 'public' and d.tablename = 'devices'
+                  and d.policyname = 'devices_delete_own') as delete_policy,
                p.qual, p.with_check, p.cmd, p.roles, p.permissive
         from pg_catalog.pg_policies p
         where p.schemaname = 'public' and p.tablename = 'devices'
@@ -197,7 +216,8 @@ def rollout(admin: Admin, key: str, apply: bool, snapshot_dir: Path | None = Non
         raise Stop("未确认当前线上协调器处于活动状态。")
     deploy = health(key) != build or fn.get("verify_jwt") is not False
     patch = changes(admin.call("/config/auth"))
-    providers = request_json(f"{PUBLIC}/auth/v1/settings", key)["external"]
+    settings = request_json(f"{PUBLIC}/auth/v1/settings", key)
+    providers = settings["external"]
     if providers.get("github") is not True or any(
             v is True and k not in ("github", "email") for k, v in providers.items()):
         raise Stop("未确认 GitHub 为唯一外部 OAuth 提供商。")
@@ -206,13 +226,13 @@ def rollout(admin: Admin, key: str, apply: bool, snapshot_dir: Path | None = Non
     print("待调整登录字段", ", ".join(patch) or "无")
     if not apply:
         print("只读核对结束，未修改线上项目。")
-        return not (pending or deploy or patch or providers.get("email") is not False)
+        return not (pending or deploy or patch or not auth_ready(settings))
 
     if pending and snapshot_dir is not None:
         snapshot_schema(admin, snapshot_dir)
     elif pending and not (completed or pitr):
         raise Stop("没有可见的托管备份，请用 --snapshot-dir 保存本次变更的结构快照。")
-    # Test GitHub provider routing before restricting any existing sign-in method.
+    # Test GitHub provider routing before enabling additional sign-in methods.
     if "uri_allow_list" in patch:
         if changes(admin.call("/config/auth")) != patch:
             raise Stop("登录配置已变动，未更新白名单。请重新检查。")
@@ -243,21 +263,19 @@ def rollout(admin: Admin, key: str, apply: bool, snapshot_dir: Path | None = Non
     if not propagated(function_ready):
         raise Stop("函数版本尚未确认，请先只读复核部署传播情况。")
     print(f"协调器 {build[:12]} 版本和健康检查通过。")
-    patch = changes(admin.call("/config/auth"))
-    if "uri_allow_list" in patch:
-        raise Stop("回调白名单已变化，未关闭邮箱。")
+    if changes(admin.call("/config/auth")) != {k: v for k, v in patch.items() if k != "uri_allow_list"}:
+        raise Stop("登录配置已变化，暂不调整邮箱登录。")
+    patch.pop("uri_allow_list", None)
     if patch:
         admin.call("/config/auth", patch, method="PATCH")
 
     def login_ready():
-        providers = request_json(f"{PUBLIC}/auth/v1/settings", key)["external"]
-        return (providers.get("email") is False
-                and {k for k, v in providers.items() if v is True} == {"github"}
+        return (auth_ready(request_json(f"{PUBLIC}/auth/v1/settings", key))
                 and not changes(admin.call("/config/auth")))
 
     if not propagated(login_ready):
         raise Stop("公开登录配置或管理配置尚未通过复核。")
-    print("GitHub 单一登录与两个回调地址通过配置核对。仍需用户实机授权。")
+    print("GitHub 登录、邮箱注册验证与两个回调地址通过配置核对。仍需实际收信和登录测试。")
     return True
 
 

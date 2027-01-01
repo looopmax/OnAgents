@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only check for GitHub sign-in and the OnAgents coordinator."""
+"""Read-only check for GitHub and verified email sign-in and the OnAgents coordinator."""
 from __future__ import annotations
 
 import argparse
@@ -58,25 +58,26 @@ def request_json(url: str, key: str) -> dict:
     return body
 
 
+def auth_ready(settings: dict) -> bool:
+    providers = settings.get("external")
+    return (isinstance(providers, dict)
+            and {k for k, v in providers.items() if v is True} == {"github", "email"}
+            and settings.get("disable_signup") is False
+            and settings.get("mailer_autoconfirm") is False)
+
+
 def check_project(base: str, key: str) -> int:
     settings = request_json(f"{base}/auth/v1/settings", key)
-    providers = settings.get("external")
-    if not isinstance(providers, dict):
-        print("无法确认 Supabase Auth 配置。", file=sys.stderr)
+    if not auth_ready(settings):
+        print("请仅启用 GitHub 和邮箱登录，允许注册并要求验证邮箱。", file=sys.stderr)
         return 1
-    if providers.get("github") is not True:
-        print("GitHub 登录未开启。", file=sys.stderr)
-        return 1
-    print("GitHub 登录已开启。")
-    other = [name for name, enabled in providers.items() if name != "github" and enabled is True]
-    if other:
-        print("项目仍有其他登录方式开启：" + ", ".join(sorted(other)), file=sys.stderr)
+    print("GitHub 与邮箱登录已开启，注册需要验证邮箱。")
     health = request_json(f"{base}/functions/v1/coordinator/health", key)
     if health.get("ok") is not True or health.get("service") != "onagents-coordinator":
         print("未收到 OnAgents 协调器的正常健康响应。", file=sys.stderr)
         return 1
     print("OnAgents 协调器可用。本次检查未登录或写入会话。")
-    return 1 if other else 0
+    return 0
 
 
 def main(argv=None) -> int:

@@ -24,6 +24,9 @@ with wanted(name) as (
     to_regprocedure('public.coordinator_commit(jsonb)'),
     to_regprocedure('public.coordinator_sweep_expired(integer)'),
     to_regprocedure('public.onagents_github_session()'),
+    to_regprocedure('public.onagents_backup_session_active()'),
+    to_regprocedure('public.remove_account_device(uuid,text,uuid)'),
+    to_regprocedure('public.onagents_email_confirmed()'),
     to_regprocedure('public.onagents_task_copies(uuid,jsonb)'),
     to_regprocedure('onagents_task_private.guard_copy()')
   )
@@ -56,6 +59,19 @@ select
   (select body_hash from funcs where proname = 'onagents_github_session') as github_hash,
   exists (select from funcs where proname = 'onagents_github_session'
     and client and not anon and not prosecdef and provolatile = 's' and 'search_path=""' = any(proconfig)) as github_grants,
+  (select body_hash from funcs where proname = 'onagents_backup_session_active'
+    and client and not anon and not service and prosecdef and 'search_path=""' = any(proconfig)) as backup_hash,
+  (to_regnamespace('onagents_backup_private') is null
+    and not exists (select from funcs where proname = 'onagents_backup_session_active')) as backup_absent,
+  (select body_hash from funcs where proname = 'remove_account_device'
+    and client and not anon and not service and prosecdef and 'search_path=""' = any(proconfig)
+    and exists (select from devices where column_name = 'client_info' and data_type = 'jsonb')) as remove_hash,
+  (not exists (select from funcs where proname = 'remove_account_device')
+    and not exists (select from devices where column_name = 'client_info')) as remove_absent,
+  (select body_hash from funcs where proname = 'onagents_email_confirmed'
+    and client and not anon and not service and prosecdef and provolatile = 's'
+    and 'search_path=""' = any(proconfig)) as email_hash,
+  (not exists (select from funcs where proname = 'onagents_email_confirmed')) as email_absent,
   (select count(*) from devices where column_name in ('activity','activity_at')) as activity_count,
   (select count(*) = 2 from devices where is_nullable = 'NO' and (
     (column_name = 'activity' and data_type = 'text' and column_default = '''unknown''::text')

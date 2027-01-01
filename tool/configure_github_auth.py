@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect or apply only the OnAgents cloud project's GitHub sign-in settings."""
+"""Inspect or apply only the OnAgents cloud project's GitHub and verified email sign-in settings."""
 from __future__ import annotations
 
 import argparse
@@ -82,7 +82,9 @@ def auth_config(token: str, patch: dict | None = None) -> dict:
 def changes(config: dict) -> dict:
     if not isinstance(config, dict) or config.get("external_github_enabled") is not True:
         raise ValueError("尚未确认 GitHub 已启用，保留现有登录方式。")
-    if type(config.get("external_email_enabled")) is not bool or "uri_allow_list" not in config:
+    if (any(type(config.get(name)) is not bool for name in
+            ("external_email_enabled", "mailer_autoconfirm", "disable_signup"))
+            or "uri_allow_list" not in config):
         raise ValueError("无法确认现有邮箱及返回地址设置，未改动配置。")
     original = config["uri_allow_list"]
     if original is not None and not isinstance(original, str):
@@ -92,15 +94,18 @@ def changes(config: dict) -> dict:
     patch = {}
     if missing:
         patch["uri_allow_list"] = ",".join(urls + missing)
-    if config["external_email_enabled"]:
-        patch["external_email_enabled"] = False
+    # Change email delivery and confirmation together, never allow unverified registrations.
+    for name, desired in (("external_email_enabled", True), ("mailer_autoconfirm", False),
+                          ("disable_signup", False)):
+        if config[name] != desired:
+            patch[name] = desired
     return patch
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--apply", action="store_true", help="添加客户端返回地址并关闭邮箱登录")
+    modes.add_argument("--apply", action="store_true", help="添加客户端返回地址并启用需要验证的邮箱注册登录")
     modes.add_argument("--verify-returns", action="store_true", help="向公开 Auth 接口模拟拒绝授权以核对实际返回地址")
     args = parser.parse_args(argv)
     if args.verify_returns:
@@ -134,7 +139,7 @@ def main(argv=None) -> int:
     except (OSError, HTTPException, ValueError):
         print("未能确认 GitHub 已开启及返回地址配置，请检查项目权限和网络。", file=sys.stderr)
         return 1
-    print(f"{PROJECT} 已确认 GitHub 开启、邮箱关闭、桌面和移动端返回地址已登记。")
+    print(f"{PROJECT} 已确认 GitHub 开启、邮箱注册启用并要求验证、桌面和移动端返回地址已登记。")
     return 0
 
 

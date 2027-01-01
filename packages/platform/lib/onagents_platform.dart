@@ -1,5 +1,5 @@
 export 'src/auth/github_auth.dart'
-    show GitHubAuth, GitHubLogin, DeviceDirectory, DeviceFacts;
+    show GitHubAuth, EmailAuth, GitHubLogin, DeviceDirectory, DeviceFacts;
 export 'src/auth/supabase.dart' show AuthProblem, AuthProject, GitHubAccount;
 export 'src/auth/coordinator_probe.dart';
 export 'src/foreground.dart';

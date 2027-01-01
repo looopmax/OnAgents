@@ -28,6 +28,7 @@ fn is_zero(v: &i64) -> bool {
 #[serde(rename_all = "lowercase")]
 pub enum LoginProvider {
     Github,
+    Email,
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
@@ -189,19 +190,37 @@ struct TokenResponse {
 #[derive(Deserialize)]
 struct TokenUser {
     id: String,
+    email: Option<String>,
+    email_confirmed_at: Option<String>,
     #[serde(default)]
     app_metadata: serde_json::Value,
     #[serde(default)]
     identities: Vec<serde_json::Value>,
 }
 
+const IDENTITY_CHANGED: &str = "账号已变更，请重新登录。";
+
 impl TokenUser {
-    fn has_github(&self) -> bool {
-        self.app_metadata["provider"] == "github"
+    fn matches_provider(&self, provider: &LoginProvider) -> bool {
+        let expected = match provider {
+            LoginProvider::Github => "github",
+            LoginProvider::Email => {
+                if self.email.as_ref().is_none_or(|s| s.trim().is_empty())
+                    || self
+                        .email_confirmed_at
+                        .as_ref()
+                        .is_none_or(|s| s.trim().is_empty())
+                {
+                    return false;
+                }
+                "email"
+            }
+        };
+        self.app_metadata["provider"] == expected
             || self
                 .identities
                 .iter()
-                .any(|identity| identity["provider"] == "github")
+                .any(|identity| identity["provider"] == expected)
     }
 }
 
@@ -298,8 +317,8 @@ impl SupabaseClient {
             .parse_token_response(resp)
             .await
             .map_err(|e| format!("{e} (HTTP {status})"))?;
-        if token.user.id != session.user_id || !token.user.has_github() {
-            return Err("GitHub 账号已变更，请重新登录。".into());
+        if token.user.id != session.user_id || !token.user.matches_provider(&session.provider) {
+            return Err(IDENTITY_CHANGED.into());
         }
         // Match Dart RandomAccessFile.lock. Never hold a lock during HTTP.
         // A late response cannot republish a deleted or replaced session.
@@ -319,6 +338,7 @@ impl SupabaseClient {
         };
         let current = SessionFile::load(path)?;
         if current.refresh_token != session.refresh_token
+            || current.provider != session.provider
             || current.user_id != session.user_id
             || current.supabase_url != session.supabase_url
             || current.anon_key != session.anon_key
@@ -344,13 +364,14 @@ impl SupabaseClient {
         match self.refresh(session, path).await {
             Ok(()) => Ok(()),
             Err(err) => {
-                if err.contains("GitHub") {
+                if err == IDENTITY_CHANGED {
                     return Err(err);
                 }
                 // An external writer may have rotated the session file; adopt the
                 // newer on-disk refresh token once for the same user if different.
                 if let Ok(disk) = SessionFile::load(path) {
                     if disk.refresh_token != session.refresh_token
+                        && disk.provider == session.provider
                         && disk.user_id == session.user_id
                         && disk.supabase_url == session.supabase_url
                         && disk.anon_key == session.anon_key
@@ -1232,12 +1253,54 @@ mod tests {
     }
 
     #[test]
-    fn rejects_legacy_or_non_github_sessions() {
+    fn rejects_legacy_or_unknown_providers() {
         let mut value = serde_json::to_value(sample_session("https://sb.example.com")).unwrap();
         value.as_object_mut().unwrap().remove("provider");
         assert!(serde_json::from_value::<SessionFile>(value.clone()).is_err());
-        value["provider"] = "email".into();
+        value["provider"] = "unknown".into();
         assert!(serde_json::from_value::<SessionFile>(value).is_err());
+    }
+
+    #[tokio::test]
+    async fn email_refresh_requires_same_verified_identity_and_persists_provider() {
+        let user = serde_json::json!({
+            "id": "user-1", "app_metadata": {"provider": "email"},
+            "email": "user@example.com", "email_confirmed_at": "2026-01-01T00:00:00Z"
+        });
+        for (field, value, accepted) in [
+            ("id", serde_json::json!("user-1"), true),
+            ("id", serde_json::json!("other"), false),
+            ("email", serde_json::Value::Null, false),
+            ("email_confirmed_at", serde_json::Value::Null, false),
+            (
+                "app_metadata",
+                serde_json::json!({"provider": "github"}),
+                false,
+            ),
+        ] {
+            let mut response: serde_json::Value =
+                serde_json::from_str(&token_json("at", "rt", "user-1")).unwrap();
+            response["user"] = user.clone();
+            response["user"][field] = value;
+            let server = start_mock(move |_| (200, response.to_string()));
+            let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.json");
+            let mut session = sample_session(&server.url);
+            session.provider = LoginProvider::Email;
+            session.save(&path).unwrap();
+            let original = session.clone();
+            let result = client.refresh(&mut session, &path).await;
+            if accepted {
+                result.unwrap();
+                assert_eq!(session.refresh_token, "rt");
+                assert_eq!(serde_json::to_value(&session).unwrap()["provider"], "email");
+            } else {
+                assert_eq!(result.unwrap_err(), IDENTITY_CHANGED);
+                assert_eq!(session, original);
+            }
+            assert_eq!(SessionFile::load(&path).unwrap(), session);
+        }
     }
 
     #[tokio::test]

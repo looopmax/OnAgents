@@ -44,6 +44,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261229000900_task_copy_control.sql"),
     os.path.join(MIGRATION_DIR, "20261231001100_archive_recovery.sql"),
     os.path.join(MIGRATION_DIR, "20261231001200_remove_account_device.sql"),
+    os.path.join(MIGRATION_DIR, "20270101000100_email_sessions.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -139,7 +140,7 @@ class Cluster(object):
             "CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;\n"
             "CREATE ROLE service_role NOLOGIN NOSUPERUSER BYPASSRLS;\n"
             "CREATE SCHEMA auth;\n"
-            "CREATE TABLE auth.users (id uuid primary key);\n"
+            "CREATE TABLE auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);\n"
             "GRANT USAGE ON SCHEMA auth TO authenticated, anon;\n"
             "GRANT SELECT ON auth.users TO authenticated;\n"
             "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS "
@@ -321,6 +322,15 @@ def main():
             claims={"amr": [{"method": "oauth"}, {"method": "totp"}],
                     "app_metadata": {"provider": "email", "providers": ["email", "github"]}})
         check(lines(linked) == ["1"], "1e: GitHub OAuth with linked email and MFA still works")
+
+        email = {"email": "a@example.test", "amr": [{"method": "password"}],
+                 "app_metadata": {"provider": "email"}}
+        def visible(claims):
+            return lines(c.as_role("authenticated", USER_A, "SELECT count(*) FROM public.devices;", claims=claims))
+        check(visible(email) == ["0"], "unconfirmed email denied")
+        c.psql("UPDATE auth.users SET email='a@example.test', email_confirmed_at=now() WHERE id='{}'".format(USER_A))
+        check(visible(email) == ["1"], "confirmed email sees own devices")
+        check(visible(dict(email, email="other@example.test")) == ["0"], "stale email denied")
 
         # 2. explicit other user_id rejected
         p = c.as_role("authenticated", USER_A, (

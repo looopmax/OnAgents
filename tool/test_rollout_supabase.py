@@ -20,7 +20,8 @@ class Sandbox:
         self.pg = pg
         self.writes = []
         self.history = [{"version": "20261129145001", "name": "global_coordinator_schema"}]
-        self.config = {"external_github_enabled": True, "external_email_enabled": True,
+        self.config = {"external_github_enabled": True, "external_email_enabled": False,
+                       "disable_signup": False, "mailer_autoconfirm": True,
                        "uri_allow_list": "https://example.invalid/old",
                        "external_github_secret": "private-test-value"}
         self.fn = {"slug": "coordinator", "status": "ACTIVE", "version": 3, "verify_jwt": False}
@@ -35,7 +36,9 @@ class Sandbox:
         if url == release.PUBLIC + "/functions/v1/coordinator/health":
             return {"service": "onagents-coordinator", "ok": True, "build": self.build}
         assert url == release.PUBLIC + "/auth/v1/settings"
-        return {"external": {"github": True, "email": self.config["external_email_enabled"]}}
+        return {"external": {"github": True, "email": self.config["external_email_enabled"]},
+                "disable_signup": self.config["disable_signup"],
+                "mailer_autoconfirm": self.config["mailer_autoconfirm"]}
 
     def catalog(self):
         sql = release.PROBE.strip().rstrip(";")
@@ -63,7 +66,7 @@ class Sandbox:
             self.history.append({"version": str(20261230110000 + len(self.history)), "name": data["name"]})
         elif path == "/config/auth":
             assert method == "PATCH"
-            assert set(data) in ({"uri_allow_list"}, {"external_email_enabled"})
+            assert set(data) in ({"uri_allow_list"}, {"external_email_enabled", "mailer_autoconfirm"})
             self.config.update(data)
         elif path == "/functions/deploy?slug=coordinator":
             content_type, body = data
@@ -89,7 +92,8 @@ class Rollout(unittest.TestCase):
         cls.pg.bootstrap()
 
     def setUp(self):
-        self.pg.psql("drop schema if exists onagents_task_private cascade; "
+        self.pg.psql("drop schema if exists onagents_backup_private cascade; "
+                     "drop schema if exists onagents_task_private cascade; "
                      "drop schema public cascade; create schema public; grant usage on schema public to public;")
         for migration in MIGRATIONS[:5]:
             self.pg.psql(Path(migration).read_text())
@@ -105,11 +109,12 @@ class Rollout(unittest.TestCase):
         self.assertFalse(self.run_plan(apply=False))
         self.assertFalse(self.admin.writes)
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes, ["/config/auth"] + ["/database/migrations"] * 4 +
+        self.assertEqual(self.admin.writes, ["/config/auth"] + ["/database/migrations"] * len(release.MIGRATIONS) +
                          ["/functions/deploy?slug=coordinator", "/config/auth"])
         self.assertEqual(self.admin.config["uri_allow_list"].split(","),
                          ["https://example.invalid/old", *release.RETURNS])
-        self.assertFalse(self.admin.config["external_email_enabled"])
+        self.assertTrue(self.admin.config["external_email_enabled"])
+        self.assertFalse(self.admin.config["mailer_autoconfirm"])
         self.admin.writes.clear()
         self.assertTrue(self.run_plan())
         self.assertTrue(self.run_plan(apply=False))
@@ -126,9 +131,9 @@ class Rollout(unittest.TestCase):
             if response.get("build"):
                 observed.add(url)
                 response["build"] = "previous-build"
-            if response.get("external", {}).get("email") is False:
+            if response.get("external", {}).get("email") is True:
                 observed.add(url)
-                response["external"]["email"] = True
+                response["external"]["email"] = False
             return response
 
         with patch.object(release, "request_json", delayed), patch.object(release, "sleep") as delay:
@@ -147,7 +152,7 @@ class Rollout(unittest.TestCase):
         with patch.object(release, "request_json", stale), patch.object(release, "sleep"), \
                 self.assertRaisesRegex(release.Stop, "函数版本"):
             self.run_plan()
-        self.assertTrue(self.admin.config["external_email_enabled"])
+        self.assertFalse(self.admin.config["external_email_enabled"])
         self.assertEqual(self.admin.writes.count("/functions/deploy?slug=coordinator"), 1)
         self.admin.writes.clear()
         self.assertTrue(self.run_plan())
@@ -173,18 +178,41 @@ class Rollout(unittest.TestCase):
         self.pg.psql(Path(MIGRATIONS[5]).read_text())
         self.assertEqual(self.admin.pending(), release.MIGRATIONS[1:])
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes.count("/database/migrations"), 3)
+        self.assertEqual(self.admin.writes.count("/database/migrations"), len(release.MIGRATIONS) - 1)
 
-    def test_only_copy_migration_pending_and_malformed_guard_fails_closed(self):
+    def test_copy_and_later_migrations_pending_and_malformed_guard_fails_closed(self):
         for migration in MIGRATIONS[5:8]:
             self.pg.psql(Path(migration).read_text())
-        self.assertEqual(self.admin.pending(), release.MIGRATIONS[-1:])
+        self.assertEqual(self.admin.pending(), release.MIGRATIONS[3:])
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes.count("/database/migrations"), 1)
+        self.assertEqual(self.admin.writes.count("/database/migrations"), len(release.MIGRATIONS) - 3)
         self.admin.writes.clear()
         self.pg.psql("alter table public.agent_sessions disable trigger onagents_guard_task_copy;")
         with self.assertRaises(release.Stop):
             self.run_plan()
+        self.assertFalse(self.admin.writes)
+
+    def test_email_only_upgrade_and_unexpected_helper_grants_fail_closed(self):
+        for migration in release.MIGRATIONS[:-1]:
+            self.pg.psql(migration.read_text())
+        self.assertEqual(self.admin.pending(), [release.EMAIL])
+        self.assertTrue(self.run_plan())
+        self.assertEqual(self.admin.writes.count("/database/migrations"), 1)
+        self.admin.writes.clear()
+        self.pg.psql("grant execute on function public.onagents_email_confirmed() to anon;")
+        with self.assertRaises(release.Stop):
+            self.run_plan()
+        self.assertFalse(self.admin.writes)
+
+    def test_public_autoconfirm_cannot_pass_verification(self):
+        self.assertTrue(self.run_plan())
+        self.admin.writes.clear()
+        def stale(url, key):
+            return self.admin.public(url, key) | {"mailer_autoconfirm": True}
+        with patch.object(release, "request_json", stale), patch.object(release, "sleep"):
+            self.assertFalse(self.run_plan(apply=False))
+            with self.assertRaisesRegex(release.Stop, "登录配置"):
+                self.run_plan()
         self.assertFalse(self.admin.writes)
 
     def test_unexpected_copy_permissions_stop_before_writes(self):
@@ -239,7 +267,7 @@ class Rollout(unittest.TestCase):
         with self.assertRaises(release.Stop):
             self.run_plan()
         self.assertEqual(self.admin.writes, ["/config/auth"])
-        self.assertTrue(self.admin.config["external_email_enabled"])
+        self.assertFalse(self.admin.config["external_email_enabled"])
 
     def test_response_data_cannot_reach_output(self):
         admin = release.Admin("never-show-token")

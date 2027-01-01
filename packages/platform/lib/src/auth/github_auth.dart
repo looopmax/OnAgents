@@ -36,12 +36,21 @@ abstract interface class GitHubAuth {
   void dispose();
 }
 
+abstract interface class EmailAuth {
+  /// Returns false if registration succeeded but requires email confirmation.
+  Future<bool> signInEmail(
+    String email,
+    String password, {
+    required bool register,
+  });
+}
+
 // Cancellation can interrupt browser/network waits. Once a write has started
 // its owner must finish or roll it back before another attempt can start.
 class _SignInAttempt {
   final cancelled = Completer<void>();
   final finished = Completer<void>();
-  Future<AuthSession>? exchange;
+  Future<AuthSession?>? exchange;
 
   Future<T> waitFor<T>(Future<T> operation) => Future.any<T>([
     operation,
@@ -51,7 +60,7 @@ class _SignInAttempt {
 
 /// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
 /// even while the UI is closed. Only the mobile client rotates its own tokens.
-class GitHubLogin implements GitHubAuth {
+class GitHubLogin implements GitHubAuth, EmailAuth {
   late final DeviceDirectory devices = _Devices(this);
   GitHubLogin({
     required this.platform,
@@ -141,7 +150,10 @@ class GitHubLogin implements GitHubAuth {
     try {
       final recovery = await platform.recover();
       final stored = await platform.read();
-      if (recovery == null && stored?['provider'] != 'github') return false;
+      if (recovery == null &&
+          !LoginProvider.values.any((p) => p.name == stored?['provider'])) {
+        return false;
+      }
       final api = _api = SupabaseAuth(await loadProject(), _client);
       _check(epoch);
       if (recovery != null) {
@@ -183,6 +195,23 @@ class GitHubLogin implements GitHubAuth {
 
   @override
   Future<void> signIn() async {
+    await _signIn(_authorize);
+  }
+
+  @override
+  Future<bool> signInEmail(
+    String email,
+    String password, {
+    required bool register,
+  }) => _signIn((api, epoch, attempt) {
+    final exchange = api.email(email, password, register: register);
+    attempt.exchange = exchange;
+    return attempt.waitFor(exchange);
+  });
+
+  Future<bool> _signIn(
+    Future<AuthSession?> Function(SupabaseAuth, int, _SignInAttempt) authorize,
+  ) async {
     if (_busy || _session != null) throw AuthProblem.cancelled;
     _busy = true;
     final epoch = ++_epoch;
@@ -191,7 +220,9 @@ class GitHubLogin implements GitHubAuth {
       final api = _api = SupabaseAuth(await loadProject(), _client);
       _check(epoch);
       try {
-        final session = await _authorize(api, epoch, attempt);
+        final session = await authorize(api, epoch, attempt);
+        _check(epoch);
+        if (session == null) return false;
         await _store(session, epoch, attempt);
       } catch (error) {
         // The server can issue a session even after cancellation. Keep the
@@ -217,6 +248,7 @@ class GitHubLogin implements GitHubAuth {
           // The user can still return to the signed-in window manually.
         }
       }
+      return true;
     } on TimeoutException {
       throw AuthProblem.timeout;
     } on AuthProblem {
@@ -284,7 +316,9 @@ class GitHubLogin implements GitHubAuth {
         final current = await platform.read();
         if (current == null) throw AuthProblem.expired;
         final next = AuthSession.fromDisk(current, api.project);
-        if (next.id != session.id) throw AuthProblem.denied;
+        if (next.id != session.id || next.provider != session.provider) {
+          throw AuthProblem.denied;
+        }
         session = next;
       }
       if (session.expires <= unixTime) throw AuthProblem.expired;
@@ -309,7 +343,10 @@ class GitHubLogin implements GitHubAuth {
       _check(epoch);
       if (stored == null) throw AuthProblem.expired;
       final session = AuthSession.fromDisk(stored, _api!.project);
-      if (session.id != _session!.id) throw AuthProblem.denied;
+      if (session.id != _session!.id ||
+          session.provider != _session!.provider) {
+        throw AuthProblem.denied;
+      }
       await _validate(session, epoch);
     } catch (error) {
       if (_epoch != epoch) return;
@@ -353,9 +390,10 @@ class GitHubLogin implements GitHubAuth {
     }
   }
 
-  Future<void> _revoke(SupabaseAuth api, FutureOr<AuthSession> issued) async {
+  Future<void> _revoke(SupabaseAuth api, FutureOr<AuthSession?> issued) async {
     try {
-      await api.logout(await issued);
+      final session = await issued;
+      if (session != null) await api.logout(session);
     } on AuthProblem {
       // No usable grant, or the network is down. Local cleanup still applies.
     }

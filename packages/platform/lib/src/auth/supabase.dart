@@ -12,6 +12,10 @@ enum AuthProblem implements Exception {
   unavailable,
   browser,
   denied,
+  invalidCredentials,
+  emailUnconfirmed,
+  registrationFailed,
+  rateLimited,
   cancelled,
   timeout,
   network,
@@ -102,28 +106,34 @@ String _field(Object? value) {
   return value;
 }
 
-/// Only trust Supabase-managed identity data. The editable user profile
-/// cannot prove that an account has a linked GitHub identity.
-String githubUser(Object? user) {
-  if (user is! Json) throw AuthProblem.invalid;
-  final metadata = user['app_metadata'];
-  final identities = user['identities'];
-  if (!(metadata is Json && metadata['provider'] == 'github') &&
-      !(identities is List &&
-          identities.any(
-            (item) => item is Json && item['provider'] == 'github',
-          ))) {
-    throw AuthProblem.denied;
-  }
-  return _field(user['id']);
-}
+enum LoginProvider { github, email }
 
 class GitHubAccount {
-  const GitHubAccount(this.id, this.name, this.login);
+  const GitHubAccount(this.id, this.name, this.login, {this.isEmail = false});
   final String id, name, login;
+  final bool isEmail;
 
-  factory GitHubAccount.fromUser(Json user) {
-    final id = githubUser(user);
+  factory GitHubAccount.fromUser(Object? user, LoginProvider provider) {
+    if (user is! Json) throw AuthProblem.invalid;
+    // Never infer the provider from editable user_metadata or a linked
+    // account's email address. Validate the original grant on every refresh.
+    final metadata = user['app_metadata'];
+    final identities = user['identities'];
+    if (!(metadata is Json && metadata['provider'] == provider.name) &&
+        !(identities is List &&
+            identities.any(
+              (item) => item is Json && item['provider'] == provider.name,
+            ))) {
+      throw AuthProblem.denied;
+    }
+    final id = _field(user['id']);
+    if (provider == LoginProvider.email) {
+      final confirmed = user['email_confirmed_at'];
+      if (confirmed is! String || DateTime.tryParse(confirmed) == null) {
+        throw AuthProblem.emailUnconfirmed;
+      }
+      return GitHubAccount(id, _field(user['email']), '', isEmail: true);
+    }
     final data = user['user_metadata'];
     String text(String key) {
       final value = data is Json ? data[key] : null;
@@ -141,30 +151,45 @@ class GitHubAccount {
 }
 
 class AuthSession {
-  AuthSession(this.id, this.access, this.refresh, this.expires);
+  AuthSession(
+    this.id,
+    this.access,
+    this.refresh,
+    this.expires, {
+    this.provider = LoginProvider.github,
+  });
+  final LoginProvider provider;
   GitHubAccount? profile;
   final String id;
   final String access;
   final String refresh;
   final int expires;
 
-  factory AuthSession.fromToken(Json json) {
+  factory AuthSession.fromToken(
+    Json json, {
+    LoginProvider provider = LoginProvider.github,
+  }) {
     final now = unixTime;
     final expires = json['expires_at'];
     final ttl = json['expires_in'];
     final end = expires is int ? expires : now + (ttl is int ? ttl : 0);
     if (end <= now || end > now + 604800) throw AuthProblem.invalid;
+    final profile = GitHubAccount.fromUser(json['user'], provider);
     return AuthSession(
-      githubUser(json['user']),
+      profile.id,
       _field(json['access_token']),
       _field(json['refresh_token']),
       end,
-    )..profile = GitHubAccount.fromUser(json['user'] as Json);
+      provider: provider,
+    )..profile = profile;
   }
 
   factory AuthSession.fromDisk(Json json, AuthProject project) {
-    if (json['provider'] != 'github' ||
-        json['supabase_url'] != project.origin.origin ||
+    final provider = LoginProvider.values.firstWhere(
+      (p) => p.name == json['provider'],
+      orElse: () => throw AuthProblem.invalid,
+    );
+    if (json['supabase_url'] != project.origin.origin ||
         json['anon_key'] != project.key ||
         json['expires_at'] is! int) {
       throw AuthProblem.invalid;
@@ -174,12 +199,13 @@ class AuthSession {
       _field(json['access_token']),
       _field(json['refresh_token']),
       json['expires_at'] as int,
+      provider: provider,
     );
   }
 
   // Deliberately exclude GitHub provider tokens and all profile information.
   Json forDisk(AuthProject project) => {
-    'provider': 'github',
+    'provider': provider.name,
     'supabase_url': project.origin.origin,
     'anon_key': project.key,
     'user_id': id,
@@ -235,12 +261,34 @@ class SupabaseAuth {
     );
   }
 
+  Future<AuthSession?> email(
+    String email,
+    String password, {
+    required bool register,
+  }) async {
+    final result = await _request(
+      register
+          ? project.endpoint('signup')
+          : project.endpoint('token', {'grant_type': 'password'}),
+      payload: {'email': _field(email.trim()), 'password': password},
+    );
+    // Confirmation-required signups return a user without an issued grant.
+    if (register &&
+        result['access_token'] == null &&
+        result['refresh_token'] == null) {
+      _field(result['id']);
+      return null;
+    }
+    return AuthSession.fromToken(result, provider: LoginProvider.email);
+  }
+
   Future<AuthSession> refresh(AuthSession session) async {
     final next = AuthSession.fromToken(
       await _request(
         project.endpoint('token', {'grant_type': 'refresh_token'}),
         payload: {'refresh_token': session.refresh},
       ),
+      provider: session.provider,
     );
     if (next.id != session.id) throw AuthProblem.denied;
     return next;
@@ -251,8 +299,9 @@ class SupabaseAuth {
       project.endpoint('user'),
       access: session.access,
     );
-    if (githubUser(user) != session.id) throw AuthProblem.denied;
-    session.profile = GitHubAccount.fromUser(user);
+    final profile = GitHubAccount.fromUser(user, session.provider);
+    if (profile.id != session.id) throw AuthProblem.denied;
+    session.profile = profile;
   }
 
   Future<void> logout(AuthSession session) async {
@@ -278,6 +327,18 @@ class SupabaseAuth {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
+      if (payload?.containsKey('password') == true &&
+          result.statusCode >= 400 &&
+          result.statusCode < 500) {
+        if (result.statusCode == 429) throw AuthProblem.rateLimited;
+        final error = jsonDecode(utf8.decode(result.bodyBytes));
+        if (error is Json && error['error_code'] == 'email_not_confirmed') {
+          throw AuthProblem.emailUnconfirmed;
+        }
+        throw uri.queryParameters['grant_type'] == 'password'
+            ? AuthProblem.invalidCredentials
+            : AuthProblem.registrationFailed;
+      }
       if (result.statusCode == 401 ||
           result.statusCode == 403 ||
           (result.statusCode == 400 &&

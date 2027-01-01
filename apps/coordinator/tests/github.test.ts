@@ -70,3 +70,14 @@ test('a retired login cannot enter any coordinator user route after valid GitHub
     assert.equal(r.status,403); assert.equal((await r.json()).code,'SESSION_RETIRED');
   }
 });
+
+test('password sessions require a verified matching email and active account', async () => {
+  const app_metadata = { provider: 'email', providers: ['email'] };
+  const email = 'alice@example.test';
+  const user = { id: alice, email, email_confirmed_at: '2026-12-01T00:00:00Z', app_metadata };
+  const token = userToken(alice, { email, app_metadata, amr: [{ method: 'password' }] });
+  assert.equal((await request(token, user)).status, 200);
+  assert.equal((await request(token, { ...user, email_confirmed_at: null })).status, 403);
+  assert.equal((await request(token, { ...user, email: 'other@example.test' })).status, 403);
+  assert.notEqual((await request(token, user, 'net.whoami', 200, false)).status, 200);
+});

@@ -29,7 +29,68 @@ class _LogoutFailure extends FakeAuth {
 
 void main() {
   for (final size in const [Size(320, 640), Size(1320, 860), Size(568, 320)]) {
-    testWidgets('only GitHub entry and a real local status at $size', (
+    testWidgets('email registration, verification and sign-in at $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final session = LocalSession(MemoryLink(fixture(null)));
+      await session.connect();
+      final calls = <(String, String, bool)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginPage(
+            session: session,
+            phase: LoginPhase.ready,
+            problem: null,
+            onLogin: () {},
+            onCancel: () {},
+            onRetry: () {},
+            onEmail: (email, password, {required register}) async {
+              calls.add((email, password, register));
+              if (register) return false;
+              if (calls.length == 2) throw Exception('sensitive detail');
+              return true;
+            },
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final button = find.text(label);
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('使用邮箱登录或注册');
+      await tap('没有账号，去注册');
+      await tap('注册账号');
+      expect(find.text('请输入有效的邮箱地址。'), findsOneWidget);
+      expect(calls, isEmpty);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.first, ' hello@example.com ');
+      await tester.enterText(fields.last, ' secret ');
+      expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
+      await tap('注册账号');
+      expect(calls.single, ('hello@example.com', ' secret ', true));
+      expect(find.textContaining('点击验证链接'), findsOneWidget);
+      expect(tester.widget<TextField>(fields.last).controller!.text, isEmpty);
+      await tester.enterText(fields.last, ' secret ');
+      await tap('登录账号');
+      expect(find.textContaining('sensitive detail'), findsNothing);
+      expect(find.textContaining('暂时无法连接登录服务'), findsOneWidget);
+      await tap('登录账号');
+      expect(calls.last, ('hello@example.com', ' secret ', false));
+      expect(fields, findsNothing);
+      expect(find.text('使用 GitHub 登录'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+    });
+  }
+  for (final size in const [Size(320, 640), Size(1320, 860), Size(568, 320)]) {
+    testWidgets('GitHub-only provider and a real local status at $size', (
       tester,
     ) async {
       tester.view.physicalSize = size;
