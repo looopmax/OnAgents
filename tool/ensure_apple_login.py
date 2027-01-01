@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from assign_testflight_group import AscClient
 
 BUNDLE = "dev.looopmax.onagents"
-CAPABILITY = "SIGN_IN_WITH_APPLE"
+CAPABILITY = "APPLE_ID_AUTH"
 
 
 def reason(response):
