@@ -110,11 +110,16 @@ def main() -> int:
             })
             status, builds = client.request("GET", "/v1/builds?" + q)
             if status == 200 and builds.get("data"):
-                build = builds["data"][0]
-                break
+                candidate = builds["data"][0]
+                state = candidate["attributes"]["processingState"]
+                if state in ("INVALID", "FAILED"):
+                    raise RuntimeError("Apple processing failed for build %s: %s" % (build_number, state))
+                if state == "VALID" or DRY_RUN:
+                    build = candidate
+                    break
             time.sleep(10)
         if build is None:
-            raise RuntimeError("Uploaded build number %s did not appear in App Store Connect" % build_number)
+            raise RuntimeError("Uploaded build number %s did not become VALID in App Store Connect" % build_number)
 
         build_id = build["id"]
         attrs = build["attributes"]
@@ -179,10 +184,15 @@ def main() -> int:
         if not assigned:
             raise RuntimeError("Timed out assigning build %s to beta group" % attrs.get("version"))
 
-        status, detail = client.request("GET", "/v1/builds/" + build_id + "/buildBetaDetail")
-        beta_attrs = detail.get("data", {}).get("attributes", {}) if status == 200 else {}
-        internal_state = beta_attrs.get("internalBuildState", "assigned")
-        print("internalBuildState: %s" % internal_state, flush=True)
+        while True:
+            status, detail = client.request("GET", "/v1/builds/" + build_id + "/buildBetaDetail")
+            internal_state = detail["data"]["attributes"]["internalBuildState"] if status == 200 else "HTTP %s" % status
+            print("internalBuildState: %s" % internal_state, flush=True)
+            if DRY_RUN or internal_state == "IN_BETA_TESTING":
+                break
+            if time.time() >= deadline or internal_state in ("EXPIRED", "PROCESSING_EXCEPTION"):
+                raise RuntimeError("Build %s not ready for internal testing: %s" % (build_number, internal_state))
+            time.sleep(15)
 
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path and not DRY_RUN:

@@ -99,17 +99,19 @@ jobs:
           UPLOAD: ${{ github.event_name == 'workflow_run' || inputs.upload }}
         run: |
           set -euo pipefail
-          umask 077
           work=$(mktemp -d "$RUNNER_TEMP/testflight.XXXXXXXX")
           trap 'rm -rf "$work"' EXIT
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$work/AuthKey.p8"
+          umask 077
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$work/AuthKey_${ASC_KEY_ID}.p8"
           unset ASC_PRIVATE_KEY
-          openssl pkey -in "$work/AuthKey.p8" -noout -passin pass:
-          auth=(-allowProvisioningUpdates -authenticationKeyPath "$work/AuthKey.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          umask 022
+          openssl pkey -in "$work/AuthKey_${ASC_KEY_ID}.p8" -noout -passin pass:
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$work/AuthKey_${ASC_KEY_ID}.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           archive="$work/Runner.xcarchive"
+          # Ephemeral runners must not request a new development certificate.
           xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
+            -destination 'generic/platform=iOS' -archivePath "$archive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           app="$archive/Products/Applications/Runner.app"
           python3 - "$app" <<'PY'
           import os, sys
@@ -135,18 +137,25 @@ jobs:
           python3 -c 'import plistlib,sys; info=plistlib.load(open(sys.argv[1],"rb")); sdk=str(info.get("DTSDKName","")); assert info.get("DTPlatformName")=="iphoneos" and sdk.startswith("iphoneos") and int(sdk.split(".")[0][8:])>=26, sdk; print("Archive SDK check passed:", sdk)' "$info"
           test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
           test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
-          destination=export
-          if [[ "$UPLOAD" == true ]]; then destination=upload; fi
           options="$work/ExportOptions.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
-          plutil -insert destination -string "$destination" "$options"
+          plutil -insert destination -string export "$options"
           plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
           plutil -insert signingStyle -string automatic "$options"
           plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
             -exportPath "$work/export" "${auth[@]}"
-          echo "OnAgents iOS build $BUILD_NUMBER · $destination succeeded" >> "$GITHUB_STEP_SUMMARY"
+          ipas=("$work/export/"*.ipa)
+          [[ ${#ipas[@]} == 1 && -f "${ipas[0]}" ]]
+          ipa=${ipas[0]}
+          python3 ../../tool/verify_testflight_ipa.py "$ipa" dev.looopmax.onagents "$BUILD_NUMBER"
+          echo "Verified iOS build $BUILD_NUMBER · SHA-256 $(shasum -a 256 "$ipa" | cut -d ' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$UPLOAD" == true ]]; then
+            API_PRIVATE_KEYS_DIR="$work" xcrun altool --upload-app -f "$ipa" -t ios \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+            echo "Uploaded build $BUILD_NUMBER to App Store Connect" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Assign build to internal TestFlight group
         if: ${{ github.event_name == 'workflow_run' || inputs.upload }}
         env:
