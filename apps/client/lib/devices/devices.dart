@@ -11,17 +11,30 @@ Future<void> showDevices(
   BuildContext context,
   LocalSession session, {
   WorkspaceController? workspace,
-}) => panel<void>(
-  context,
-  '我的设备',
-  _Devices(session, workspace: workspace),
-  width: 618,
-);
+  VoidCallback? openTopology,
+}) async {
+  final jump = await panel<bool>(
+    context,
+    '我的设备',
+    _Devices(
+      session,
+      workspace: workspace,
+      externalTopology: openTopology != null,
+    ),
+    width: 560,
+  );
+  if (jump == true && context.mounted) openTopology?.call();
+}
 
 /// Remember exactly which profile was displayed when editing. A refresh may
 /// update the session while the name is being typed.
 class _Devices extends StatefulWidget {
-  const _Devices(this.session, {this.workspace});
+  const _Devices(
+    this.session, {
+    this.workspace,
+    required this.externalTopology,
+  });
+  final bool externalTopology;
   final LocalSession session;
   final WorkspaceController? workspace;
   @override
@@ -54,11 +67,73 @@ class _DevicesState extends State<_Devices> {
     });
   }
 
+  Color get card => Theme.of(context).colorScheme.surface;
+
+  void _topology() {
+    if (widget.externalTopology) {
+      Navigator.pop(context, true);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeviceTopologyPage(state: widget.workspace!),
+      ),
+    );
+  }
+
+  String _capacity(int mib) {
+    if (!session.online || mib <= 0) return '—';
+    return mib < 1024 ? '$mib MiB' : '${(mib / 1024).toStringAsFixed(1)} GiB';
+  }
+
+  Widget _overview(WorkspaceController state) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) {
+      final devices = state.devices;
+      final online = devices.where((d) => d.accountOnline).length;
+      final summary = !state.directoryReady
+          ? state.directoryPaused
+                ? '设备目录正在重连'
+                : '正在同步设备目录'
+          : devices.isEmpty
+          ? '暂无其他设备'
+          : '其他设备在线 $online / ${devices.length} 台';
+      return Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(LucideIcons.monitorSmartphone, size: 19, color: subtle),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text('同账号设备', style: type(14, weight: FontWeight.w600)),
+                  Text(summary, style: type(13, color: subtle)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
   Widget _profile(Snapshot view) {
     final d = view.device;
     final live = session.online;
+    final resources = view.hasLocalModel() ? view.localModel : view.model;
     final busy =
         view.busyTask != 0 || view.hosts.collaboration.activeId.isNotEmpty;
+    final compact =
+        MediaQuery.sizeOf(context).width < 400 ||
+        MediaQuery.textScalerOf(context).scale(14) > 18;
     final model = session.installing
         ? '正在安装模型'
         : session.ready
@@ -71,20 +146,31 @@ class _DevicesState extends State<_Devices> {
         : '运行中';
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xfff1f7ef),
-        borderRadius: BorderRadius.circular(16),
+        color: tint,
+        borderRadius: BorderRadius.circular(20),
       ),
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              DeviceArt(
-                shapeFor(d.platform),
-                size: MediaQuery.sizeOf(context).width < 500 ? 58 : 94,
+              Container(
+                width: compact ? 40 : 56,
+                height: compact ? 40 : 56,
+                decoration: BoxDecoration(
+                  color: card,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  session.embedded
+                      ? LucideIcons.smartphone
+                      : LucideIcons.monitor,
+                  size: compact ? 20 : 28,
+                  color: forest,
+                ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,10 +178,16 @@ class _DevicesState extends State<_Devices> {
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
-                      runSpacing: 5,
+                      runSpacing: 4,
                       children: [
-                        Text(d.name, style: type(18, weight: FontWeight.w700)),
-                        Label('本机', bg: Colors.white),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            d.name,
+                            style: type(18, weight: FontWeight.w700),
+                          ),
+                        ),
+                        Label('本机', bg: card),
                       ],
                     ),
                     const SizedBox(height: 5),
@@ -129,10 +221,10 @@ class _DevicesState extends State<_Devices> {
               controller: name,
               enabled: !session.sending,
               maxLength: 32,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '设备名称',
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: card,
                 counterText: '',
               ),
               onChanged: (_) => setState(() => error = null),
@@ -164,12 +256,12 @@ class _DevicesState extends State<_Devices> {
               ],
             ),
           ],
-          const SizedBox(height: 15),
-          Divider(color: Color(0xffd6e4d9)),
-          const SizedBox(height: 13),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: line),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 16,
-            runSpacing: 7,
+            runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Row(
@@ -187,20 +279,23 @@ class _DevicesState extends State<_Devices> {
                   ),
                 ],
               ),
-              if (live && session.supportsInference)
-                Text(
-                  busy ? '任务 #${view.busyTask} · $model' : model,
-                  style: type(13, color: body),
-                ),
+              Text(
+                '可用内存 ${_capacity(resources.memoryMib)}',
+                style: type(13, color: body),
+              ),
+              Text(
+                '可用磁盘 ${_capacity(resources.diskMib)}',
+                style: type(13, color: body),
+              ),
             ],
           ),
-          const SizedBox(height: 7),
-          Text(
-            session.embedded
-                ? '工作台数据仅保存在此设备的应用目录。'
-                : '本机运行任务，保存会话和成果。原始资料留在这台设备上。',
-            style: type(13, color: subtle, height: 1.55),
-          ),
+          if (live && session.supportsInference) ...[
+            const SizedBox(height: 8),
+            Text(
+              busy ? '任务 #${view.busyTask} · $model' : model,
+              style: type(12, color: subtle),
+            ),
+          ],
         ],
       ),
     );
@@ -218,23 +313,21 @@ class _DevicesState extends State<_Devices> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _profile(view),
-          if (widget.workspace != null) ...[
+          if (widget.workspace != null || widget.externalTopology) ...[
             const SizedBox(height: 12),
             Material(
-              color: surface,
-              borderRadius: BorderRadius.circular(12),
+              color: card,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: line),
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: InkWell(
                 key: const ValueKey('devices-open-topology'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        DeviceTopologyPage(state: widget.workspace!),
-                  ),
-                ),
+                borderRadius: BorderRadius.circular(14),
+                onTap: _topology,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
+                    horizontal: 16,
                     vertical: 12,
                   ),
                   child: Row(
@@ -246,12 +339,12 @@ class _DevicesState extends State<_Devices> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '连接拓扑与可达性',
+                              '查看网络拓扑与可达性',
                               style: type(14, weight: FontWeight.w600),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '查看设备连接关系，检查设备或 Coordinator 可达性',
+                              '设置 → 设备与 Harness → 网络拓扑',
                               style: type(12, color: subtle, height: 1.4),
                             ),
                           ],
@@ -263,6 +356,10 @@ class _DevicesState extends State<_Devices> {
                 ),
               ),
             ),
+          ],
+          if (widget.workspace != null) ...[
+            const SizedBox(height: 12),
+            _overview(widget.workspace!),
           ],
           if (view.hasHosts()) ...[
             const SizedBox(height: 23),
@@ -277,6 +374,20 @@ class _DevicesState extends State<_Devices> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(error!, style: type(13, color: danger)),
             ),
+          const SizedBox(height: 20),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('关闭'),
+              ),
+              if (widget.workspace != null || widget.externalTopology)
+                FilledButton(onPressed: _topology, child: const Text('打开网络拓扑')),
+            ],
+          ),
         ],
       );
     },

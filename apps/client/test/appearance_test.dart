@@ -223,7 +223,7 @@ Future<void> _loadEvidenceFonts(WidgetTester tester) async {
     for (final (family, key) in [
       ('Roboto', 'OA_TEST_FONT'),
       ('MaterialIcons', 'OA_TEST_MATERIAL_ICONS'),
-      ('Lucide', 'OA_TEST_LUCIDE'),
+      ('packages/lucide_icons_flutter/Lucide', 'OA_TEST_LUCIDE'),
     ]) {
       final path = Platform.environment[key];
       if (path == null) continue;

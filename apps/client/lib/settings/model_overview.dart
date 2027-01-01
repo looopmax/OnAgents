@@ -39,6 +39,7 @@ class _ModelOverviewState extends State<ModelOverview> {
 
   Future<void> _load() async {
     if (!state.session.supportsModels) return;
+    if (message != null) setState(() => message = null);
     try {
       final value = await loadModelProviderSettings();
       if (mounted) {
@@ -131,7 +132,7 @@ class _ModelOverviewState extends State<ModelOverview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
@@ -189,41 +190,70 @@ class _ModelOverviewState extends State<ModelOverview> {
               s.online ? '当前设备尚未接入本机推理。' : '请先启动本机 Harness。',
             ),
           ])
+        else if (provider == null && message != null)
+          SettingsBlock('模型状态', [
+            Semantics(
+              liveRegion: true,
+              child: Text(message!, style: type(14, color: danger)),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton(onPressed: _load, child: const Text('重试')),
+            ),
+          ])
         else if (provider == null)
-          const LinearProgressIndicator()
+          const LinearProgressIndicator(semanticsLabel: '读取模型设置')
         else ...[
           SettingsBlock('默认设置', [
             SettingsRow(
               '设备默认模型',
               '影响跟随默认模型的智能体和后续本机任务',
-              control: DropdownButton<String>(
-                key: const ValueKey('default-model'),
-                isExpanded: true,
-                value: provider!.mode,
-                style: type(14, color: forest),
-                underline: const SizedBox.shrink(),
-                items: [
-                  DropdownMenuItem(
-                    value: 'local_gguf',
-                    child: Text(localModel, overflow: TextOverflow.ellipsis),
-                  ),
-                  DropdownMenuItem(
-                    value: 'openai',
-                    child: Text(
-                      configured ? provider!.model : '兼容接口',
-                      overflow: TextOverflow.ellipsis,
+              control: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: line),
+                ),
+                child: DropdownButton<String>(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  borderRadius: BorderRadius.circular(14),
+                  itemHeight: null,
+                  icon: Icon(LucideIcons.chevronDown, size: 16, color: forest),
+                  key: const ValueKey('default-model'),
+                  isExpanded: true,
+                  value: provider!.mode,
+                  style: type(14, color: forest),
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'local_gguf',
+                      child: Text(localModel, overflow: TextOverflow.ellipsis),
                     ),
-                  ),
-                ],
-                onChanged: saving
-                    ? null
-                    : (v) {
-                        if (v != null) _choose(v);
-                      },
+                    DropdownMenuItem(
+                      value: 'openai',
+                      child: Text(
+                        configured ? provider!.model : '兼容接口',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  onChanged: saving
+                      ? null
+                      : (v) {
+                          if (v != null) _choose(v);
+                        },
+                ),
               ),
             ),
           ]),
-          if (message != null) Text(message!, style: type(13, color: danger)),
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(message!, style: type(13, color: danger)),
+              ),
+            ),
           SettingsBlock(
             '可用模型',
             [
@@ -265,8 +295,17 @@ class _ModelOverviewState extends State<ModelOverview> {
               (s.view?.inferenceUsage.isNotEmpty ?? false))
             SettingsBlock('本机模型用量', [
               ExpansionTile(
-                title: const Text('按成员、模型和任务查看'),
-                subtitle: const Text('当前账号和本机工作区各最近 512 次调用'),
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(
+                  '按成员、模型和任务查看',
+                  style: type(15, weight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  '当前账号和本机工作区各最近 512 次调用',
+                  style: type(13, color: subtle),
+                ),
                 children: [
                   InferenceUsage([
                     ...state.book.inferenceUsage,
@@ -281,7 +320,7 @@ class _ModelOverviewState extends State<ModelOverview> {
               const SettingsRow('还没有智能体', '添加智能体后，可以单独选择模型。'),
             for (final agent in state.book.agents) widget.agentRow(agent),
           ]),
-          const SizedBox(height: 22),
+          const SizedBox(height: 24),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

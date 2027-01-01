@@ -253,17 +253,9 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 16,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('模型接口', style: type(26, weight: FontWeight.w700)),
-            if (original?.apiKey.isNotEmpty == true)
-              TextButton(
-                onPressed: busy ? null : _remove,
-                child: Text('移除接口', style: type(13, color: danger)),
-              ),
-          ],
+        Semantics(
+          header: true,
+          child: Text('模型接口', style: type(24, weight: FontWeight.w700)),
         ),
         const SizedBox(height: 8),
         Text(
@@ -272,33 +264,41 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         ),
         SettingsBlock('连接信息', [
           Padding(
-            padding: const EdgeInsets.only(top: 22, bottom: 12),
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
             child: Column(
               children: [
                 Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final preset in _presets)
-                        ActionChip(
-                          label: Text(preset.name),
-                          onPressed: busy
-                              ? null
-                              : () {
-                                  if (url.text.trim() != preset.baseUrl) {
-                                    key.clear();
-                                  }
-                                  url.text = preset.baseUrl;
-                                  model.text = preset.model;
-                                  setState(() {
-                                    hidden = true;
-                                    status = '';
-                                    edited = true;
-                                  });
-                                },
-                        ),
-                    ],
+                  alignment: AlignmentDirectional.centerStart,
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([url, model]),
+                    builder: (context, _) => Wrap(
+                      runSpacing: 4,
+                      spacing: 8,
+                      children: [
+                        for (final preset in _presets)
+                          ChoiceChip(
+                            selected:
+                                url.text.trim() == preset.baseUrl &&
+                                model.text.trim() == preset.model,
+                            showCheckmark: false,
+                            label: Text(preset.name),
+                            onSelected: busy
+                                ? null
+                                : (_) {
+                                    if (url.text.trim() != preset.baseUrl) {
+                                      key.clear();
+                                    }
+                                    url.text = preset.baseUrl;
+                                    model.text = preset.model;
+                                    setState(() {
+                                      hidden = true;
+                                      status = '';
+                                      edited = true;
+                                    });
+                                  },
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -316,10 +316,10 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                   decoration: const InputDecoration(
                     labelText: '服务地址',
                     hintText: 'https://api.openai.com/v1',
-                    errorMaxLines: 3,
+                    errorMaxLines: 8,
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: key,
                   enabled: !busy,
@@ -330,7 +330,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                   decoration: InputDecoration(
                     labelText: '接口密钥',
                     hintText: 'API Key',
-                    errorMaxLines: 3,
+                    errorMaxLines: 8,
                     suffixIcon: IconButton(
                       tooltip: hidden ? '显示密钥' : '隐藏密钥',
                       icon: Icon(
@@ -341,7 +341,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: model,
                   onChanged: _markEdited,
@@ -352,6 +352,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                   decoration: const InputDecoration(
                     labelText: '模型名称',
                     hintText: '模型 ID',
+                    errorMaxLines: 5,
                   ),
                 ),
               ],
@@ -371,63 +372,70 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ),
           ),
         ]),
-        Divider(),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.symmetric(vertical: 15),
-          title: Text('高级设置', style: type(14, weight: FontWeight.w600)),
-          children: [
-            Row(
-              children: [
-                Text('随机性  ${temperature.toStringAsFixed(1)}', style: type(13)),
-                Expanded(
-                  child: Slider(
-                    value: temperature,
-                    max: 2,
-                    divisions: 20,
-                    onChanged: busy
-                        ? null
-                        : (v) => setState(() {
-                            edited = true;
-                            temperature = v;
-                          }),
-                  ),
+        SettingsBlock('', [
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text('高级设置', style: type(16, weight: FontWeight.w600)),
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '随机性  ${temperature.toStringAsFixed(1)}',
+                  style: type(14),
                 ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: tokens,
-                    onChanged: _markEdited,
-                    enabled: !busy,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '最大输出',
-                      suffixText: 'tokens',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: TextField(
-                    controller: timeout,
-                    onChanged: _markEdited,
-                    enabled: !busy,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '超时',
-                      suffixText: '秒',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        Divider(),
+              ),
+              Slider(
+                value: temperature,
+                max: 2,
+                divisions: 20,
+                semanticFormatterCallback: (v) => '随机性 ${v.toStringAsFixed(1)}',
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() {
+                        edited = true;
+                        temperature = v;
+                      }),
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final stack =
+                      bounds.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(14) * 30;
+                  final width = stack
+                      ? bounds.maxWidth
+                      : (bounds.maxWidth - 16) / 2;
+                  return Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: [
+                      for (final (controller, label, unit) in [
+                        (tokens, '最大输出', 'tokens'),
+                        (timeout, '超时', '秒'),
+                      ])
+                        SizedBox(
+                          width: width,
+                          child: TextField(
+                            controller: controller,
+                            onChanged: _markEdited,
+                            enabled: !busy,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: label,
+                              suffixText: unit,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ]),
         const SizedBox(height: 24),
         Text(
           '测试连接只会发送一条简短的测试消息，服务商可能计费。',
@@ -435,7 +443,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         ),
         if (status.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.only(top: 12),
             child: Semantics(
               liveRegion: true,
               child: Text(
@@ -444,11 +452,11 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
               ),
             ),
           ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
         Align(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           child: Wrap(
-            spacing: 10,
+            spacing: 8,
             runSpacing: 8,
             children: [
               OutlinedButton(
@@ -462,12 +470,23 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ],
           ),
         ),
+        if (original?.apiKey.isNotEmpty == true) ...[
+          const SizedBox(height: 24),
+          const Divider(),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: danger),
+            onPressed: busy ? null : _remove,
+            icon: const Icon(LucideIcons.trash2, size: 16),
+            label: const Text('移除接口'),
+          ),
+        ],
       ],
     ),
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: surface,
     appBar: AppBar(
       backgroundColor: Theme.of(context).colorScheme.surface,
       foregroundColor: ink,
@@ -481,13 +500,20 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             )
           : original == null
           ? const Center(child: CircularProgressIndicator())
-          : Align(
-              alignment: Alignment.topCenter,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 36),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: _body(),
+          : LayoutBuilder(
+              builder: (context, bounds) => Align(
+                alignment: Alignment.topCenter,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    bounds.maxWidth < 495 ? 16 : 24,
+                    24,
+                    bounds.maxWidth < 495 ? 16 : 24,
+                    32,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: _body(),
+                  ),
                 ),
               ),
             ),

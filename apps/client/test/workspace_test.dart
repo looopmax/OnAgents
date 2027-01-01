@@ -423,6 +423,7 @@ Future<void> _start(
 Future<void> _tap(WidgetTester t, Finder finder) async {
   await t.pump();
   await t.ensureVisible(finder);
+  await t.pump();
   await t.tap(finder);
   await t.pumpAndSettle();
 }
@@ -433,9 +434,10 @@ Future<void> _loadCompactCaptureFonts(WidgetTester t) async {
   final environment = Platform.environment;
   await t.runAsync(() async {
     for (final (family, key) in [
+      ('Noto Sans CJK SC', 'OA_TEST_FONT'),
       ('PingFang SC', 'OA_TEST_FONT'),
       ('MaterialIcons', 'OA_TEST_MATERIAL_ICONS'),
-      ('packages/lucide_icons/Lucide', 'OA_TEST_LUCIDE'),
+      ('packages/lucide_icons_flutter/Lucide', 'OA_TEST_LUCIDE'),
     ]) {
       final path = environment[key];
       if (path == null || path.isEmpty) continue;
@@ -485,6 +487,55 @@ ChatMessage _groupRow(int i) =>
 
 void main() {
   _groupMemberTests();
+  testWidgets('workspace resize preserves active input and unsaved inspector', (
+    t,
+  ) async {
+    final link = _ChatLink()..last = 'agent/one';
+    await _start(t, link);
+    await t.enterText(_input, '跨窗口草稿');
+    final original = t.widget<TextField>(_input);
+    for (final width in [1099.0, 794.0, 390.0, 795.0, 1100.0]) {
+      t.view.physicalSize = Size(width, 740);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(_input).controller, same(original.controller));
+      expect(original.controller!.text, '跨窗口草稿');
+      expect(original.focusNode!.hasFocus, isTrue);
+      expect(t.takeException(), isNull);
+    }
+    await _tap(t, find.byTooltip('智能体设置'));
+    final field = find
+        .descendant(
+          of: find.byType(AgentEditor),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await t.enterText(field, '未保存的职责');
+    for (final width in [1099.0, 569.0, 390.0, 795.0, 1320.0]) {
+      t.view.physicalSize = Size(width, 740);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller!.text, '未保存的职责');
+      expect(
+        t.getSize(find.byType(AgentEditor)).width,
+        width < 570 ? width : 354,
+      );
+      expect(t.takeException(), isNull);
+    }
+    await _close(t);
+  });
+  testWidgets('a conversation starter only prepares an editable draft', (
+    t,
+  ) async {
+    final link = _ChatLink()..last = 'agent/one';
+    await _start(t, link);
+    await _tap(t, find.text('制定计划'));
+    final input = t.widget<TextField>(_input);
+    expect(input.controller!.text, contains('可执行的步骤'));
+    expect(input.focusNode!.hasFocus, isTrue);
+    expect(find.text('制定计划'), findsNothing);
+    expect(find.byKey(const ValueKey('empty-direct-thread')), findsOneWidget);
+    await _close(t);
+  });
+
   testWidgets('协作目标在键盘高度变化时保留表单和底层会话', (t) async {
     final link = _withSharedGroup(count: 4);
     t.view.padding = const FakeViewPadding(top: 62, bottom: 34);
@@ -2868,75 +2919,82 @@ void main() {
   }
 
   for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
-    testWidgets('compact workspace and settings remain usable at $size', (
-      t,
-    ) async {
-      final link = _ChatLink()..last = 'agent/one';
-      await _loadCompactCaptureFonts(t);
-      t.view.physicalSize = size;
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      await t.pumpWidget(
-        RepaintBoundary(
-          key: const ValueKey('compact-capture-root'),
-          child: OnAgents(transport: link, auth: FakeAuth()),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(find.byType(WorkspacePage), findsOneWidget);
-      expect(find.byKey(const ValueKey('message-input')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('message-input')));
-      await t.enterText(find.byKey(const ValueKey('message-input')), '检查窄屏输入');
-      await t.pumpAndSettle();
-      expect(find.text('检查窄屏输入'), findsOneWidget);
-
-      final prefix = Platform.environment['OA_COMPACT_CAPTURE_PREFIX'];
-      final pictures = Platform.environment['OA_TEST_PICTURES'];
-      if (prefix != null && pictures != null) {
-        final boundary = t.renderObject<RenderRepaintBoundary>(
-          find.byKey(const ValueKey('compact-capture-root')),
+    testWidgets(
+      'compact workspace and settings remain usable at $size',
+      (t) async {
+        final link = _ChatLink()..last = 'agent/one';
+        await _loadCompactCaptureFonts(t);
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          RepaintBoundary(
+            key: const ValueKey('compact-capture-root'),
+            child: OnAgents(transport: link, auth: FakeAuth()),
+          ),
         );
-        await t.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1);
-          final data = await image.toByteData(format: ImageByteFormat.png);
-          await Directory(pictures).create(recursive: true);
-          await File(
-            '$pictures/$prefix-${size.width.toInt()}x${size.height.toInt()}.png',
-          ).writeAsBytes(data!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
-
-      if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
-      await _tap(t, find.byKey(const ValueKey('settings')));
-      expect(find.byType(SettingsPage), findsOneWidget);
-      await t.enterText(find.widgetWithText(TextField, '搜索设置'), '外观');
-      await t.pumpAndSettle();
-      await _tap(t, find.text('外观').last);
-      expect(find.text('外观模式'), findsOneWidget);
-      if (prefix != null && pictures != null) {
-        final boundary = t.renderObject<RenderRepaintBoundary>(
-          find.byKey(const ValueKey('compact-capture-root')),
-        );
-        await t.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1);
-          final data = await image.toByteData(format: ImageByteFormat.png);
-          await Directory(pictures).create(recursive: true);
-          await File(
-            '$pictures/$prefix-settings-${size.width.toInt()}x${size.height.toInt()}.png',
-          ).writeAsBytes(data!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
-      if (prefix != 'before') {
-        t.platformDispatcher.textScaleFactorTestValue = 1.8;
-        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
         await t.pumpAndSettle();
+        expect(find.byType(WorkspacePage), findsOneWidget);
+        expect(find.byKey(const ValueKey('message-input')), findsOneWidget);
+        final prefix = Platform.environment['OA_COMPACT_CAPTURE_PREFIX'];
+        final pictures = Platform.environment['OA_TEST_PICTURES'];
+        Future<void> capture(String suffix) async {
+          if (prefix == null || pictures == null) return;
+          final boundary = t.renderObject<RenderRepaintBoundary>(
+            find.byKey(const ValueKey('compact-capture-root')),
+          );
+          await t.runAsync(() async {
+            final image = await boundary.toImage(pixelRatio: 1);
+            final data = await image.toByteData(format: ImageByteFormat.png);
+            await Directory(pictures).create(recursive: true);
+            await File(
+              '$pictures/$prefix$suffix-${size.width.toInt()}x${size.height.toInt()}.png',
+            ).writeAsBytes(data!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+
+        await capture('-start');
+        if (prefix != null && pictures != null) {
+          addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+          t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+          await t.pumpAndSettle();
+          await _tap(t, find.byTooltip('智能体设置'));
+          await capture('-editor-dark');
+          await _tap(t, find.byTooltip('关闭侧栏'));
+          t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+          await t.pumpAndSettle();
+        }
+        await t.tap(find.byKey(const ValueKey('message-input')));
+        await t.enterText(
+          find.byKey(const ValueKey('message-input')),
+          '检查窄屏输入',
+        );
+        await t.pumpAndSettle();
+        expect(find.text('检查窄屏输入'), findsOneWidget);
+
+        await capture('');
+        if (size.width < 795) await _tap(t, find.byTooltip('打开导航'));
+        await _tap(t, find.byKey(const ValueKey('settings')));
+        expect(find.byType(SettingsPage), findsOneWidget);
+        await t.enterText(find.widgetWithText(TextField, '搜索设置'), '外观');
+        await t.pumpAndSettle();
+        await _tap(t, find.text('外观').last);
+        expect(find.text('外观模式'), findsOneWidget);
+        await capture('-settings');
+        if (prefix != 'before') {
+          t.platformDispatcher.textScaleFactorTestValue = 1.8;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        }
         expect(t.takeException(), isNull);
-      }
-      expect(t.takeException(), isNull);
-      await _close(t);
-    });
+        await _close(t);
+      },
+      variant: Platform.environment.containsKey('OA_TEST_FONT')
+          ? TargetPlatformVariant.only(TargetPlatform.linux)
+          : const DefaultTestVariant(),
+    );
   }
   testWidgets(
     'notification settings ask explicitly and mute one shared group',

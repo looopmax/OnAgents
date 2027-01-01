@@ -17,6 +17,7 @@ import '../settings/settings_page.dart';
 import '../settings/update_pane.dart';
 import 'agent_editor.dart';
 import 'controller.dart';
+import 'pane_layout.dart';
 import 'group_editor.dart';
 import 'group_members.dart';
 import 'memo_panel.dart';
@@ -53,6 +54,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     auth: widget.auth,
   );
   final scaffold = GlobalKey<ScaffoldState>();
+  final members = GlobalKey();
   final editor = GlobalKey<AgentEditorState>();
   final remoteEditor = GlobalKey<RemoteAgentEditorState>();
   bool editingRemote = false;
@@ -289,9 +291,7 @@ class _WorkspacePageState extends State<WorkspacePage>
         builder: (context, limits) {
           final phone = limits.maxWidth < 795;
           final overlay = limits.maxWidth < 1100;
-          final side = phone
-              ? 0.0
-              : (limits.maxWidth * .223).clamp(266, 300).toDouble();
+          final side = phone ? 0.0 : 268.0;
           final drawer = phone
               ? Drawer(width: 295, child: sidebarPane())
               : null;
@@ -299,7 +299,11 @@ class _WorkspacePageState extends State<WorkspacePage>
           final panel = showMembers && state.group != null
               ? SizedBox(
                   width: panelWidth,
-                  child: GroupMembers(state: state, close: closeEditor),
+                  child: GroupMembers(
+                    key: members,
+                    state: state,
+                    close: closeEditor,
+                  ),
                 )
               : showEditor
               ? SizedBox(
@@ -330,6 +334,7 @@ class _WorkspacePageState extends State<WorkspacePage>
             },
             child: Scaffold(
               key: scaffold,
+              backgroundColor: surface,
               // The active dialog handles its own keyboard insets. Resizing the
               // obscured thread as well can leave less room than the composer.
               resizeToAvoidBottomInset: ModalRoute.isCurrentOf(context) ?? true,
@@ -345,44 +350,47 @@ class _WorkspacePageState extends State<WorkspacePage>
                       // navigation moves between the rail and the drawer.
                       Expanded(
                         key: const ValueKey('workspace-content'),
-                        child: SafeArea(
-                          child: Column(
-                            children: [
-                              const UpdateBanner(),
-                              _header(phone),
-                              if (state.error.isNotEmpty)
-                                Material(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.errorContainer,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 14),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            state.error,
-                                            style: type(13, color: amber),
+                        child: Material(
+                          color: paper,
+                          child: SafeArea(
+                            child: Column(
+                              children: [
+                                const UpdateBanner(),
+                                _header(phone),
+                                if (state.error.isNotEmpty)
+                                  Material(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.errorContainer,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 14),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              state.error,
+                                              style: type(13, color: amber),
+                                            ),
                                           ),
-                                        ),
-                                        IconButton(
-                                          tooltip: '关闭提示',
-                                          onPressed: state.clearError,
-                                          icon: Icon(LucideIcons.x, size: 16),
-                                        ),
-                                      ],
+                                          IconButton(
+                                            tooltip: '关闭提示',
+                                            onPressed: state.clearError,
+                                            icon: Icon(LucideIcons.x, size: 16),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
+                                Expanded(
+                                  child: TickerMode(
+                                    enabled:
+                                        !(phone && drawerOpen) &&
+                                        !(overlay && panel != null),
+                                    child: _body(),
+                                  ),
                                 ),
-                              Expanded(
-                                child: TickerMode(
-                                  enabled:
-                                      !(phone && drawerOpen) &&
-                                      !(overlay && panel != null),
-                                  child: _body(),
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -391,12 +399,18 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                   if (panel != null && overlay) ...[
                     Positioned.fill(
-                      child: GestureDetector(
-                        onTap: closeEditor,
-                        child: const ColoredBox(color: Color(0x350d261e)),
+                      child: ModalBarrier(
+                        color: const Color(0x350d261e),
+                        onDismiss: closeEditor,
+                        semanticsLabel: '收起详情',
                       ),
                     ),
-                    Positioned(right: 0, top: 0, bottom: 0, child: panel),
+                    PositionedDirectional(
+                      end: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: panel,
+                    ),
                   ],
                 ],
               ),
@@ -406,6 +420,11 @@ class _WorkspacePageState extends State<WorkspacePage>
       );
     },
   );
+
+  Future<void> _toggleMembers() async {
+    if (showEditor && !await closeEditor()) return;
+    if (mounted) setState(() => showMembers = !showMembers);
+  }
 
   Widget _header(bool phone) {
     final a = state.agent;
@@ -441,16 +460,15 @@ class _WorkspacePageState extends State<WorkspacePage>
               : '未连接'}';
     return LayoutBuilder(
       builder: (context, limits) {
-        final compact = limits.maxWidth < 570;
-        final scaledHeader = 48 * MediaQuery.textScalerOf(context).scale(1) + 8;
+        final large = MediaQuery.textScalerOf(context).scale(16) > 20;
+        final compact = limits.maxWidth < 640 || large;
+        final showAvatar = limits.maxWidth >= (large ? 460 : 360);
         return Container(
-          height: (phone ? 60.0 : 68.0) > scaledHeader
-              ? (phone ? 60.0 : 68.0)
-              : scaledHeader,
-          padding: EdgeInsets.symmetric(horizontal: phone ? 7 : 22),
+          height: paneHeaderHeight(context),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: line)),
           ),
+          padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 24),
           child: Row(
             children: [
               if (phone)
@@ -459,9 +477,9 @@ class _WorkspacePageState extends State<WorkspacePage>
                   icon: Icon(LucideIcons.menu),
                   onPressed: () => scaffold.currentState?.openDrawer(),
                 ),
-              if (avatar != null)
-                Avatar(avatar, size: phone ? 35 : 40)
-              else if (g != null)
+              if (showAvatar && avatar != null)
+                Avatar(avatar, size: 36)
+              else if (showAvatar && g != null)
                 GroupIcon(state.groupIcon(g), size: 38)
               else if (!phone)
                 const Brand(size: 35),
@@ -475,14 +493,14 @@ class _WorkspacePageState extends State<WorkspacePage>
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type(18, weight: FontWeight.w700),
+                      style: type(16, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       caption,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type(13, color: subtle),
+                      style: type(12, color: subtle),
                     ),
                   ],
                 ),
@@ -549,10 +567,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 IconButton(
                   tooltip: '群成员',
-                  onPressed: () async {
-                    if (showEditor && !await closeEditor()) return;
-                    if (mounted) setState(() => showMembers = !showMembers);
-                  },
+                  onPressed: _toggleMembers,
                   style: IconButton.styleFrom(
                     backgroundColor: showMembers ? tint : null,
                   ),

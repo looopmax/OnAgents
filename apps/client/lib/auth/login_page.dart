@@ -49,13 +49,19 @@ class LoginPage extends StatelessWidget {
     body: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
-        final banner = !wide && constraints.maxHeight >= 590;
+        final scaled = MediaQuery.textScalerOf(context).scale(16);
+        final banner = !wide && constraints.maxHeight >= 590 && scaled <= 20;
+        final gutter = wide
+            ? 32.0
+            : constraints.maxWidth < 380
+            ? 16.0
+            : 24.0;
         final form = SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: EdgeInsets.all(wide ? 36 : 26),
+              padding: EdgeInsets.all(gutter),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 348),
+                constraints: const BoxConstraints(maxWidth: 384),
                 child: StreamBuilder<void>(
                   stream: session.changes,
                   builder: (context, _) => _content(context),
@@ -77,7 +83,7 @@ class LoginPage extends StatelessWidget {
                 children: [
                   if (banner)
                     SizedBox(
-                      height: constraints.maxHeight * .26,
+                      height: (constraints.maxHeight * .26).clamp(144.0, 240.0),
                       child: const Coast(),
                     ),
                   Expanded(child: form),
@@ -115,10 +121,10 @@ class LoginPage extends StatelessWidget {
                 color: sidebar,
                 borderRadius: BorderRadius.circular(10),
               ),
-              padding: const EdgeInsets.all(5),
-              child: const Brand(onDark: true, size: 27),
+              padding: const EdgeInsets.all(6),
+              child: const Brand(onDark: true, size: 28),
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 12),
             Flexible(
               child: Text(
                 'OnAgents',
@@ -130,7 +136,7 @@ class LoginPage extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 38),
+        const SizedBox(height: 32),
         Text(switch (phase) {
           LoginPhase.signOutFailed => '退出未完成',
           LoginPhase.signingOut => '退出登录',
@@ -144,17 +150,17 @@ class LoginPage extends StatelessWidget {
             appleLogin ? '请在系统窗口中确认 Apple 账户。' : '在浏览器中完成授权后，应用将自动登录。',
           _ => upgrade ? '旧版 Harness 可能上传任务，请先升级再登录。' : '连接你的设备，与智能体一起工作。',
         }, style: type(15, color: subtle, height: 1.6)),
-        const SizedBox(height: 26),
+        const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xff192825),
-              foregroundColor: Colors.white,
-              minimumSize: const Size(0, 50),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              backgroundColor: Theme.of(context).colorScheme.onSurface,
+              foregroundColor: Theme.of(context).colorScheme.surface,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: switch (phase) {
@@ -190,7 +196,7 @@ class LoginPage extends StatelessWidget {
                 _ => '正在恢复登录',
               },
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -218,14 +224,14 @@ class LoginPage extends StatelessWidget {
           ),
         ],
         if (ready && !upgrade && onEmail != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 48),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
               onPressed: session.online || session.embedded
@@ -236,7 +242,7 @@ class LoginPage extends StatelessWidget {
                     )
                   : null,
               icon: const Icon(LucideIcons.mail, size: 20),
-              label: const Text('使用邮箱登录或注册'),
+              label: const Text('使用邮箱登录或注册', textAlign: TextAlign.center),
             ),
           ),
         ],
@@ -275,9 +281,9 @@ class LoginPage extends StatelessWidget {
             ),
             child: const Text('查看诊断报告'),
           ),
-        const SizedBox(height: 35),
+        const SizedBox(height: 24),
         Divider(),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Builder(
           builder: (context) {
             final label = session.online
@@ -299,7 +305,7 @@ class LoginPage extends StatelessWidget {
               child: Row(
                 children: [
                   Dot(color, size: 8),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       '本机 Harness · $label',

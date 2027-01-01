@@ -14,7 +14,7 @@ Future<T?> panel<T>(
     context: context,
     builder: (context) {
       final media = MediaQuery.of(context);
-      final short = media.size.height < 520;
+      final short = media.size.height - media.viewInsets.bottom < 520;
       // iOS keyboard transitions can report a negative inset for a frame.
       // Dialog adds the inset to its animated padding, which must stay
       // non-negative. Keep a stable subtree so a focused form is not reset.
@@ -32,65 +32,73 @@ Future<T?> panel<T>(
               ),
         child: Dialog(
           insetPadding: EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: short ? 8 : 24,
+            horizontal: 16,
+            vertical: media.size.height < 520 ? 8 : 24,
           ),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: width),
             child: LayoutBuilder(
-              builder: (context, bounds) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // iOS can temporarily leave less space than the close
-                  // button alone. Keep the header bounded through that frame
-                  // without replacing the focused form or moving its state.
-                  Container(
-                    constraints: BoxConstraints(
-                      maxHeight: bounds.maxHeight * .65,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: line)),
-                    ),
-                    padding: short
-                        ? const EdgeInsets.fromLTRB(22, 2, 12, 2)
-                        : const EdgeInsets.fromLTRB(22, 15, 12, 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          // Keep space for the form even if the title alone
-                          // exceeds the keyboard-reduced height.
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxHeight: bounds.maxHeight * .4,
-                            ),
-                            child: SingleChildScrollView(
-                              primary: false,
-                              child: Text(
-                                title,
-                                style: type(20, weight: FontWeight.bold),
+              builder: (context, bounds) {
+                final gutter = bounds.maxWidth < 400 ? 16.0 : 24.0;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // iOS can temporarily leave less space than the close
+                    // button alone. Keep the header bounded through that frame
+                    // without replacing the focused form or moving its state.
+                    Container(
+                      constraints: BoxConstraints(
+                        maxHeight: bounds.maxHeight * .65,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: line)),
+                      ),
+                      padding: short
+                          ? EdgeInsetsDirectional.fromSTEB(gutter, 2, 8, 2)
+                          : EdgeInsetsDirectional.fromSTEB(gutter, 12, 8, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            // Keep space for the form even if the title alone
+                            // exceeds the keyboard-reduced height.
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: bounds.maxHeight * .4,
+                              ),
+                              child: SingleChildScrollView(
+                                primary: false,
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    title,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleLarge,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.pop(context),
-                          icon: Icon(LucideIcons.x),
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: '关闭',
+                            onPressed: () => Navigator.pop(context),
+                            icon: Icon(LucideIcons.x),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Flexible(
-                    child: scrollBody
-                        ? SingleChildScrollView(
-                            padding: const EdgeInsets.all(22),
-                            child: content,
-                          )
-                        : content,
-                  ),
-                ],
-              ),
+                    Flexible(
+                      child: scrollBody
+                          ? SingleChildScrollView(
+                              padding: EdgeInsets.all(gutter),
+                              child: content,
+                            )
+                          : content,
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),

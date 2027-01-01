@@ -4,6 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'pane_layout.dart';
 import 'inference_controls.dart';
 
 String backendLabel(ChatBackend backend) => switch (backend) {
@@ -17,6 +18,85 @@ const replyStyles = [
   DropdownMenuItem(value: 'concise', child: Text('简洁')),
   DropdownMenuItem(value: 'detailed', child: Text('详细')),
 ];
+
+Widget _sectionTitle(String label) => Semantics(
+  header: true,
+  child: Text(
+    label,
+    style: type(16, color: forest, weight: FontWeight.w600),
+  ),
+);
+
+class AgentIdentity extends StatelessWidget {
+  const AgentIdentity({
+    super.key,
+    required this.avatar,
+    required this.name,
+    required this.location,
+    this.edit,
+  });
+
+  final int avatar;
+  final String name, location;
+  final VoidCallback? edit;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: surface,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 8, 16),
+    child: Row(
+      children: [
+        Avatar(avatar, size: 48),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  name,
+                  style: type(17, weight: FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      edit == null
+                          ? LucideIcons.monitorSmartphone
+                          : LucideIcons.laptop,
+                      size: 16,
+                      color: subtle,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(location, style: type(13, color: subtle)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (edit != null)
+          IconButton(
+            tooltip: '编辑名称和头像',
+            icon: const Icon(LucideIcons.pencil, size: 16),
+            onPressed: edit,
+          ),
+      ],
+    ),
+  );
+}
 
 class AgentEditor extends StatefulWidget {
   const AgentEditor({
@@ -139,12 +219,7 @@ class AgentEditorState extends State<AgentEditor> {
       minLines: lines,
       maxLines: lines == 1 ? 1 : 9,
       style: type(14),
-      decoration: InputDecoration(
-        hintText: hint,
-        counterText: '',
-        fillColor: Colors.white,
-        filled: true,
-      ),
+      decoration: InputDecoration(hintText: hint, counterText: ''),
     ),
   );
 
@@ -172,77 +247,25 @@ class AgentEditorState extends State<AgentEditor> {
         child: SafeArea(
           child: Column(
             children: [
-              Container(
-                height: 76,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: line)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.source == null ? '添加智能体' : '智能体设置',
-                        style: type(18, weight: FontWeight.w700),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭侧栏',
-                      onPressed: widget.close,
-                      icon: Icon(LucideIcons.x),
-                    ),
-                  ],
-                ),
+              InspectorHeader(
+                widget.source == null ? '添加智能体' : '智能体设置',
+                widget.close,
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 8),
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
                   children: [
-                    Row(
-                      children: [
-                        Avatar(avatar, size: 49),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name.text.trim().isEmpty
-                                    ? '新智能体'
-                                    : name.text.trim(),
-                                style: type(17, weight: FontWeight.w700),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(LucideIcons.laptop, size: 15),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      '${state.device} · 本机',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: type(13, color: subtle),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '编辑名称和头像',
-                          icon: Icon(LucideIcons.pencil, size: 16),
-                          onPressed: () =>
-                              setState(() => editingName = !editingName),
-                        ),
-                      ],
+                    AgentIdentity(
+                      avatar: avatar,
+                      name: name.text.trim().isEmpty
+                          ? '新智能体'
+                          : name.text.trim(),
+                      location: '${state.device} · 本机',
+                      edit: () => setState(() => editingName = !editingName),
                     ),
                     if (editingName) ...[
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                         child: Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -266,7 +289,7 @@ class AgentEditorState extends State<AgentEditor> {
                                         width: 2,
                                       ),
                                     ),
-                                    child: Avatar(i, size: 33),
+                                    child: Avatar(i, size: 34),
                                   ),
                                 ),
                               ),
@@ -275,7 +298,7 @@ class AgentEditorState extends State<AgentEditor> {
                       ),
                       _field('名称', name, hint: '输入智能体名称', limit: 24),
                     ] else
-                      const SizedBox(height: 23),
+                      const SizedBox(height: 24),
                     _field('职责', role, hint: '例如，文案编辑'),
                     _field(
                       '行为指令',
@@ -284,6 +307,7 @@ class AgentEditorState extends State<AgentEditor> {
                       limit: 700,
                       hint: '希望它如何与你协作？',
                     ),
+                    const Divider(height: 24),
                     if (widget.source?.harnessId.isNotEmpty == true)
                       Text(
                         'Harness · ${widget.source!.harnessId} · ACP\n在「设备与 Harness」中更换服务。',
@@ -292,12 +316,7 @@ class AgentEditorState extends State<AgentEditor> {
                     else ...[
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              '使用模型',
-                              style: type(13, weight: FontWeight.w600),
-                            ),
-                          ),
+                          Expanded(child: _sectionTitle('使用模型')),
                           TextButton(
                             onPressed: widget.models,
                             child: const Text('管理模型 ↗'),
@@ -330,7 +349,7 @@ class AgentEditorState extends State<AgentEditor> {
                                 validation = null;
                               }),
                       ),
-                      const SizedBox(height: 9),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           const Icon(LucideIcons.cpu, size: 16),
@@ -352,7 +371,7 @@ class AgentEditorState extends State<AgentEditor> {
                         ],
                       ),
                       if (available && state.book.hasModelOptions()) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
                         const Divider(),
                         AgentInferenceControls(
                           profile: limitsFor(state.book.modelOptions, backend),
@@ -372,7 +391,7 @@ class AgentEditorState extends State<AgentEditor> {
                         Expanded(
                           child: Text(
                             '回复风格',
-                            style: type(13, weight: FontWeight.w600),
+                            style: type(14, weight: FontWeight.w600),
                           ),
                         ),
                         DropdownButton<String>(
@@ -386,19 +405,20 @@ class AgentEditorState extends State<AgentEditor> {
                       ],
                     ),
                     if (state.book.supportsAccountVisibility) ...[
-                      Divider(),
+                      const Divider(height: 32),
+                      _sectionTitle('跨设备协作'),
                       SwitchListTile(
                         key: const ValueKey('account-visibility'),
                         contentPadding: EdgeInsets.zero,
                         title: Text(
                           '同账号设备可见',
-                          style: type(13, weight: FontWeight.w600),
+                          style: type(14, weight: FontWeight.w600),
                         ),
                         subtitle: Text(
                           listed
                               ? '其他设备可以发起私聊或邀请加入群组。'
                               : '关闭跨设备私聊和群邀请，已有记录保留。单独的配对授权不变。',
-                          style: type(12, color: subtle, height: 1.5),
+                          style: type(13, color: subtle, height: 1.5),
                         ),
                         value: listed,
                         onChanged: state.ready
@@ -414,13 +434,13 @@ class AgentEditorState extends State<AgentEditor> {
                           contentPadding: EdgeInsets.zero,
                           title: Text(
                             '同账号设备可编辑',
-                            style: type(13, weight: FontWeight.w600),
+                            style: type(14, weight: FontWeight.w600),
                           ),
                           subtitle: Text(
                             listed
                                 ? '仅允许修改名称和回复风格。行为指令和模型由本机管理。'
                                 : '请先开启同账号设备可见。',
-                            style: type(12, color: subtle, height: 1.5),
+                            style: type(13, color: subtle, height: 1.5),
                           ),
                           value: listed && remoteEditing,
                           onChanged: listed && state.ready
@@ -430,21 +450,23 @@ class AgentEditorState extends State<AgentEditor> {
                     ],
                     Divider(),
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
                       child: Row(
                         children: [
                           Expanded(
                             child: Text(
                               '资料访问',
-                              style: type(13, weight: FontWeight.w600),
+                              style: type(14, weight: FontWeight.w600),
                             ),
                           ),
-                          Text(
-                            state.supportsAgentTools &&
-                                    state.toolPolicy?.enabled == true
-                                ? '按基础工具授权'
-                                : '聊天中不可读取文件',
-                            style: type(12, color: subtle),
+                          Flexible(
+                            child: Text(
+                              state.supportsAgentTools &&
+                                      state.toolPolicy?.enabled == true
+                                  ? '按基础工具授权'
+                                  : '聊天中不可读取文件',
+                              style: type(13, color: subtle),
+                            ),
                           ),
                         ],
                       ),
@@ -474,8 +496,8 @@ class AgentEditorState extends State<AgentEditor> {
               Divider(),
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 17,
-                  vertical: 13,
+                  horizontal: 16,
+                  vertical: 12,
                 ),
                 child: Row(
                   children: [
@@ -589,14 +611,14 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('基础工具', style: type(14, weight: FontWeight.w700)),
+          _sectionTitle('基础工具'),
           SwitchListTile(
             key: const ValueKey('agent-tools-enabled'),
             contentPadding: EdgeInsets.zero,
-            title: Text('允许基础工具', style: type(13, weight: FontWeight.w600)),
+            title: Text('允许基础工具', style: type(14, weight: FontWeight.w600)),
             subtitle: Text(
               '开启后，此成员可在私聊或群协作中调用文件和命令工具。',
-              style: type(12, color: subtle, height: 1.5),
+              style: type(13, color: subtle, height: 1.5),
             ),
             value: _enabled,
             onChanged: (value) => setState(() => _enabled = value),
@@ -606,11 +628,11 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
             contentPadding: EdgeInsets.zero,
             title: Text(
               '允许 Shell / 脚本执行',
-              style: type(13, weight: FontWeight.w600),
+              style: type(14, weight: FontWeight.w600),
             ),
             subtitle: Text(
               'macOS/Linux 用 bash，Windows 用 powershell，Android 用 sh；javascript 脚本全平台可用（内嵌引擎运行）。请只给可信成员开启。',
-              style: type(12, color: subtle, height: 1.5),
+              style: type(13, color: subtle, height: 1.5),
             ),
             value: _allowShell,
             onChanged: _enabled
@@ -622,11 +644,11 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
             contentPadding: EdgeInsets.zero,
             title: Text(
               '允许写入文件（File:Write）',
-              style: type(13, weight: FontWeight.w600),
+              style: type(14, weight: FontWeight.w600),
             ),
             subtitle: Text(
               'File:Read 和 File:ReadDir 开启基础工具即可使用。',
-              style: type(12, color: subtle, height: 1.5),
+              style: type(13, color: subtle, height: 1.5),
             ),
             value: _allowWrite,
             onChanged: _enabled

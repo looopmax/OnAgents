@@ -5,8 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import 'agent_editor.dart' show replyStyles;
+import 'agent_editor.dart' show AgentIdentity, replyStyles;
 import 'controller.dart';
+import 'pane_layout.dart';
 
 /// Settings have their own request and revision. Never substitute a remote
 /// profile for a local ChatAgent or commit the conversation's draft.
@@ -252,71 +253,21 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
         child: SafeArea(
           child: Column(
             children: [
-              SizedBox(
-                height: 76,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '智能体设置',
-                          style: type(18, weight: FontWeight.w700),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭侧栏',
-                        onPressed: widget.close,
-                        icon: Icon(LucideIcons.x),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Divider(height: 1),
+              InspectorHeader('智能体设置', widget.close),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 14),
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                   children: [
-                    Row(
-                      children: [
-                        Avatar(profile?.avatar ?? 0, size: 49),
-                        const SizedBox(width: 13),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                showFields
-                                    ? _original!.name
-                                    : profile?.name ?? '智能体',
-                                style: type(17, weight: FontWeight.w700),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(LucideIcons.monitorSmartphone, size: 15),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      '$host · ${state.memberStatus(_thread)}',
-                                      style: type(13, color: subtle),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    AgentIdentity(
+                      avatar: profile?.avatar ?? 0,
+                      name: showFields
+                          ? _original!.name
+                          : profile?.name ?? '智能体',
+                      location: '$host · ${state.memberStatus(_thread)}',
                     ),
                     const SizedBox(height: 24),
                     if (showFields) ...[
-                      Text('名称', style: type(13, weight: FontWeight.w600)),
+                      Text('名称', style: type(14, weight: FontWeight.w600)),
                       const SizedBox(height: 8),
                       TextField(
                         key: const ValueKey('remote-agent-name'),
@@ -326,20 +277,18 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                         maxLength: 24,
                         style: type(14),
                         decoration: InputDecoration(
-                          filled: true,
-                          fillColor: Colors.white,
                           counterText: '',
                           hintText: '输入智能体名称',
                           errorText: _name.text.trim().isEmpty ? '请输入名称' : null,
                         ),
                       ),
-                      const SizedBox(height: 15),
+                      const SizedBox(height: 16),
                       Row(
                         children: [
                           Expanded(
                             child: Text(
                               '回复风格',
-                              style: type(13, weight: FontWeight.w600),
+                              style: type(14, weight: FontWeight.w600),
                             ),
                           ),
                           DropdownButton<String>(
@@ -355,7 +304,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                         ],
                       ),
                       Divider(),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                     ],
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,7 +334,7 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
                                   : subtle,
                             ),
                           ),
-                        const SizedBox(width: 9),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _message(host),
@@ -404,17 +353,19 @@ class RemoteAgentEditorState extends State<RemoteAgentEditor> {
               Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 17,
-                  vertical: 13,
+                  horizontal: 16,
+                  vertical: 12,
                 ),
-                child: Row(
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  overflowSpacing: 4,
                   children: [
                     TextButton.icon(
                       onPressed: !_waiting && _available ? _reload : null,
                       icon: Icon(LucideIcons.refreshCw, size: 15),
                       label: const Text('重新读取'),
                     ),
-                    const Spacer(),
                     if (_original != null && !saved)
                       FilledButton(
                         onPressed:

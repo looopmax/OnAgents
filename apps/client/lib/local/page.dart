@@ -158,33 +158,36 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     final member = view?.hasMember() == true ? view!.member : null;
     final current = drafting ? null : session.task?.row.id;
     return Material(
-      color: sidebar,
+      color: navigationCanvas,
       child: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(21, 24, 17, 24),
+              padding: const EdgeInsets.fromLTRB(24, 24, 16, 24),
               child: Row(
                 children: [
-                  const Brand(size: 32, onDark: true),
+                  Brand(
+                    size: 28,
+                    onDark: Theme.of(context).brightness == Brightness.dark,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'OnAgents',
                       style: type(
                         22,
-                        color: Colors.white,
+                        color: ink,
                         weight: FontWeight.w700,
                       ).copyWith(letterSpacing: -.7),
                     ),
                   ),
-                  Label('本机', fg: navText, bg: Color(0x20ffffff)),
+                  Label('本机', fg: body, bg: navigationSelection),
                 ],
               ),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
                   if (member != null && session.ready)
                     Padding(
@@ -193,16 +196,12 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         onPressed: session.sending ? null : () => compose(),
                         icon: Icon(LucideIcons.plus, size: 19),
                         label: const Text('新任务'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xffd7efdc),
-                          foregroundColor: sidebar,
-                        ),
                       ),
                     ),
                   if (view != null) ...[
                     _Nav(
                       leading: member == null
-                          ? Icon(LucideIcons.userPlus, color: navText)
+                          ? Icon(LucideIcons.userPlus, color: body)
                           : Avatar(member.avatar, size: 34),
                       title: member?.name ?? '创建成员',
                       trailing: LucideIcons.edit3,
@@ -216,7 +215,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         key: const ValueKey('devices'),
                         leading: Icon(
                           LucideIcons.monitorSmartphone,
-                          color: navText,
+                          color: body,
                           size: 22,
                         ),
                         title: '我的设备',
@@ -239,7 +238,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     if (session.supportsModels)
                       _Nav(
-                        leading: Icon(LucideIcons.cpu, color: navText),
+                        leading: Icon(LucideIcons.cpu, color: body),
                         title: '本地模型',
                         trailing:
                             (view.hasLocalModel()
@@ -254,7 +253,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                     _Nav(
                       key: const ValueKey('model-provider'),
-                      leading: Icon(LucideIcons.settings, color: navText),
+                      leading: Icon(LucideIcons.settings, color: body),
                       title: '模型接口设置',
                       caption: view.apiDefault ? '当前使用 API' : '当前使用本机模型',
                       trailing: LucideIcons.chevronRight,
@@ -272,7 +271,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         vertical: 16,
                         horizontal: 6,
                       ),
-                      child: Divider(color: Color(0x22ffffff)),
+                      child: Divider(thickness: .5),
                     ),
                     if (member != null) ...[
                       Padding(
@@ -282,7 +281,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                             Expanded(
                               child: Text(
                                 '我的小组',
-                                style: type(12, color: navSecondary),
+                                style: type(12, color: subtle),
                               ),
                             ),
                             IconButton(
@@ -294,8 +293,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                   ? null
                                   : () => configure(),
                               icon: Icon(LucideIcons.plus, size: 18),
-                              color: navText,
-                              disabledColor: const Color(0x55ffffff),
+                              color: body,
+                              disabledColor: muted.withValues(alpha: .5),
                             ),
                           ],
                         ),
@@ -306,7 +305,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           leading: Icon(
                             LucideIcons.users,
                             size: 20,
-                            color: navText,
+                            color: body,
                           ),
                           onTap: () => configure(),
                         ),
@@ -339,8 +338,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                 ? null
                                 : () => configure(team),
                             icon: Icon(LucideIcons.edit3, size: 15),
-                            color: navSecondary,
-                            disabledColor: const Color(0x55ffffff),
+                            color: subtle,
+                            disabledColor: muted.withValues(alpha: .5),
                           ),
                         ),
                       const SizedBox(height: 20),
@@ -348,10 +347,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                     if (session.supportsInference || view.total > 0)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-                        child: Text(
-                          '任务记录',
-                          style: type(12, color: navSecondary),
-                        ),
+                        child: Text('任务记录', style: type(12, color: subtle)),
                       ),
                     if (session.supportsInference && view.total == 0)
                       Padding(
@@ -361,7 +357,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         ),
                         child: Text(
                           '新任务会保存在这里',
-                          style: type(13, color: navSecondary),
+                          style: type(13, color: subtle),
                         ),
                       ),
                     for (final row in view.history)
@@ -371,9 +367,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           row.stage == Stage.ACCEPTED
                               ? LucideIcons.fileCheck
                               : LucideIcons.fileText,
-                          color: row.stage == Stage.ACCEPTED
-                              ? const Color(0xffaaddb4)
-                              : navText,
+                          color: row.stage == Stage.ACCEPTED ? forest : body,
                           size: 19,
                         ),
                         title: row.goal,
@@ -393,12 +387,12 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                 : () => session.refresh(
                                     page: session.offset - 40,
                                   ),
-                            icon: Icon(LucideIcons.chevronLeft, color: navText),
+                            icon: Icon(LucideIcons.chevronLeft, color: body),
                             tooltip: '上一页',
                           ),
                           Text(
                             '${session.offset ~/ 40 + 1} / ${(view.total / 40).ceil()}',
-                            style: type(13, color: navSecondary),
+                            style: type(13, color: subtle),
                           ),
                           IconButton(
                             onPressed: session.offset + 40 >= view.total
@@ -406,17 +400,14 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                                 : () => session.refresh(
                                     page: session.offset + 40,
                                   ),
-                            icon: Icon(
-                              LucideIcons.chevronRight,
-                              color: navText,
-                            ),
+                            icon: Icon(LucideIcons.chevronRight, color: body),
                             tooltip: '下一页',
                           ),
                         ],
                       ),
                   ] else
                     _Nav(
-                      leading: Icon(LucideIcons.monitor, color: navText),
+                      leading: Icon(LucideIcons.monitor, color: body),
                       title: '本机工作台',
                       selected: true,
                       onTap: closeMenu,
@@ -426,11 +417,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             ),
             if (widget.onSignOut != null)
               ListTile(
-                leading: Icon(kGithubMarkIcon, color: navText),
-                title: Text('GitHub 账户', style: type(14, color: navText)),
+                leading: Icon(kGithubMarkIcon, color: body),
+                title: Text('GitHub 账户', style: type(14, color: body)),
                 trailing: IconButton(
                   tooltip: '退出登录',
-                  icon: Icon(LucideIcons.logOut, color: navText),
+                  icon: Icon(LucideIcons.logOut, color: body),
                   onPressed: () async {
                     closeMenu();
                     if (await confirm(
@@ -454,8 +445,13 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
   Widget _top(bool compact, Task? task, Team? group) {
     final online = session.online;
     return Container(
-      height: 76,
-      padding: EdgeInsets.only(left: compact ? 8 : 28, right: compact ? 8 : 22),
+      constraints: BoxConstraints(minHeight: compact ? 64 : 72),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        compact ? 8 : 24,
+        8,
+        compact ? 8 : 16,
+        8,
+      ),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: line)),
       ),
@@ -475,10 +471,10 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             ),
           if ((task != null || group != null) && !compact) ...[
             if (group != null)
-              TeamPortrait(group, size: 39)
+              TeamPortrait(group, size: 40)
             else
-              Avatar(task!.member.avatar, size: 39),
-            const SizedBox(width: 11),
+              Avatar(task!.member.avatar, size: 40),
+            const SizedBox(width: 12),
           ],
           Expanded(
             child: Column(
@@ -532,13 +528,17 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                 tooltip: '新任务',
               ),
             if (!compact && session.supportsModels)
-              TextButton.icon(
-                onPressed: () => modelSettings(context, session),
-                icon: Icon(LucideIcons.cpu, size: 17),
-                label: Text(
-                  session.ready
-                      ? session.view!.model.name.split(' · ').first
-                      : modelStatus(session.view!.model),
+              Flexible(
+                child: TextButton.icon(
+                  onPressed: () => modelSettings(context, session),
+                  icon: Icon(LucideIcons.cpu, size: 17),
+                  label: Text(
+                    session.ready
+                        ? session.view!.model.name.split(' · ').first
+                        : modelStatus(session.view!.model),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             const SizedBox(width: 6),
@@ -584,7 +584,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                   _top(compact, task, group),
                   if (session.error.isNotEmpty)
                     ColoredBox(
-                      color: const Color(0xfffff4e6),
+                      color: amber.withValues(alpha: .10),
                       child: Padding(
                         padding: const EdgeInsets.only(left: 20, right: 8),
                         child: Row(
@@ -660,14 +660,14 @@ class _Nav extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Material(
-      color: selected ? const Color(0xff33584f) : Colors.transparent,
+      color: selected ? navigationSelection : Colors.transparent,
       borderRadius: BorderRadius.circular(11),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(11),
-        hoverColor: const Color(0x11ffffff),
+        hoverColor: accent.withValues(alpha: .08),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 11),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
           child: Row(
             children: [
               SizedBox(width: 34, child: Center(child: leading)),
@@ -680,7 +680,7 @@ class _Nav extends StatelessWidget {
                       title,
                       style: type(
                         14,
-                        color: navText,
+                        color: body,
                         weight: selected ? FontWeight.w600 : FontWeight.w500,
                       ),
                       maxLines: 1,
@@ -691,7 +691,7 @@ class _Nav extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           caption!,
-                          style: type(12, color: navSecondary),
+                          style: type(12, color: subtle),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -699,8 +699,7 @@ class _Nav extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null)
-                Icon(trailing, color: navSecondary, size: 16),
+              if (trailing != null) Icon(trailing, color: subtle, size: 16),
               ?action,
             ],
           ),

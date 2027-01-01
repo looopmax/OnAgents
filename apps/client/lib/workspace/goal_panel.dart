@@ -7,6 +7,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 import '../local/inference_limits.dart';
 import 'controller.dart';
 import 'goal_adjustment.dart';
+import 'goal_banner.dart';
 import 'goal_dispatches.dart';
 import 'goal_result.dart';
 import 'goal_review.dart';
@@ -159,32 +160,38 @@ class _GoalEditorState extends State<_GoalEditor> {
           alignLabelWithHint: true,
         ),
       ),
-      const SizedBox(height: 13),
+      const SizedBox(height: 16),
       Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('协作安排', style: type(14, weight: FontWeight.w700)),
-            const SizedBox(height: 9),
+            Semantics(
+              header: true,
+              child: Text(
+                '协作安排',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: 8),
             Text(
               lead == null
                   ? '负责人：当前群组负责人'
                   : '负责人：${lead!.member.name} · ${widget.state.memberDeviceLabel(lead!.id)}',
               style: type(13, color: body),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             Text(
               members.isEmpty
                   ? '成员：当前群组成员'
                   : '成员：${members.map(_memberLabel).join('、')}',
               style: type(13, color: body),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             Text(
               '分工预计调用：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''}',
               style: type(13, color: body),
@@ -197,6 +204,7 @@ class _GoalEditorState extends State<_GoalEditor> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('执行预算与优先级'),
+          trailing: Icon(LucideIcons.chevronRight, size: 16, color: subtle),
           subtitle: Text(
             limits == null ? '普通优先级 · 默认调用预算 · 20 分钟' : limitsSummary(limits!),
           ),
@@ -229,7 +237,7 @@ class _GoalEditorState extends State<_GoalEditor> {
           title: Text('允许成员向同伴求助', style: type(14, weight: FontWeight.w600)),
           subtitle: Text(
             '每个目标限一次，问题和答复在群内可见。额外最多调用两次模型。',
-            style: type(12, color: subtle),
+            style: type(13, color: subtle),
           ),
         ),
       if (widget.state.canPrepareGoal || needsReview)
@@ -237,19 +245,25 @@ class _GoalEditorState extends State<_GoalEditor> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('可选准备与审核', style: type(13, weight: FontWeight.w700)),
+              Semantics(
+                header: true,
+                child: Text(
+                  '可选准备与审核',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
               const SizedBox(height: 4),
               Text(
                 '全部默认关闭；不选时直接开始。准备后的审核须在 10 分钟内确认。',
-                style: type(12, color: subtle),
+                style: type(13, color: subtle),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 8),
               Material(
                 type: MaterialType.transparency,
                 child: Column(
@@ -268,7 +282,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                         canAskLocally
                             ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
                             : '需要本机成员和可用的本机模型。',
-                        style: type(11, color: subtle),
+                        style: type(13, color: subtle),
                       ),
                       controlAffinity: ListTileControlAffinity.leading,
                     ),
@@ -306,7 +320,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                       title: Text('引用已完成群目标摘录', style: type(13, color: body)),
                       subtitle: Text(
                         '摘录会发给成员模型，可能被复述；请勿提供密码。',
-                        style: type(11, color: subtle),
+                        style: type(13, color: subtle),
                       ),
                       controlAffinity: ListTileControlAffinity.leading,
                     ),
@@ -349,16 +363,16 @@ class _GoalEditorState extends State<_GoalEditor> {
                       path.replaceAll('\\', '/').split('/').last,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type(11, color: body),
+                      style: type(13, color: body),
                     ),
                   ),
                 Text(
                   '准备时核验实际版本和大小，总计上限 12 KiB。本机路径和未选资料不会发送给成员。',
-                  style: type(11, color: subtle, height: 1.45),
+                  style: type(13, color: subtle, height: 1.45),
                 ),
               ],
               if (!widget.state.canPrepareGoal)
-                Text('请先恢复连接或关闭已选的准备选项。', style: type(11, color: subtle)),
+                Text('请先恢复连接或关闭已选的准备选项。', style: type(13, color: subtle)),
             ],
           ),
         ),
@@ -367,21 +381,22 @@ class _GoalEditorState extends State<_GoalEditor> {
         widget.state.controlsOtherHosts
             ? '本机负责调度，智能体在各自的设备上执行。请保持应用在前台，以便传递任务和接收结果。此次协作不会授予工具权限。'
             : '直接开始只使用群聊内容和成员已有的能力，不会授予工具权限。',
-        style: type(12, color: subtle, height: 1.55),
+        style: type(13, color: subtle, height: 1.55),
       ),
       if (error != null) ...[
         const SizedBox(height: 8),
         Text(error!, style: type(13, color: danger)),
       ],
-      const SizedBox(height: 18),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+      const SizedBox(height: 16),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
         children: [
           TextButton(
             onPressed: busy ? null : () => Navigator.of(context).pop(false),
             child: const Text('取消'),
           ),
-          const SizedBox(width: 8),
           FilledButton.icon(
             key: const ValueKey('start-goal'),
             onPressed:
@@ -463,7 +478,7 @@ class GoalProgress extends StatelessWidget {
                   children: [
                     Text(
                       current!.objective,
-                      style: type(14, color: body, height: 1.55),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
                     if (current.hasExecutionLimits())
@@ -517,7 +532,7 @@ class GoalProgress extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         '说明：${current.error}',
-                        style: type(12, color: danger),
+                        style: type(13, color: danger),
                       ),
                     ],
                   ],
@@ -605,16 +620,16 @@ class GoalProgress extends StatelessWidget {
         : muted;
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 17, color: color),
-          const SizedBox(width: 9),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -623,20 +638,20 @@ class GoalProgress extends StatelessWidget {
                   '${step.name} · ${state.memberDeviceLabel(step.memberId)}',
                   style: type(14, weight: FontWeight.w600),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   '${_role(step.role)} · $status',
-                  style: type(12, color: color),
+                  style: type(13, color: color),
                 ),
                 if (step.requires.isNotEmpty)
                   Text(
                     step.requires.every((i) => i == 0)
                         ? '可独立执行'
                         : '依赖第 ${step.requires.where((i) => i > 0).map((i) => i + 1).join("、")} 步',
-                    style: type(12, color: subtle),
+                    style: type(13, color: subtle),
                   ),
                 if (step.assignment.isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 8),
                   Text(
                     '目标：${step.assignment}',
                     style: type(13, color: body, height: 1.45),
@@ -644,13 +659,13 @@ class GoalProgress extends StatelessWidget {
                 ],
                 Text(
                   '输入范围：${goalInputLabel(goal, index)}',
-                  style: type(12, color: subtle),
+                  style: type(13, color: subtle),
                 ),
                 Text(
                   step.hasContract()
                       ? '完成条件：${step.contract.completion}'
                       : '完成条件：旧计划未记录',
-                  style: type(12, color: subtle),
+                  style: type(13, color: subtle),
                 ),
                 if (step.dispatches.isNotEmpty) GoalDispatches(state, step),
               ],
@@ -704,73 +719,33 @@ class GoalProgress extends StatelessWidget {
           }
         : '${currentStep.name} · ${state.memberDeviceLabel(currentStep.memberId)} · ${_role(currentStep.role)} · $completed/$total';
     final progress = total == 0 ? 0.0 : completed / total;
-    return Container(
+    return GoalBanner(
       key: const ValueKey('goal-progress'),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border(bottom: BorderSide(color: line)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.alt_route, size: 16, color: _statusColor(goal)),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              summary,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: type(12, color: body, weight: FontWeight.w600),
-            ),
-          ),
-          SizedBox(
-            width: compact ? 35 : 70,
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              color: _statusColor(goal),
-              backgroundColor: const Color(0xffdce8de),
-            ),
-          ),
-          const SizedBox(width: 5),
+      icon: goal.paused ? LucideIcons.pause : Icons.alt_route,
+      tone: goal.paused ? amber : _statusColor(goal),
+      summary: summary,
+      progress: progress,
+      actions: [
+        TextButton(
+          onPressed: () => _details(context, goal),
+          child: Text(compact ? '分工' : '查看分工'),
+        ),
+        if (goal.editions.isNotEmpty)
           TextButton(
-            onPressed: () => _details(context, goal),
-            style: TextButton.styleFrom(
-              minimumSize: Size.zero,
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 5 : 9,
-                vertical: 5,
-              ),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(compact ? '分工' : '查看分工'),
+            key: const ValueKey('goal-result'),
+            onPressed: () => showGoalResult(context, state, goal),
+            style: TextButton.styleFrom(backgroundColor: tint),
+            child: Text(compact ? '成果' : '查看成果'),
           ),
-          if (goal.editions.isNotEmpty)
-            TextButton(
-              key: const ValueKey('goal-result'),
-              onPressed: () => showGoalResult(context, state, goal),
-              style: TextButton.styleFrom(
-                minimumSize: Size.zero,
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 5 : 9,
-                  vertical: 5,
-                ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(compact ? '成果' : '查看成果'),
-            ),
-          if (state.canStopGoal)
-            IconButton(
-              tooltip: '停止协作',
-              onPressed: () async {
-                await state.stopGoal();
-              },
-              icon: Icon(LucideIcons.square, size: 15),
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-              padding: EdgeInsets.zero,
-            ),
-        ],
-      ),
+        if (state.canStopGoal)
+          IconButton(
+            tooltip: '停止协作',
+            onPressed: state.stopGoal,
+            icon: Icon(LucideIcons.square, size: 16, color: danger),
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+          ),
+      ],
     );
   }
 }

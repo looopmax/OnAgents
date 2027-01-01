@@ -43,8 +43,9 @@ Future<void> _loadFontsIfPresent() async {
     '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   );
   await load(
-    'packages/lucide_icons/Lucide',
-    '${Platform.environment['HOME']}/.pub-cache/hosted/pub.dev/lucide_icons-0.257.0/assets/lucide.ttf',
+    'packages/lucide_icons_flutter/Lucide',
+    Platform.environment['OA_TEST_LUCIDE'] ??
+        '${Platform.environment['HOME']}/.pub-cache/hosted/pub.dev/lucide_icons_flutter-4.0.5/assets/lucide.ttf',
   );
 }
 

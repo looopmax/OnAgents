@@ -91,6 +91,7 @@ class _TeamDialogState extends State<_TeamDialog> {
         cleanNames.every((value) => nameError(value) == null) &&
         unique &&
         instructions.every((c) => instructionError(c.text) == null);
+    final gutter = MediaQuery.sizeOf(context).width < 550 ? 16.0 : 24.0;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       child: ConstrainedBox(
@@ -102,7 +103,7 @@ class _TeamDialogState extends State<_TeamDialog> {
           mainAxisSize: MainAxisSize.max,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 12, 12, 8),
+              padding: EdgeInsetsDirectional.fromSTEB(gutter, 12, 12, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -122,7 +123,7 @@ class _TeamDialogState extends State<_TeamDialog> {
             const Divider(height: 1),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
+                padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -174,15 +175,15 @@ class _TeamDialogState extends State<_TeamDialog> {
             ),
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 20, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 12),
+              child: OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: 8,
                 children: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
                     child: const Text('取消'),
                   ),
-                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: valid
                         ? () {
@@ -253,22 +254,25 @@ class _RoleFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.only(bottom: 16),
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: type(14, weight: FontWeight.w700)),
+            Semantics(
+              header: true,
+              child: Text(title, style: type(16, weight: FontWeight.w600)),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 6,
+              runSpacing: 8,
               children: [
                 for (var i = 0; i < 5; i++)
                   Semantics(
@@ -287,13 +291,13 @@ class _RoleFields extends StatelessWidget {
                             width: 2,
                           ),
                         ),
-                        child: Avatar(i, size: 34),
+                        child: Avatar(i, size: 36),
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             TextField(
               controller: memberName,
               maxLength: 24,
@@ -304,7 +308,7 @@ class _RoleFields extends StatelessWidget {
                 errorText: nameError,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             TextField(
               controller: instruction,
               maxLength: 400,

@@ -14,9 +14,14 @@ Future<bool> editGroup(
     await panel<bool>(
       context,
       group == null ? '创建群组' : '群组设置',
-      Padding(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
-        child: _GroupEditor(state, group, initial),
+      LayoutBuilder(
+        builder: (context, limits) {
+          final gutter = limits.maxWidth < 400 ? 16.0 : 24.0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 16),
+            child: _GroupEditor(state, group, initial),
+          );
+        },
       ),
       width: 510,
       scrollBody: false,
@@ -169,11 +174,14 @@ class _GroupEditorState extends State<_GroupEditor> {
                     ),
                   ),
                 ),
-                Text(
-                  '群组成员 · 最多 16 位',
-                  style: type(14, weight: FontWeight.w600),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    '群组成员 · 最多 16 位',
+                    style: type(16, weight: FontWeight.w600, color: forest),
+                  ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 if (hasHiddenMember)
                   Text(
                     '已选成员中有智能体未向同账号设备开放，仅可用于本机群组。',
@@ -197,11 +205,11 @@ class _GroupEditorState extends State<_GroupEditor> {
                     child: Row(
                       children: [
                         Icon(Icons.devices_other, size: 15, color: forest),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             device.key,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: type(13, weight: FontWeight.w600),
                           ),
@@ -220,10 +228,10 @@ class _GroupEditorState extends State<_GroupEditor> {
                       controlAffinity: ListTileControlAffinity.trailing,
                       value: people.contains(agent.id),
                       key: ValueKey('group-candidate-${agent.id}'),
-                      secondary: Avatar(agent.member.avatar, size: 35),
+                      secondary: Avatar(agent.member.avatar, size: 36),
                       title: Text(
                         agent.member.name,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: type(15),
                       ),
@@ -233,7 +241,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                           ? null
                           : Text(
                               agent.role,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                       onChanged:
@@ -261,8 +269,14 @@ class _GroupEditorState extends State<_GroupEditor> {
                 ],
                 if (widget.state.book.supportsGroupControllers &&
                     (invitedDevices.isNotEmpty || controllers.isNotEmpty)) ...[
-                  const SizedBox(height: 14),
-                  Text('额外接入设备', style: type(14, weight: FontWeight.w600)),
+                  const SizedBox(height: 16),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      '额外接入设备',
+                      style: type(16, weight: FontWeight.w600, color: forest),
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     '群成员所在设备已自动加入。额外勾选的设备可以查看加入后的群消息、发言、发起目标和验收成果，不会增加智能体。',
@@ -307,7 +321,7 @@ class _GroupEditorState extends State<_GroupEditor> {
                     ),
                 ],
                 if (people.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   FormBlock(
                     '群组负责人',
                     DropdownButtonFormField<String>(
@@ -338,15 +352,16 @@ class _GroupEditorState extends State<_GroupEditor> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        const Divider(height: 16),
+        OverflowBar(
+          alignment: MainAxisAlignment.end,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: 8,
           children: [
             TextButton(
               onPressed: busy ? null : () => Navigator.pop(context, false),
               child: const Text('取消'),
             ),
-            const SizedBox(width: 8),
             FilledButton(
               onPressed: busy ? null : _save,
               child: Text(widget.group == null ? '创建' : '保存'),

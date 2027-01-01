@@ -5,6 +5,8 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../appearance.dart';
 import '../collaboration/agents.dart';
+import '../devices/devices.dart';
+import '../devices/metrics.dart';
 import '../devices/topology.dart';
 import '../diagnostics.dart';
 import '../workspace/agent_editor.dart';
@@ -110,18 +112,20 @@ class SettingsPage extends StatefulWidget {
     super.key,
     required this.state,
     required this.onSignOut,
-    required this.devices,
+    this.devices,
     required this.manageAgent,
     required this.manageGroup,
     this.initial,
+    this.topology = false,
     this.onSectionChanged,
   });
   static const splitWidth = 760.0;
   final WorkspaceController state;
   final SettingsSection? initial;
+  final bool topology;
   final ValueChanged<SettingsSection>? onSectionChanged;
   final Future<void> Function() onSignOut;
-  final ValueChanged<BuildContext> devices;
+  final ValueChanged<BuildContext>? devices;
   final ValueChanged<ChatAgent> manageAgent;
   final ValueChanged<ChatGroup> manageGroup;
 
@@ -145,6 +149,9 @@ class _SettingsPageState extends State<SettingsPage> {
   late SettingsSection section = widget.initial ?? SettingsSection.account;
   late bool showDetail = widget.initial != null;
   String query = '';
+  late bool topology = widget.topology;
+
+  bool get showTopology => section == SettingsSection.devices && topology;
 
   @override
   void dispose() {
@@ -156,6 +163,7 @@ class _SettingsPageState extends State<SettingsPage> {
     widget.onSectionChanged?.call(page);
     setState(() {
       section = page;
+      topology = page == SettingsSection.devices && query.contains('拓扑');
       showDetail = true;
     });
   }
@@ -165,7 +173,11 @@ class _SettingsPageState extends State<SettingsPage> {
     listenable: state,
     builder: (context, _) => LayoutBuilder(
       builder: (context, limits) {
-        final compact = limits.maxWidth < SettingsPage.splitWidth;
+        final available =
+            limits.maxWidth - MediaQuery.paddingOf(context).horizontal;
+        final compact = available < SettingsPage.splitWidth;
+        final navWidth = (available * .2).clamp(216.0, 272.0);
+        final panel = Theme.of(context).colorScheme.surface;
         return PopScope(
           canPop: !compact || !showDetail,
           onPopInvokedWithResult: (didPop, _) {
@@ -174,88 +186,61 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
           child: Scaffold(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: surface,
             body: SafeArea(
-              child: Row(
+              child: Column(
                 children: [
-                  if (!compact || !showDetail)
-                    SizedBox(
-                      width: compact
-                          ? limits.maxWidth
-                          : (limits.maxWidth * .266).clamp(250, 334).toDouble(),
-                      child: _navigation(compact),
-                    ),
-                  if (!compact || showDetail)
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surface,
-                          border: Border.all(
-                            color: Theme.of(context).dividerColor,
-                          ),
-                          borderRadius: compact
-                              ? null
-                              : const BorderRadius.horizontal(
-                                  left: Radius.circular(16),
-                                ),
+                  if (compact && showDetail)
+                    Material(
+                      color: panel,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        child: Row(
                           children: [
-                            if (compact)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: TextButton.icon(
-                                  onPressed: () =>
-                                      setState(() => showDetail = false),
-                                  icon: Icon(LucideIcons.arrowLeft, size: 17),
-                                  label: const Text('设置'),
-                                ),
-                              ),
-                            Expanded(
-                              child: SettingsScroll(
-                                key: ValueKey(section),
-                                title: section.title,
-                                child: Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    compact ? 18 : 44,
-                                    compact ? 12 : 48,
-                                    compact ? 18 : 44,
-                                    28,
-                                  ),
-                                  child: Center(
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 730,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Text(
-                                            section.title,
-                                            style: type(
-                                              24,
-                                              weight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            section.caption,
-                                            style: type(14, color: subtle),
-                                          ),
-                                          ..._details(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  setState(() => showDetail = false),
+                              icon: const Icon(LucideIcons.arrowLeft, size: 16),
+                              label: const Text('设置'),
                             ),
+                            const Spacer(),
+                            const AppearanceToggle(),
                           ],
                         ),
                       ),
                     ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!compact || !showDetail)
+                          Container(
+                            width: compact ? available : navWidth,
+                            decoration: BoxDecoration(
+                              color: navigationCanvas,
+                              border: compact
+                                  ? null
+                                  : BorderDirectional(
+                                      end: BorderSide(color: line),
+                                    ),
+                            ),
+                            child: _navigation(compact),
+                          ),
+                        if (!compact || showDetail)
+                          Expanded(
+                            child: Padding(
+                              padding: compact
+                                  ? EdgeInsets.zero
+                                  : const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                              child: _content(compact),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -264,6 +249,156 @@ class _SettingsPageState extends State<SettingsPage> {
       },
     ),
   );
+
+  Widget _content(bool compact) {
+    final devices = section == SettingsSection.devices;
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(section.title, style: type(24, weight: FontWeight.w700)),
+        ),
+        const SizedBox(height: 4),
+        Text(section.caption, style: type(14, color: subtle)),
+        if (devices) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: line),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Wrap(
+                children: [
+                  for (final graph in [false, true])
+                    TextButton(
+                      key: graph
+                          ? const ValueKey('settings-topology-entry')
+                          : const ValueKey('settings-device-overview'),
+                      onPressed: () => setState(() => topology = graph),
+                      style: TextButton.styleFrom(
+                        backgroundColor: topology == graph ? tint : null,
+                        foregroundColor: topology == graph ? forest : body,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        minimumSize: Size(76, compact ? 44 : 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(graph ? '网络拓扑' : '设备概览'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    if (showTopology) {
+      return LayoutBuilder(
+        builder: (context, size) {
+          final small =
+              size.maxHeight < 460 ||
+              MediaQuery.textScalerOf(context).scale(14) > 20;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (small)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const ValueKey('settings-device-overview'),
+                    onPressed: () => setState(() => topology = false),
+                    icon: const Icon(LucideIcons.arrowLeft, size: 16),
+                    label: const Text('设备概览'),
+                  ),
+                )
+              else
+                Padding(
+                  padding: compact
+                      ? const EdgeInsets.all(12)
+                      : const EdgeInsets.only(bottom: 16),
+                  child: header,
+                ),
+              Expanded(child: DeviceTopologyPage(state: state, embedded: true)),
+            ],
+          );
+        },
+      );
+    }
+    return SettingsScroll(
+      key: ValueKey(section),
+      title: section.title,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          compact ? 16 : 0,
+          compact ? 16 : 0,
+          compact ? 16 : 0,
+          32,
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: devices ? double.infinity : 800,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [header, ..._details()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _localDevice() {
+    if (widget.devices case final open?) {
+      open(context);
+      return;
+    }
+    showDevices(
+      context,
+      state.session,
+      workspace: state,
+      openTopology: () {
+        if (mounted) setState(() => topology = true);
+      },
+    );
+  }
+
+  Widget _deviceIcon(IconData icon) => Container(
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(
+      color: surface,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(icon, size: 18, color: forest),
+  );
+
+  Widget _resources(Snapshot view) {
+    final resources = view.hasLocalModel() ? view.localModel : view.model;
+    String gib(int value) =>
+        value > 0 ? '${(value / 1024).toStringAsFixed(1)} GiB' : '—';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: DeviceMetrics([
+        (
+          label: 'CPU 架构',
+          value: view.device.architecture.isEmpty
+              ? '—'
+              : view.device.architecture,
+          color: ink,
+        ),
+        (label: '可用内存', value: gib(resources.memoryMib), color: ink),
+        (label: '可用磁盘', value: gib(resources.diskMib), color: ink),
+      ]),
+    );
+  }
 
   Widget _navigation(bool compact) {
     final items = SettingsSection.values
@@ -279,16 +414,28 @@ class _SettingsPageState extends State<SettingsPage> {
       primary: !compact && Theme.of(context).platform == TargetPlatform.iOS
           ? false
           : null,
-      padding: const EdgeInsets.fromLTRB(12, 15, 12, 14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('settings-back'),
-            onPressed: () => Navigator.pop(context),
-            icon: Icon(LucideIcons.arrowLeft, size: 17),
-            style: TextButton.styleFrom(foregroundColor: ink),
-            label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: TextButton.icon(
+                key: const ValueKey('settings-back'),
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(LucideIcons.arrowLeft, size: 17),
+                style: TextButton.styleFrom(foregroundColor: ink),
+                label: Text('返回应用', style: type(15, weight: FontWeight.w600)),
+              ),
+            ),
+            const AppearanceToggle(),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12, top: 8),
+          child: Semantics(
+            header: true,
+            child: Text('设置', style: type(22, weight: FontWeight.w700)),
           ),
         ),
         const SizedBox(height: 8),
@@ -301,6 +448,8 @@ class _SettingsPageState extends State<SettingsPage> {
           style: type(14),
           decoration: InputDecoration(
             hintText: '搜索设置',
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surface,
             prefixIcon: Icon(LucideIcons.search, size: 16),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
@@ -322,12 +471,12 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                   ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
-              borderSide: BorderSide(color: Color(0xffdcdfdc)),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: line),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
-              borderSide: BorderSide(color: subtle),
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: accent, width: 2),
             ),
           ),
         ),
@@ -336,7 +485,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _navRow(
             state.name,
             const Avatar(5, size: 24),
-            false,
+            section == SettingsSection.account && !compact,
             () => _open(SettingsSection.account),
             end: LucideIcons.arrowUpRight,
           ),
@@ -359,10 +508,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _label(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(11, 14, 7, 6),
+    padding: const EdgeInsets.fromLTRB(12, 16, 8, 4),
     child: Text(
       label,
-      style: type(13, color: muted, weight: FontWeight.w500),
+      style: type(12, color: subtle, weight: FontWeight.w600),
     ),
   );
 
@@ -372,31 +521,35 @@ class _SettingsPageState extends State<SettingsPage> {
     bool active,
     VoidCallback tap, {
     IconData? end,
-  }) => Material(
-    color: active ? tint : Colors.transparent,
-    borderRadius: BorderRadius.circular(9),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: tap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7.5),
-        child: Row(
-          children: [
-            icon,
-            const SizedBox(width: 11),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: type(
-                  14,
-                  weight: active ? FontWeight.w600 : FontWeight.w400,
+  }) => Semantics(
+    selected: active,
+    button: true,
+    child: Material(
+      color: active ? navigationSelection : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: tap,
+        child: Container(
+          constraints: BoxConstraints(minHeight: end == null ? 36 : 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              SizedBox(width: 24, child: icon),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: type(
+                    14,
+                    color: active ? forest : ink,
+                    weight: active ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
-            ),
-            if (end != null) Icon(end, size: 16, color: muted),
-          ],
+              if (end != null) Icon(end, size: 16, color: muted),
+            ],
+          ),
         ),
       ),
     ),
@@ -640,14 +793,28 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsBlock('外观模式', [
             ListenableBuilder(
               listenable: appAppearance,
-              builder: (context, _) => SettingsRow(
-                '颜色主题',
-                appAppearance.saved
-                    ? '跟随系统外观，或固定使用浅色、深色'
-                    : '已切换，本次设置暂未保存。请检查设备存储。',
-                control: ThemeModeSelector(
-                  value: appAppearance.mode,
-                  onChanged: appAppearance.setMode,
+              builder: (context, _) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('颜色主题', style: type(15, weight: FontWeight.w600)),
+                    const SizedBox(height: 12),
+                    ThemeModeSelector(
+                      value: appAppearance.mode,
+                      onChanged: appAppearance.setMode,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      appAppearance.saved
+                          ? '跟随系统外观，或固定使用浅色、深色'
+                          : '已切换，本次设置暂未保存。请检查设备存储。',
+                      style: type(
+                        13,
+                        color: appAppearance.saved ? subtle : danger,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -727,16 +894,6 @@ class _SettingsPageState extends State<SettingsPage> {
           if (device?.architecture.isNotEmpty == true) device!.architecture,
         ].join(' · ');
         return [
-          SettingsBlock('网络拓扑', [
-            SettingsRow(
-              '连接拓扑与可达性',
-              '查看设备连接关系，检测设备间或到 Coordinator 的可达性',
-              icon: Icon(LucideIcons.network, size: 20, color: accent),
-              key: const ValueKey('settings-topology-entry'),
-              value: '${devices.length} 台其他设备',
-              action: () => showDeviceTopology(context, state),
-            ),
-          ]),
           SettingsBlock(
             '这台设备',
             [
@@ -745,10 +902,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 system,
                 compact: true,
                 key: const ValueKey('local-device'),
+                icon: _deviceIcon(LucideIcons.laptop),
                 action: session.online && session.view?.hasDevice() == true
-                    ? () => widget.devices(context)
+                    ? _localDevice
                     : null,
               ),
+              if (!controller &&
+                  session.online &&
+                  (session.view?.hasModel() == true ||
+                      session.view?.hasLocalModel() == true))
+                _resources(session.view!),
               if (!controller)
                 SettingsRow(
                   '本机 Harness',
@@ -759,6 +922,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       : '关闭窗口后服务仍可运行',
                   compact: true,
                   key: const ValueKey('local-harnesses'),
+                  icon: _deviceIcon(LucideIcons.serverCog),
                   action: manage && session.supportsInference
                       ? () => showHarnessManager(context, state)
                       : null,
@@ -804,6 +968,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       : other.details,
                   compact: true,
                   key: ValueKey('settings-host-${other.id}'),
+                  icon: _deviceIcon(LucideIcons.monitor),
                   control:
                       other.account != null &&
                           (manage || canNameDevice(state, other.account!))
@@ -870,7 +1035,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsRow(
                   '管理设备',
                   '暂停、恢复或删除已有直连设备',
-                  action: session.online ? () => widget.devices(context) : null,
+                  action: session.online ? _localDevice : null,
                 ),
             ],
             action: state.hasDirectory

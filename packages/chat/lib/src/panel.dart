@@ -225,7 +225,7 @@ class _Card extends StatelessWidget {
         color: theme.colorScheme.surface,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -237,7 +237,7 @@ class _Card extends StatelessWidget {
               source == null ? '成员说明' : '成员标注来源 · $source',
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             child,
           ],
         ),
@@ -270,7 +270,7 @@ class _RowsState extends State<_Rows> {
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: LayoutBuilder(
                 builder: (context, box) {
                   final count =
@@ -290,7 +290,7 @@ class _RowsState extends State<_Rows> {
                             label: '${widget.columns[i]}，${row[i]}',
                             excludeSemantics: true,
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsetsDirectional.only(end: 8),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

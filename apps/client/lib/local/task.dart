@@ -156,42 +156,20 @@ class _NewLocalTaskState extends State<NewLocalTask> {
     final canVerify = recipient != null || !session.view!.apiDefault;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(26),
+        padding: EdgeInsets.all(
+          MediaQuery.sizeOf(context).width < 550 ? 16 : 24,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 696),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (session.view?.hasInferenceQueue() == true) ...[
-                InferenceQueueList(session),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('执行预算与优先级'),
-                  subtitle: Text(
-                    limitsSummary(
-                      widget.entry.limits ??
-                          InferenceRunLimits(calls: 12, seconds: 900),
-                    ),
-                  ),
-                  onTap: () async {
-                    final edited = await editInferenceLimits(
-                      context,
-                      widget.entry.limits ??
-                          InferenceRunLimits(calls: 12, seconds: 900),
-                      maxSeconds: 900,
-                    );
-                    if (edited != null && mounted) {
-                      setState(() => widget.entry.limits = edited);
-                    }
-                  },
-                ),
-              ],
               Align(
                 alignment: Alignment.centerLeft,
                 child: team == null
                     ? Avatar(member.avatar, size: 56)
                     : Wrap(
-                        spacing: 18,
+                        spacing: 16,
                         runSpacing: 12,
                         children: [
                           for (final (role, profile) in [
@@ -203,7 +181,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Avatar(profile.avatar, size: 42),
-                                const SizedBox(width: 9),
+                                const SizedBox(width: 8),
                                 Flexible(
                                   child: Column(
                                     crossAxisAlignment:
@@ -230,7 +208,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                         ],
                       ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Text(
                 team == null
                     ? '今天交给${member.name}什么任务？'
@@ -246,7 +224,7 @@ class _NewLocalTaskState extends State<NewLocalTask> {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 24),
               DecoratedBox(
                 decoration: _sheet,
                 child: Padding(
@@ -352,6 +330,31 @@ class _NewLocalTaskState extends State<NewLocalTask> {
               const SizedBox(height: 12),
               RecipientNote(session.view),
               const SizedBox(height: 8),
+              if (session.view?.hasInferenceQueue() == true) ...[
+                const Divider(height: 24),
+                InferenceQueueList(session),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('执行预算与优先级'),
+                  subtitle: Text(
+                    limitsSummary(
+                      widget.entry.limits ??
+                          InferenceRunLimits(calls: 12, seconds: 900),
+                    ),
+                  ),
+                  onTap: () async {
+                    final edited = await editInferenceLimits(
+                      context,
+                      widget.entry.limits ??
+                          InferenceRunLimits(calls: 12, seconds: 900),
+                      maxSeconds: 900,
+                    );
+                    if (edited != null && mounted) {
+                      setState(() => widget.entry.limits = edited);
+                    }
+                  },
+                ),
+              ],
               if (canUseTools)
                 SwitchListTile.adaptive(
                   key: const ValueKey('use-task-tools'),
@@ -383,10 +386,10 @@ class _NewLocalTaskState extends State<NewLocalTask> {
   }
 }
 
-final _sheet = BoxDecoration(
-  color: Colors.white,
-  border: Border.all(color: const Color(0xffd9e4da)),
-  borderRadius: BorderRadius.circular(16),
+BoxDecoration get _sheet => BoxDecoration(
+  color: paper,
+  border: Border.all(color: line),
+  borderRadius: BorderRadius.circular(14),
   boxShadow: const [
     BoxShadow(color: Color(0x0e183e31), blurRadius: 25, offset: Offset(0, 6)),
   ],
@@ -506,7 +509,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                 padding: EdgeInsets.only(top: 2),
                 child: Icon(LucideIcons.fileText, size: 17, color: accent),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -544,7 +547,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             Row(
               children: [
                 Icon(LucideIcons.shieldCheck, color: accent),
-                const SizedBox(width: 9),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '申请读取资料',
@@ -577,7 +580,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: surface,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -587,7 +590,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                 child: _files(full: true),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 10,
@@ -879,9 +882,9 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
       Text('模型请求 · ${task.attempts} / 12 次调用', style: type(13, color: subtle)),
       ExecutionDevice(task: task, session: session),
       ToolHistory(task, session.view?.session, time: dateLabel),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       Divider(),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       Text(
         '任务资料 · ${task.sources.length} 份',
         style: type(14, weight: FontWeight.w600),
@@ -903,9 +906,9 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
             style: type(13, color: subtle),
           ),
         ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       Divider(),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
       Text('执行成员', style: type(14, weight: FontWeight.w600)),
       const SizedBox(height: 10),
       for (final (role, profile) in [
@@ -918,7 +921,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
         Row(
           children: [
             Avatar(profile.avatar, size: 32),
-            const SizedBox(width: 9),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 profile.name,
@@ -947,7 +950,9 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
     builder: (context, box) {
       final displayed = task;
       final recipient = shownRecipient(session.view);
-      final wide = box.maxWidth >= 900;
+      final wide =
+          box.maxWidth >= 900 &&
+          MediaQuery.textScalerOf(context).scale(16) <= 20;
       final narrow = box.maxWidth < 550;
       final showCancel = stage != Stage.ACCEPTED && stage != Stage.CANCELLED;
       return Row(
@@ -956,8 +961,8 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: narrow ? 15 : 32,
-                vertical: 28,
+                horizontal: narrow ? 16 : 32,
+                vertical: 24,
               ),
               child: Center(
                 child: ConstrainedBox(
@@ -1010,17 +1015,19 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: Container(
-                          margin: const EdgeInsets.only(left: 35),
+                          margin: EdgeInsetsDirectional.only(
+                            start: narrow ? 16 : 32,
+                          ),
                           padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 18,
+                            vertical: 12,
+                            horizontal: 16,
                           ),
                           decoration: BoxDecoration(
                             color: tint,
                             borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(15),
-                              bottomLeft: Radius.circular(15),
-                              bottomRight: Radius.circular(15),
+                              topLeft: Radius.circular(14),
+                              bottomLeft: Radius.circular(14),
+                              bottomRight: Radius.circular(14),
                               topRight: Radius.circular(4),
                             ),
                           ),
@@ -1030,7 +1037,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 29),
+                      const SizedBox(height: 24),
                       Row(
                         children: [
                           if (task.hasTeam())
@@ -1133,7 +1140,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                 border: Border(left: BorderSide(color: line)),
               ),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(22),
+                padding: const EdgeInsets.all(24),
                 child: _details(),
               ),
             ),

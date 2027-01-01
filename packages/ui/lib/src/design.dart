@@ -17,11 +17,11 @@ void setDesignDarkMode(bool value) => _darkDesign = value;
 
 const _lightInk = Color(0xff1b2926);
 const _lightBody = Color(0xff33423e);
-const _lightSubtle = Color(0xff61716b);
-const _lightMuted = Color(0xff687872);
-const _lightLine = Color(0xffe5e9e5);
-const _lightSurface = Color(0xfff5f7f3);
-const _lightPaper = Color(0xfffcfcf9);
+const _lightSubtle = Color(0xff546760);
+const _lightMuted = Color(0xff5d6d66);
+const _lightLine = Color(0xffdfe7e2);
+const _lightSurface = Color(0xfff2f6f4);
+const _lightPaper = Color(0xfff9fbfa);
 const _lightSidebar = Color(0xff163a33);
 const _lightNavText = Color(0xffe5f2eb);
 const _lightNavSecondary = Color(0xffa6c4b8);
@@ -29,7 +29,7 @@ const gold = Color(0xffffbc67);
 const _lightAccent = Color(0xff17614c);
 const _lightForest = Color(0xff124f40);
 const _lightTint = Color(0xffe4f1e8);
-const _lightTeal = Color(0xff1a805f);
+const _lightTeal = Color(0xff147452);
 const _lightAmber = Color(0xffa04c0e);
 const _lightDanger = Color(0xffb63a39);
 
@@ -40,6 +40,10 @@ Color get muted => _darkDesign ? const Color(0xffadbbb4) : _lightMuted;
 Color get line => _darkDesign ? const Color(0xff3b4b42) : _lightLine;
 Color get surface => _darkDesign ? const Color(0xff1b2821) : _lightSurface;
 Color get paper => _darkDesign ? const Color(0xff141d18) : _lightPaper;
+Color get navigationCanvas =>
+    _darkDesign ? const Color(0xff15231f) : const Color(0xffedf2f0);
+Color get navigationSelection =>
+    _darkDesign ? const Color(0xff29483d) : const Color(0xffd1e7dd);
 Color get sidebar => _darkDesign ? const Color(0xff102d23) : _lightSidebar;
 Color get navText => _darkDesign ? const Color(0xffe3f1e7) : _lightNavText;
 Color get navSecondary =>
@@ -101,6 +105,8 @@ ThemeData buildTheme({bool dark = false}) {
   final outline = dark ? const Color(0xff3b4a43) : _lightLine;
   final primary = dark ? const Color(0xff70c19c) : _lightAccent;
   final primaryText = dark ? const Color(0xff10251b) : Colors.white;
+  final field = dark ? const Color(0xff202e28) : _lightPaper;
+  final edge = dark ? const Color(0xff65776d) : const Color(0xffb8cac0);
   final base = ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
@@ -112,7 +118,10 @@ ThemeData buildTheme({bool dark = false}) {
       secondaryContainer: dark ? const Color(0xff23392e) : _lightTint,
       onSecondaryContainer: dark ? const Color(0xffd0eadb) : _lightForest,
       surfaceTint: Colors.transparent,
-      outline: dark ? const Color(0xff65776d) : const Color(0xffc8d4cd),
+      outline: edge,
+      onSurfaceVariant: secondaryText,
+      surfaceContainerLow: field,
+      error: dark ? const Color(0xffff8b82) : _lightDanger,
       outlineVariant: outline,
       onPrimary: primaryText,
       surface: panel,
@@ -126,7 +135,28 @@ ThemeData buildTheme({bool dark = false}) {
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   return base.copyWith(
     visualDensity: VisualDensity.standard,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: NoSplash.splashFactory,
+    hoverColor: primary.withValues(alpha: .06),
+    focusColor: primary.withValues(alpha: .14),
+    highlightColor: primary.withValues(alpha: .1),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: panel,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: field,
+        foregroundColor: secondaryText,
+        selectedBackgroundColor: primary,
+        selectedForegroundColor: primaryText,
+        side: BorderSide(color: edge),
+        shape: shape,
+        textStyle: type(14, weight: FontWeight.w600),
+      ),
+    ),
     textSelectionTheme: TextSelectionThemeData(
       selectionColor: Color(0x403c8e67),
       cursorColor: primary,
@@ -138,10 +168,20 @@ ThemeData buildTheme({bool dark = false}) {
       shape: const StadiumBorder(),
       labelStyle: type(13, color: foreground, weight: FontWeight.w600),
     ),
-    textTheme: base.textTheme.apply(
-      bodyColor: foreground,
-      displayColor: foreground,
-    ),
+    textTheme: base.textTheme
+        .apply(bodyColor: foreground, displayColor: foreground)
+        .copyWith(
+          titleLarge: type(
+            20,
+            color: foreground,
+            weight: FontWeight.w700,
+            height: 1.3,
+          ),
+          titleMedium: type(16, color: foreground, weight: FontWeight.w600),
+          bodyMedium: type(14, color: foreground, height: 1.5),
+          bodySmall: type(13, color: secondaryText),
+          labelSmall: type(12, color: secondaryText, weight: FontWeight.w500),
+        ),
     dividerTheme: DividerThemeData(color: outline, space: 1, thickness: 1),
     iconTheme: IconThemeData(size: 20, color: secondaryText),
     iconButtonTheme: IconButtonThemeData(
@@ -152,18 +192,20 @@ ThemeData buildTheme({bool dark = false}) {
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: field,
       hintStyle: type(14, color: secondaryText),
       labelStyle: type(14, color: secondaryText),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(11)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: outline),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: edge),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: primary, width: 1.6),
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: primary, width: 2),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: panel,
@@ -181,18 +223,18 @@ ThemeData buildTheme({bool dark = false}) {
         backgroundColor: primary,
         foregroundColor: primaryText,
         textStyle: type(14, color: primaryText, weight: FontWeight.w600),
-        minimumSize: const Size(60, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        minimumSize: const Size(60, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: shape,
         foregroundColor: dark ? const Color(0xffc7d4cd) : _lightBody,
-        side: BorderSide(color: Color(0xffd9e1db)),
+        side: BorderSide(color: edge),
         textStyle: type(14, weight: FontWeight.w500),
-        minimumSize: const Size(60, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        minimumSize: const Size(60, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -233,9 +275,11 @@ class Label extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (dot) ...[Dot(fg), const SizedBox(width: 6)],
-          Text(
-            text,
-            style: type(12, color: fg, weight: FontWeight.w500),
+          Flexible(
+            child: Text(
+              text,
+              style: type(12, color: fg, weight: FontWeight.w500),
+            ),
           ),
         ],
       ),

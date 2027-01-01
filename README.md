@@ -148,6 +148,7 @@ tar -xzf dist/OnAgents-0.6.0-linux-x64.tar.gz -C dist/preview
 
 模拟群聊已移至独立的 [examples/demo](examples/demo/README.md)。生产客户端缺少服务时会说明原因，不会进入模拟群聊。可在此体验成员交流、待办、审批、离线和多设备角色。模拟数据在内存里，不会读取项目原件或调用模型。开发者可使用独立 WSS 服务让两台客户端观察同一个模拟任务。
 
+- [客户端界面设计规范](DESIGN.md)
 - [手机布局与视觉取舍](docs/design.md)
 - [不租服务器，设备如何互联](docs/connectivity.md)
 - [Host 选型与 Android、iOS 实验](docs/host-stack.md)

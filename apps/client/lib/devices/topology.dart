@@ -25,6 +25,7 @@ class DeviceTopologyPage extends StatefulWidget {
   const DeviceTopologyPage({
     super.key,
     required this.state,
+    this.embedded = false,
     this.deviceProbe,
     this.coordinatorProbe,
     this.initialTargetId,
@@ -32,6 +33,7 @@ class DeviceTopologyPage extends StatefulWidget {
   });
 
   final WorkspaceController state;
+  final bool embedded;
   final DeviceReachabilityProbe? deviceProbe;
   final CoordinatorProbe? coordinatorProbe;
   final String? initialTargetId;
@@ -468,27 +470,32 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       final targetId = _effectiveTargetId(data);
       final targetNode = data.nodeById(targetId) ?? data.coordinator;
       final specs = _edgeSpecs(data, targetId);
-      final wide = MediaQuery.sizeOf(context).width >= 980;
 
       return Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: AppBar(
-          title: const Text('网络拓扑'),
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          foregroundColor: ink,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1),
-          ),
-        ),
+        appBar: widget.embedded
+            ? null
+            : AppBar(
+                title: const Text('网络拓扑'),
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                foregroundColor: ink,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1),
+                ),
+              ),
         body: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) {
               final textScale = MediaQuery.textScalerOf(
                 context,
               ).scale(1).clamp(1.0, 2.5);
+              final wide =
+                  box.maxWidth >= 900 &&
+                  box.maxHeight >= 500 &&
+                  textScale <= 1.3;
               final baseGraphHeight = box.maxHeight < 620
                   ? 360.0
                   : wide
@@ -502,9 +509,9 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
               final inspector = _buildInspector(data, targetNode, targetId);
               return SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
-                  wide ? 28 : 14,
+                  wide ? 24 : 16,
                   16,
-                  wide ? 28 : 14,
+                  wide ? 24 : 16,
                   28,
                 ),
                 child: Column(
@@ -517,13 +524,13 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(child: graphCard),
-                          const SizedBox(width: 18),
+                          const SizedBox(width: 16),
                           SizedBox(width: 344, child: inspector),
                         ],
                       )
                     else ...[
                       graphCard,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       inspector,
                     ],
                   ],
@@ -885,7 +892,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
                 _buildCheckHeader(),
                 const SizedBox(height: 12),
                 _buildEndpointSelectors(data, targetId),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 if (targetNode.isCoordinatorService)
                   ..._buildCoordinatorRoutes(targetNode)
                 else

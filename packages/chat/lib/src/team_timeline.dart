@@ -62,12 +62,14 @@ class TeamTimeline extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth >= 440
+        builder: (context, constraints) =>
+            constraints.maxWidth >= 440 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 18
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(width: 150, child: source),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(child: quote),
                 ],
               )
@@ -84,7 +86,7 @@ class TeamTimeline extends StatelessWidget {
     final text = turn.step == Step.WRITE ? '正在撰写。' : turn.text;
     return Padding(
       key: ValueKey('team-turn-$index-${turn.step.value}'),
-      padding: const EdgeInsets.only(bottom: 14, top: 2),
+      padding: const EdgeInsets.only(bottom: 16, top: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -93,8 +95,8 @@ class TeamTimeline extends StatelessWidget {
               Step.COLLECT || Step.ANSWER => task.team.researcher.avatar,
               Step.QUESTION => task.team.reviewer.avatar,
               _ => task.team.editor.avatar,
-            }, size: 31),
-            const SizedBox(width: 10),
+            }, size: 32),
+            const SizedBox(width: 12),
           ],
           Expanded(
             child: Column(
@@ -113,20 +115,20 @@ class TeamTimeline extends StatelessWidget {
                   ],
                 ),
                 if (text.isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 8),
                   Text(text, style: type(14, color: body, height: 1.6)),
                 ],
                 if (turn.step == Step.COLLECT && turn.citations.isNotEmpty)
                   Container(
                     width: double.infinity,
-                    margin: const EdgeInsets.only(top: 7),
+                    margin: const EdgeInsets.only(top: 8),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: surface,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

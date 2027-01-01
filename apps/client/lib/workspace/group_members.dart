@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'pane_layout.dart';
 import 'group_activity.dart';
 import 'group_transfer.dart';
 
@@ -66,37 +67,18 @@ class _GroupMembersState extends State<GroupMembers> {
         child: SafeArea(
           child: Column(
             children: [
-              Container(
-                height: MediaQuery.sizeOf(context).width < 795 ? 66 : 76,
-                padding: const EdgeInsetsDirectional.only(start: 22, end: 14),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: line)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '群成员 · ${group.agentIds.length}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: type(18, weight: FontWeight.w700),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭成员栏',
-                      onPressed: widget.close,
-                      icon: Icon(LucideIcons.x),
-                    ),
-                  ],
-                ),
+              InspectorHeader(
+                '群成员 · ${group.agentIds.length}',
+                widget.close,
+                tooltip: '关闭成员栏',
               ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
+                  padding: const EdgeInsets.all(24),
                   children: [
                     if (group.archived || activity.homeUnavailable)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 18),
+                        padding: const EdgeInsets.only(bottom: 16),
                         child: Text(
                           group.archived
                               ? '群组已归档，不能继续发言。'
@@ -105,9 +87,9 @@ class _GroupMembersState extends State<GroupMembers> {
                         ),
                       ),
                     for (final host in order) ...[
-                      if (host != home) Divider(height: 36, color: line),
+                      if (host != home) Divider(height: 24, color: line),
                       _device(activity, host, home == host),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       if (hosts[host] == null)
                         Text(
                           host == home ? '仅负责群消息排序和调度' : '仅参与群聊和验收',
@@ -140,32 +122,51 @@ class _GroupMembersState extends State<GroupMembers> {
         ? state.session.view?.device.platform
         : account?.platform;
     final mobile = const {'ios', 'android'}.contains(platform?.toLowerCase());
-    return Row(
+    return Semantics(
       key: ValueKey('group-host-$host'),
-      children: [
-        Icon(
-          mobile ? LucideIcons.smartphone : LucideIcons.laptop,
-          size: 16,
-          color: subtle,
+      header: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(10),
         ),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Tooltip(
-            message: label,
-            child: Text(
-              label,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-              style: type(13, weight: FontWeight.w600, color: body),
+        child: Row(
+          children: [
+            Icon(
+              mobile ? LucideIcons.smartphone : LucideIcons.laptop,
+              size: 16,
+              color: forest,
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Tooltip(
+                    message: label,
+                    child: Text(
+                      label,
+                      style: type(14, weight: FontWeight.w600, color: forest),
+                    ),
+                  ),
+                  if (local || (home && activity.shared))
+                    Text(
+                      [
+                        if (local) '本机',
+                        if (home && activity.shared) '调度设备',
+                      ].join(' · '),
+                      style: type(12, color: subtle),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-        if (local || home)
-          Text(
-            [if (local) '本机', if (home && activity.shared) '调度设备'].join(' · '),
-            style: type(12, color: subtle),
-          ),
-      ],
+      ),
     );
   }
 
@@ -189,8 +190,8 @@ class _GroupMembersState extends State<GroupMembers> {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Avatar(agent?.member.avatar ?? 0, size: 38),
-          const SizedBox(width: 11),
+          Avatar(agent?.member.avatar ?? 0, size: 40),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,7 +215,7 @@ class _GroupMembersState extends State<GroupMembers> {
               ],
             ),
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 8),
           Icon(
             switch (status.phase) {
               MemberPhase.idle => Icons.circle_outlined,
@@ -232,7 +233,7 @@ class _GroupMembersState extends State<GroupMembers> {
                 : 8,
             color: color,
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Text(
             status.phase.label,
             style: type(13, weight: FontWeight.w500, color: color),

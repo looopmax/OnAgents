@@ -10,6 +10,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import '../collaboration/status.dart' show timeLabel;
 import 'controller.dart';
+import 'pane_layout.dart';
 import 'devices.dart';
 import 'goal_panel.dart';
 import 'goal_result.dart';
@@ -370,164 +371,293 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     if (state.group != null && !state.group!.agentIds.contains(target)) {
       target = '';
     }
-    return LayoutBuilder(
-      builder: (context, limits) {
-        final compact = limits.maxWidth < 495;
-        final tight = limits.maxHeight < 370;
-        final padding = compact ? 14.0 : 32.0;
-        return Column(
-          children: [
-            if (state.goal != null || state.review != null)
-              GoalProgress(state: state, compact: compact || tight),
-            if (state.book.chatResume.conflicts.isNotEmpty)
-              ResumeConflicts(state),
-            Expanded(
-              child: rows.isEmpty
-                  ? _empty()
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _followResize(
-                          NotificationListener<ScrollMetricsNotification>(
-                            onNotification: (notification) {
-                              if (notification.depth == 0) _checkReadPosition();
-                              return false;
-                            },
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: _scrollEvent,
-                              child: ListView.builder(
-                                key: _viewportKey,
-                                controller: scroll,
-                                padding: EdgeInsets.fromLTRB(
-                                  padding,
-                                  16,
-                                  padding,
-                                  16,
-                                ),
-                                itemCount: rows.length + 1,
-                                itemBuilder: (context, i) {
-                                  if (i == 0) {
-                                    return state.hasMore
-                                        ? Center(
-                                            child: TextButton(
-                                              onPressed: state.loadingMore
-                                                  ? null
-                                                  : _earlier,
-                                              child: Text(
-                                                state.loadingMore
-                                                    ? '正在读取'
-                                                    : '查看更早的消息',
+    return ColoredBox(
+      color: paper,
+      child: LayoutBuilder(
+        builder: (context, limits) {
+          final compact = limits.maxWidth < 495;
+          final tight = limits.maxHeight < 370;
+          final padding = compact ? 16.0 : 24.0;
+          return Column(
+            children: [
+              if (state.goal != null || state.review != null)
+                GoalProgress(state: state, compact: compact || tight),
+              if (state.book.chatResume.conflicts.isNotEmpty)
+                ResumeConflicts(state),
+              Expanded(
+                child: rows.isEmpty
+                    ? _empty()
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _followResize(
+                            NotificationListener<ScrollMetricsNotification>(
+                              onNotification: (notification) {
+                                if (notification.depth == 0) {
+                                  _checkReadPosition();
+                                }
+                                return false;
+                              },
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: _scrollEvent,
+                                child: ListView.builder(
+                                  key: _viewportKey,
+                                  controller: scroll,
+                                  padding: EdgeInsets.fromLTRB(
+                                    padding,
+                                    16,
+                                    padding,
+                                    16,
+                                  ),
+                                  itemCount: rows.length + 1,
+                                  itemBuilder: (context, i) {
+                                    if (i == 0) {
+                                      return state.hasMore
+                                          ? Center(
+                                              child: TextButton(
+                                                onPressed: state.loadingMore
+                                                    ? null
+                                                    : _earlier,
+                                                child: Text(
+                                                  state.loadingMore
+                                                      ? '正在读取'
+                                                      : '查看更早的消息',
+                                                ),
                                               ),
-                                            ),
-                                          )
-                                        : const SizedBox.shrink();
-                                  }
-                                  final message = rows[i - 1];
-                                  final time =
-                                      DateTime.fromMillisecondsSinceEpoch(
-                                        message.created * 1000,
-                                      );
-                                  final showDate =
-                                      i == 1 ||
-                                      !DateUtils.isSameDay(
-                                        time,
+                                            )
+                                          : const SizedBox.shrink();
+                                    }
+                                    final message = rows[i - 1];
+                                    final time =
                                         DateTime.fromMillisecondsSinceEpoch(
-                                          rows[i - 2].created * 1000,
+                                          message.created * 1000,
+                                        );
+                                    final showDate =
+                                        i == 1 ||
+                                        !DateUtils.isSameDay(
+                                          time,
+                                          DateTime.fromMillisecondsSinceEpoch(
+                                            rows[i - 2].created * 1000,
+                                          ),
+                                        );
+                                    return Center(
+                                      key: _rowKeys.putIfAbsent(
+                                        message.sequence,
+                                        GlobalKey.new,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: threadMeasure,
                                         ),
-                                      );
-                                  return Center(
-                                    key: _rowKeys.putIfAbsent(
-                                      message.sequence,
-                                      GlobalKey.new,
-                                    ),
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 856,
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          if (showDate)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: 12,
+                                        child: Column(
+                                          children: [
+                                            if (showDate)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 12,
+                                                ),
+                                                child: _day(time),
                                               ),
-                                              child: Text(
-                                                DateUtils.isSameDay(
-                                                      time,
-                                                      DateTime.now(),
-                                                    )
-                                                    ? '今天'
-                                                    : '${time.year} 年 ${time.month} 月 ${time.day} 日',
-                                                style: type(12, color: muted),
-                                              ),
-                                            ),
-                                          _message(message, compact),
-                                        ],
+                                            _message(message, compact),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        if (state.group != null &&
-                            (state.book.unread[state.selected] ?? 0) > 0)
-                          Positioned(
-                            bottom: 10,
-                            left: 10,
-                            right: 10,
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: awayFromEnd,
-                              builder: (_, away, _) => !away
-                                  ? const SizedBox.shrink()
-                                  : Center(
-                                      child: FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: forest,
-                                          foregroundColor: Colors.white,
+                          if (state.group != null &&
+                              (state.book.unread[state.selected] ?? 0) > 0)
+                            Positioned(
+                              bottom: 10,
+                              left: 10,
+                              right: 10,
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: awayFromEnd,
+                                builder: (_, away, _) => !away
+                                    ? const SizedBox.shrink()
+                                    : Center(
+                                        child: FilledButton.icon(
+                                          icon: Icon(
+                                            LucideIcons.arrowDown,
+                                            size: 16,
+                                          ),
+                                          label: Text(
+                                            state.prefs.hideBadges
+                                                ? '回到最新消息'
+                                                : '${state.book.unread[state.selected]} 条新消息',
+                                          ),
+                                          onPressed: () => _bottom(force: true),
                                         ),
-                                        icon: Icon(
-                                          LucideIcons.arrowDown,
-                                          size: 16,
-                                        ),
-                                        label: Text(
-                                          state.prefs.hideBadges
-                                              ? '回到最新消息'
-                                              : '${state.book.unread[state.selected]} 条新消息',
-                                        ),
-                                        onPressed: () => _bottom(force: true),
                                       ),
-                                    ),
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
-            ),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 920),
-                child: Padding(
+                        ],
+                      ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: limits.maxHeight * .68),
+                child: SingleChildScrollView(
+                  primary: false,
                   padding: EdgeInsets.fromLTRB(
                     padding,
                     4,
                     padding,
-                    tight ? 6 : 16,
+                    tight
+                        ? 6
+                        : compact
+                        ? 12
+                        : 16,
                   ),
-                  child: _composer(compact, tight),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: threadMeasure),
+                    child: LayoutBuilder(
+                      builder: (_, bounds) => _composer(bounds.maxWidth, tight),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
+
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+
+  Widget _day(DateTime time) {
+    final rule = SizedBox(width: 36, child: Divider(color: line, height: 1));
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        rule,
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              DateUtils.isSameDay(time, DateTime.now())
+                  ? '今天'
+                  : '${time.year} 年 ${time.month} 月 ${time.day} 日',
+              style: type(12, color: muted),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+        rule,
+      ],
+    );
+  }
+
+  bool get _draftConflict =>
+      state.book.chatResume.conflicts.any((c) => c.kind == 'draft');
 
   Widget _empty() {
     final a = state.agent;
     final remote = state.remoteAgent;
     final group = state.group;
+    if (state.agent != null || state.isRemote) {
+      final name = state.remoteAgent?.name ?? state.agent?.member.name;
+      final avatar = state.remoteAgent?.avatar ?? state.agent?.member.avatar;
+      final canStart =
+          state.ready &&
+          !_draftConflict &&
+          draft.text.isEmpty &&
+          state.book.thread == state.selected &&
+          state.draft.isEmpty;
+      return LayoutBuilder(
+        builder: (context, bounds) {
+          final short = bounds.maxHeight < 240;
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!short && avatar != null) ...[
+                    Avatar(avatar, size: bounds.maxWidth < 495 ? 56 : 72),
+                    const SizedBox(height: 16),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        '和${name ?? "智能体"}开始对话',
+                        textAlign: TextAlign.center,
+                        style: type(
+                          bounds.maxWidth < 495 ? 20 : 24,
+                          weight: FontWeight.w700,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    '这是你和${name ?? '远端智能体'}的私聊。',
+                    key: const ValueKey('empty-direct-thread'),
+                    style: type(13, color: muted),
+                  ),
+                  if (!short && canStart) ...[
+                    const SizedBox(height: 24),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (icon, label, prompt) in const [
+                          (
+                            LucideIcons.listChecks,
+                            '制定计划',
+                            '请把下面的目标拆成可执行的步骤，并标注优先级。\n',
+                          ),
+                          (
+                            LucideIcons.fileText,
+                            '整理要点',
+                            '请从以下内容提取关键结论和待办事项。\n',
+                          ),
+                          (
+                            LucideIcons.lightbulb,
+                            '比较方案',
+                            '请比较以下方案的优缺点和适用条件。\n',
+                          ),
+                        ])
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              side: BorderSide(color: line),
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.surface,
+                            ),
+                            onPressed: () {
+                              if (draft.text.isNotEmpty ||
+                                  state.saving ||
+                                  _draftConflict) {
+                                return;
+                              }
+                              draft.value = TextEditingValue(
+                                text: prompt,
+                                selection: TextSelection.collapsed(
+                                  offset: prompt.length,
+                                ),
+                              );
+                              _draftChanged(prompt);
+                              focus.requestFocus();
+                            },
+                            icon: Icon(icon, color: accent, size: 16),
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -661,7 +791,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                           style: type(
                             state.prefs.largeText ? 18 : 16,
                             color: ink,
-                            height: 1.65,
+                            height: 1.6,
                           ),
                           formatText: _replyText,
                         )
@@ -688,7 +818,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                 : stopped || working && partial.isEmpty
                                 ? subtle
                                 : ink,
-                            height: 1.65,
+                            height: 1.6,
                           ),
                         ),
                 ),
@@ -788,7 +918,20 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     return KeyEventResult.handled;
   }
 
-  Widget _composer(bool compact, bool tight) {
+  Widget _composer(double width, bool tight) {
+    final compact = width < 495;
+    final sendStyle = IconButton.styleFrom(
+      backgroundColor: Theme.of(context).colorScheme.primary,
+      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+      disabledBackgroundColor: line,
+      disabledForegroundColor: muted,
+      fixedSize: const Size.square(38),
+      minimumSize: const Size.square(38),
+      tapTargetSize: compact
+          ? MaterialTapTargetSize.padded
+          : MaterialTapTargetSize.shrinkWrap,
+      shape: const CircleBorder(),
+    );
     final direct = state.agent;
     final remote = state.remoteAgent;
     final group = state.group;
@@ -890,21 +1033,36 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                 TextButton(onPressed: widget.models, child: const Text('设置模型')),
             ],
           ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: const Color(0xffccdad0)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0c193d30),
-                blurRadius: 16,
-                offset: Offset(0, 4),
-              ),
-            ],
+        ListenableBuilder(
+          listenable: focus,
+          builder: (_, child) => AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: focus.hasFocus ? accent : line),
+              boxShadow: [
+                BoxShadow(
+                  color: focus.hasFocus
+                      ? accent.withValues(alpha: .12)
+                      : Colors.transparent,
+                  spreadRadius: 3,
+                ),
+                BoxShadow(
+                  color: forest.withValues(alpha: _dark ? .02 : .055),
+                  blurRadius: 24,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: child,
           ),
           child: Padding(
-            padding: EdgeInsets.fromLTRB(12, tight ? 0 : 5, 12, 9),
+            padding: compact || tight
+                ? EdgeInsets.fromLTRB(9, tight ? 0 : 4, 9, 6)
+                : const EdgeInsets.all(12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -924,7 +1082,8 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     textInputAction: TextInputAction.newline,
                     style: type(state.prefs.largeText ? 18 : 16),
                     decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.fromLTRB(5, 10, 5, 4),
+                      filled: false,
+                      contentPadding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
                       isDense: true,
                       hintText: state.isRemote
                           ? '给${remote?.name ?? '远端智能体'}发消息…'
@@ -939,6 +1098,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if (!tight && !compact) const Divider(height: 16),
                 Row(
                   children: [
                     Expanded(
@@ -1066,14 +1226,14 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                         !state.isGroupGuest &&
                         !state.goalActive)
                       IconButton.filled(
-                        color: Theme.of(context).colorScheme.surface,
+                        style: sendStyle,
                         onPressed: state.ready ? state.cancel : null,
                         tooltip: '停止生成',
                         icon: Icon(LucideIcons.square, size: 16),
                       )
                     else
                       IconButton.filled(
-                        color: Theme.of(context).colorScheme.surface,
+                        style: sendStyle,
                         onPressed: draft.text.trim().isEmpty || !_canSend
                             ? null
                             : _send,

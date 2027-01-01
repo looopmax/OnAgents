@@ -7,6 +7,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
+import 'goal_banner.dart';
 
 Future<void> showGoalReview(BuildContext context, WorkspaceController state) {
   final review = state.review;
@@ -40,45 +41,20 @@ class GoalReviewProgress extends StatelessWidget {
         : review.error.isNotEmpty
         ? '审核准备失败'
         : '协作目标待确认';
-    return Container(
+    return GoalBanner(
       key: const ValueKey('goal-review-progress'),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16, vertical: 7),
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border(bottom: BorderSide(color: line)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            review.error.isNotEmpty
-                ? Icons.error_outline
-                : LucideIcons.shieldCheck,
-            size: 16,
-            color: review.error.isNotEmpty ? danger : teal,
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              '$label · ${review.objective}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: type(12, color: body, weight: FontWeight.w600),
-            ),
-          ),
-          TextButton(
-            onPressed: () => showGoalReview(context, state),
-            style: TextButton.styleFrom(
-              minimumSize: Size.zero,
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 5 : 9,
-                vertical: 5,
-              ),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(compact ? '审核' : '查看审核'),
-          ),
-        ],
-      ),
+      icon: review.error.isNotEmpty
+          ? Icons.error_outline
+          : LucideIcons.shieldCheck,
+      tone: review.error.isNotEmpty ? danger : teal,
+      summary: '$label · ${review.objective}',
+      actions: [
+        TextButton(
+          onPressed: () => showGoalReview(context, state),
+          style: TextButton.styleFrom(backgroundColor: tint),
+          child: Text(compact ? '审核' : '查看审核'),
+        ),
+      ],
     );
   }
 }
@@ -101,6 +77,7 @@ class _GoalReviewDialog extends StatefulWidget {
 
 class _GoalReviewDialogState extends State<_GoalReviewDialog> {
   UiEvent? answer;
+  final _editAnswer = GlobalKey();
   bool skipQuestions = false;
   bool allowOnce = false;
   bool busy = false;
@@ -260,28 +237,28 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
     return Container(
       key: const ValueKey('review-local-answer'),
       margin: const EdgeInsets.only(top: 9),
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             '本机待核对回复',
-            style: type(12, color: forest, weight: FontWeight.w700),
+            style: type(13, color: forest, weight: FontWeight.w700),
           ),
           if (event.action > 0 && event.action <= value.surface.actions.length)
             Text(
               '所选操作：${value.surface.actions[event.action - 1]}',
-              style: type(12, color: body),
+              style: type(13, color: body),
             ),
           for (final item in event.answers) ...[
             const SizedBox(height: 5),
             Text(
               '${value.surface.fields.where((f) => f.id == item.fieldId).firstOrNull?.label ?? '回答'}：${textFor(item)}',
-              style: type(12, color: body, height: 1.45),
+              style: type(13, color: body, height: 1.45),
             ),
           ],
         ],
@@ -328,22 +305,22 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
             children: [
               Text(
                 current.objective,
-                style: type(15, color: body, weight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 9),
+              const SizedBox(height: 12),
               Text(
                 _scope(current),
-                style: type(12, color: subtle, height: 1.5),
+                style: type(13, color: subtle, height: 1.5),
               ),
               if (current.designer.isNotEmpty)
                 Text(
                   '提问成员：${widget.state.findAgent(current.designer)?.member.name ?? current.designer}',
-                  style: type(12, color: subtle),
+                  style: type(13, color: subtle),
                 ),
               const SizedBox(height: 8),
               Text(
                 '审核有效期：${_expiry(current)}',
-                style: type(12, color: expired ? danger : subtle),
+                style: type(13, color: expired ? danger : subtle),
               ),
               if (current.allowConsult)
                 Text('本次允许一次群内求助，最多额外调用两次模型。', style: type(13, color: subtle)),
@@ -362,9 +339,9 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                   !skipQuestions &&
                   answer == null) ...[
                 const SizedBox(height: 14),
-                Text('本机问题', style: type(13, weight: FontWeight.w700)),
+                Text('本机问题', style: type(16, weight: FontWeight.w600)),
                 const SizedBox(height: 5),
-                Text('回答目前仅供你查看，尚未发送给成员。', style: type(12, color: subtle)),
+                Text('回答目前仅供你查看，尚未发送给成员。', style: type(13, color: subtle)),
                 const SizedBox(height: 8),
                 AgentSurface(
                   key: ValueKey(
@@ -372,11 +349,21 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                   ),
                   surface: current.surface,
                   enabled: !busy && !expired && !staleGroup,
-                  onSubmit: (event) => setState(() {
-                    answer = event;
-                    skipQuestions = false;
-                    localError = null;
-                  }),
+                  onSubmit: (event) {
+                    setState(() {
+                      answer = event;
+                      skipQuestions = false;
+                      localError = null;
+                    });
+                    // Replacing the form with a shorter summary can leave
+                    // the edit action above the visible scroll viewport.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final button = _editAnswer.currentContext;
+                      if (button != null) {
+                        Scrollable.ensureVisible(button, alignment: .8);
+                      }
+                    });
+                  },
                 ),
               ],
               if (current.hasSurface() &&
@@ -390,7 +377,7 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                       skipQuestions
                           ? '已选择沿用原目标；这次回答内容不会提供给成员。'
                           : '已记录回答。确认后才会把这些信息提供给成员。',
-                      style: type(12, color: forest),
+                      style: type(13, color: forest),
                     ),
                   ),
                 Wrap(
@@ -419,6 +406,7 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                       )
                     else if (answer != null)
                       TextButton(
+                        key: _editAnswer,
                         onPressed: busy || expired || staleGroup
                             ? null
                             : () => setState(() {
@@ -432,13 +420,13 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
               ],
               if (current.sources.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                Text('实际选用的文件版本', style: type(13, weight: FontWeight.w700)),
+                Text('实际选用的文件版本', style: type(16, weight: FontWeight.w600)),
                 for (final source in current.sources)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
                       '${source.path} · ${source.bytes} 字节',
-                      style: type(12, color: body),
+                      style: type(13, color: body),
                     ),
                   ),
               ],
@@ -446,7 +434,7 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                 const SizedBox(height: 14),
                 Text(
                   '群共享记忆 · 第 ${current.groupMemory.revision} 版',
-                  style: type(13, weight: FontWeight.w700),
+                  style: type(16, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 5),
                 SelectableText(current.groupMemory.text),
@@ -455,23 +443,23 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
               ],
               if (current.recall) ...[
                 const SizedBox(height: 14),
-                Text('群目标摘录预览', style: type(13, weight: FontWeight.w700)),
+                Text('群目标摘录预览', style: type(16, weight: FontWeight.w600)),
                 const SizedBox(height: 5),
                 Container(
-                  padding: const EdgeInsets.all(11),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: surface,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
                     current.memory,
-                    style: type(12, color: body, height: 1.5),
+                    style: type(13, color: body, height: 1.5),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   '这段内容会发送至成员模型，成员可能在回复中复述。请勿提供密码。',
-                  style: type(12, color: subtle),
+                  style: type(13, color: subtle),
                 ),
               ],
               if (current.sources.isNotEmpty) ...[
@@ -485,19 +473,19 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                       : (value) => setState(() => allowOnce = value ?? false),
                   title: Text(
                     '允许本机读取一次，并将文字摘录发给成员模型',
-                    style: type(12, color: body),
+                    style: type(13, color: body),
                   ),
                   controlAffinity: ListTileControlAffinity.leading,
                 ),
               ],
               if (staleGroup)
-                Text('群组版本已变化，请丢弃旧审核后重新准备。', style: type(12, color: danger)),
+                Text('群组版本已变化，请丢弃旧审核后重新准备。', style: type(13, color: danger)),
               if (expired)
-                Text('审核已过期，请丢弃后重新准备。', style: type(12, color: danger)),
+                Text('审核已过期，请丢弃后重新准备。', style: type(13, color: danger)),
               if (current.error.isNotEmpty)
-                Text(current.error, style: type(12, color: danger)),
+                Text(current.error, style: type(13, color: danger)),
               if (localError != null)
-                Text(localError!, style: type(12, color: danger)),
+                Text(localError!, style: type(13, color: danger)),
             ],
           ),
         ),
@@ -508,6 +496,7 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
           child: const Text('返回群聊'),
         ),
         TextButton(
+          style: TextButton.styleFrom(foregroundColor: danger),
           onPressed: busy ? null : () => _discard(current),
           child: const Text('丢弃审核'),
         ),

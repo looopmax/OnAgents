@@ -5,6 +5,7 @@ import 'package:onagents_ui/onagents_ui.dart';
 
 import 'chat_search.dart';
 import 'controller.dart';
+import 'pane_layout.dart';
 import 'devices.dart';
 
 class WorkspaceSidebar extends StatefulWidget {
@@ -36,8 +37,92 @@ class WorkspaceSidebar extends StatefulWidget {
 }
 
 class _SidebarState extends State<WorkspaceSidebar> {
+  Color get _background => navigationCanvas;
+  Color get _active => navigationSelection;
+  Color get _muted => subtle;
+  Color get _divider => ink.withValues(alpha: .12);
+  static const _radius = BorderRadius.all(Radius.circular(10));
+
   final collapsed = <String>{};
+  final search = TextEditingController();
   WorkspaceController get state => widget.state;
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _searchHistory() async {
+    final thread = await chatSearchPanel(context, state);
+    if (mounted && thread != null && state.online) widget.select(thread);
+  }
+
+  Widget _search() {
+    final touch = MediaQuery.sizeOf(context).width < 795;
+    final extent = touch ? 44.0 : 36.0;
+    final icons = BoxConstraints(minHeight: extent, minWidth: extent);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: TextField(
+        key: const ValueKey('sidebar-filter'),
+        controller: search,
+        onChanged: (_) => setState(() {}),
+        style: type(14, color: ink),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: Theme.of(context).colorScheme.surface,
+          hintText: '搜索会话',
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          prefixIconConstraints: icons,
+          suffixIconConstraints: icons,
+          prefixIcon: state.book.supportsSearch
+              ? _button(
+                  LucideIcons.search,
+                  '搜索聊天记录',
+                  state.online ? _searchHistory : null,
+                  key: const ValueKey('open-chat-search'),
+                  size: 16,
+                )
+              : Icon(LucideIcons.search, size: 16, color: _muted),
+          suffixIcon: search.text.isEmpty
+              ? null
+              : _button(
+                  LucideIcons.x,
+                  '清除搜索',
+                  () => setState(search.clear),
+                  size: 16,
+                ),
+          enabledBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: line),
+            borderRadius: _radius,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _button(
+    IconData icon,
+    String tooltip,
+    VoidCallback? action, {
+    Key? key,
+    double size = 18,
+    double extent = 32,
+  }) => SizedBox.square(
+    dimension: MediaQuery.sizeOf(context).width < 795 ? 44 : extent,
+    child: IconButton(
+      key: key,
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      color: body,
+      disabledColor: muted.withValues(alpha: .5),
+      hoverColor: accent.withValues(alpha: .08),
+      onPressed: action,
+      icon: Icon(icon, size: size),
+    ),
+  );
 
   Widget _heading(String title, String action, VoidCallback? add) => Padding(
     padding: const EdgeInsets.fromLTRB(13, 4, 2, 4),
@@ -46,13 +131,13 @@ class _SidebarState extends State<WorkspaceSidebar> {
         Expanded(
           child: Text(
             title,
-            style: type(17, color: navText, weight: FontWeight.w700),
+            style: type(12, color: subtle, weight: FontWeight.w600),
           ),
         ),
         IconButton(
           tooltip: action,
           onPressed: add,
-          icon: Icon(LucideIcons.plus, color: navText, size: 18),
+          icon: Icon(LucideIcons.plus, color: body, size: 18),
         ),
       ],
     ),
@@ -67,17 +152,21 @@ class _SidebarState extends State<WorkspaceSidebar> {
     bool dim = false,
     Key? key,
   }) {
+    if (search.text.isNotEmpty &&
+        !label.toLowerCase().contains(search.text.trim().toLowerCase())) {
+      return const SizedBox.shrink();
+    }
     final count = state.prefs.hideBadges ? 0 : state.book.unread[id] ?? 0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
-        color: selected ? tint : Colors.transparent,
+        color: selected ? _active : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: key,
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
-          hoverColor: selected ? null : const Color(0x14ffffff),
+          hoverColor: selected ? null : accent.withValues(alpha: .08),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: 11,
@@ -96,10 +185,10 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       15,
                       weight: selected ? FontWeight.w600 : FontWeight.w400,
                       color: selected
-                          ? sidebar
+                          ? forest
                           : dim
-                          ? navSecondary
-                          : navText,
+                          ? subtle
+                          : body,
                     ),
                   ),
                 ),
@@ -115,7 +204,11 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     ),
                     child: Text(
                       count > 99 ? '99+' : '$count',
-                      style: type(11, weight: FontWeight.bold),
+                      style: type(
+                        11,
+                        color: const Color(0xff342714),
+                        weight: FontWeight.bold,
+                      ),
                     ),
                   ),
               ],
@@ -139,9 +232,12 @@ class _SidebarState extends State<WorkspaceSidebar> {
           child: Tooltip(
             message: '同账号目录',
             child: Container(
-              decoration: BoxDecoration(color: sidebar, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: navigationCanvas,
+                shape: BoxShape.circle,
+              ),
               padding: const EdgeInsets.all(2),
-              child: Icon(LucideIcons.cloud, size: 11, color: navSecondary),
+              child: Icon(LucideIcons.cloud, size: 11, color: subtle),
             ),
           ),
         ),
@@ -161,11 +257,11 @@ class _SidebarState extends State<WorkspaceSidebar> {
     final online = device?.online ?? state.session.online;
     final connection = device?.status ?? state.localStatus;
     final status = connection == '忙碌'
-        ? const Color(0xfff4ca89)
+        ? amber
         : online
-        ? const Color(0xff98dfb5)
-        : const Color(0xffb8c9c6);
-    final open = !collapsed.contains(id);
+        ? teal
+        : muted;
+    final open = search.text.isNotEmpty || !collapsed.contains(id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
@@ -180,7 +276,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                   icon: Icon(
                     open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
                     size: 15,
-                    color: navSecondary,
+                    color: subtle,
                   ),
                   onPressed: () => setState(() {
                     if (open) {
@@ -211,7 +307,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                             _ =>
                               local ? LucideIcons.laptop : LucideIcons.monitor,
                           },
-                          color: navSecondary,
+                          color: subtle,
                           size: 17,
                         ),
                         const SizedBox(width: 7),
@@ -224,7 +320,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                               overflow: TextOverflow.ellipsis,
                               style: type(
                                 14,
-                                color: Colors.white,
+                                color: ink,
                                 weight: FontWeight.w500,
                               ),
                             ),
@@ -237,7 +333,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                             child: Icon(
                               LucideIcons.cloud,
                               size: 13,
-                              color: navSecondary,
+                              color: subtle,
                             ),
                           ),
                         ],
@@ -249,10 +345,10 @@ class _SidebarState extends State<WorkspaceSidebar> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0x1affffff),
+                              color: navigationSelection,
                               borderRadius: BorderRadius.circular(5),
                             ),
-                            child: Text('本机', style: type(10, color: navText)),
+                            child: Text('本机', style: type(10, color: body)),
                           ),
                         ],
                       ],
@@ -282,7 +378,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                     padding: EdgeInsets.zero,
                     tooltip: '在本机添加智能体',
                     onPressed: state.ready ? widget.createAgent : null,
-                    icon: Icon(LucideIcons.plus, size: 15, color: navSecondary),
+                    icon: Icon(LucideIcons.plus, size: 15, color: subtle),
                   ),
                 )
               else
@@ -294,7 +390,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
               margin: const EdgeInsets.only(left: 13),
               padding: const EdgeInsets.only(left: 12),
               decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: Color(0x30ffffff))),
+                border: Border(left: BorderSide(color: line)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,7 +432,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                             : online
                             ? '未开放智能体'
                             : '暂无可用智能体',
-                        style: type(13, color: navSecondary),
+                        style: type(13, color: subtle),
                       ),
                     ),
                 ],
@@ -347,166 +443,158 @@ class _SidebarState extends State<WorkspaceSidebar> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _list() {
     final hub = state.session.view?.hosts.collaboration;
-    return Material(
-      color: sidebar,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
-              child: Row(
-                children: [
-                  const Brand(size: 32, onDark: true),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'OnAgents',
-                      style: type(
-                        20,
-                        color: Colors.white,
-                        weight: FontWeight.w700,
-                      ).copyWith(letterSpacing: -.7),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (state.book.supportsSearch)
-                    IconButton(
-                      key: const ValueKey('open-chat-search'),
-                      tooltip: '搜索聊天记录',
-                      icon: Icon(LucideIcons.search, size: 19, color: navText),
-                      onPressed: !state.online
-                          ? null
-                          : () async {
-                              final thread = await chatSearchPanel(
-                                context,
-                                state,
-                              );
-                              if (mounted && thread != null && state.online) {
-                                widget.select(thread);
-                              }
-                            },
-                    ),
-                ],
-              ),
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      children: [
+        _heading('Agents', '添加智能体', state.ready ? widget.createAgent : null),
+        _device(null, []),
+        if (state.directoryPaused)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 1, 8, 14),
+            child: Row(
+              children: [
+                Icon(LucideIcons.cloudOff, size: 16, color: gold),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('设备目录重连中', style: type(13, color: body)),
+                ),
+              ],
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 13),
-                children: [
-                  _heading(
-                    'Agents',
-                    '添加智能体',
-                    state.ready ? widget.createAgent : null,
-                  ),
-                  _device(null, []),
-                  if (state.directoryPaused)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 1, 8, 14),
-                      child: Row(
-                        children: [
-                          Icon(LucideIcons.cloudOff, size: 16, color: gold),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '设备目录重连中',
-                              style: type(13, color: navText),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  for (final device in state.devices)
-                    _device(
-                      device,
-                      hub?.peers.where((a) => a.hostId == device.id).toList() ??
-                          const <AgentCard>[],
-                    ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 8, 8, 9),
-                    child: Divider(color: Color(0x2bffffff)),
-                  ),
-                  _heading(
-                    'Groups',
-                    '创建群组',
-                    state.ready ? widget.createGroup : null,
-                  ),
-                  for (final group in state.book.groups)
-                    _item(
-                      key: ValueKey('group-${group.id}'),
-                      label: group.name,
-                      id: 'group/${group.id}',
-                      icon: GroupIcon(state.groupIcon(group), size: 27),
-                      selected:
-                          widget.remote == null &&
-                          state.selected == 'group/${group.id}',
-                      onTap: () => widget.select('group/${group.id}'),
-                    ),
-                  if (state.book.groups.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 0, 15),
-                      child: Text(
-                        '还没有群组',
-                        style: type(13, color: navSecondary),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(15, 8, 15, 0),
-              child: Divider(color: Color(0x33ffffff)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 10, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: widget.openAccount,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.all(7),
-                        child: Row(
-                          children: [
-                            const Avatar(5, size: 28),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                state.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: type(14, color: navText),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Container(
-                    width: 1,
-                    height: 20,
-                    color: const Color(0x33ffffff),
-                  ),
-                  const SizedBox(width: 6),
-                  TextButton.icon(
-                    key: const ValueKey('settings'),
-                    onPressed: widget.openSettings,
-                    style: TextButton.styleFrom(foregroundColor: navText),
-                    icon: Icon(LucideIcons.settings, size: 18, color: navText),
-                    label: const Text('设置'),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
+        for (final device in state.devices)
+          _device(
+            device,
+            hub?.peers.where((a) => a.hostId == device.id).toList() ??
+                const <AgentCard>[],
+          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 8, 8, 9),
+          child: Divider(),
         ),
-      ),
+        _heading('Groups', '创建群组', state.ready ? widget.createGroup : null),
+        for (final group in state.book.groups)
+          _item(
+            key: ValueKey('group-${group.id}'),
+            label: group.name,
+            id: 'group/${group.id}',
+            icon: GroupIcon(state.groupIcon(group), size: 27),
+            selected:
+                widget.remote == null && state.selected == 'group/${group.id}',
+            onTap: () => widget.select('group/${group.id}'),
+          ),
+        if (state.book.groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 0, 15),
+            child: Text('还没有群组', style: type(13, color: subtle)),
+          ),
+      ],
     );
   }
+
+  Widget _account() => Container(
+    constraints: const BoxConstraints(minHeight: 64),
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: _divider, width: .5)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: widget.openAccount,
+            borderRadius: _radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  const Avatar(5, size: 32),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          state.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type(
+                            14,
+                            weight: FontWeight.w500,
+                            color: ink,
+                            height: 1.3,
+                          ),
+                        ),
+                        Text(
+                          '个人空间',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type(12, color: _muted, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _button(
+          LucideIcons.monitor,
+          '设备与 Harness',
+          widget.devices,
+          key: const ValueKey('sidebar-devices'),
+          extent: 36,
+        ),
+        _button(
+          LucideIcons.settings,
+          '设置',
+          widget.openSettings,
+          key: const ValueKey('settings'),
+          extent: 36,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: _background,
+    child: SafeArea(
+      child: Column(
+        children: [
+          Container(
+            height: paneHeaderHeight(context),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                Brand(
+                  size: 28,
+                  onDark: Theme.of(context).brightness == Brightness.dark,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'OnAgents',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: type(
+                      17,
+                      weight: FontWeight.w700,
+                      color: ink,
+                    ).copyWith(letterSpacing: -.45),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _search(),
+          Expanded(child: _list()),
+          _account(),
+        ],
+      ),
+    ),
+  );
 }

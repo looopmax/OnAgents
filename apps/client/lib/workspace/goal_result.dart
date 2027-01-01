@@ -108,11 +108,17 @@ class _ResultState extends State<_Result> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(goal.objective, style: type(16, weight: FontWeight.w600)),
+          Semantics(
+            header: true,
+            child: Text(
+              goal.objective,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
           const SizedBox(height: 12),
           Wrap(
-            spacing: 6,
-            runSpacing: 4,
+            spacing: 8,
+            runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (var i = 0; i < total; i++)
@@ -153,25 +159,25 @@ class _ResultState extends State<_Result> {
             ],
           ),
           if (item.request.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Text('修改要求 · ${item.request}', style: type(13, color: subtle)),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           DecoratedBox(
             decoration: BoxDecoration(
               color: paper,
               border: Border.all(color: line),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(
                 item.body.isEmpty ? '本机还未收到这版成果。' : item.body,
-                style: type(15, height: 1.7),
+                style: type(16, color: body, height: 1.6),
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (widget.historical)
             Text(
               goal.accepted ? '历史成果 · 第 $total 版已验收' : '历史成果 · 仅供查看',
@@ -221,7 +227,7 @@ class _ResultState extends State<_Result> {
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,
-              runSpacing: 6,
+              runSpacing: 8,
               children: [
                 if (total < 6)
                   OutlinedButton(

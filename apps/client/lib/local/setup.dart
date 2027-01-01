@@ -187,7 +187,7 @@ class _ModelSettings extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -398,18 +398,22 @@ class LocalSetup extends StatelessWidget {
     final on = session.online;
     final member = session.view?.hasMember() == true;
     final model = session.view?.model;
+    final compact = MediaQuery.sizeOf(context).width < 550;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+        padding: EdgeInsets.all(compact ? 16 : 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 634),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Landscape(height: 194, radius: 18),
-              const SizedBox(height: 26),
+              if (MediaQuery.sizeOf(context).height >= 540 &&
+                  MediaQuery.textScalerOf(context).scale(16) <= 20) ...[
+                Landscape(height: compact ? 120 : 192, radius: 20),
+                const SizedBox(height: 24),
+              ],
               Text(_title(member), style: type(27, weight: FontWeight.w700)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(_description(), style: type(15, color: subtle)),
               const SizedBox(height: 24),
               if (!on) _connection(context),
@@ -475,38 +479,50 @@ class _Step extends StatelessWidget {
   final bool done;
   final VoidCallback? tap;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: done || tap != null ? tint : surface,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: done || tap != null ? accent : subtle),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stacked =
+          constraints.maxWidth < 360 ||
+          MediaQuery.textScalerOf(context).scale(16) > 20;
+      final button = FilledButton(onPressed: tap, child: Text(action));
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: done || tap != null ? tint : surface,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: done || tap != null ? accent : subtle),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: type(16, weight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Text(detail, style: type(13, color: subtle)),
+                  if (stacked && !done && tap != null) ...[
+                    const SizedBox(height: 12),
+                    button,
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (done)
+              Icon(LucideIcons.checkCircle2, color: teal)
+            else if (tap != null && !stacked)
+              button
+            else if (tap == null)
+              Icon(LucideIcons.lock, size: 16, color: muted),
+          ],
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: type(16, weight: FontWeight.w600)),
-              const SizedBox(height: 3),
-              Text(detail, style: type(13, color: subtle)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        if (done)
-          Icon(LucideIcons.checkCircle2, color: teal)
-        else if (tap != null)
-          FilledButton(onPressed: tap, child: Text(action))
-        else
-          Icon(LucideIcons.lock, size: 16, color: muted),
-      ],
-    ),
+      );
+    },
   );
 }
