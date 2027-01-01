@@ -121,3 +121,11 @@ jobs:
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
             -exportPath "$work/export" "${auth[@]}"
           echo "OnAgents iOS build $BUILD_NUMBER · $destination succeeded" >> "$GITHUB_STEP_SUMMARY"
+      - name: Assign build to internal TestFlight group
+        if: ${{ github.event_name == 'workflow_run' || inputs.upload }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          BUILD_NUMBER: ${{ env.BUILD_NUMBER }}
+        run: python3 tool/assign_testflight_group.py
