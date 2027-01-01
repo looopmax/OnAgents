@@ -86,8 +86,13 @@ def rust(target: str | None) -> None:
             if dep["kind"] == "dev":
                 continue
             if name == "mobile" and dep["name"] == "onagents-network":
-                check(dep.get("target") == 'cfg(any(target_os = "ios", target_os = "android"))',
-                      "Only Android and iOS embed the mobile iroh adapter")
+                device = dep.get("target") == 'cfg(any(target_os = "ios", target_os = "android"))'
+                controller_fixture = (
+                    dep.get("target") == 'cfg(any(target_os = "macos", target_os = "linux"))'
+                    and dep["optional"] and "dep:onagents-network" in pkg["features"].get("controller-test", [])
+                )
+                check(device or controller_fixture,
+                      "Only Android, iOS and the controller test embed the mobile iroh adapter")
             if name == "host" and dep["name"] == "onagents-mobile":
                 check(dep.get("target") == "cfg(windows)", "Only Windows uses the foreground process adapter")
             if dep.get("path") or dep["name"].startswith("onagents-"):

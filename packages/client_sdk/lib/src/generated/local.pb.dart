@@ -14860,6 +14860,7 @@ class LinkState extends $pb.GeneratedMessage {
     $core.String? irohEndpointId,
     $core.String? irohBindingSig,
     $core.int? irohKeyVersion,
+    $core.bool? irohActivity,
     AccountDevice? nearbyPeer,
     $core.bool? nearbyVerified,
   }) {
@@ -14876,6 +14877,7 @@ class LinkState extends $pb.GeneratedMessage {
     if (irohEndpointId != null) result.irohEndpointId = irohEndpointId;
     if (irohBindingSig != null) result.irohBindingSig = irohBindingSig;
     if (irohKeyVersion != null) result.irohKeyVersion = irohKeyVersion;
+    if (irohActivity != null) result.irohActivity = irohActivity;
     if (nearbyPeer != null) result.nearbyPeer = nearbyPeer;
     if (nearbyVerified != null) result.nearbyVerified = nearbyVerified;
     return result;
@@ -14910,6 +14912,7 @@ class LinkState extends $pb.GeneratedMessage {
     ..aOS(11, _omitFieldNames ? '' : 'irohBindingSig')
     ..aI(12, _omitFieldNames ? '' : 'irohKeyVersion',
         fieldType: $pb.PbFieldType.OU3)
+    ..aOB(13, _omitFieldNames ? '' : 'irohActivity')
     ..aOM<AccountDevice>(160, _omitFieldNames ? '' : 'nearbyPeer',
         subBuilder: AccountDevice.create)
     ..aOB(161, _omitFieldNames ? '' : 'nearbyVerified')
@@ -15039,23 +15042,32 @@ class LinkState extends $pb.GeneratedMessage {
   @$pb.TagNumber(12)
   void clearIrohKeyVersion() => $_clearField(12);
 
+  @$pb.TagNumber(13)
+  $core.bool get irohActivity => $_getBF(12);
+  @$pb.TagNumber(13)
+  set irohActivity($core.bool value) => $_setBool(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasIrohActivity() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearIrohActivity() => $_clearField(13);
+
   @$pb.TagNumber(160)
-  AccountDevice get nearbyPeer => $_getN(12);
+  AccountDevice get nearbyPeer => $_getN(13);
   @$pb.TagNumber(160)
   set nearbyPeer(AccountDevice value) => $_setField(160, value);
   @$pb.TagNumber(160)
-  $core.bool hasNearbyPeer() => $_has(12);
+  $core.bool hasNearbyPeer() => $_has(13);
   @$pb.TagNumber(160)
   void clearNearbyPeer() => $_clearField(160);
   @$pb.TagNumber(160)
-  AccountDevice ensureNearbyPeer() => $_ensure(12);
+  AccountDevice ensureNearbyPeer() => $_ensure(13);
 
   @$pb.TagNumber(161)
-  $core.bool get nearbyVerified => $_getBF(13);
+  $core.bool get nearbyVerified => $_getBF(14);
   @$pb.TagNumber(161)
-  set nearbyVerified($core.bool value) => $_setBool(13, value);
+  set nearbyVerified($core.bool value) => $_setBool(14, value);
   @$pb.TagNumber(161)
-  $core.bool hasNearbyVerified() => $_has(13);
+  $core.bool hasNearbyVerified() => $_has(14);
   @$pb.TagNumber(161)
   void clearNearbyVerified() => $_clearField(161);
 }

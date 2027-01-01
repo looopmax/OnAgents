@@ -5180,6 +5180,7 @@ const LinkState$json = {
     {'1': 'iroh_endpoint_id', '3': 10, '4': 1, '5': 9, '10': 'irohEndpointId'},
     {'1': 'iroh_binding_sig', '3': 11, '4': 1, '5': 9, '10': 'irohBindingSig'},
     {'1': 'iroh_key_version', '3': 12, '4': 1, '5': 13, '10': 'irohKeyVersion'},
+    {'1': 'iroh_activity', '3': 13, '4': 1, '5': 8, '10': 'irohActivity'},
     {
       '1': 'renamed_device',
       '3': 9,
@@ -5209,10 +5210,11 @@ final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
     'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeRIdCgpsaXZlX3'
     'RvcGljGAggASgJUglsaXZlVG9waWMSKAoQaXJvaF9lbmRwb2ludF9pZBgKIAEoCVIOaXJvaEVu'
     'ZHBvaW50SWQSKAoQaXJvaF9iaW5kaW5nX3NpZxgLIAEoCVIOaXJvaEJpbmRpbmdTaWcSKAoQaX'
-    'JvaF9rZXlfdmVyc2lvbhgMIAEoDVIOaXJvaEtleVZlcnNpb24SRwoOcmVuYW1lZF9kZXZpY2UY'
-    'CSABKAsyIC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNlEk'
-    'IKC25lYXJieV9wZWVyGKABIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkFjY291bnREZXZpY2VS'
-    'Cm5lYXJieVBlZXISKAoPbmVhcmJ5X3ZlcmlmaWVkGKEBIAEoCFIObmVhcmJ5VmVyaWZpZWQ=');
+    'JvaF9rZXlfdmVyc2lvbhgMIAEoDVIOaXJvaEtleVZlcnNpb24SIwoNaXJvaF9hY3Rpdml0eRgN'
+    'IAEoCFIMaXJvaEFjdGl2aXR5EkcKDnJlbmFtZWRfZGV2aWNlGAkgASgLMiAub25hZ2VudHMubG'
+    '9jYWwudjMuRGV2aWNlUHJvZmlsZVINcmVuYW1lZERldmljZRJCCgtuZWFyYnlfcGVlchigASAB'
+    'KAsyIC5vbmFnZW50cy5sb2NhbC52My5BY2NvdW50RGV2aWNlUgpuZWFyYnlQZWVyEigKD25lYX'
+    'JieV92ZXJpZmllZBihASABKAhSDm5lYXJieVZlcmlmaWVk');
 
 @$core.Deprecated('Use linkDeliveryDescriptor instead')
 const LinkDelivery$json = {

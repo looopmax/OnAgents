@@ -17,6 +17,9 @@ use tokio::{
     time::timeout,
 };
 
+#[cfg(any(test, feature = "test-loopback"))]
+pub(crate) mod fixture;
+
 const ALPN: &[u8] = b"onagents/account-mail/1";
 const MAX: usize = 256 * 1024;
 const CAP: usize = 32;
@@ -111,7 +114,7 @@ impl Transport {
                 }
             };
             #[cfg(any(test,feature="test-loopback"))]
-            { *publish.lock().unwrap()=Some(ep.addr()); }
+            { fixture::publish(&ep); *publish.lock().unwrap()=Some(ep.addr()); }
             worker.lock().unwrap().bound=true;
             let inbound=Arc::new(Semaphore::new(CAP));
             let outbound=Arc::new(Semaphore::new(CAP));
@@ -141,7 +144,7 @@ impl Transport {
                         let shared=worker.clone();
                         let ep=ep.clone();
                         #[cfg(any(test,feature="test-loopback"))]
-                        let addr=lookup.lock().unwrap().get(&remote).cloned().unwrap_or_else(||iroh::EndpointAddr::new(remote));
+                        let addr=lookup.lock().unwrap().get(&remote).cloned().unwrap_or_else(||fixture::resolve(remote));
                         #[cfg(not(any(test,feature="test-loopback")))]
                         let addr=iroh::EndpointAddr::new(remote);
                         let lock=dial_locks.entry(remote).or_insert_with(||Arc::new(tokio::sync::Mutex::new(()))).clone();
@@ -210,11 +213,18 @@ impl Transport {
         let Some(&id) = s.peers.get(pin) else {
             return false;
         };
-        s.pin(id).is_some()
-            && self
-                .tx
+        if s.pin(id).is_none() {
+            return false;
+        }
+        #[cfg(any(test, feature = "test-loopback"))]
+        let copies = fixture::copies(frame);
+        #[cfg(not(any(test, feature = "test-loopback")))]
+        let copies = 1;
+        (0..copies).all(|_| {
+            self.tx
                 .try_send((pin.to_owned(), id, frame.to_vec()))
                 .is_ok()
+        })
     }
     pub fn receive(&self) -> Option<(String, Vec<u8>)> {
         let mut s = self.state.lock().unwrap();

@@ -23,4 +23,7 @@ export 'account_link.dart' show NearbyMac;
 export 'src/system_notifications.dart';
 export 'src/update/update.dart';
 export 'src/private_store.dart'
-    show requestHostKeychainAccess, requestProviderAccess;
+    show
+        requiresHostKeychainAccess,
+        requestHostKeychainAccess,
+        requestProviderAccess;

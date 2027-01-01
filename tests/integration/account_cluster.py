@@ -1,4 +1,5 @@
 """Isolated desktop Host processes for the real Dart IPC smoke driver."""
+from base64 import b64encode
 import contextlib
 import json
 import os
@@ -16,6 +17,64 @@ from account_fixture import ANON_KEY, AccountFixture
 from inference_fixture import InferenceFixture
 
 
+class IrohHooks:
+    """File markers shared only by the loopback build and its isolated driver."""
+
+    def __init__(self, directory):
+        self.root = Path(directory)
+        self.root.mkdir(exist_ok=True, mode=0o700)
+        self.seen = set(self.root.glob("sealed-*.bin"))
+        self.frames = 0
+        self.duplicates = 0
+        self.clear("partition", "drop-receipt", "dropped-id", "retried-receipt",
+                   "duplicate", "duplicated")
+
+    def clear(self, *names):
+        for name in names:
+            (self.root / name).unlink(missing_ok=True)
+
+    def control(self, request):
+        action = request["action"]
+        if action == "resume_partition":
+            if request["enabled"]:
+                (self.root / "partition").touch()
+            else:
+                self.clear("partition")
+        elif action == "interrupt_next_receipt":
+            self.clear("drop-receipt", "dropped-id", "retried-receipt")
+            (self.root / "drop-receipt").touch()
+        elif action == "delivery_interrupted":
+            return (self.root / "dropped-id").exists()
+        elif action == "delivery_recovered":
+            return (self.root / "retried-receipt").exists()
+        elif action == "duplicate_live":
+            self.count_duplicates()
+            (self.root / "duplicate").touch()
+        else:
+            return None
+        return True
+
+    def count_duplicates(self):
+        if (self.root / "duplicated").exists():
+            self.duplicates += 1
+            self.clear("duplicated")
+
+    def report(self, audit):
+        self.count_duplicates()
+        for path in self.root.glob("sealed-*.bin"):
+            if path in self.seen:
+                continue
+            # Reuse the existing envelope and plaintext checks for raw iroh frames.
+            sealed = b64encode(path.read_bytes()).decode("ascii")
+            audit.observe("WS", "/iroh", {
+                "topic": "iroh", "event": "broadcast", "ref": "0",
+                "payload": {"type": "broadcast", "event": "oa", "payload": {"sealed": sealed}},
+            })
+            self.seen.add(path)
+            self.frames += 1
+        return dict(audit.report(), frames=self.frames, duplicates=self.duplicates)
+
+
 def stop(child):
     if child.poll() is None:
         child.terminate()
@@ -28,6 +87,8 @@ def stop(child):
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    directory = os.environ.get("OA_IROH_TEST_DIR")
+    iroh = IrohHooks(directory) if directory else None
     fixture = AccountFixture
     if os.environ.get("ONAGENTS_TEST_POSTGREST") == "1":
         from postgrest_fixture import PostgrestFixture
@@ -122,7 +183,7 @@ def main():
             child = subprocess.Popen(
                 [os.environ.get("ONAGENTS_TEST_PEER_HOST", binary) if name == "B" else binary],
                 env={**{k: v for k, v in os.environ.items() if k in (
-                        "PATH", "LANG", "LD_LIBRARY_PATH", "RUST_BACKTRACE", "TMPDIR")},
+                        "PATH", "LANG", "LD_LIBRARY_PATH", "RUST_BACKTRACE", "TMPDIR", "OA_IROH_TEST_DIR")},
                      "HOME": str(home),
                                "XDG_DATA_HOME": str(home / ".local/share"),
                                "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"},
@@ -154,7 +215,9 @@ def main():
         for line in sys.stdin:
             request = json.loads(line)
             action = request["action"]
-            if action == "archive_reconnect" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
+            if iroh and (handled := iroh.control(request)) is not None:
+                result = handled
+            elif action == "archive_reconnect" and os.environ.get("ONAGENTS_TEST_ARCHIVES") == "1":
                 # Exercise the live Edge and PostgREST with both original JWTs.
                 result={}
                 for name in ("A","B"):
@@ -260,8 +323,11 @@ def main():
                 with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
                     result = conn.execute("select count(*) from chat_outbox where kind='agent-chat-v1'").fetchone()[0]
             elif action == "account_audit":
-                result = audit.report()
-                result.update(frames=fx.live.frames, duplicates=fx.live.duplicates, rows=fx.task_rows())
+                if iroh:
+                    result = iroh.report(audit)
+                else:
+                    result = dict(audit.report(), frames=fx.live.frames, duplicates=fx.live.duplicates)
+                result["rows"] = fx.task_rows()
             elif action == "directory_offline":
                 fx.directory_offline = request["offline"]
                 result = True
@@ -283,8 +349,6 @@ def main():
             elif action == "interrupt_next_receipt":
                 cut_when = None
                 if request.get("phone_only") and "phone" in request:
-                    from contextlib import closing
-                    import sqlite3
                     target_db = homes["B"] / ".local/share/onagents/conversations.sqlite3"
                     phone_id = request["phone"]
 

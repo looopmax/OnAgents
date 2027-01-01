@@ -26,6 +26,40 @@ def _challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
+class DeviceDirectoryTests(unittest.TestCase):
+    def test_endpoint_patch_projection_readback_and_revocation(self):
+        with tempfile.TemporaryDirectory() as temp, AccountFixture() as fx:
+            root = Path(temp)
+            owner = json.loads(fx.sign_in(root / "desktop", "shared").read_text())
+            peer = json.loads(fx.sign_in(root / "mobile", "shared").read_text())
+            other = json.loads(fx.sign_in(root / "other", "unrelated").read_text())
+            opener = build_opener()
+
+            def devices(session, method, query="", data=None):
+                req = Request(fx.url + "/rest/v1/devices" + query, method=method,
+                              data=json.dumps(data).encode() if data is not None else None,
+                              headers={"apikey": ANON_KEY, "Content-Type": "application/json",
+                                       "Authorization": "Bearer " + session["access_token"],
+                                       "Prefer": "return=representation"})
+                with opener.open(req, timeout=3) as response:
+                    return json.load(response)
+
+            cert = "a" * 64
+            heartbeat = {"cert_sha256": cert}
+            device = devices(owner, "POST", data=heartbeat)[0]["id"]
+            query = f"?id=eq.{device}&cert_sha256=eq.{cert}&revoked_at=is.null&select=id"
+            binding = {"iroh_endpoint_id": "b" * 64, "iroh_binding_sig": "YWJj",
+                       "iroh_key_version": 1}
+            self.assertEqual(devices(other, "PATCH", query, binding), [])
+            self.assertEqual(devices(owner, "PATCH", query, binding), [{"id": device}])
+            devices(owner, "POST", data=heartbeat)
+            fields = "?select=iroh_endpoint_id,iroh_binding_sig,iroh_key_version"
+            self.assertEqual(devices(peer, "GET", fields), [binding])
+            self.assertEqual(devices(other, "GET", fields), [])
+            self.assertTrue(fx.revoke("shared", device))
+            self.assertEqual(devices(owner, "PATCH", query, binding), [])
+
+
 class SafariFixtureTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="oa-safari-fixture-")

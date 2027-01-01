@@ -13,7 +13,7 @@ use onagents_mail::{
     live::{self, Channel, Delivery, Input, Presence},
     AgentRow, DeviceRow, Identity,
 };
-#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[cfg(any(mobile_iroh, test))]
 use onagents_network::{account::iroh_directory, transport::Transport};
 use onagents_storage::{account_message, ConversationStore, GroupDirectory, Sqlite, GROUP_KIND};
 use serde::Deserialize;
@@ -44,9 +44,9 @@ struct Catalog {
 }
 
 pub(super) struct Controller {
-    #[cfg(any(target_os = "ios", target_os = "android", test))]
+    #[cfg(any(mobile_iroh, test))]
     network: Transport,
-    #[cfg(any(target_os = "ios", target_os = "android", test))]
+    #[cfg(any(mobile_iroh, test))]
     versions: BTreeMap<String, i64>,
     owner: String,
     lease: String,
@@ -88,9 +88,9 @@ impl Controller {
         let tool_root_base = folder.join("agent-tools");
         let (tool_jobs_tx, tool_jobs_rx) = std::sync::mpsc::channel();
         Ok(Self {
-            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            #[cfg(any(mobile_iroh, test))]
             network: Transport::open_mobile(&folder.join("iroh.key"))?,
-            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            #[cfg(any(mobile_iroh, test))]
             versions: BTreeMap::new(),
             owner: frame.owner.clone(),
             lease: format!("{:032x}", u128::from_le_bytes(random)),
@@ -117,7 +117,7 @@ impl Controller {
         LinkState {
             lease: self.lease.clone(),
             fingerprint: self.identity.fingerprint(),
-            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            #[cfg(any(mobile_iroh, test))]
             iroh_endpoint_id: self.network.endpoint_id(),
             public_key: self.relay.public_key_b64(),
             refresh_directory: true,
@@ -225,7 +225,7 @@ impl Controller {
             self.keys.clear();
             self.presence = Presence::default();
             self.direct = live::nearby::Path::default();
-            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            #[cfg(any(mobile_iroh, test))]
             self.network.set_peers(BTreeMap::new());
         }
         result
@@ -246,11 +246,11 @@ impl Controller {
             return Err("本机登记已失效或设备已移除。".into());
         }
         keys.retain(|id, _| view.devices.iter().any(|d| d.id == *id));
-        #[cfg(any(target_os = "ios", target_os = "android", test))]
+        #[cfg(any(mobile_iroh, test))]
         let mut registration = LinkState::default();
-        #[cfg(not(any(target_os = "ios", target_os = "android", test)))]
+        #[cfg(not(any(mobile_iroh, test)))]
         let registration = LinkState::default();
-        #[cfg(any(target_os = "ios", target_os = "android", test))]
+        #[cfg(any(mobile_iroh, test))]
         {
             let mut local = catalog
                 .devices
@@ -413,7 +413,7 @@ impl Controller {
             }
         };
         if let Some(_peer) = pin {
-            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            #[cfg(any(mobile_iroh, test))]
             self.network.send(_peer, &sealed);
         } else {
             state.outgoing.push(LinkDelivery {
@@ -560,9 +560,9 @@ impl Controller {
             } else {
                 // A transport write never acknowledges a message. The durable
                 // journal retries until an authenticated business receipt.
-                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                #[cfg(any(mobile_iroh, test))]
                 if let Some(peer) = view.devices.iter().find(|d| d.id == item.peer && d.online) {
-                    self.network.send(&peer.host_id, &sealed);
+                    state.iroh_activity |= self.network.send(&peer.host_id, &sealed);
                 }
             }
         }
@@ -637,7 +637,7 @@ impl Controller {
                 }
             }
             LinkAction::LinkDirectoryPaused if plain(frame) => {
-                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                #[cfg(any(mobile_iroh, test))]
                 self.network.set_peers(BTreeMap::new());
                 self.direct = live::nearby::Path::default();
                 self.presence = Presence::default();
@@ -646,12 +646,13 @@ impl Controller {
                 state.refresh_directory = true;
             }
             LinkAction::LinkPollLive if plain(frame) => {
-                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                #[cfg(any(mobile_iroh, test))]
                 for _ in 0..8 {
                     let Some((pin, bytes)) = self.network.receive() else {
                         break;
                     };
                     self.receive(workspace, store, &bytes, Some(&pin), &mut state)?;
+                    state.iroh_activity = true;
                 }
                 self.tick(store, &mut state)?;
             }

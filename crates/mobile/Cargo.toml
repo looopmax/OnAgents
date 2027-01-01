@@ -8,6 +8,13 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "staticlib"]
 
+[features]
+# Run the native controller through its C ABI on desktop CI runners.
+controller-test = ["dep:onagents-network", "onagents-network/test-loopback"]
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+onagents-network = { workspace = true, optional = true }
+
 [dependencies]
 onagents-bridge.workspace = true
 onagents-core.workspace = true

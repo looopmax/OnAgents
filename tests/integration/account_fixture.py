@@ -269,7 +269,9 @@ class AccountFixture:
                             row.update(body)
                             row["user_id"] = user_id
                         prefer = self.headers.get("Prefer", "")
-                        return self._reply([dict(row) for row in matches] if "return=representation" in prefer else [], 200)
+                        if "return=representation" in prefer:
+                            return self._reply([self._selected(row, query) for row in matches], 200, prefer)
+                        return self._reply(None, 204)
                     if method == "DELETE":
                         for row in matches:
                             rows.remove(row)

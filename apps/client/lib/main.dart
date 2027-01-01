@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -91,7 +90,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     session = LocalSession(
       widget.transport,
       requireDeviceOnly: true,
-      authorizeLaunch: Platform.isMacOS && widget.auth == null
+      authorizeLaunch: requiresHostKeychainAccess && widget.auth == null
           ? _authorizeLaunch
           : null,
     );
@@ -292,7 +291,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         onApple: auth is AppleAuth && (auth as AppleAuth).supportsApple
             ? () => _login(apple: true)
             : null,
-        requestAccess: Platform.isMacOS && auth is GitHubLogin
+        requestAccess: requiresHostKeychainAccess && auth is GitHubLogin
             ? requestHostKeychainAccess
             : null,
         onEmail: auth is EmailAuth ? _email : null,

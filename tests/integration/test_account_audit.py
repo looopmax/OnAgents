@@ -1,13 +1,45 @@
 """Negative controls for the isolated account boundary check."""
 
 from base64 import b64encode
+from pathlib import Path
+import tempfile
 from urllib.parse import quote
 import unittest
 
 from account_audit import AccountAudit
+from account_cluster import IrohHooks
 
 
 class AccountAuditTests(unittest.TestCase):
+    def test_iroh_observes_only_new_frames_and_consumed_markers(self):
+        audit = AccountAudit()
+        audit.protect("draft", "private-marker")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hooks = IrohHooks(root)
+            hooks.control({"action": "duplicate_live"})
+            self.assertEqual(hooks.report(audit)["duplicates"], 0)
+            (root / "duplicate").rename(root / "duplicated")
+            (root / "sealed-1.bin").write_bytes(b"\x01" + b"x" * 92)
+            first = hooks.report(audit)
+            self.assertEqual(first, {"frames": 1, "duplicates": 1, "violations": [],
+                                     "observed": ["sealed live frame"]})
+            self.assertEqual(hooks.report(audit), first)
+            (root / "sealed-2.bin").write_bytes(b"private-marker")
+            second = hooks.report(audit)
+            self.assertEqual(second["frames"], 2)
+            self.assertEqual(second["violations"], ["draft", "invalid live broadcast"])
+            for enabled in (True, False):
+                hooks.control({"action": "resume_partition", "enabled": enabled})
+                self.assertEqual((root / "partition").exists(), enabled)
+            (root / "retried-receipt").touch()
+            hooks.control({"action": "interrupt_next_receipt"})
+            self.assertFalse(hooks.control({"action": "delivery_recovered"}))
+            (root / "drop-receipt").rename(root / "dropped-id")
+            self.assertTrue(hooks.control({"action": "delivery_interrupted"}))
+            (root / "retried-receipt").touch()
+            self.assertTrue(hooks.control({"action": "delivery_recovered"}))
+
     def test_marker_in_url_unexpected_field_or_base64_fails_without_echoing_content(self):
         audit = AccountAudit()
         audit.protect("file", "/workspace/private/demo")

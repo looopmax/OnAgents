@@ -32,7 +32,8 @@ def directory(home: Path) -> Path:
 
 def env_for(home: Path) -> dict:
     env = {key: value for key, value in os.environ.items()
-           if key in ("PATH", "LD_LIBRARY_PATH", "LANG", "PUB_CACHE", "RUST_BACKTRACE", "TMPDIR")}
+           if key in ("PATH", "LD_LIBRARY_PATH", "LANG", "PUB_CACHE", "RUST_BACKTRACE", "TMPDIR",
+                      "OA_IROH_TEST_DIR")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / ".local" / "share"),
                NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
     return env

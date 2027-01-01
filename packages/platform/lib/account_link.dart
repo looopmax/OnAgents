@@ -674,6 +674,7 @@ class _Worker {
     Future<void> transmit(LinkState state) async {
       _check(epoch);
       if (state.refreshDirectory) _directory = 0;
+      if (state.irohActivity) _activeUntil = unixTime + 15;
       if (state.localDeviceId != local) throw const FormatException();
       if (state.hasRenamedDevice()) {
         final applied = state.renamedDevice;
@@ -773,7 +774,7 @@ class _Worker {
             : _soon
             ? const Duration(milliseconds: 150)
             : unixTime < _activeUntil
-            ? const Duration(milliseconds: 1100)
+            ? const Duration(milliseconds: 250)
             : const Duration(seconds: 4);
         _timer = Timer(delay, () => unawaited(_run()));
       }

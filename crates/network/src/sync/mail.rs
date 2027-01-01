@@ -138,6 +138,14 @@ impl AccountSync {
             && self.mail.transport.as_ref().is_some_and(|t| t.ready(pin))
     }
 
+    pub fn send_receipt(&self, pin: &str, _id: &str, frame: &[u8]) -> bool {
+        #[cfg(any(test, feature = "test-loopback"))]
+        if crate::transport::fixture::drop_receipt(_id) {
+            return true;
+        }
+        self.send_mail(pin, frame)
+    }
+
     pub fn send_mail(&self, pin: &str, frame: &[u8]) -> bool {
         self.mail.allowed.contains_key(pin)
             && self

@@ -9,10 +9,10 @@ fi
 unset SUPABASE_ACCESS_TOKEN SUPABASE_SERVICE_ROLE_KEY SUPABASE_DB_URL ONAGENTS_LIVE_SESSION
 case "$(uname -s)" in
   Linux) libs=(-ldl -lm) ;;
-  Darwin) libs=(-framework Security -framework CoreFoundation -framework SystemConfiguration -liconv) ;;
+  Darwin) libs=(-framework Network -lresolv -framework Security -framework CoreFoundation -framework SystemConfiguration -liconv) ;;
   *) echo 'Run this test on Linux or macOS.' >&2; exit 1 ;;
 esac
-cargo build -p onagents-mobile -p onagents-host --locked
+cargo build -p onagents-mobile -p onagents-host --locked --features onagents-mobile/controller-test
 target=$(cargo metadata --locked --no-deps --format-version 1 |
     python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 # Keep fixture sockets under Darwin's 103-byte Unix socket path limit.
@@ -22,6 +22,7 @@ if [[ $(uname -s) == Darwin ]]; then
 else
   tmp=$(mktemp -d)
 fi
+export OA_IROH_TEST_DIR="$tmp"
 trap 'rm -rf "$tmp"' EXIT
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -pthread -Icrates/mobile/include \
   tests/integration/foreground.c "$target/debug/libonagents_mobile.a" "${libs[@]}" -o "$tmp/foreground"

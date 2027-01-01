@@ -251,7 +251,7 @@ impl BridgeSyncRunner {
         };
         let frame = channel.receipt(msg, |r, b, e| links.sign_account_mail(r, b, e))?;
         if let Some(peer) = view.devices.iter().find(|d| d.id == msg.from) {
-            sync.send_mail(&peer.host_id, &frame);
+            sync.send_receipt(&peer.host_id, &msg.id, &frame);
         }
         Ok(())
     }

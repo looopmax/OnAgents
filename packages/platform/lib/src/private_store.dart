@@ -50,6 +50,8 @@ class PrivateStoreUnavailable implements Exception {
   String toString() => '系统钥匙串不可用，请解锁设备后重试。';
 }
 
+bool get requiresHostKeychainAccess => Platform.isMacOS;
+
 /// Foreground startup or an explicit retry. Background Hosts never call this.
 Future<bool> requestHostKeychainAccess() =>
     _requestAccess('request_keychain_access');
@@ -58,7 +60,7 @@ Future<bool> requestProviderAccess() =>
     _requestAccess('request_provider_access');
 
 Future<bool> _requestAccess(String operation) async {
-  if (!Platform.isMacOS) return false;
+  if (!requiresHostKeychainAccess) return false;
   try {
     await privateStore(operation);
     return true;

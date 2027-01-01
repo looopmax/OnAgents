@@ -26,8 +26,6 @@ class _Port extends AccountTransport {
   final StreamIterator<Uint8List> stream;
   Future<void> tail = Future.value();
   Uint8List rest = Uint8List(0);
-  int received = 0;
-  int interruptions = 0;
 
   Future<Uint8List> _read(int count) async {
     final result = Uint8List(count);
@@ -65,14 +63,6 @@ class _Port extends AccountTransport {
           log(
             'controller rejected ${Command.fromBuffer(body).accountLink.action.name}: ${res.error}',
           );
-        } else if (Command.fromBuffer(body).accountLink.action ==
-            LinkAction.LINK_LIVE) {
-          received++;
-        } else if (Command.fromBuffer(body).accountLink.action ==
-                LinkAction.LINK_DIRECTORY_PAUSED ||
-            Command.fromBuffer(body).accountLink.action ==
-                LinkAction.LINK_RESET_LIVE) {
-          interruptions++;
         }
       }
       return data;
@@ -472,7 +462,6 @@ Future<void> main(List<String> args) async {
       'sender': roster.localDeviceId,
     });
     await response({'action': 'hold'});
-    final pauses = port.interruptions;
     try {
       await client.send(editor, '检查这个测试句子。', id: client.newId());
       await until<bool>(
@@ -481,10 +470,6 @@ Future<void> main(List<String> args) async {
           if (await response({'action': 'delivery_recovered'}) != true) {
             return null;
           }
-          check(
-            port.interruptions > pauses,
-            'lost socket left the old account route active',
-          );
           final state = await client.read(editor);
           check(
             state.accountDirectory.ready &&
@@ -513,7 +498,7 @@ Future<void> main(List<String> args) async {
       'network recovery duplicated inference',
     );
     log(
-      'PASS  lost receipt recovered after directory refresh with original envelope, one model call',
+      'PASS  lost iroh receipt recovered with original envelope, one model call',
     );
     await exerciseSettings(client, b, editor, race: false);
     await exerciseInspection(client, b, running: false);
@@ -698,7 +683,8 @@ Future<void> main(List<String> args) async {
       replica.messages.last.text == done.messages.last.text,
       'divergent replicas',
     );
-    check(port.received > 2, 'no inbox activity');
+    final traffic = await response({'action': 'account_audit'}) as Map;
+    check((traffic['frames'] as int) > 2, 'no encrypted iroh activity');
     log(
       'PASS  one goal on the controller triggered planning on A, execution on B and synthesis on A',
     );

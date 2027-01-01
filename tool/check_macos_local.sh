@@ -10,11 +10,12 @@ target=$(rustc -vV | awk '/^host:/ {print $2}')
 tmp=$(mktemp -d /private/tmp/oa-mac.XXXXXXXX)
 trap 'rm -rf -- "$tmp"' EXIT
 export TMPDIR="$tmp"
+export OA_IROH_TEST_DIR="$tmp"
 export NO_PROXY="127.0.0.1,localhost,::1${NO_PROXY:+,$NO_PROXY}"
 export no_proxy="$NO_PROXY"
 cargo test --locked --target "$target" -p onagents-host -p onagents-network \
   -p onagents-runtime -p onagents-bridge -p onagents-storage
-cargo build --locked --target "$target" -p onagents-host
+cargo build --locked --target "$target" -p onagents-host --features onagents-network/test-loopback
 out=$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')
 python3 -m unittest discover -s tool -p test_macos_build.py
 (
