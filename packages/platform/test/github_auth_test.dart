@@ -1193,8 +1193,9 @@ void main() {
 
     test('macOS signing failure is distinct from Apple cancellation', () async {
       messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
-        if (call.method == 'signInApple')
+        if (call.method == 'signInApple') {
           throw PlatformException(code: 'missing_entitlement');
+        }
         return null;
       });
       final auth = login(native: DesktopAuth.macos());
