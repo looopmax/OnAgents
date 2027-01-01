@@ -1,5 +1,5 @@
 import Flutter
-import AuthenticationServices
+import UIKit
 import Security
 
 struct SessionKeychain {
@@ -50,30 +50,29 @@ struct SessionKeychain {
 }
 
 @MainActor
-private final class LoginAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
-  let window: UIWindow
-
-  init(_ window: UIWindow) {
-    self.window = window
-  }
-
-  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-    window
-  }
-}
-
-@MainActor
 final class GitHubChannel: NSObject {
   private let channel: FlutterMethodChannel
-  private weak var controller: FlutterViewController?
-  private var browser: ASWebAuthenticationSession?
-  // The system keeps only a weak reference to its presentation provider.
-  private var anchor: LoginAnchor?
   private let storage = DispatchQueue(label: "dev.looopmax.onagents.login")
   private let session = SessionKeychain(service: "dev.looopmax.onagents.github.v1")
 
+  private let pending = SessionKeychain(service: "dev.looopmax.onagents.github.pending.v1")
+  private var callback: String?
+
+  func receive(_ url: URL, notify: Bool = true) {
+    guard GitHubURL.validCallback(url), callback == nil else { return }
+    callback = url.absoluteString
+    if notify { channel.invokeMethod("callbackReady", arguments: nil) }
+  }
+
+  private func keychain(_ name: String?) -> SessionKeychain? {
+    switch name {
+    case "session": return session
+    case "pending": return pending
+    default: return nil
+    }
+  }
+
   init(_ controller: FlutterViewController) {
-    self.controller = controller
     channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/github.v1", binaryMessenger: controller.binaryMessenger)
     super.init()
@@ -89,49 +88,35 @@ final class GitHubChannel: NSObject {
     let invalid = FlutterError(code: "invalid", message: nil, details: nil)
     switch call.method {
     case "open":
-      guard browser == nil, let host = controller, host.presentedViewController == nil,
-        let window = host.viewIfLoaded?.window,
-        let raw = call.arguments as? String, let url = GitHubURL.authorization(raw)
-      else {
-        return result(invalid)
+      guard let raw = call.arguments as? String,
+        let url = GitHubURL.authorization(raw, mobile: true)
+      else { return result(invalid) }
+      // The browser must outlive this process during GitHub 2FA or app switching.
+      callback = nil
+      UIApplication.shared.open(url) { opened in
+        if opened { result(nil) }
+        else { result(FlutterError(code: "browser", message: nil, details: nil)) }
       }
-      // The existing Dart listener validates the fixed HTTP loopback redirect.
-      // Never register a broad "http" scheme or intercept the authorization code.
-      let context = LoginAnchor(window)
-      let login = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) {
-        [weak self, weak context] _, _ in
-        Task { @MainActor in
-          // A previous cancellation can finish after a new login has started.
-          guard let self, let context, self.anchor === context else { return }
-          self.browser = nil
-          self.anchor = nil
-          self.channel.invokeMethod("browserClosed", arguments: nil)
-        }
-      }
-      login.presentationContextProvider = context
-      login.prefersEphemeralWebBrowserSession = false
-      anchor = context
-      browser = login
-      guard login.start() else {
-        closeBrowser()
-        return result(FlutterError(code: "browser", message: nil, details: nil))
-      }
-      result(nil)
     case "closeBrowser":
-      closeBrowser()
+      // An external tab belongs to the user. Only discard the local callback.
+      callback = nil
       result(nil)
+    case "takeCallback":
+      let value = callback
+      callback = nil
+      result(value)
     case "read":
-      guard (call.arguments as? String) == "session" else { return result(invalid) }
-      credential(result) { try $0.read() }
+      guard let store = keychain(call.arguments as? String) else { return result(invalid) }
+      credential(result, store) { try $0.read() }
     case "save":
       guard let values = call.arguments as? [String: Any],
-        (values["name"] as? String) == "session",
+        let store = keychain(values["name"] as? String),
         let raw = values["value"], raw is NSNull || raw is String
       else {
         return result(invalid)
       }
       let text = raw as? String
-      credential(result) {
+      credential(result, store) {
         try $0.save(text)
         return nil
       }
@@ -141,12 +126,12 @@ final class GitHubChannel: NSObject {
   }
 
   private func credential(
-    _ result: @escaping FlutterResult,
+    _ result: @escaping FlutterResult, _ store: SessionKeychain,
     _ work: @escaping @Sendable (SessionKeychain) throws -> String?
   ) {
-    storage.async { [session] in
+    storage.async {
       do {
-        let value = try work(session)
+        let value = try work(store)
         DispatchQueue.main.async { result(value) }
       } catch {
         DispatchQueue.main.async {
@@ -156,15 +141,8 @@ final class GitHubChannel: NSObject {
     }
   }
 
-  private func closeBrowser() {
-    let current = browser
-    browser = nil
-    anchor = nil
-    current?.cancel()
-  }
-
   func detach() {
     channel.setMethodCallHandler(nil)
-    closeBrowser()
+    callback = nil
   }
 }
