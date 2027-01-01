@@ -32,7 +32,7 @@ jobs:
       group: onagents-testflight
       cancel-in-progress: false
     environment: testflight
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 75
     env:
       CARGO_INCREMENTAL: '0'
@@ -62,12 +62,16 @@ jobs:
         with:
           flutter-version: '3.50.4'
           channel: stable
-      - name: Select Xcode 27+ and enforce minimum SDK
+      # App Store Connect enforces iOS 27 SDK from April 2027. Build on macos-26
+      # (Xcode 26.6 / iOS 26.5 SDK) for now: builds from xcode-27 uploaded fine but
+      # failed device installation (installd "please try again later").
+      - name: Select Xcode 26 toolchain and enforce minimum SDK
         run: |
           set -euo pipefail
-          python3 tool/select_apple_xcode.py --min-major 27 --apply
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
           xcodebuild -version
-          python3 tool/check_apple_sdk.py --env
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          (( ${sdk%%.*} >= 26 )) || { echo "::error::iOS SDK 26 or newer required (got $sdk)"; exit 1; }
           if ! xcrun metal --version >/dev/null 2>&1; then
             sudo xcodebuild -downloadComponent MetalToolchain
           fi
@@ -75,7 +79,8 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
-          python3 tool/check_apple_sdk.py --env
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          (( ${sdk%%.*} >= 26 )) || { echo "::error::iOS SDK 26 or newer required (got $sdk)"; exit 1; }
           flutter config --enable-swift-package-manager
           command -v protoc || brew install protobuf
           rustup update stable
@@ -106,7 +111,7 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
           info="$archive/Products/Applications/Runner.app/Info.plist"
-          python3 ../../tool/check_apple_sdk.py --archive "$archive"
+          python3 -c 'import plistlib,sys; info=plistlib.load(open(sys.argv[1]+"/Products/Applications/Runner.app/Info.plist","rb")); sdk=str(info.get("DTSDKName","")); assert info.get("DTPlatformName")=="iphoneos" and sdk.startswith("iphoneos") and int(sdk.split(".")[0][8:])>=26, sdk; print("Archive SDK check passed:", sdk)' "$archive"
           test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
           test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
           destination=export
