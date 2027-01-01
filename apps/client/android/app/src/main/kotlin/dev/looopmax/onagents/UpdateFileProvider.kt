@@ -50,11 +50,11 @@ class UpdateFileProvider : ContentProvider() {
         val columns = projection?.toList() ?: listOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
         val cursor = MatrixCursor(columns.toTypedArray(), 1)
         val row = cursor.newRow()
-        for ((index, column) in columns.withIndex()) {
+        for (column in columns) {
             when (column) {
-                OpenableColumns.DISPLAY_NAME -> row.set(index, file.name)
-                OpenableColumns.SIZE -> row.set(index, file.length())
-                else -> row.set(index, null)
+                OpenableColumns.DISPLAY_NAME -> row.add(column, file.name)
+                OpenableColumns.SIZE -> row.add(column, file.length())
+                else -> row.add(column, null)
             }
         }
         return cursor

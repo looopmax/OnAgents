@@ -91,7 +91,7 @@ internal class UpdateChannel(
         } else {
             @Suppress("DEPRECATION") pi.signatures?.firstOrNull()
         } ?: return null
-        return sha256Hex(cert.encoded)
+        return sha256Hex(cert.toByteArray())
     }
 
     private fun sha256Hex(bytes: ByteArray): String {
