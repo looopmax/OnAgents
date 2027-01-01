@@ -116,7 +116,7 @@ Future<void> exerciseGoalReview(
           as List;
   final designText = designRequest.join('\n');
   check(
-    designText.contains('现在只生成简短的中文交互表单') &&
+    designText.contains('现在只生成简短的交互表单') &&
         !designText.contains(oldFile) &&
         !designText.contains(fileSecret) &&
         !designText.contains(path),

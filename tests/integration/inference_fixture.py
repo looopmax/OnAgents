@@ -92,7 +92,7 @@ class InferenceFixture:
                     fixture.hold_next = False
 
                 answer = f"{label} · 第 {count} 次回复"
-                if any("现在只生成简短的中文交互表单" in text for text in texts):
+                if any("现在只生成简短的交互表单" in text for text in texts):
                     answer = json.dumps({
                         "title": "呈现方式",
                         "description": "选择本次成果的呈现方式。",
