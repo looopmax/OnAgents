@@ -252,7 +252,30 @@ fn unreadable_host_keys_do_not_reset_identity_or_disable_the_workspace() {
     let sync = cmd(Operation::Sync, "");
     let mut first = Host::start(data);
     let initial = send(data, &sync).snapshot.unwrap();
-    let before = initial.hosts.unwrap();
+    assert!(!trust.exists());
+    assert!(initial.hosts.unwrap().host_id.is_empty());
+    assert!(initial.discovery.is_none());
+    for op in [Operation::DiscoverDevices, Operation::EndDiscovery] {
+        assert!(!send(data, &cmd(op, "removed-discovery")).error.is_empty());
+    }
+
+    // Only an active account should open its transport. Never contact a real service.
+    use onagents_network::account::{LoginProvider, SessionFile};
+    SessionFile {
+        provider: LoginProvider::Github,
+        supabase_url: "http://127.0.0.1:9".into(),
+        anon_key: "test".into(),
+        refresh_token: "rt".into(),
+        access_token: "at".into(),
+        expires_at: i64::MAX,
+        user_id: "00000000-0000-0000-0000-000000000001".into(),
+    }
+    .save(&data.join("onagents/supabase-account.json"))
+    .unwrap();
+    let before = send(data, &sync).snapshot.unwrap().hosts.unwrap();
+    assert!(before.invitation.is_empty() && before.pending.is_none());
+    assert!(before.collaboration.is_none() && before.change.is_empty());
+    assert!(!before.supports_manager_retirement && !before.supports_manager_recovery);
     assert_eq!(before.host_id.len(), 64);
     assert_ne!(before.host_id, initial.device.as_ref().unwrap().id);
     assert_eq!(before.role(), wire::HostRole::Standalone);
@@ -302,7 +325,7 @@ fn unreadable_host_keys_do_not_reset_identity_or_disable_the_workspace() {
     assert_eq!(after.device, initial.device);
     let active = after.hosts.unwrap();
     assert_eq!(active.host_id, before.host_id);
-    assert_ne!(active.change, before.change);
+    assert!(active.change.is_empty());
     assert!(!send(data, &stale).error.is_empty());
     assert!(send(data, &cmd(Operation::StopHost, "end-recovery")).stopping);
     restored.wait(true);

@@ -10,7 +10,6 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
-import 'src/live_channel.dart';
 import 'src/auth/supabase.dart' show AuthProject, Json, unixTime;
 
 part 'src/nearby.dart';
@@ -22,6 +21,7 @@ typedef _Request = Future<Reply> Function(Command);
 abstract class AccountTransport extends ForegroundTransport
     implements DeviceProfileChangeSource {
   _Worker? _worker;
+
   NearbyMac? get nearby => null;
   DeviceProfile? _device;
   final _deviceProfileChanges = StreamController<DeviceProfile>.broadcast(
@@ -50,11 +50,10 @@ abstract class AccountTransport extends ForegroundTransport
         current.owner == owner &&
         current.project.origin == project.origin &&
         current.project.key == project.key) {
-      if (current.access() != access() ||
-          current._live?.matches(access()) == false) {
+      final next = access();
+      if (current.access() != next || current._directoryToken != next) {
         current._heartbeat = 0;
         current._directory = 0;
-        current._dropLive();
       }
       current.access = access;
       current.wake();
@@ -258,6 +257,7 @@ class _Worker {
   NearbyMac? nearby;
   final String owner;
   final AuthProject project;
+  String? _directoryToken;
   String? Function() access;
   final http.Client Function() makeClient;
   final void Function(DeviceProfile) onDeviceRenamed;
@@ -265,9 +265,6 @@ class _Worker {
   http.Client? _client;
   LinkState? _identity;
   LinkState? _roster;
-  LiveChannel? _live;
-  int _retryAfter = 0;
-  int _backoff = 1;
   Future<void>? _opening;
   Timer? _timer;
   bool _running = false;
@@ -290,7 +287,7 @@ class _Worker {
     }
     final identityChanged = current != null && current.id != device.id;
     if (identityChanged) {
-      _dropLive();
+      _directoryToken = null;
       _identity = null;
       _roster = null;
     }
@@ -310,10 +307,16 @@ class _Worker {
     }
   }
 
-  void pause() {
+  void pause({bool logout = false}) {
+    final lease = _identity?.lease;
+    if (!logout && lease != null) {
+      // Native scene retirement releases the controller. LINK_CLOSE is a
+      // logout operation and would also cancel this account's active goals.
+      unawaited(_retire(lease, LinkAction.LINK_DIRECTORY_PAUSED));
+    }
+    _directoryToken = null;
     nearby?.stop(suspend: true);
     _epoch++;
-    _dropLive();
     _timer?.cancel();
     _timer = null;
     _client?.close();
@@ -333,13 +336,14 @@ class _Worker {
     final lease = _identity?.lease;
     nearby?.stop();
     nearby = null;
-    pause();
-    if (lease == null) return;
+    pause(logout: true);
+    if (lease != null) await _retire(lease, LinkAction.LINK_CLOSE);
+  }
+
+  Future<void> _retire(String lease, LinkAction action) async {
     try {
       await send(
-        _command(
-          LinkFrame(action: LinkAction.LINK_CLOSE, owner: owner, lease: lease),
-        ),
+        _command(LinkFrame(action: action, owner: owner, lease: lease)),
       ).timeout(const Duration(seconds: 2));
     } catch (_) {
       // The previous engine may already have left, invalidating the lease.
@@ -378,7 +382,6 @@ class _Worker {
         (frame.lease.isNotEmpty && frame.lease != reply.accountLink.lease)) {
       // A dropped engine can invalidate an in-flight read. Never retry
       // application writes here. Re-establish just the account channel.
-      _dropLive();
       _identity = null;
       _roster = null;
       _heartbeat = 0;
@@ -403,7 +406,8 @@ class _Worker {
     final identity = await _ipc(epoch, LinkFrame(action: LinkAction.LINK_OPEN));
     _check(epoch);
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(identity.fingerprint) ||
-        !RegExp(r'^realtime:oa-[0-9a-f]{64}$').hasMatch(identity.liveTopic) ||
+        ((_device?.platform == 'Android' || _device?.platform == 'iOS') &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(identity.irohEndpointId)) ||
         identity.publicKey.length != 44) {
       throw const FormatException();
     }
@@ -446,10 +450,15 @@ class _Worker {
     Map<String, String>? query,
     Json? body,
     String? prefer,
+    bool patch = false,
   }) async {
     _check(epoch);
     final request = http.Request(
-      body == null ? 'GET' : 'POST',
+      body == null
+          ? 'GET'
+          : patch
+          ? 'PATCH'
+          : 'POST',
       project.origin.replace(path: path, queryParameters: query),
     )..followRedirects = false;
     request.headers.addAll({
@@ -529,6 +538,7 @@ class _Worker {
   Future<void> _refresh(int epoch) async {
     final identity = _identity!;
     final device = _device!;
+    final token = access()!;
     final at = unixTime;
     if (at >= _heartbeat) {
       await _web(
@@ -548,9 +558,12 @@ class _Worker {
       _check(epoch);
       if (_device?.revision == device.revision) _heartbeat = at + 18;
     }
-    if (at < _directory && _roster != null) return;
+    if (at < _directory && _roster != null && _directoryToken == token) {
+      return;
+    }
     const fields =
-        'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey';
+        'id,user_id,cert_sha256,name,platform,last_seen_at,revoked_at,relay_pubkey,'
+        'iroh_endpoint_id,iroh_binding_sig,iroh_key_version';
     Future<List<Json>> devicesPage(String select) => _page(epoch, 'devices', {
       'revoked_at': 'is.null',
       'order': 'last_seen_at.desc',
@@ -579,17 +592,50 @@ class _Worker {
       agents.addAll(rows);
       if (rows.length < page) break;
     }
+    _check(epoch);
+    if (token != access()) throw const HarnessInactive();
     final result = await _rows(epoch, LinkAction.LINK_DIRECTORY, {
       'devices': devices,
       'agents': agents,
     });
     _check(epoch);
-    if (result.localDeviceId.isEmpty) throw const FormatException();
-    if (_roster != null && _roster!.localDeviceId != result.localDeviceId) {
-      _dropLive();
+    if (result.localDeviceId.isEmpty || access() != token) {
+      throw const FormatException();
+    }
+    // The server assigns the device ID. Only Rust can sign the binding,
+    // and only after validating the returned account and certificate.
+    if (result.irohBindingSig.isNotEmpty) {
+      if (result.irohEndpointId != identity.irohEndpointId ||
+          result.irohKeyVersion < 1) {
+        throw const FormatException();
+      }
+      final updated = await _web(
+        epoch,
+        '/rest/v1/devices',
+        patch: true,
+        query: {
+          'select': 'id',
+          'id': 'eq.${result.localDeviceId}',
+          'user_id': 'eq.$owner',
+          'cert_sha256': 'eq.${identity.fingerprint}',
+          'revoked_at': 'is.null',
+        },
+        prefer: 'return=representation',
+        body: {
+          'iroh_endpoint_id': result.irohEndpointId,
+          'iroh_binding_sig': result.irohBindingSig,
+          'iroh_key_version': result.irohKeyVersion,
+        },
+      );
+      if (updated is! List ||
+          updated.length != 1 ||
+          updated.single['id'] != result.localDeviceId) {
+        throw const FormatException();
+      }
     }
     _roster = result;
-    _directory = at + 10;
+    _directoryToken = token;
+    _directory = result.irohBindingSig.isEmpty ? at + 10 : 0;
   }
 
   Future<void> _pauseDirectory(int epoch) async {
@@ -620,33 +666,11 @@ class _Worker {
     nearby?._foreground();
     final local = _roster!.localDeviceId;
     final lease = _identity!.lease;
-    final token = access()!;
-    final before = _live;
-    if (before != null && (before.closed || !before.matches(token))) {
-      _dropLive();
-      if (before.closed && before.matches(token)) {
-        _retryAfter = unixTime + _backoff;
-        _backoff = min(_backoff * 2, 20);
-      }
+    if (_directoryToken != access()) {
+      _directory = 0;
+      _soon = true;
+      return;
     }
-    if (_live == null && unixTime >= _retryAfter) {
-      await _ipc(
-        epoch,
-        LinkFrame(action: LinkAction.LINK_RESET_LIVE, lease: lease),
-      );
-      _check(epoch);
-      if (access() != token) return;
-      final current = _live = LiveChannel(
-        project,
-        _identity!.liveTopic,
-        token,
-        () {
-          if (epoch == _epoch) wake();
-        },
-      );
-      unawaited(current.start());
-    }
-    final channel = _live;
     Future<void> transmit(LinkState state) async {
       _check(epoch);
       if (state.refreshDirectory) _directory = 0;
@@ -675,10 +699,6 @@ class _Worker {
             _check(epoch);
             if (path._epoch == route && path.verified) path.framesSent++;
           }
-        } else if (channel != null &&
-            channel.ready &&
-            channel.matches(access())) {
-          channel.send(item.sealed);
         }
         _activeUntil = unixTime + 15;
       }
@@ -698,18 +718,6 @@ class _Worker {
       );
       _check(epoch);
     }
-    if (channel != null && channel.ready) {
-      _backoff = 1;
-      for (var i = 0; i < 8 && channel.pending; i++) {
-        final state = await _blocks(
-          epoch,
-          LinkAction.LINK_LIVE,
-          channel.take(),
-        );
-        await transmit(state);
-      }
-      if (channel.pending) _soon = true;
-    }
     // Poll even while disconnected to apply local cancellation and deadlines.
     await transmit(
       await _ipc(
@@ -717,13 +725,6 @@ class _Worker {
         LinkFrame(action: LinkAction.LINK_POLL_LIVE, lease: lease),
       ),
     );
-  }
-
-  void _dropLive() {
-    final previous = _live;
-    _live = null;
-    previous?.close();
-    _retryAfter = 0;
   }
 
   Future<void> _run() async {
@@ -738,11 +739,14 @@ class _Worker {
     } catch (error) {
       if (_epoch != epoch) return;
       nearby?._suspend();
-      _dropLive();
       _errors = min(_errors + 1, 5);
       // A transport exception and a remote account denial have different
       // semantics. Remove the old directory immediately on explicit denial.
-      if (error is _RouteLost) {
+      if (_identity != null && _directoryToken != null && access() == null) {
+        _directoryToken = null;
+        _directory = 0;
+        await _retire(_identity!.lease, LinkAction.LINK_DIRECTORY_PAUSED);
+      } else if (error is _RouteLost) {
         try {
           await _pauseDirectory(epoch);
         } catch (_) {

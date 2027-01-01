@@ -257,12 +257,12 @@
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": false,
+      "enabled": true,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -396,8 +396,8 @@
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET)"
       },
       "apple": {
-        "enabled": false,
-        "client_id": "",
+        "enabled": true,
+        "client_id": "dev.looopmax.onagents",
         // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
         "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
         // Overrides the default auth callback URL derived from auth.external_url.

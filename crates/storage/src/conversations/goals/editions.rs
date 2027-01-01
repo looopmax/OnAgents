@@ -150,7 +150,7 @@ impl ConversationStore {
             }
             return Ok(view);
         }
-        if !op.thread.starts_with("group/")
+        if !(op.thread.starts_with("group/") || op.thread.strip_prefix("agent/").is_some_and(key))
             || !key(&op.goal_id)
             || op.visible_through != Some(0)
             || op.before != 0

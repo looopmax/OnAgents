@@ -2,30 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import 'prompts.dart';
-
-/// Opens the configuration form for a self-contained local three-person team.
+/// Only older task-only hosts expose saved teams. New groups use the workspace.
 Future<Team?> teamForm(
   BuildContext context, {
-  required Member editor,
-  Team? current,
+  required Team current,
   Set<String> takenNames = const {},
 }) {
   return showDialog<Team>(
     context: context,
-    builder: (_) =>
-        _TeamDialog(editor: editor, current: current, takenNames: takenNames),
+    builder: (_) => _TeamDialog(current: current, takenNames: takenNames),
   );
 }
 
 class _TeamDialog extends StatefulWidget {
-  const _TeamDialog({
-    required this.editor,
-    this.current,
-    required this.takenNames,
-  });
-  final Member editor;
-  final Team? current;
+  const _TeamDialog({required this.current, required this.takenNames});
+  final Team current;
   final Set<String> takenNames;
 
   @override
@@ -33,18 +24,8 @@ class _TeamDialog extends StatefulWidget {
 }
 
 class _TeamDialogState extends State<_TeamDialog> {
-  late final initial =
-      widget.current?.deepCopy() ?? newLocalTeam(widget.editor);
-  late final name = TextEditingController(text: _suggestName());
-
-  String _suggestName() {
-    if (widget.current != null) return initial.name;
-    var candidate = initial.name;
-    for (var n = 2; widget.takenNames.contains(candidate); n++) {
-      candidate = '${initial.name} $n';
-    }
-    return candidate;
-  }
+  late final initial = widget.current.deepCopy();
+  late final name = TextEditingController(text: initial.name);
 
   late final profiles = [initial.editor, initial.researcher, initial.reviewer];
   late final names = profiles
@@ -108,7 +89,7 @@ class _TeamDialogState extends State<_TeamDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      current == null ? '创建本机小组' : '编辑本机小组',
+                      '编辑本机小组',
                       style: type(20, weight: FontWeight.bold),
                     ),
                   ),
@@ -143,13 +124,6 @@ class _TeamDialogState extends State<_TeamDialog> {
                       '角色设置只对这个小组生效。只有资料员能读取获准的原件，审校和编辑通过摘录和问答协作。',
                       style: type(13, color: subtle),
                     ),
-                    if (current != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        '请先处理未结束的任务。修改已开放的成员会使其与配对设备之间未完成的任务失效。',
-                        style: type(13, color: amber),
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     for (var i = 0; i < 3; i++) ...[
                       _RoleFields(
@@ -188,8 +162,8 @@ class _TeamDialogState extends State<_TeamDialog> {
                     onPressed: valid
                         ? () {
                             final result = Team(
-                              id: current?.id ?? 0,
-                              revision: current?.revision ?? 0,
+                              id: current.id,
+                              revision: current.revision,
                               name: cleanTeamName,
                               editor: _member(
                                 names[0],

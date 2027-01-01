@@ -1,4 +1,4 @@
-//! One active goal per group, owned by its ordering Host. The next model
+//! One active goal per thread, owned by its ordering Host. The next model
 //! request and its placeholder are reserved in the same SQLite commit as the
 //! step cursor. Other participants receive display-only progress.
 use super::*;
@@ -8,9 +8,9 @@ pub(super) mod editions;
 pub(super) use adjustments::adjust;
 use onagents_scheduler::goals as plan;
 
-pub(super) const ACTIVE: &str = "本群正在协作，请先完成或停止当前目标。";
+pub(super) const ACTIVE: &str = "请先完成或停止当前目标。";
 const UNAVAILABLE: &str = "有成员暂时无法参与，请检查设备和模型后重新提交。";
-const STOPPED: &str = "协作已停止，已完成的内容保留在群中。";
+const STOPPED: &str = "任务已停止，已完成的内容保留在会话中。";
 const TIMEOUT: &str = "目标执行已达到 20 分钟上限。";
 
 pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
@@ -82,7 +82,7 @@ fn persist(
     )
     .map_err(db)?;
     editions::remember(conn, owner, thread, goal, authority)?;
-    if authority {
+    if authority && thread.starts_with("group/") {
         if goal.state() != GoalState::GoalActive {
             briefs::terminal(conn, owner, thread, goal)?;
         }
@@ -157,6 +157,28 @@ pub(super) fn replica(
     Ok(())
 }
 
+// Reuse the scheduling shape without creating a group or any shared records.
+// Pin the local agent revision so a later profile cannot inherit a live task.
+pub(super) fn roster(conn: &Connection, owner: &str, thread: &str) -> Result<ChatGroup, String> {
+    if thread.starts_with("group/") {
+        return record(conn, owner, thread);
+    }
+    let id = thread
+        .strip_prefix("agent/")
+        .filter(|id| key(id))
+        .ok_or(INVALID)?;
+    let agent: ChatAgent = record(conn, owner, thread)?;
+    if agent.id != id || agent.revision == 0 {
+        return Err(INVALID.into());
+    }
+    Ok(ChatGroup {
+        lead: agent.id.clone(),
+        agent_ids: vec![agent.id],
+        revision: agent.revision,
+        ..Default::default()
+    })
+}
+
 pub(super) fn team(
     conn: &Connection,
     owner: &str,
@@ -189,6 +211,19 @@ pub(super) fn team(
         .collect()
 }
 
+// A single step is local only. Even a group reduced to one local member
+// retains its shared identity once another device has joined.
+pub(super) fn check_roster(group: &ChatGroup, consult: bool, ask: bool) -> Result<(), String> {
+    match group.agent_ids.as_slice() {
+        [] => Err(INVALID.into()),
+        [id] if !group.home_device_id.is_empty() || id.starts_with("remote/") => {
+            Err("跨设备群目标至少需要两位成员。".into())
+        }
+        [_] if consult || ask => Err("单成员目标不支持成员提问或同伴求助。".into()),
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn begin(
     conn: &Connection,
     cmd: &ConversationCommand,
@@ -217,6 +252,7 @@ pub(super) fn begin_with_preparation(
     if groups::busy(conn, &cmd.owner, &cmd.thread)? || active(conn, &cmd.owner, &cmd.thread)? {
         return Err(ACTIVE.into());
     }
+    check_roster(group, cmd.allow_consult, preparation_calls != 0)?;
     let members = team(conn, &cmd.owner, group, dir)?;
     let mut goal = plan::start(id, &cmd.text, &group.lead, &members, now())?;
     admission::admit(conn, &cmd.owner, &cmd.thread)?;
@@ -236,7 +272,11 @@ pub(super) fn begin_with_preparation(
             cmd.owner,
             cmd.thread,
             goal.started,
-            format!("协作目标 · {}", goal.objective)
+            if cmd.thread.starts_with("agent/") {
+                format!("任务目标 · {}", goal.objective)
+            } else {
+                format!("协作目标 · {}", goal.objective)
+            }
         ],
     )
     .map_err(db)?;
@@ -427,7 +467,7 @@ fn advance(
         halt(conn, owner, thread, &mut goal, TIMEOUT)?;
         return Ok(None);
     }
-    let group = record::<ChatGroup>(conn, owner, thread)?;
+    let group = roster(conn, owner, thread)?;
     if group.archived
         || (goal.group_revision != 0 && group.revision != goal.group_revision)
         || (!group.home_device_id.is_empty()
@@ -597,7 +637,7 @@ impl ConversationStore {
     }
 
     pub fn active_goal_for_job(&self, job: &ChatJob) -> Result<Option<String>, String> {
-        if !job.thread.starts_with("group/") {
+        if !job.thread.starts_with("group/") && !job.private_goal {
             return Ok(None);
         }
         Ok(get(&self.conn, &job.owner, &job.thread)?

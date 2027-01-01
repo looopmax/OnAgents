@@ -87,8 +87,6 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     final name = row == null ? '任务 #$busy' : '「${row.goal}」';
     final action = session.installing
         ? '安装将中断，已下载的部分可以续传。'
-        : displayed.hosts.collaboration.activeId.isNotEmpty
-        ? '正在处理的跨设备请求会中断，未完成的草稿不会回传或自动重跑。'
         : busy != 0
         ? '正在生成的任务会中断，未完成的草稿不会保存。下次需要你确认重试。\n\n$name'
         : '停止后无法继续执行任务，历史成果将保留在这台电脑。';
@@ -131,16 +129,15 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> configure([Team? current]) async {
+  Future<void> configure(Team current) async {
     closeMenu();
     final before = session.view!;
     final edit = await teamForm(
       context,
-      editor: before.member,
       current: current,
       takenNames: {
         for (final team in before.teams)
-          if (team.id != current?.id) team.name,
+          if (team.id != current.id) team.name,
       },
     );
     if (!mounted || edit == null) return;
@@ -148,7 +145,7 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
       return;
     }
     final saved = session.view!.teams
-        .where((t) => t.name == edit.name)
+        .where((t) => t.id == current.id)
         .firstOrNull;
     if (saved != null && session.supportsInference) compose(saved);
   }
@@ -219,13 +216,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                           size: 22,
                         ),
                         title: '我的设备',
-                        caption: view.hasHosts() && view.hosts.peers.isNotEmpty
-                            ? !session.online
-                                  ? '已关联设备 · 未连接'
-                                  : view.hosts.paused
-                                  ? '已关联设备 · 已暂停'
-                                  : '已关联设备 · ${view.hosts.peers.where((p) => p.online).length + 1}/${view.hosts.peers.length + 1} 台在线'
-                            : '${view.device.name} · ${view.device.platform}',
+                        caption:
+                            '${view.device.name} · ${view.device.platform}',
                         trailing: LucideIcons.chevronRight,
                         onTap: () {
                           closeMenu();
@@ -273,42 +265,11 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                       ),
                       child: Divider(thickness: .5),
                     ),
-                    if (member != null) ...[
+                    if (member != null && view.teams.isNotEmpty) ...[
                       Padding(
-                        padding: const EdgeInsets.only(left: 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '我的小组',
-                                style: type(12, color: subtle),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: view.teams.length >= 16
-                                  ? '最多保存 16 个小组'
-                                  : '新建小组',
-                              onPressed:
-                                  session.sending || view.teams.length >= 16
-                                  ? null
-                                  : () => configure(),
-                              icon: Icon(LucideIcons.plus, size: 18),
-                              color: body,
-                              disabledColor: muted.withValues(alpha: .5),
-                            ),
-                          ],
-                        ),
+                        padding: const EdgeInsets.only(left: 12, bottom: 8),
+                        child: Text('已有小组', style: type(12, color: subtle)),
                       ),
-                      if (view.teams.isEmpty)
-                        _Nav(
-                          title: '创建第一个小组',
-                          leading: Icon(
-                            LucideIcons.users,
-                            size: 20,
-                            color: body,
-                          ),
-                          onTap: () => configure(),
-                        ),
                       for (final team in view.teams)
                         _Nav(
                           key: ValueKey('team-${team.id}'),
@@ -417,8 +378,8 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
             ),
             if (widget.onSignOut != null)
               ListTile(
-                leading: Icon(kGithubMarkIcon, color: body),
-                title: Text('GitHub 账户', style: type(14, color: body)),
+                leading: Icon(LucideIcons.userCircle, color: body),
+                title: Text('OnAgents 账户', style: type(14, color: body)),
                 trailing: IconButton(
                   tooltip: '退出登录',
                   icon: Icon(LucideIcons.logOut, color: body),
@@ -609,7 +570,6 @@ class _LocalPageState extends State<LocalPage> with WidgetsBindingObserver {
                         ? LocalTaskPage(
                             session,
                             task,
-                            workspace: widget.workspace,
                             key: ValueKey(task.row.id),
                           )
                         : setup

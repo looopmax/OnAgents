@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/local/team_form.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
+import 'legacy_team_fixture.dart';
+
 void main() {
   Future<void> openForm(
     WidgetTester tester, {
@@ -18,12 +20,9 @@ void main() {
               onPressed: () async {
                 final result = await teamForm(
                   context,
-                  editor: Member(
-                    name: '林简',
-                    instructions: '使用摘录和问答撰写清楚的内容。',
-                    avatar: 0,
-                  ),
-                  current: current,
+                  current:
+                      current ??
+                      savedTeam(Member(name: '林简', instructions: '汇总成果')),
                   takenNames: takenNames,
                 );
                 onResult?.call(result);
@@ -38,37 +37,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'a new team suggests an unused name and catches duplicates in place',
-    (tester) async {
-      await openForm(tester, takenNames: {'协作小组', '协作小组 2'});
-      expect(find.text('协作小组 3'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).at(1), '我的编辑');
-      await tester.enterText(find.byType(TextField).first, ' 协作小组 2 ');
-      await tester.pumpAndSettle();
-      expect(find.text('这个小组名已被使用'), findsOneWidget);
-      expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存配置'))
-            .onPressed,
-        isNull,
-      );
-      await tester.enterText(find.byType(TextField).first, '资料整理');
-      await tester.pumpAndSettle();
-      expect(find.text('我的编辑'), findsOneWidget);
-      expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存配置'))
-            .onPressed,
-        isNotNull,
-      );
-    },
-  );
+  testWidgets('renaming a saved team catches duplicates in place', (
+    tester,
+  ) async {
+    await openForm(tester, takenNames: {'协作小组 2'});
+    expect(find.text('协作小组'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), '我的编辑');
+    await tester.enterText(find.byType(TextField).first, ' 协作小组 2 ');
+    await tester.pumpAndSettle();
+    expect(find.text('这个小组名已被使用'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '保存配置'))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(find.byType(TextField).first, '资料整理');
+    await tester.pumpAndSettle();
+    expect(find.text('我的编辑'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '保存配置'))
+          .onPressed,
+      isNotNull,
+    );
+  });
 
-  testWidgets('saves a configured three role team', (tester) async {
+  testWidgets('editing keeps the saved team id and revision', (tester) async {
     Team? saved;
     await openForm(tester, onResult: (value) => saved = value);
-    expect(find.text('创建本机小组'), findsOneWidget);
+    expect(find.text('编辑本机小组'), findsOneWidget);
     expect(find.text('协作小组'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), '研究小组');
     await tester.enterText(find.byType(TextField).at(1), '编辑甲');
@@ -78,6 +76,8 @@ void main() {
     await tester.tap(find.text('保存配置'));
     await tester.pumpAndSettle();
     expect(saved, isNotNull);
+    expect(saved!.id, 1);
+    expect(saved!.revision, 1);
     expect(saved!.name, '研究小组');
     expect(saved!.editor.name, '编辑甲');
     expect(saved!.researcher.name, '知秋');
@@ -136,7 +136,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await openForm(tester);
-    expect(find.text('创建本机小组'), findsOneWidget);
+    expect(find.text('编辑本机小组'), findsOneWidget);
     expect(find.text('保存配置'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 /// Only these errors reach the UI. Never display callback URLs, HTTP bodies
 /// or native exceptions, which can contain account and credential information.
 enum AuthProblem implements Exception {
+  appleSigning,
   unavailable,
   browser,
   denied,
@@ -113,11 +114,13 @@ class GitHubAccount {
     this.id,
     this.name,
     this.login, {
+    this.verifiedEmail,
     this.isEmail = false,
     this.isApple = false,
   });
   final String id, name, login;
   final bool isEmail, isApple;
+  final String? verifiedEmail;
 
   factory GitHubAccount.fromUser(Object? user, LoginProvider provider) {
     if (user is! Json) throw AuthProblem.invalid;
@@ -133,12 +136,25 @@ class GitHubAccount {
       throw AuthProblem.denied;
     }
     final id = _field(user['id']);
+    final confirmed = user['email_confirmed_at'];
+    final address = user['email'];
+    final verifiedEmail =
+        confirmed is String &&
+            DateTime.tryParse(confirmed) != null &&
+            address is String &&
+            address.isNotEmpty &&
+            !address.contains(RegExp(r'\s'))
+        ? address
+        : null;
     if (provider == LoginProvider.email) {
-      final confirmed = user['email_confirmed_at'];
-      if (confirmed is! String || DateTime.tryParse(confirmed) == null) {
-        throw AuthProblem.emailUnconfirmed;
-      }
-      return GitHubAccount(id, _field(user['email']), '', isEmail: true);
+      if (verifiedEmail == null) throw AuthProblem.emailUnconfirmed;
+      return GitHubAccount(
+        id,
+        verifiedEmail,
+        '',
+        isEmail: true,
+        verifiedEmail: verifiedEmail,
+      );
     }
     final data = user['user_metadata'];
     String text(String key) {
@@ -156,12 +172,14 @@ class GitHubAccount {
         name.isEmpty ? fallback : name,
         '',
         isApple: true,
+        verifiedEmail: verifiedEmail,
       );
     }
     return GitHubAccount(
       id,
       name.isNotEmpty ? name : (login.isNotEmpty ? login : 'GitHub 用户'),
       login,
+      verifiedEmail: verifiedEmail,
     );
   }
 }
@@ -236,21 +254,31 @@ class SupabaseAuth {
   final AuthProject project;
   final http.Client httpClient;
 
+  Map<String, String> _challenge(String verifier) => {
+    'code_challenge': _urlSafe(sha256.convert(ascii.encode(verifier)).bytes),
+    'code_challenge_method': 's256',
+  };
+
+  Future<void> requestReset(String email, Uri redirect, String verifier) async {
+    await _request(
+      project.endpoint('recover', {'redirect_to': redirect.toString()}),
+      payload: {'email': _field(email), ..._challenge(verifier)},
+    );
+  }
+
   Uri authorization(Uri redirect, String verifier) =>
       project.endpoint('authorize', {
         'provider': 'github',
         'redirect_to': redirect.toString(),
-        'code_challenge': _urlSafe(
-          sha256.convert(ascii.encode(verifier)).bytes,
-        ),
-        'code_challenge_method': 's256',
+        ..._challenge(verifier),
       });
 
   Future<AuthSession> exchange(
     Uri redirect,
     Uri callback,
-    String verifier,
-  ) async {
+    String verifier, {
+    LoginProvider provider = LoginProvider.github,
+  }) async {
     if (callback.scheme != redirect.scheme ||
         callback.authority != redirect.authority ||
         callback.path != redirect.path ||
@@ -274,6 +302,7 @@ class SupabaseAuth {
         project.endpoint('token', {'grant_type': 'pkce'}),
         payload: {'auth_code': _field(codes.single), 'code_verifier': verifier},
       ),
+      provider: provider,
     );
   }
 
@@ -328,6 +357,23 @@ class SupabaseAuth {
     session.profile = profile;
   }
 
+  // An OAuth user adds a password to the authenticated UID. Signing up
+  // again can return an obfuscated user and never create a password.
+  Future<void> setPassword(AuthSession session, String password) async {
+    final user = await _request(
+      project.endpoint('user'),
+      method: 'PUT',
+      access: session.access,
+      payload: {'password': password},
+    );
+    final profile = GitHubAccount.fromUser(user, session.provider);
+    if (profile.id != session.id ||
+        profile.verifiedEmail == null ||
+        profile.verifiedEmail != session.profile?.verifiedEmail) {
+      throw AuthProblem.denied;
+    }
+  }
+
   Future<void> logout(AuthSession session) async {
     await _request(
       project.endpoint('logout', {'scope': 'local'}),
@@ -336,11 +382,17 @@ class SupabaseAuth {
     );
   }
 
-  Future<Json> _request(Uri uri, {String? access, Json? payload}) async {
-    final request = http.Request(payload == null ? 'GET' : 'POST', uri)
-      ..followRedirects = false
-      ..headers['apikey'] = project.key
-      ..headers['Accept'] = 'application/json';
+  Future<Json> _request(
+    Uri uri, {
+    String? access,
+    Json? payload,
+    String? method,
+  }) async {
+    final request =
+        http.Request(method ?? (payload == null ? 'GET' : 'POST'), uri)
+          ..followRedirects = false
+          ..headers['apikey'] = project.key
+          ..headers['Accept'] = 'application/json';
     if (access != null) request.headers['Authorization'] = 'Bearer $access';
     if (payload != null) {
       request.headers['Content-Type'] = 'application/json';
@@ -351,11 +403,21 @@ class SupabaseAuth {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
+      if (result.statusCode == 429 && uri.path.endsWith('/recover')) {
+        throw AuthProblem.rateLimited;
+      }
       if (payload?.containsKey('password') == true &&
           result.statusCode >= 400 &&
           result.statusCode < 500) {
         if (result.statusCode == 429) throw AuthProblem.rateLimited;
         final error = jsonDecode(utf8.decode(result.bodyBytes));
+        if (method == 'PUT' &&
+            (result.statusCode == 401 ||
+                result.statusCode == 403 ||
+                error is Json &&
+                    error['error_code'] == 'reauthentication_needed')) {
+          throw AuthProblem.expired;
+        }
         if (error is Json && error['error_code'] == 'email_not_confirmed') {
           throw AuthProblem.emailUnconfirmed;
         }

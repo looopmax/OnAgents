@@ -393,6 +393,71 @@ fn goal_cmd() -> ConversationCommand {
 }
 
 #[test]
+fn local_single_member_delivers_revises_accepts_and_retains_history() {
+    let mut a = Device::new("A");
+    a.create(&["writer"], 0).unwrap();
+    assert!(a
+        .apply(ConversationCommand {
+            allow_consult: true,
+            ..goal_cmd()
+        })
+        .is_err());
+    assert!(a.texts().is_empty());
+    a.apply(goal_cmd()).unwrap();
+    let goal = a.view().goal.unwrap();
+    assert_eq!(goal.steps.len(), 1);
+    assert_eq!(goal.steps[0].role(), GoalRole::GoalSynthesize);
+    assert_eq!(goal.steps[0].member_id, "writer");
+    assert!(!goal.allow_consult);
+    let first = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert!(first.text.contains("制定展览方案"));
+    assert!(a.apply(goal_cmd()).is_err());
+    a.db.finish(&first, Ok("首稿".into())).unwrap();
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    let delivered = a.view().goal.unwrap();
+    assert_eq!(delivered.state(), GoalState::GoalSucceeded);
+    assert_eq!(delivered.editions[0].body, "首稿");
+    a.apply(decision(&delivered, Some("精简"))).unwrap();
+    let revise = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert!(revise.text.contains("精简"));
+    assert_eq!(revise.history.len(), 1);
+    assert_eq!(revise.history[0].text, "首稿");
+    a.db.finish(&revise, Ok("终稿".into())).unwrap();
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    let revised = a.view().goal.unwrap();
+    assert_eq!(revised.editions.len(), 2);
+    assert_eq!(revised.editions[1].body, "终稿");
+    assert!(a.apply(decision(&delivered, None)).is_err());
+    a.apply(decision(&revised, None)).unwrap();
+    a.apply(goal_cmd()).unwrap();
+    let saved =
+        a.db.view_for(&ConversationCommand {
+            owner: OWNER.into(),
+            thread: THREAD.into(),
+            goal_id: goal.id.clone(),
+            visible_through: Some(0),
+            ..Default::default()
+        })
+        .unwrap()
+        .goal
+        .unwrap();
+    assert!(saved.accepted);
+    assert_eq!(saved.editions, revised.editions);
+    assert_ne!(a.view().goal.unwrap().id, goal.id);
+    assert!(a.db.deliveries(OWNER, now()).unwrap().is_empty());
+}
+
+#[test]
+fn single_member_goals_cannot_run_on_shared_groups() {
+    let mut a = Device::new("A");
+    a.create(&["remote/agent-B"], 0).unwrap();
+    assert!(a.apply(goal_cmd()).is_err());
+    a.create(&["writer"], 1).unwrap();
+    assert!(!a.view().groups[0].home_device_id.is_empty());
+    assert!(a.apply(goal_cmd()).is_err());
+}
+
+#[test]
 fn a_goal_hands_off_only_finished_answers_and_a_stale_stop_never_cancels_a_new_turn() {
     let (mut a, mut b) = (Device::new("A"), Device::new("B"));
     a.create(&["writer", "remote/agent-B"], 0).unwrap();
@@ -582,6 +647,48 @@ mod reviewed {
             allow_files: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn local_single_member_requires_explicit_material_review_and_no_designer() {
+        let mut a = Device::new("A");
+        a.create(&["writer"], 0).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().canonicalize().unwrap().join("source.txt");
+        fs::write(&path, "受控资料").unwrap();
+        for ask in [true, false] {
+            let mut cmd = request(path.to_str().unwrap());
+            cmd.goal_options.as_mut().unwrap().ask = ask;
+            cmd.allow_consult = !ask;
+            assert!(a
+                .db
+                .prepare_goal(&cmd, "invalid", &[1; 32], &a.dir, |_| panic!(
+                    "invalid options"
+                ))
+                .is_err());
+        }
+        let mut cmd = prepare(&mut a, path.to_str().unwrap(), "prepare");
+        cmd.allow_files = false;
+        assert!(a
+            .db
+            .approve_goal(&cmd, "denied", &[2; 32], &a.dir, |_| panic!("no grant"))
+            .is_err());
+        cmd.allow_files = true;
+        a.db.approve_goal(&cmd, "approved", &[3; 32], &a.dir, |files| {
+            files.read(&LinuxFiles)
+        })
+        .unwrap();
+        let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(job.history.iter().any(|m| m.text.contains("受控资料")));
+        a.db.finish(&job, Ok("已核对".into())).unwrap();
+        assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+        assert!(briefs::material(&a.db.conn, OWNER, THREAD, "approved")
+            .unwrap()
+            .is_none());
+        a.apply(decision(&a.view().goal.unwrap(), Some("修改表达")))
+            .unwrap();
+        let job = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+        assert!(!job.history.iter().any(|m| m.text.contains("受控资料")));
     }
 
     #[test]
@@ -1155,4 +1262,130 @@ fn search_honors_invite_boundaries_speakers_and_revocation_on_both_hosts() {
     q.source = old;
     assert!(search(&b, &q).is_empty());
     assert!(b.view().messages.len() >= 3);
+}
+
+#[test]
+fn private_goal_stays_in_thread_and_rechecks_without_creating_a_group() {
+    let mut a = Device::new("A");
+    let thread = "agent/writer";
+    let private = |mut cmd: ConversationCommand| {
+        cmd.thread = thread.into();
+        cmd
+    };
+    let start = private(goal_cmd());
+    assert!(a
+        .apply(ConversationCommand {
+            allow_consult: true,
+            ..start.clone()
+        })
+        .is_err());
+    assert!(a
+        .apply(ConversationCommand {
+            target: "remote/agent-B".into(),
+            ..start.clone()
+        })
+        .is_err());
+    a.apply(start.clone()).unwrap();
+    let view = a.db.view(OWNER, thread, 0).unwrap();
+    assert!(view.groups.is_empty());
+    let initial = view.goal.unwrap();
+    assert_eq!(initial.steps.len(), 1);
+    assert_eq!(initial.steps[0].member_id, "writer");
+    assert!(a.apply(start.clone()).is_err());
+    assert!(a
+        .apply(ConversationCommand {
+            action: ConversationAction::SendChat.into(),
+            ..start.clone()
+        })
+        .is_err());
+    let first = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert!(first.private_goal);
+    assert_eq!(
+        a.db.active_goal_for_job(&first).unwrap(),
+        Some(initial.id.clone())
+    );
+    a.db.finish(&first, Ok("首稿".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    let delivered = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    assert_eq!(delivered.editions[0].body, "首稿");
+    a.apply(private(decision(&delivered, Some("精简"))))
+        .unwrap();
+    let revision = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert_eq!(revision.history.len(), 1);
+    assert_eq!(revision.history[0].text, "首稿");
+    a.db.finish(&revision, Ok("终稿".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    let revised = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    assert!(a.apply(private(decision(&delivered, None))).is_err());
+    a.apply(ConversationCommand {
+        text: format!("【重新核查 {} 第 2 版】\n核对来源", revised.id),
+        ..start
+    })
+    .unwrap();
+    let check = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    a.db.finish(&check, Ok("已核查".into())).unwrap();
+    a.db.poll_goals(OWNER, &a.dir, true).unwrap();
+    let checked = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    a.apply(private(decision(&checked, None))).unwrap();
+    assert!(a.db.view(OWNER, thread, 0).unwrap().goal.unwrap().accepted);
+    assert!(a.apply(private(decision(&checked, Some("再改")))).is_err());
+    let mut query = ConversationCommand {
+        owner: OWNER.into(),
+        thread: thread.into(),
+        goal_id: revised.id,
+        visible_through: Some(0),
+        ..Default::default()
+    };
+    assert_eq!(
+        a.db.view_for(&query).unwrap().goal.unwrap().editions[1].body,
+        "终稿"
+    );
+    query.owner = "other".into();
+    assert!(a.db.view_for(&query).is_err());
+    assert!(a.sent().is_empty());
+}
+
+#[test]
+fn private_goal_can_pause_resume_and_stop_without_reusing_a_stale_reservation() {
+    let mut a = Device::new("A");
+    let thread = "agent/writer";
+    a.apply(ConversationCommand {
+        thread: thread.into(),
+        ..goal_cmd()
+    })
+    .unwrap();
+    let first = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    let change = |g: &ChatGoal, resume: bool| ConversationCommand {
+        thread: thread.into(),
+        action: ConversationAction::AdjustGoal.into(),
+        goal_id: g.id.clone(),
+        adjustment: Some(GoalAdjustment {
+            generation: g.generation,
+            resume,
+            confirm_cost: resume,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let running = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    a.apply(change(&running, false)).unwrap();
+    let paused = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    assert!(paused.paused && a.db.chat_cancelled(&first).unwrap());
+    assert!(a.apply(change(&running, true)).is_err());
+    a.apply(change(&paused, true)).unwrap();
+    let second = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert_ne!(first.sequence, second.sequence);
+    let resumed = a.db.view(OWNER, thread, 0).unwrap().goal.unwrap();
+    a.apply(ConversationCommand {
+        thread: thread.into(),
+        action: ConversationAction::StopGoal.into(),
+        goal_id: resumed.id,
+        goal_version: resumed.generation,
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(a.db.chat_cancelled(&second).unwrap());
+    assert!(a.db.finish(&second, Ok("迟到的回答".into())).is_err());
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    assert!(a.sent().is_empty());
 }

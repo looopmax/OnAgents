@@ -9,7 +9,7 @@ use crate::punch::server_endpoint_on;
 pub(super) struct Lane {
     pub(super) remote: SocketAddrV4,
     pub(super) server: Server,
-    since: Instant,
+    pub(super) since: Instant,
 }
 
 impl Links {
@@ -83,6 +83,30 @@ impl Links {
         self.punch_endpoints.keys().cloned().collect()
     }
 
+    pub(crate) fn active_punch_peers(&self) -> std::collections::BTreeSet<String> {
+        // Keeping a UDP listener open does not prove that its NAT mapping
+        // survived a network change. Allow a new offer after the handshake
+        // grace period without tearing down the listener before replacement.
+        self.punch_endpoints
+            .iter()
+            .filter(|(id, lane)| {
+                if lane.since.elapsed() < ONLINE || !self.book.contains(id) {
+                    return true;
+                }
+                match self.book.role() {
+                    HostRole::Manager => self.live.get(*id).is_some_and(Report::fresh),
+                    HostRole::Participant if **id == self.book.manager_id => {
+                        self.last_sync.is_some_and(|at| at.elapsed() < ONLINE)
+                    }
+                    // Participant-to-participant routes have no direct heartbeat.
+                    // Their own delivery failures invalidate the lane.
+                    _ => true,
+                }
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     pub fn route_peer_ids(&self) -> std::collections::BTreeSet<String> {
         self.mesh.routes.live().map(|(id, _)| id.clone()).collect()
     }
@@ -143,7 +167,7 @@ impl Links {
     /// LAN `JoinSpace` control action is unchanged; only this method relaxes
     /// the endpoint IP check, and `Claim` still requires the exact ticket and
     /// manager certificate pin over mTLS-verified QUIC.
-    pub fn join_space_via_punched(
+    pub(crate) fn join_space_via_punched(
         &mut self,
         code: &str,
         peer_remote: SocketAddrV4,

@@ -72,17 +72,6 @@ impl Host {
                 member_id.clone(),
                 name.clone(),
             ),
-            Worker::Isolated {
-                id,
-                member_id,
-                name,
-                ..
-            } => (
-                None,
-                format!("设备协作 {id}"),
-                member_id.clone(),
-                name.clone(),
-            ),
         };
         let scope = match account {
             None => String::new(),

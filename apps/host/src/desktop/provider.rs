@@ -4,8 +4,33 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
+// Inactive profiles are part of the private store only. No nested profiles,
+// per-profile device mode, Debug output or implicit failover to another key.
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SavedProvider {
+    provider_name: String,
+    base_url: String,
+    api_key: String,
+    model: String,
+    temperature: f32,
+    max_tokens: u32,
+    timeout_secs: u64,
+}
+
+impl Drop for SavedProvider {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.api_key.zeroize();
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub struct ModelProviderConfig {
+    #[serde(default)]
+    pub(super) provider_name: String,
+    #[serde(default)]
+    pub(super) providers: Vec<SavedProvider>,
     #[serde(default = "default_mode")]
     pub mode: String,
     #[serde(default = "default_base_url")]
@@ -55,6 +80,8 @@ impl std::fmt::Debug for ModelProviderConfig {
 impl Default for ModelProviderConfig {
     fn default() -> Self {
         Self {
+            provider_name: String::new(),
+            providers: Vec::new(),
             mode: default_mode(),
             base_url: default_base_url(),
             api_key: String::new(),
@@ -146,6 +173,22 @@ impl ModelProviderConfig {
         Ok(())
     }
 
+    // Inference workers should never receive the stored list of other keys.
+    pub(super) fn active_provider(&self) -> Self {
+        Self {
+            provider_name: self.provider_name.clone(),
+            providers: Vec::new(),
+            mode: self.mode.clone(),
+            base_url: self.base_url.clone(),
+            api_key: self.api_key.clone(),
+            model: self.model.clone(),
+            temperature: self.temperature,
+            max_tokens: self.max_tokens,
+            timeout_secs: self.timeout_secs,
+            tuning: self.tuning,
+        }
+    }
+
     pub fn is_openai(&self) -> bool {
         self.mode == "openai"
     }
@@ -160,6 +203,50 @@ impl ModelProviderConfig {
             && !self.api_key.trim().is_empty()
             && self.temperature.is_finite()
             && self.max_tokens > 0
+    }
+
+    /// Local diagnostics come only from the request snapshot, never from a
+    /// server message, arbitrary headers, or a later hot-reloaded profile.
+    pub(super) fn rate_limit_detail(&self, retry_after: Option<&str>) -> String {
+        let safe = |v: &str| {
+            let lower = v.to_ascii_lowercase();
+            !v.is_empty()
+                && v.len() <= 192
+                && !v.chars().any(|c| {
+                    c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+                && !v.contains(['?', '#', '@', '=', '\\'])
+                && !lower.contains("://")
+                && !["bearer ", "sk-", "api_key", "apikey", "token="]
+                    .iter()
+                    .any(|v| lower.contains(v))
+                && (self.api_key.trim().is_empty() || !v.contains(self.api_key.trim()))
+        };
+        let url = reqwest::Url::parse(&self.chat_url())
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(safe));
+        let origin = url
+            .as_ref()
+            .map(|u| u.origin().ascii_serialization())
+            .unwrap_or_else(|| "已隐藏".into());
+        let name = self.provider_name.trim();
+        let name = if safe(name) {
+            name
+        } else {
+            url.as_ref().and_then(|u| u.host_str()).unwrap_or("已隐藏")
+        };
+        let model = self.model.trim();
+        let model = if safe(model) { model } else { "已隐藏" };
+        let mut text = format!("服务商：{name}\n服务地址：{origin}\n模型：{model}");
+        if let Some(secs) = retry_after
+            .filter(|v| {
+                v.len() <= 10 && *v != self.api_key.trim() && v.bytes().all(|c| c.is_ascii_digit())
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+        {
+            text.push_str(&format!("\n建议重试：{secs} 秒后"));
+        }
+        text
     }
 
     pub fn chat_url(&self) -> String {
@@ -180,6 +267,43 @@ impl ModelProviderConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_switch_keeps_inactive_profiles_private_and_detects_stale_edits() {
+        use prost::Message;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("model-provider.json");
+        let original = serde_json::json!({
+            "provider_name":"A", "api_key":"active-key", "model":"org/model:1",
+            "base_url":"http://localhost:9876/v1",
+            "providers":[{"provider_name":"B","api_key":"spare-key","model":"spare-model",
+                "base_url":"https://spare.invalid/v1","temperature":0.35,"max_tokens":2080,"timeout_secs":75}]
+        });
+        fs::write(&path, original.to_string()).unwrap();
+        let config = ModelProviderConfig::load(&path);
+        assert_eq!(config.provider_name, "A");
+        assert_eq!(config.providers.len(), 1);
+        let agent = config.for_chat(&Default::default());
+        assert!(agent.providers.is_empty() && agent.api_key == "active-key");
+        let options = config.model_options().encode_to_vec();
+        for text in [
+            format!("{config:?}"),
+            String::from_utf8_lossy(&options).to_string(),
+        ] {
+            assert!(!text.contains("spare") && !text.contains("active-key"));
+        }
+
+        config.switch(&path, false).unwrap();
+        let local = ModelProviderConfig::load(&path);
+        assert!(!local.is_openai());
+        local.switch(&path, true).unwrap();
+        assert_eq!(ModelProviderConfig::load(&path), config);
+        let mut changed = original;
+        changed["providers"][0]["api_key"] = "rotated".into();
+        fs::write(&path, changed.to_string()).unwrap();
+        assert!(config.switch(&path, false).is_err());
+        assert!(ModelProviderConfig::load(&path).providers[0].api_key == "rotated");
+    }
 
     #[test]
     fn chat_url_variants() {
@@ -203,6 +327,7 @@ mod tests {
     fn partial_json_loads_defaults_and_readiness() {
         let cfg: ModelProviderConfig =
             serde_json::from_str(r#"{"base_url":"http://127.0.0.1:9/v1","api_key":"k"}"#).unwrap();
+        assert!(cfg.provider_name.is_empty() && cfg.providers.is_empty());
         assert_eq!(cfg.model, "gpt-4o-mini");
         assert_eq!(cfg.timeout_secs, 180);
         assert!(cfg.is_openai_ready());

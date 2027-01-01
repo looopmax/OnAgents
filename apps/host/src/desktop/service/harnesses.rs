@@ -30,7 +30,10 @@ impl Worker {
         let id = self.adapter_id()?.to_owned();
         let (owner, agent, thread) = match self {
             Worker::Conversation { job, .. } => {
-                let t = if !job.facts.is_empty() || job.thread.starts_with("group/") {
+                let t = if job.private_goal
+                    || !job.facts.is_empty()
+                    || job.thread.starts_with("group/")
+                {
                     format!("{}/turn/{}", job.thread, job.sequence)
                 } else {
                     job.thread.clone()

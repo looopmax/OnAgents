@@ -3,7 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../collaboration/status.dart' show timeLabel;
+import 'time_label.dart';
 import 'controller.dart';
 
 const _categories = {
@@ -513,23 +513,6 @@ class _FactEditorState extends State<_FactEditor> {
       ],
     );
   }
-}
-
-class FactButton extends StatelessWidget {
-  const FactButton(this.state, {super.key});
-  final WorkspaceController state;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    key: const ValueKey('private-facts'),
-    tooltip: '私聊记忆',
-    icon: Badge(
-      isLabelVisible: state.privateFacts?.suggestions.isNotEmpty == true,
-      backgroundColor: accent,
-      child: Icon(LucideIcons.bookmark, size: 18, color: forest),
-    ),
-    onPressed: state.ready ? () => privateFactsPanel(context, state) : null,
-  );
 }
 
 class FactSummary extends StatelessWidget {

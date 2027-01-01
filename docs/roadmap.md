@@ -23,15 +23,15 @@ uv run --no-project --with playwright python tool/check_live_progress.py 4381
 | 4 | Agent 自主协作 | 一次提交目标，成员分工、交换进度并协作交付 | Mac 真实 Qwen 已完成分工、执行、汇总、修订和验收。移动端通过模拟器验收和独立原生客户端接管，真机待验 |
 | 5 | Harness 能力增强 | 工具、记忆、权限与自定义交互接入统一执行循环 | [按设备挂接与管理](acp.md#在设备上挂接-harness)支持 ACP v1 与 v2 预览。iPhone 模拟器验证了图文预览、取消、重试与撤回。预览权限与管理权限分开 |
 | 6 | 六端交付 | macOS、Windows、Android、iOS、Linux 与鸿蒙均可操作个人集群 | Apple 芯片 Mac 已运行 Debug 与 Release，历史真实 Mac 登录已核对会话持久化和用户接口 HTTP 200。iPhone、iPad 模拟器已连接两台本机 Host。Linux、Android 模拟器与 Windows 兼容环境保留历史证据，鸿蒙暂缓 |
-| 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | [Mac 测试签名升级与回滚](release.md)及 iOS 模拟器覆盖安装通过。已用四个独立 Host 验证预授权接任。正式证书、公证、实体设备和离线撤销仍待验 |
+| 7 | 正式发布 | 安全、稳定性、发布签名、升级和回滚达到发布要求 | [Mac 测试签名升级与回滚](release.md)及 iOS 模拟器覆盖安装通过。旧版空间接任已退役。正式证书、公证、实体设备和离线撤销仍待验 |
 
 ## 1　同账号目录
 
-两台桌面 Host 登入同一账号后，各自登记本机工作台的智能体。每次心跳检查同账号设备与智能体，改名沿用云端记录 ID。心跳超过 50 秒显示离线。侧栏按设备证书指纹合并同一设备的账号目录行和手工配对行，区分来自不同设备的同名智能体。配对授权仍由原有规则控制。
+两台桌面 Host 登入同一账号后，各自登记本机工作台的智能体。每次心跳检查同账号设备与智能体，改名沿用云端记录 ID。心跳超过 50 秒显示离线。侧栏按设备身份区分来自不同设备的同名智能体。
 
 目录仅同步工作台智能体的名称、标识与设备归属。云端现有表没有头像字段，其他设备根据稳定标识选择头像。不会同步模型密钥、系统提示、文件路径或工具权限。任务工作区的独立同步范围见[账号与数据边界](workspace.md#账号与数据边界)。
 
-智能体设置支持按成员控制[同账号设备可见性](workspace.md#同账号设备可见)。旧客户端编辑名称时保留原可见性。执行设备会在本机拒绝来自旧目录的新请求。重新开放使用原成员 ID。手工配对授权保持独立。
+智能体设置支持按成员控制[同账号设备可见性](workspace.md#同账号设备可见)。旧客户端编辑名称时保留原可见性。执行设备会在本机拒绝来自旧目录的新请求。重新开放使用原成员 ID。
 
 支持[同账号设备编辑智能体](workspace.md#同账号设备可编辑)。所属 Host 逐个授权，只允许调整名称和回复风格。跨设备同时编辑时只接受匹配的版本。桌面和控制端已完成加密往返测试，Linux 实际界面保存后从所属 Host 直接核对版本、风格与私有字段。
 
@@ -39,7 +39,7 @@ uv run --no-project --with playwright python tool/check_live_progress.py 4381
 
 ### 可复现的验证
 
-在「设置 → 设备与 Harness」可核对同账号目录和直连的各自状态。[设备状态说明](devices.md#账号目录与连接状态)列出心跳、目录失效和执行端忙碌的判断条件。已在独立 Linux 总线上验证系统休眠通知和唤醒。三进程联调确认取消推理后忙碌状态消失，另一个账号始终看不到状态。移动控制端通过原生桥接读取两台执行设备的状态。仍需真机休眠和跨公网验证。
+在「设置 → 设备与 Harness」可核对同账号目录状态。[设备状态说明](devices.md#账号目录与连接状态)列出心跳、目录失效和执行端忙碌的判断条件。已在独立 Linux 总线上验证系统休眠通知和唤醒。三进程联调确认取消推理后忙碌状态消失，另一个账号始终看不到状态。移动控制端通过原生桥接读取两台执行设备的状态。仍需真机休眠和跨公网验证。
 
 在 Mac 上从仓库根目录执行以下命令。三个进程使用各自的临时工作区，本轮 24 项检查通过。
 
@@ -99,7 +99,7 @@ ONAGENTS_TEST_POSTGREST=1 ./tool/check_controller.sh
 
 要复验长时间断线，在 `tests/integration` 下运行 `dart run account_smoke.dart --offline ../../target/debug/onagents-host`，也可以传入解压后的 Linux 完整包中的 `onagents-host`。此项单独执行，通常需要 7 至 10 分钟。测试通过终止并重启隔离的 Host 进程让双方依次错过心跳，使用原始的 300 秒请求时限。检查接收方恢复后的补收、超时后的下一次对话和设备被撤销时的行为。账号和中继在本机模拟，不修改系统时间或工作区数据库。Linux `+16` 通过 7 项检查。双方分别离线超过心跳时限，先前消息仍成功补收。另一条未执行请求在 300 秒后超时，未进入后续推理。离线期间撤销设备后，排队请求与新请求均未执行。
 
-另用 `./tool/check_linux_hosts.sh --reconnect target/debug/onagents-host` 在无公网的虚拟网络内变更管理机 IP，验证[原设备身份和路由恢复](hosts.md#换网后如何重连)。[离线直接任务](delivery.md#哪些协作可在断开外网后继续)在独立的配对通道中工作，不依赖账号中继。真实 Wi-Fi、蜂窝网络和跨公网直连仍要单独验证。
+旧版 Linux 个人空间已退役。[换址](hosts.md#换网后如何重连)和[离线直接任务](delivery.md#哪些协作可在断开外网后继续)仅保留历史测试记录。同账号的真实 Wi-Fi、蜂窝网络和跨公网直连仍要单独验证。
 
 已在 Linux 完整构建验证从 A 向 B 提问，B 的 Qwen3-1.7B 本地生成并回传答案，HTTP 模型调用为零。如有本机 GGUF 文件，可以在仓库根目录执行以下命令，观察来自 B 的真实生成。身份和中继仍使用隔离的本地 HTTP 服务，模型文件只放入 B 的临时工作区。
 
@@ -120,7 +120,7 @@ ONAGENTS_TEST_GGUF=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
 
 要验证实际界面，先运行本页第一阶段的联测，再从 `tests/integration` 运行 `OA_TEST_HOST="$(realpath ../../target/debug/onagents-host)" flutter test --no-pub --reporter expanded group_reads_ui_test.dart`。测试先在历史页收到两条新消息，确认两台设备都还有未读，点击「2 条新消息」后再核对双方已读。再打开[群成员栏](workspace.md#查看群成员和分工)，提交目标，核对执行步骤、等待的负责人以及结束后的空闲状态。默认使用模拟账号、中继和模型，暂缓首次模型响应以保证能观察分工。
 
-将 `ONAGENTS_TEST_GGUF` 设为本地模型文件的绝对路径可切换为两台 Host 各自加载模型，需使用支持本地推理的版本。此次使用 Qwen3-1.7B。设置 `OA_TEST_PICTURES` 为输出目录，另设 `OA_TEST_FONT`、`OA_TEST_MONO`、`OA_TEST_ICONS`、`OA_TEST_MATERIAL_ICONS` 为对应字体文件路径，见[截图辅助函数](../tests/integration/hosts_ui_test.dart)。窄屏截图来自 390 像素宽的 Flutter 测试窗口。另在 `apps/client` 运行 `flutter test --no-pub test/workspace_test.dart --plain-name "group members"`，验证回看时缩放、侧栏遮挡、重名、同设备多成员及心跳过期。
+将 `ONAGENTS_TEST_GGUF` 设为本地模型文件的绝对路径可切换为两台 Host 各自加载模型，需使用支持本地推理的版本。此次使用 Qwen3-1.7B。设置 `OA_TEST_PICTURES` 为输出目录，另设 `OA_TEST_FONT`、`OA_TEST_MONO`、`OA_TEST_ICONS`、`OA_TEST_MATERIAL_ICONS` 为对应字体文件路径，见[截图辅助函数](../tests/integration/desktop_ui_fixture.dart)。窄屏截图来自 390 像素宽的 Flutter 测试窗口。另在 `apps/client` 运行 `flutter test --no-pub test/workspace_test.dart --plain-name "group members"`，验证回看时缩放、侧栏遮挡、重名、同设备多成员及心跳过期。
 
 一个群由一台设备排序和调度。调度设备离线时暂停发言，保留草稿。版本 `0.6.0+20` 支持[主动转交](workspace.md#转交群调度)。所有现有设备确认已收到完整消息后，原设备在一次事务中停止写入并保存待重发通知。接收设备只接受当前调度者发出的、绑定本群版本和消息位置的通知。成员逐一确认生效，原设备重新上线后仍会补送。新旧调度者之间不会同时产生两个写入者。原设备已经长期离线时不发起选举。实际多网络切换和大群负载还需要真机检验。
 
@@ -236,7 +236,7 @@ iPhone 16 Pro 模拟器在 iOS 27.3 上通过 24 项联测，含 +26 覆盖升�
 [Mac 客户端和子进程](../apps/client/README.md#macos-桌面体验)共享 Linux 桌面执行路径。GitHub 浏览器跳转由系统打开，macOS 和 iOS 使用同一份 Swift 地址校验。工作区仍由一个进程写入。当用户目录过长时，两个 Unix 套接字改用 `$HOME/.onagents/host` 和 `$HOME/.onagents/sync`，数据库及进程锁保留原位。启动清理陈旧套接字时会拒绝普通文件和符号链接。
 
 - **本机已实测**　首次 Release 启动检查曾读到多个窗口。随后 6 次独立冷启动共 42 个采样点均为一个窗口，原断言未改，6 轮完整回归通过。重复打开、冻结与重开时独立 Host 保持同一任务。资料审批拒绝后模型调用为零，重复批准只执行一次。应用沙箱拒绝未选择的外部文件，允许容器内的受控样本。
-- **离线模型**　[单机双 Host 验证](bound04-local-check.md)在禁止外连的网络沙箱中跑通配对、批准、Qwen 私有草稿和分享。两台实体 Mac 的局域网验收另行记录。
+- **旧版离线协作（已退役）**　[单机双 Host 验证](bound04-local-check.md)在禁止外连的网络沙箱中跑通配对、批准、Qwen 私有草稿和分享。
 - **历史 Linux 验证**　曾在 Linux 上使用 Rust 1.85.1 和 Zig 0.14.1 交叉检查 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`，并在 Linux 实测 IPC、Flutter 与 Swift 队列。该命令及结果是历史证据，不等同本机 Xcode 构建或原生运行。
 - **本机模拟打包**　`python3 tool/test_macos_build.py` 曾在临时目录以替代工具检查脚本分支与工程格式；此结果不代表真实 Xcode/codesign 流程。
 - **系统文件授权**　[文件与模型演练](../tests/integration/macos_bookmark.md)通过容器外单文件和目录的真实面板确认。Qwen3 模型以临时书签导入，重启后可使用私有副本。

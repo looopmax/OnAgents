@@ -115,7 +115,8 @@ final class GitHubChannel: NSObject {
         else { result(FlutterError(code: "browser", message: nil, details: nil)) }
       }
     case "closeBrowser":
-      // An external tab belongs to the user. Only discard the local callback.
+      // Cancel our native sheet, leaving any external browser tab untouched.
+      appleLogin?.cancel()
       callback = nil
       result(nil)
     case "takeCallback":

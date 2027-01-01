@@ -855,6 +855,7 @@ enum ConversationAction {
   READ_GROUP_MEMO_DOC = 28; // Local replica read of one full linked work document.
   SAVE_AGENT_TOOL_POLICY = 29; // Local-only agent tool configuration on its execution Host.
   SET_DEVICE_TOOL_PERMISSION = 30; // Device-level remote basic-tool consent.
+  DECIDE_AGENT_TOOL = 31; // Local IPC only. Resolve one in-memory pending tool call.
   SET_GROUP_MEMORY = 140; // Explicit, ordering-device only. Empty text revokes.
   SEND_CITATION = 141; // Revalidate a source, then send exactly the reviewed excerpt.
 }
@@ -996,6 +997,9 @@ message ConversationCommand {
   bool memo_enabled = 193; // SET_GROUP_MEMO_ENABLED only.
   AgentToolPolicy tool_policy = 194; // SAVE_AGENT_TOOL_POLICY only.
   DeviceToolPermission tool_permission = 195; // SET_DEVICE_TOOL_PERMISSION only.
+  string tool_approval_id = 196; // DECIDE_AGENT_TOOL only.
+  bytes agent_directory_bookmark = 198; // Ephemeral macOS folder grant for SAVE_AGENT_TOOL_POLICY only.
+  bool approve_tool = 197; // DECIDE_AGENT_TOOL only.
 }
 message TaskCopyReview {
   string request_id = 1; // Local IPC request, not the server's generation.
@@ -1075,6 +1079,7 @@ message ChatMessage {
   uint32 result_version = 10;
   CitationState citation_state = 141; // View-only marker on the originating device.
   string memo_summary = 142; // Non-empty when this reply updated the group memo.
+  string rate_limit_detail = 143; // Local view only. Never included in message text, history or sync.
 }
 enum CitationState {
   NOT_CITED = 0;
@@ -1163,6 +1168,8 @@ message ConversationView {
   AgentToolPolicy tool_policy = 193; // Selected local agent's tool policy.
   DeviceToolPermission tool_permission = 194; // This device's remote tool permission.
   bool supports_agent_tools = 195; // Host runs the basic agent tool loop locally.
+  AgentToolApproval tool_approval = 196; // In-memory, local display only. Never replicated.
+  bool supports_tool_approval = 197; // Host enforces ASK / AUTO / FULL.
   repeated string available_harnesses = 150; // Local external adapters that are mounted, enabled and installed.
   uint32 harness_count = 151; // Includes the built-in Host.
 }
@@ -1184,11 +1191,28 @@ message GroupMemory {
   string text = 3;
 }
 
+enum AgentToolMode {
+  AGENT_TOOL_MODE_UNSPECIFIED = 0; // Legacy policy.
+  ASK = 1; // Review every call.
+  AUTO = 2; // Review writes and scripts unless explicitly preauthorized.
+  FULL = 3; // Allow all within existing device and OS boundaries.
+}
+
+message AgentToolApproval {
+  string id = 1;
+  string agent_name = 2;
+  string request = 3; // JSON of one call, including all arguments.
+  string root_dir = 4;
+  string target_device_id = 5;
+  bool remote_origin = 6;
+}
+
 message AgentToolPolicy {
-  bool enabled = 1; // Master switch for this agent's basic tools (default off).
+  bool enabled = 1; // Master switch. Explicit legacy opt-outs stay off.
   bool allow_shell = 2; // bash on macOS/Linux, powershell on Windows.
   bool allow_write = 3; // File:Write (File:Read and File:ReadDir need no write flag).
   string root_dir = 4; // Absolute root directory; empty = private per-agent workspace.
+  AgentToolMode mode = 6;
   string target_device_id = 5; // Empty = model's Host; otherwise a same-account device to run tools on.
 }
 
@@ -1451,9 +1475,9 @@ enum LinkAction {
   LINK_SENT = 5;
   LINK_CLOSE = 6;
   LINK_DIRECTORY_PAUSED = 7; // Refresh failed, keep only the last display snapshot.
-  LINK_LIVE = 8; // Raw sealed WebSocket packet. RECEIVE/SENT/TICK are rejected.
+  LINK_LIVE = 8; // Retired. The native transport rejects external mail frames.
   LINK_POLL_LIVE = 9; // Do not let an old adapter forward frames to its REST mailbox.
-  LINK_RESET_LIVE = 10; // Disconnect. Reset probes without losing the local outbox.
+  LINK_RESET_LIVE = 10; // Retired. Use DIRECTORY_PAUSED to withdraw routes.
   // Foreground Apple adapter. DNS-SD names are hints only. The account
   // controller owns pin validation, challenges, receipts and delivery IDs.
   LINK_NEAR_MATCH = 160;
@@ -1466,7 +1490,7 @@ message LinkFrame {
   LinkAction action = 1;
   string owner = 2;
   string lease = 3; // Returned by OPEN. Replaced on account/foreground change.
-  bytes block = 4; // DIRECTORY (UTF-8 JSON) or LIVE (ciphertext) only.
+  bytes block = 4; // DIRECTORY (UTF-8 JSON) or NEAR_FRAME (ciphertext) only.
   uint32 offset = 5;
   bool more = 6;
   string delivery_id = 7; // Legacy. Must be empty.
@@ -1479,7 +1503,12 @@ message LinkState {
   string cursor = 5; // Legacy. Always empty.
   repeated LinkDelivery outgoing = 6;
   bool refresh_directory = 7;
-  string live_topic = 8; // Required on OPEN, opaque channel name. No replay.
+  string live_topic = 8; // Retired. Never used for transport.
+  // OPEN advertises the public endpoint. DIRECTORY may return a binding to
+  // publish for the server-assigned device ID. Never send private key bytes.
+  string iroh_endpoint_id = 10;
+  string iroh_binding_sig = 11;
+  uint32 iroh_key_version = 12;
   DeviceProfile renamed_device = 9; // Local adapter only. Publish the committed name promptly.
   AccountDevice nearby_peer = 160;
   bool nearby_verified = 161;

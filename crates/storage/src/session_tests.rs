@@ -11,8 +11,6 @@ fn available() -> Conditions {
     Conditions {
         busy: 0,
         activity_id: String::new(),
-        discovery_id: String::new(),
-        can_discover: Ok(()),
         installing: false,
         can_run: Ok(()),
         can_install: Ok(()),
@@ -556,85 +554,19 @@ fn device_alias_is_local_versioned_and_does_not_relabel_historical_tasks() {
 }
 
 #[test]
-fn discovery_requires_current_device_and_fences_renames_and_stale_ends() {
+fn retired_pairing_rejects_old_clients_without_consuming_command_ids() {
     let mut store = configured(Path::new(":memory:"));
-    let profile = store.snapshot(0, 0).unwrap().device.unwrap();
-    let apply_discovery = |store: &mut Store, cmd: &Command, discovery_id: &str| {
-        store.apply(
-            cmd,
-            &Sha256::digest(cmd.encode_to_vec()),
-            Conditions {
-                discovery_id: discovery_id.into(),
-                ..available()
-            },
-        )
-    };
-
-    let mut discover = command(
+    for op in [
         Operation::DiscoverDevices,
-        "discover-1",
-        0,
-        profile.revision,
-    );
-    discover.device_id = profile.id.clone();
-    let mut old = discover.clone();
-    old.command_id = "old-device-revision".into();
-    old.revision -= 1;
-    assert!(apply(&mut store, &old).is_err());
-    let mut forged = discover.clone();
-    forged.command_id = "forged-device".into();
-    forged.device_id = "00000000000000000000000000000000".into();
-    assert!(apply(&mut store, &forged).is_err());
-
-    assert!(matches!(
-        apply(&mut store, &discover),
-        Ok((0, Effect::Discover(_)))
-    ));
-    assert!(matches!(
-        apply_discovery(&mut store, &discover, &discover.command_id),
-        Ok((0, Effect::None))
-    ));
-    let mut rename = command(
-        Operation::RenameDevice,
-        "rename-during-discovery",
-        0,
-        profile.revision,
-    );
-    rename.device_id = profile.id.clone();
-    rename.text = "新名称".into();
-    assert!(apply_discovery(&mut store, &rename, &discover.command_id).is_err());
-    let mut overlapping = discover.clone();
-    overlapping.command_id = "discover-overlap".into();
-    assert!(apply_discovery(&mut store, &overlapping, &discover.command_id).is_err());
-
-    let mut end_first = command(Operation::EndDiscovery, "end-one", 0, 0);
-    end_first.expected_activity = discover.command_id.clone();
-    assert!(matches!(
-        apply_discovery(&mut store, &end_first, &discover.command_id),
-        Ok((0, Effect::EndDiscovery))
-    ));
-    let mut second = discover.clone();
-    second.command_id = "discover-two".into();
-    assert!(matches!(
-        apply(&mut store, &second),
-        Ok((0, Effect::Discover(_)))
-    ));
-
-    // Replaying the original start must never claim the second window.
-    assert!(apply_discovery(&mut store, &discover, &second.command_id).is_err());
-    let mut stale_end = end_first.clone();
-    stale_end.command_id = "stale-end-one".into();
-    assert!(apply_discovery(&mut store, &stale_end, &second.command_id).is_err());
-    assert!(matches!(
-        apply_discovery(&mut store, &second, &second.command_id),
-        Ok((0, Effect::None))
-    ));
-    let mut end_second = command(Operation::EndDiscovery, "end-two", 0, 0);
-    end_second.expected_activity = second.command_id.clone();
-    assert!(matches!(
-        apply_discovery(&mut store, &end_second, &second.command_id),
-        Ok((0, Effect::EndDiscovery))
-    ));
+        Operation::EndDiscovery,
+        Operation::ManageHosts,
+    ] {
+        let cmd = command(op, "retired", 0, 0);
+        assert!(store
+            .apply(&cmd, &Sha256::digest(cmd.encode_to_vec()), available())
+            .unwrap_err()
+            .contains("已移除"));
+    }
 }
 
 #[test]

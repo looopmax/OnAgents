@@ -13,6 +13,10 @@ impl Links {
             self.key.sign_account_mail(body)
         })
     }
+
+    pub(crate) fn allows_account_mail(&self, pin: &str) -> bool {
+        !self.book.paused && self.retirement.is_none() && !self.book.retired(pin)
+    }
 }
 
 #[cfg(test)]

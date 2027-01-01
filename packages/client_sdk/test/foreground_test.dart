@@ -185,22 +185,14 @@ void main() {
     'host features are independent of Flutter and foreground scheduling',
     () async {
       await session.connect();
-      expect(
-        session.supportsInference ||
-            session.supportsModels ||
-            session.supportsDiscovery,
-        isFalse,
-      );
+      expect(session.supportsInference || session.supportsModels, isFalse);
       final update = host.pending = Completer<Uint8List>();
       final refresh = session.refresh();
       update.complete(
         Reply(
           version: protocolVersion,
           snapshot: Snapshot(
-            capabilities: HostCapabilities(
-              inference: true,
-              nearbyDiscovery: true,
-            ),
+            capabilities: HostCapabilities(inference: true),
             model: Model(stage: InstallStage.READY),
           ),
         ).writeToBuffer(),
@@ -208,7 +200,6 @@ void main() {
       await refresh;
       expect(session.supportsInference && session.ready, isTrue);
       expect(session.supportsModels, isFalse);
-      expect(session.supportsDiscovery, isTrue);
     },
   );
 

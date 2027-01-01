@@ -8,6 +8,7 @@ sends global input, captures the screen or changes system permissions.
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,12 +27,24 @@ TESTS = ROOT / "tests/integration"
 RUNNER = ROOT / "apps/client/macos/Runner"
 sys.path.insert(0, str(TESTS))
 from inference_fixture import InferenceFixture
-from check_macos_bound04 import MODEL, verify_model
+MODEL = ROOT / "dist/models/Qwen3-1.7B-Q4_K_M.gguf"
+MODEL_SIZE = 1_107_409_472
+MODEL_SHA256 = "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897"
 
 
 def require(ok, msg):
     if not ok:
         raise RuntimeError(msg)
+
+
+def verify_model(path: Path) -> None:
+    require(path.is_file(), f"GGUF not found: {path}")
+    require(path.stat().st_size == MODEL_SIZE, "GGUF size does not match the pinned model")
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(8 * 1024 * 1024), b""):
+            digest.update(block)
+    require(digest.hexdigest() == MODEL_SHA256, "GGUF checksum does not match the pinned model")
 
 
 def event(process, expected, seconds=20):

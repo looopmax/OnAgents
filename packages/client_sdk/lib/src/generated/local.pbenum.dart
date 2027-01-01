@@ -1067,6 +1067,8 @@ class ConversationAction extends $pb.ProtobufEnum {
   static const ConversationAction SET_DEVICE_TOOL_PERMISSION =
       ConversationAction._(
           30, _omitEnumNames ? '' : 'SET_DEVICE_TOOL_PERMISSION');
+  static const ConversationAction DECIDE_AGENT_TOOL =
+      ConversationAction._(31, _omitEnumNames ? '' : 'DECIDE_AGENT_TOOL');
   static const ConversationAction SET_GROUP_MEMORY =
       ConversationAction._(140, _omitEnumNames ? '' : 'SET_GROUP_MEMORY');
   static const ConversationAction SEND_CITATION =
@@ -1105,6 +1107,7 @@ class ConversationAction extends $pb.ProtobufEnum {
     READ_GROUP_MEMO_DOC,
     SAVE_AGENT_TOOL_POLICY,
     SET_DEVICE_TOOL_PERMISSION,
+    DECIDE_AGENT_TOOL,
     SET_GROUP_MEMORY,
     SEND_CITATION,
   ];
@@ -1250,6 +1253,31 @@ class CitationState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const CitationState._(super.value, super.name);
+}
+
+class AgentToolMode extends $pb.ProtobufEnum {
+  static const AgentToolMode AGENT_TOOL_MODE_UNSPECIFIED =
+      AgentToolMode._(0, _omitEnumNames ? '' : 'AGENT_TOOL_MODE_UNSPECIFIED');
+  static const AgentToolMode ASK =
+      AgentToolMode._(1, _omitEnumNames ? '' : 'ASK');
+  static const AgentToolMode AUTO =
+      AgentToolMode._(2, _omitEnumNames ? '' : 'AUTO');
+  static const AgentToolMode FULL =
+      AgentToolMode._(3, _omitEnumNames ? '' : 'FULL');
+
+  static const $core.List<AgentToolMode> values = <AgentToolMode>[
+    AGENT_TOOL_MODE_UNSPECIFIED,
+    ASK,
+    AUTO,
+    FULL,
+  ];
+
+  static final $core.List<AgentToolMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static AgentToolMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const AgentToolMode._(super.value, super.name);
 }
 
 /// A group goal is one explicitly requested, bounded execution. Step order

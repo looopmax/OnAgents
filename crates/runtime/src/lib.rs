@@ -32,18 +32,15 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 pub struct Environment {
     /// Echo the Install activity ID while the native job is live.
     pub installing: Option<String>,
-    /// Echo the Discover activity ID while listening, or None when idle.
-    pub discovery: Result<Option<String>, String>,
     pub can_run: Result<(), String>,
     pub can_install: Result<(), String>,
 }
 
 impl Environment {
-    /// No system installer or LAN discovery is assumed for an embedded host.
+    /// No system installer is assumed for an embedded host.
     pub fn embedded(can_run: Result<(), String>) -> Self {
         Self {
             installing: None,
-            discovery: Err("此设备未接入附近发现。".into()),
             can_run,
             can_install: Err("此设备未接入模型安装。".into()),
         }
@@ -84,11 +81,6 @@ pub enum Action {
         source: Option<String>,
     },
     CancelInstall,
-    Discover {
-        activity_id: String,
-        profile: DeviceProfile,
-    },
-    EndDiscovery,
     Stop,
 }
 
@@ -162,14 +154,6 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
                 .or_else(|| self.isolated.as_ref().map(|r| r.activity.clone()))
                 .or(env.installing)
                 .unwrap_or_default(),
-            discovery_id: env
-                .discovery
-                .as_ref()
-                .ok()
-                .cloned()
-                .flatten()
-                .unwrap_or_default(),
-            can_discover: env.discovery.map(|_| ()),
             can_run: self.capacity(env.can_run),
             can_install: self.capacity(env.can_install),
         };
@@ -205,11 +189,6 @@ impl<S: Repository, F: FileAccess> Harness<S, F> {
                 source,
             },
             Effect::CancelInstall => Action::CancelInstall,
-            Effect::Discover(profile) => Action::Discover {
-                activity_id: cmd.command_id.clone(),
-                profile,
-            },
-            Effect::EndDiscovery => Action::EndDiscovery,
             Effect::Stop => {
                 self.isolated = None;
                 self.active = None;

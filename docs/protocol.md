@@ -1,6 +1,6 @@
 # 智能体通信协议 · v0.5
 
-目前，[Host 空间协议](hosts.md)和[点对点投递](delivery.md)已在 Linux 实现。当前依靠管理设备核验成员、双向认证的 QUIC 直连，以及接收设备逐次同意运行和回传。具体线格式见[本机 IPC、Host QUIC 与模拟 WSS](../protocols/README.md)。
+旧版 [Linux 个人空间](hosts.md)和[点对点投递](delivery.md)已退役。同账号通信见[设备互联](connectivity.md)。
 
 以下为群协作目标设计。签名转发、群事件排序、跨设备文件授权、群任务迁移和离线协调均未在本次直连协议中实现。
 

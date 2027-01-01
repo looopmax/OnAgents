@@ -2,10 +2,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:onagents/local/prompts.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 
 import 'harness_smoke.dart';
+import 'legacy_team_fixture.dart';
 import 'smoke_support.dart';
 
 // An example-only benchmark. No report-specific rule belongs in the Harness.

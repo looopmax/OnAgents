@@ -1,26 +1,8 @@
-# 智能体直连与任务投递 · 0.6.0
+# Linux 个人空间的任务投递 · 0.6.0 · 已退役
+
+> 以下仅为旧版协议与隔离测试记录。当前会话见[同账号工作台](workspace.md)。
 
 B 上的智能体把一段文字交给 C 上的伙伴。C 的用户决定是否运行本机模型，看到草稿后再决定是否分享。A 管理成员与在线目录。三台都运行自己的 Harness，无需额外服务器。A 只负责管理时不收取 B 与 C 的消息、任务和结果。
-
-当前实现用于同一可信 IPv4 局域网内的 Linux 完整包。A 需要在线。适用于一对一文字协作，群事件同步、无人值守派工、多跳转发、文件共享和公网穿透仍在规划中。
-
-当前客户端不再提供独立的「跨设备协作」页面。同账号设备与日常会话直接显示在工作台；额外的配对成员开放仍需从「设置 → 数据与隐私 → 资料与授权」逐项管理。下方按按钮列出的流程和截图是 0.6.0 版隔离联测记录，不是当前客户端的操作说明；协议边界与投递语义仍用于理解已开放的请求。
-
-## 0.6.0 版第一次试用记录
-
-1. 按[个人空间](hosts.md)关联 A、B、C。已有 0.5.0 空间可[原地升级](harness.md#从-050-切换到-060)，建议先更新 A。无需开启「附近设备」。
-2. 在 B 和 C 分别建一位成员或选用已有小组成员，打开「跨设备协作」→「选择开放」。在「其他设备」里按名字、设备或智能体地址选择伙伴。重名时核对设备指纹与智能体短地址。
-3. 从 B 先「仅发消息」。C 的「往来记录」出现文字后，B 显示「已送达」。此路径无需安装模型。即使 C 有模型，收到留言也不会自动运行。
-4. 改用「请求处理」。例如请对方为一段观察记录取标题。在 C 的「待处理」里查看来源和原文。可以拒绝，也可以安装或导入[模型](models.md)后点「允许本机处理」。
-5. C 生成草稿后，B 只能看到「等对方回传」。C 可丢弃，也可检查内容并点「确认回传」。B 取到正文才显示「已收到结果」。若 B 此时离线，C 的「已允许回传」并不代表 B 已收到。
-
-![发送端选择智能体并查看往来记录](screenshots/direct-inbox.png)
-
-| 接收端先看本机草稿 | 窄屏布局 |
-| --- | --- |
-| ![审核草稿](screenshots/direct-review.png) | <img src="screenshots/direct-narrow.png" alt="窄屏协作" width="230"> |
-
-图为 Flutter 测试引擎连接三个独立 Linux Host 后的实测画面。这组界面测试中，A 也开放了「远山」作为普通留言方。单独的直连服务测试中，A 只管理成员。窄屏图用于检查布局，不代表手机端已完成组网。
 
 ## 一次请求如何执行
 
@@ -81,36 +63,17 @@ sequenceDiagram
 
 ## 如何复验
 
-在完整仓库执行。Linux 需支持非特权用户和网络命名空间，并安装 iproute2、util-linux、Python 3、procps、Flutter 与 Rust 工具链。脚本创建独立的虚拟以太网，三台 Host 的主目录、数据库、网络和进程彼此独立，没有默认路由。也可以直接传解压后的 `OnAgents/onagents-host`。
-
-```sh
-cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage -p onagents-embedded
-cargo build --locked -p onagents-host
-(cd tests/integration && flutter pub get --enforce-lockfile)
-./tool/check_linux_hosts.sh --delivery target/debug/onagents-host
-./tool/check_linux_hosts.sh --delivery-ui target/debug/onagents-host
-```
-
-默认不需要模型。完整推理测试使用[含推理引擎的 Linux 包](../apps/host/README.md)，设置 `ONAGENTS_TEST_MODEL` 为校验匹配的本地 GGUF 绝对路径。可以将 `ONAGENTS_TEST_PREVIOUS_HOST` 指向 0.5.0 的 Host 执行新旧版本混合验证。有模型时另可将 `ONAGENTS_TEST_BASELINE_HOST` 指向原始 0.6.0 Host，验证新程序批准后旧程序仍可读取并拒绝，切回新版时不会重新执行。为服务测试设置 `ONAGENTS_TEST_TRACE` 可导出脱敏阶段、相对时间、节点代号、目录数和消息状态，不记录正文或真实设备身份。
-
-要同时验证接收端工作台卡死和进程退出，请准备 Xvfb、xauth 和 xdotool。使用包含 `onagents` 与 `onagents-host` 的同一份 Linux 完整包，在专用测试环境执行。
-
-```sh
-ONAGENTS_TEST_MODEL=/path/to/Qwen3-1.7B-Q4_K_M.gguf \
-ONAGENTS_TEST_FREEZE_UI=1 \
-  xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./tool/check_linux_hosts.sh --delivery /path/to/OnAgents/onagents-host
-```
+旧版脚本已退役。以下存档原测试范围。
 
 B 发出文本任务，C 在本机批准。任务进入执行后，脚本关闭 C 的测试会话，并冻结本轮启动的 C 工作台。此时 B 必须收到「草稿待审核」状态，不能看到草稿正文。接着脚本单独终止工作台，B 发送新消息必须收到送达回执。最后 C 重新连接，核对身份、消息和草稿，批准分享后 B 才能读到结果。普通投递测试不启动原生窗口。
 
-| 复验入口 | 已覆盖 |
+| 历史测试 | 已覆盖 |
 | --- | --- |
 | [纯规则](../crates/cluster/src/mailbox/tests.rs) | 去重、乱序、撤回、配额、重启、接纳代次、过期、同秒批准、发送端时钟偏差与旧收件箱读取 |
 | [独立网络驱动](../crates/network/src/links/tests/delivery.rs) | 真实 QUIC、慢设备与其他链路并行、新鲜度、写入故障、目录容量 |
-| [多进程服务](../tests/integration/delivery_smoke.dart) | 占用端口、无路由换址、阻断 B 与 C 的直连、重启后续投、拒绝、撤回、真实模型、执行中强停、旧地址、撤销与升级 |
-| [存储故障](../tests/integration/host_faults.dart) | 在测试节点的临时 SQLite 库中分别拒绝排序、撤回和信任版本写入。验证批准原子回滚、真实推理进程退出、补写前不确认撤回、重启后撤销仍生效 |
-| [界面联测](../tests/integration/delivery_ui_test.dart) | Flutter 客户端选人、发件、授权、草稿审核、结果与窄屏布局 |
+| 多进程服务 | 占用端口、无路由换址、阻断 B 与 C 的直连、重启后续投、拒绝、撤回、真实模型、执行中强停、旧地址、撤销与升级 |
+| 存储故障 | 在测试节点的临时 SQLite 库中分别拒绝排序、撤回和信任版本写入。验证批准原子回滚、真实推理进程退出、补写前不确认撤回、重启后撤销仍生效 |
+| 界面联测 | Flutter 客户端选人、发件、授权、草稿审核、结果与窄屏布局 |
 | [多端争用同一执行设备](../crates/network/src/links/tests/delivery/embedded.rs) | 两台设备提交同名、同文的独立请求。撤销运行中任务的发件设备后，下一项继续，旧的推理回调无效。模型由测试提供固定回复 |
 | [独立嵌入](../crates/README.md) | 可移植规则、存储与可选网络层的装配方法 |
 

@@ -1,4 +1,4 @@
-# GitHub 账号、加密实时转发与桌面直连
+# Supabase 账号、加密实时转发与桌面直连
 
 从 `0.6.0+26` 起，任务、私聊、群协作和接续请求只由用户的设备保管。设备之间同时在线才传递。同账号设备目录和日常会话直接可用；任务数据同步仍由双方单独授权，默认关闭。Supabase 提供登录、设备目录、配对信令和临时转发。新客户端不再读写服务器任务队列或信封表，也不会认领旧版云端任务。
 
@@ -6,18 +6,15 @@
 
 | 通路 | 保存位置 | 离线行为 |
 | --- | --- | --- |
-| GitHub 与设备目录 | Auth 保存身份，数据库保存设备、公开成员名、指纹、公钥、状态和配对信令 | 目录过期后保留历史和草稿，停止向未核验的设备派发 |
+| 账号与设备目录 | Auth 保存身份，数据库保存设备、公开成员名、指纹、公钥、状态和配对信令 | 目录过期后保留历史和草稿，停止向未核验的设备派发 |
 | 私聊、群目标与接续 | 发送与接收设备各自的 SQLite。群调度设备负责排序、审批和分派 | 点击发送才会排队。未签收的工作在发送端按原标识重试，超时后停止 |
 | 桌面任务共享 | 两台设备都开启后，来源设备保管任务，接收设备保管获准的本地镜像 | 新任务的事件进度保存在来源设备，双方重新在线时继续 |
-| 桌面配对任务 | 设备之间通过已核验的 QUIC 通道直接交付 | 已配对的局域网设备可在外网断开时工作，执行和回传各自需要审核 |
 
 如果执行设备使用外部模型，所选提供方仍会收到推理上下文。需要完全本地推理时选择本地模型。具体内容见[数据边界](data-boundaries.md)。
 
-## 2. Realtime 服务要求
+## 2. 同账号传输要求
 
-使用项目的 `wss://<项目编号>.supabase.co/realtime/v1/websocket`，需要允许普通 Broadcast 频道。桌面和手机的前台连接占用 Realtime 连接与流量额度。请按实际用量查看[项目限额](https://supabase.com/docs/guides/realtime/limits)。如果项目停用公共频道，转发不可用，客户端仍只在本机保留重试，不会改用持久化接口。
-
-根据 [Broadcast 文档](https://supabase.com/docs/guides/realtime/broadcast)和[协议说明](https://supabase.com/docs/guides/realtime/protocol)，使用客户端 WebSocket 的普通广播。没有数据库广播、重放订阅、历史查询或持久化标记。平台仍能看到连接、时间、频道、帧大小等元数据。线上日志和供应商的内部留存策略未经独立验收。
+新版四端共享 [Rust iroh 端点](../crates/network/src/transport.rs)。先应用[设备公钥迁移](../supabase/migrations/20270101000500_iroh_device_keys.sql)，再更新客户端。设备目录只记录 iroh 公钥、绑定签名和版本。现有业务加密公钥继续使用。私钥保存在本机。无需 Realtime 或 MQTT 订阅。空间成员配对和 RPC 仍保留独立的原有协议。
 
 ## 3. 创建项目并应用 SQL
 
@@ -34,10 +31,13 @@
    - `supabase/migrations/20261229000700_github_sessions.sql` 给每张用户表增加不可由原有查询策略放宽的 GitHub 会话限制。
    - `supabase/migrations/20261229000800_device_activity.sql` 在设备表增加状态与心跳对应时间。原有身份和撤销策略继续生效。见[设备状态的判断规则](devices.md#如何判断远端状态)。
    - `supabase/migrations/20261229000900_task_copy_control.sql` 增加[任务副本核对与清除](#核对和清除云端任务副本)。安装时不清理数据。
-   - `supabase/migrations/20261231001100_archive_recovery.sql` 单独提供[加密档案与设备撤销](release.md#桌面加密备份与设备遗失恢复)。本次只在隔离库验证。常规发布脚本只处理至 `0009`，启用档案前还需核对 `0011` 和协调器版本。它不依赖候选 `0010`。
+   - `supabase/migrations/20261231001100_archive_recovery.sql` 单独提供[加密档案与设备撤销](release.md#桌面加密备份与设备遗失恢复)。它不依赖候选 `0010`。
+   - `supabase/migrations/20261231001200_remove_account_device.sql` 增加删除设备 RPC。
+   - `supabase/migrations/20270101000100_email_sessions.sql` 增加已确认的邮箱密码会话校验。
+   - `supabase/migrations/20270101000200_apple_sessions.sql` 允许 Apple OAuth 和关联身份。原 RPC 名 `onagents_github_session()` 为兼容既有策略保留。
    - 新建项目按顺序执行迁移。已有 OnAgents 云项目的早期历史包含拆分版本，先对照[结构核对和发布流程](../apps/coordinator/README.md#云端部署)，避免重写迁移记录。
    - 2026-12-30 已部署至 `0009`。生产库共 12 条记录，含早期拆分迁移。协调器 v4 的源码指纹前 12 位为 `fa28af94df06`，详见[服务端验收](release.md#账号与服务)。
-3. `0009` 的 14 张业务表开启 RLS。`0011` 另有 3 张独立的私有表，分别记录档案访问、退役身份和注册来源。`anon` 没有表权限。用户需通过 GitHub OAuth 登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
+3. `0009` 的 14 张业务表开启 RLS。`0011` 另有 3 张独立的私有表，分别记录档案访问、退役身份和注册来源。`anon` 没有表权限。用户需通过 GitHub、Apple 或已确认邮箱登录，且只能访问本人数据。前 11 张表列在下方，另三张为 `relay_envelopes`、`agent_sessions` 和 `agent_session_events`。
    - `profiles`：公开用户资料（`id` 引用 `auth.users` 并级联删除），通过触发器随新用户注册自动建行，解决 `auth.users` 不能通过 PostgREST 查询的问题。
    - `devices`：设备目录（`id` uuid 主键、`cert_sha256`、`endpoints`、`space_id`、`last_seen_at`、`revoked_at`），`unique(user_id, cert_sha256)` 支撑心跳幂等 upsert。
    - `agents`：Agent 归属表，通过 `device_id uuid` 外键直接关联 `public.devices(id)`，`on delete cascade`（删除设备自动清理名下 Agent），`unique(device_id, agent_key)` 支撑 upsert；RLS 同时校验该 `device_id` 属于当前账号。
@@ -47,24 +47,35 @@
 
 ## 4. 配置 GitHub 登录
 
-OnAgents 只提供 GitHub 授权。GitHub OAuth App 的回调填写 `https://<项目编号>.supabase.co/auth/v1/callback`。在 Supabase Auth 的 GitHub 提供商中填写 Client ID 和 Client Secret。应用端不持有 GitHub 密钥。
+GitHub OAuth App 的回调填写 `https://<项目编号>.supabase.co/auth/v1/callback`。在 Supabase Auth 的 GitHub 提供商中填写 Client ID 和 Client Secret。应用端不持有 GitHub 密钥。
 
 在 Auth 的 URL Configuration 增加下面两个精确地址，保留原返回地址和 Site URL。
 
-- macOS、其他桌面和 iOS 使用 `http://127.0.0.1:53682/auth/callback`，仅在登录期间监听当前设备的 IPv4 回环接口。iOS 使用系统 Safari 授权页，无需集成 GitHub SDK。完成 [Supabase 的 GitHub 授权](https://supabase.com/docs/guides/auth/social-sign-in/auth-github)并通过 PKCE 校验后，应用自动关闭授权页，凭据写入本机 Keychain。中途退出应用后需要重新发起登录。
-- Android 从 +17 起默认用 `dev.looopmax.onagents://auth/callback`。系统把响应交给单例 Activity，再由客户端登录模块核对请求。应用被回收后，仍可用设备加密存储中的待处理请求恢复有效回调。
+- 桌面端使用 `http://127.0.0.1:53682/auth/callback`，仅在登录期间监听当前设备的 IPv4 回环接口。
+- iOS 和 Android 默认使用 `dev.looopmax.onagents://auth/callback`。授权中途应用被回收后，可用设备加密存储中的待处理请求恢复有效回调。独立开发项目没有登记应用地址时，Android 构建可加 `--dart-define=onagents_android_loopback=true`，该模式只在同一进程内有效。
 
-登录页无配置项。授权等待上限为五分钟，取消或超时后重新发起。客户端自动接收回调并用 PKCE 校验值兑换会话。独立开发项目没有登记应用地址时，可在构建时加 `--dart-define=onagents_android_loopback=true`。这种模式下只能在本次授权的应用进程内完成登录。详见[授权与重试](workspace.md#授权与重试)。
+### macOS Apple ID 登录
 
-2026-12-30 在项目 `ayfuibribjgawvkhyxpj` 保留旧白名单，补齐两条精确地址，关闭 Email，保留 GitHub。公开配置和管理配置复核一致，两条拒绝授权测试均返回预期地址。真实账号首次授权、再次登录及双端会话恢复需单独验收。
+macOS 登录页使用系统 AuthenticationServices。用户点击「使用 Apple ID 登录」后，主程序先检查签名中的 `com.apple.developer.applesignin`。有权限时，原生端对一次性 nonce 做 SHA-256，授权后将身份令牌交给客户端与 Supabase 交换会话。没有权限的临时签名包显示签名提示，不发起浏览器登录。
 
-iPhone 17 模拟器使用内置配置运行普通 `lib/main.dart` 构建。XCUITest 两次打开 GitHub 为 OnAgents 提供的登录表单，关闭后均回到应用，最后重新绑定回环端口成功。现场没有输入账号或提交授权。成功换码、旧回调、钥匙串和退出续期由[回环身份服务联测](mobile.md#模拟器与-macos-联测)覆盖。同一台 Mac 上的桌面和所有 iOS 模拟器共享回环端口，需要顺序发起登录。
+发布时将 `ONAGENTS_MACOS_APPLE_PROFILE` 指向 Apple 签发的 macOS 描述文件，需匹配 `dev.looopmax.onagents` 和 Developer ID 签名证书并允许 Sign in with Apple。沿用已有 `ONAGENTS_MACOS_SIGN_IDENTITY`、`ONAGENTS_AUTH_CONFIG` 和 `bash tool/build_macos.sh --release`。仅主应用嵌入描述文件，Host 和 updater 不添加此权限。签名后检查应用权限，并实测取消、重新授权、登录恢复与同邮箱 UID。iOS 描述文件不能用于 macOS。
 
-![iPhone 上真实 GitHub 页面要求登录后继续访问 OnAgents](screenshots/ios-iphone-github.png)
+### Apple、邮箱和身份关联
 
-确认已有账号能通过 GitHub 登录，再关闭 Email 提供商。保留项目的全局注册开关，以便首次通过 GitHub 建立账号。关闭 Email 不会自动撤销历史会话。旧版未标注提供商的会话文件不能恢复，需在每台设备用 GitHub 重新登录。
+1. 保留全局注册开关和 Email 提供商。开启邮箱确认并关闭自动确认。按部署环境配置邮件发送服务和有效的 Site URL。
+2. 在 [Apple 提供商配置](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)中启用 Apple，允许 iOS 应用实际签名的 Bundle ID（默认 `dev.looopmax.onagents`），保留 nonce 校验。iOS 使用原生 Apple ID 登录。核对 Apple Developer 中的 Sign in with Apple 能力和发布包权限。
+3. [Supabase Auth 自动关联身份](https://supabase.com/docs/guides/auth/auth-identity-linking)。新 OAuth 身份提供与已有账号相同且已验证的邮箱时，Supabase 可将身份关联到已有账号。已有 OAuth 用户需要先为原账号设置密码，才能用邮箱密码登录。重复注册不能代替设置密码。
+4. OnAgents 仅以同一项目内 Auth 返回的用户 ID 识别账号。切换登录方式后应核对用户 ID 和设备目录。Apple 隐藏邮箱可能返回不同的转发地址，不能据此推断真实邮箱或合并不同用户 ID。
 
-当前云项目的管理脚本仅更新返回地址白名单及邮箱开关。通过安全的环境配置提供 `SUPABASE_ACCESS_TOKEN`，仅授权 `api.supabase.com`。默认只读，`--apply` 会先确认 GitHub 已启用，提交最小变更后重新读取校验。不要把管理令牌放进客户端配置或仓库。
+### 忘记邮箱密码
+
+在「使用邮箱登录或注册 → 忘记密码？」输入邮箱，选择「发送重置邮件」。保持窗口打开，在同一台设备上打开最新邮件中的链接。收到回调后输入并确认新密码，再用新密码登录。停止等待、链接已使用或等待超过 5 分钟时，请重新发送。首次使用 Apple 或 GitHub 且尚未设置密码时，先用原方式登录，再到「设置 → 登录与安全」设置邮箱登录密码。
+
+按 [Supabase 密码恢复流程](https://supabase.com/docs/reference/dart/auth-resetpasswordforemail)，保留恢复邮件模板中的 `{{ .ConfirmationURL }}` 并允许上文的两个回调地址。客户端使用 PKCE S256，验证码只在最初发起请求的设备上兑换。恢复会话仅用于更新密码，不写入登录存储或交给 Host。移动端在受保护的临时存储中保留待处理请求，进程重启后若从邮件唤回，可选择「继续重置邮箱密码」。桌面端需要保持回环监听进程运行。
+
+### 本地与云端开关
+
+本地 `supabase/config.jsonc` 启用三种提供商。需要提供的开发密钥通过环境变量传入，不能写入仓库。云项目的 `tool/configure_github_auth.py` 管理返回地址、邮箱确认和注册开关。它不会自动启用 Apple，也不会部署 SQL 或协调器。通过安全的环境配置提供 `SUPABASE_ACCESS_TOKEN`，仅授权 `api.supabase.com`。先执行只读检查，确认迁移和服务版本后再按需应用。
 
 ```bash
 python3 tool/configure_github_auth.py
@@ -85,7 +96,7 @@ python3 tool/supabase_login.py --check
 
 发行包应内置项目地址和公开密钥。Linux 构建脚本接受 `--auth-config`，macOS 构建脚本读取 `ONAGENTS_AUTH_CONFIG`，两者都用 `tool/client_config.py` 校验文件。Android 先运行同一校验，再将返回的绝对路径传给 Flutter 的 `--dart-define-from-file`。参见[客户端各端构建步骤](../apps/client/README.md)。
 
-登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话，只信任 Auth 返回的 GitHub 身份。恢复时校验项目、账号和登录状态。退出只结束当前设备的会话并保留本地工作资料。`supabase_login.py --check` 仅检查只读状态。
+GitHub 登录用系统浏览器和 PKCE S256。客户端用一次性授权码换取 Supabase 会话。恢复时校验项目、账号和登录状态。退出只结束当前设备的会话并保留本地工作资料。`supabase_login.py --check` 仅检查只读状态。
 
 在桌面「设置 → 设备存储 → 关于 OnAgents」查看本机数据目录。桌面 Host 使用 `supabase-account.json`，目录权限 0700、文件权限 0600，使用私有临时文件原子替换。macOS 应用通过系统钥匙串保护会话，文件中保存引用。独立 Host 负责轮换令牌，刷新落盘和客户端退出共用文件锁，旧请求不能恢复已退出的账号。iOS 通过系统钥匙串保存会话。Android 以 Keystore 密钥保护会话和自定义地址模式的短时验证信息，轮换由客户端完成。
 
@@ -97,44 +108,48 @@ python3 tool/supabase_login.py --check
 
 先让旧版任务执行完毕，再在每台设备更新 Client 和 Harness。启动客户端时，桌面会先探测本机服务。旧版缺少设备间传递能力标记时，登录前提示升级。确认后仅停止空闲的旧服务。升级会备份本机工作区并迁移至 v8，旧版不能直接打开新版数据库。
 
-1. 在两台设备上分别使用同一 GitHub 账号登录。每台设备使用自己的登录会话，禁止复制会话文件。客户端自动刷新令牌。
+1. 在两台设备上分别登录同一 Supabase 账号。每台设备使用自己的登录会话，禁止复制会话文件。客户端自动刷新令牌。
 2. 桌面创建一个允许同账号访问的智能体，选择本地模型或配置接口。在手机侧栏等设备和智能体出现。Android 目前是前台控制端，推理由桌面执行。
 3. 先让桌面离线。在目录仍然可核验时，用手机发送一句话。确认只显示本机待发，5 分钟内恢复桌面并保持手机前台，检查仅执行一次。只输入草稿时，重连不应触发投递。
 4. 停用旧版全部设备，避免旧协议上传历史。要共享桌面单独创建的新任务，见[设备间任务共享](#设备间任务共享)。私聊和群聊不要求打开此开关。
 
-桌面登录状态、心跳、已配对成员管理和 NAT 信令继续由 `AccountSync` 处理。会话删除或身份变更会关闭旧频道并清空在线证明。设备活动过期时前台保留成员名称，真实派发前仍需验证签名。
+桌面登录状态、心跳、同账号设备管理和 NAT 信令继续由 `AccountSync` 处理。会话删除或身份变更会关闭旧频道并清空在线证明。设备活动过期时前台保留成员名称，真实派发前仍需验证签名。
 
 ## 6. 服务中断与恢复
 
-[数据去向与保留](data-boundaries.md)列出设备目录、模型调用、私聊、群组、直连任务和桌面会话同步的区别。
+[数据去向与保留](data-boundaries.md)列出设备目录、模型调用、私聊、群组和桌面会话同步的区别。
 
 | 场景 | 用户可以做什么 | 恢复条件 |
 | --- | --- | --- |
-| 首次授权时登录服务不可达 | 保持登录页，可重新发起授权。未完成的授权不会创建会话。 | 重新登录并核验 GitHub 身份。 |
+| 首次授权时登录服务不可达 | 保持登录页，可重新发起授权。未完成的授权不会创建会话。 | 重新登录并核验账号身份。 |
 | 重启应用时无法核验已保存的身份 | 登录页显示网络提示，私有工作区保持关闭。 | 联网后点「重新检查登录状态」。身份不符或令牌被拒时重新登录。 |
 | 已登录且会话仍有效，账号目录中断 | 可查看之前的私聊、编辑本机草稿、使用本地模型。不能通过缓存目录发起新私聊、拉入远端成员或在跨设备群组里发言。 | 自动重试。完整目录返回后，重新核对成员身份和心跳，由用户决定是否发送草稿。此前已提交的投递仍按原有效期与去重规则处理。 |
 | 核验暂时失败但已登录会话仍有效 | 客户端在有效期内保留当前窗口，最多 30 秒后再次核验。 | 身份被拒或到期后无法续期时，关闭私有界面，回到登录页。 |
 
-[设备与 Harness](devices.md) 依据两项独立信息显示状态。账号目录只有在本机归属有效且设备、成员两次读取都成功后才可信。读取失败时标记为「待同步」。距离上次完整读取满 60 秒时，即使网络请求仍在等待，Harness 也会停止使用缓存目录授权新请求。时间使用进程的单调时钟。设备心跳单独计算，超过 50 秒后显示离线。直连使用独立的配对与连接状态。
+[设备与 Harness](devices.md) 依据两项独立信息显示状态。账号目录只有在本机归属有效且设备、成员两次读取都成功后才可信。读取失败时标记为「待同步」。距离上次完整读取满 60 秒时，即使网络请求仍在等待，Harness 也会停止使用缓存目录授权新请求。时间使用进程的单调时钟。设备心跳单独计算，超过 50 秒后显示离线。
 
 ### 其他网络边界
 
 - **对称型 NAT 与严格 CGNAT** 可能针对不同目的地址分配不同源端口。UDP 打洞超时后保留局域网直连路径。当前没有通用 TURN 中继，跨设备会话接续可通过第 8 节的 Supabase 加密信封传输。
 - **NAT 非端口保留（外部端口与内网端口不同）**：无第三方 STUN 时默认只上报 `公网IP:本地端口`；端口保留型 NAT 可直接命中，端口重排型 NAT 单地址端口互探可能猜不中。对端真实映射地址一旦收到对端探测包，会通过 peer-reflexive 学习（`punch.rs` 中高优先级 `learned` 队列不受候选上限挤占，主动重传探测）快速收敛；端口完全不保留且无法首轮互达时需显式配置 `stun_servers` 或走中继/协调器队列兜底。
 - **运营商/企业防火墙拦截非 47719 端口 UDP**：打洞使用临时 UDP 端口，若网络仅放行固定端口出站则无法建立。局域网原有监听端口规则不变。
-- **设备换网**　QUIC 禁用了连接迁移（`migration(false)`）。直连心跳或投递失败后，Harness 会释放失效的打洞通道并允许重建。已配对成员还会验证[同网段的管理设备新地址](hosts.md#换网后如何重连)。移动控制端遇到连接丢失时关闭旧 HTTP 连接池，暂停目录，重新登记心跳并核对设备后才继续投递。真机跨 Wi-Fi 与蜂窝网切换仍待验证。
-- **早期版本验证**　历史记录包括 PostgreSQL 16 与云端用户隔离检查、旧版登录和设备操作、本机 REST 信令联测和真实套接字双向认证。当前版本使用 GitHub 授权。两台跨公网设备的打洞和真实 GitHub 双端登录仍待实测。
+- **设备换网**　QUIC 禁用了连接迁移（`migration(false)`）。直连心跳或投递失败后，Harness 会释放失效的打洞通道并允许重建。移动控制端遇到连接丢失时关闭旧 HTTP 连接池，暂停目录，重新登记心跳并核对设备后才继续投递。真机跨 Wi-Fi 与蜂窝网切换仍待验证。
+- **早期版本验证**　历史记录包括 PostgreSQL 16 与云端用户隔离检查、旧版登录和设备操作、本机 REST 信令联测和真实套接字双向认证。两台跨公网设备的打洞和真实 GitHub 双端登录仍待实测。
 - **本机代理提示**：macOS 系统代理若指向未运行的本地代理（如 `127.0.0.1:7890`），Python `urllib` 会自动读取该代理导致 `Connection refused`（`curl` 默认不走系统代理所以正常）。可关闭系统代理，或运行登录脚本时禁用代理 opener。
 
 ## 7. 在线证明、加密和本机队列
 
-[共享实现](../crates/mail/src/live.rs)供桌面与移动 Harness 使用。网络层分别见 [Rust 连接](../crates/network/src/realtime.rs)和 [Dart 前台适配器](../packages/platform/lib/src/live_channel.dart)。
+[共享实现](../crates/mail/src/live.rs)供桌面与移动 Harness 使用。网络层分别见 [Rust 连接](../crates/network/src/transport.rs)和 [Dart 前台适配器](../packages/platform/lib/account_link.dart)。
 
-1. 只接收新鲜、同账号、未撤销的设备目录。加密公钥与证书指纹从同一记录取出。设备 ID 有歧义时暂停派发。频道名由账号标识派生，不能作为认证凭据。
-2. 将频道视为不可信。发送任务前先交换不含正文的签名加密探测包。对端必须回答本轮随机挑战。在线证明有效 15 秒，接收桌面任务还需表明已开启共享。重连或设备密钥变化后重新验证。
+1. 只接收新鲜、同账号、未撤销的设备目录。加密公钥与证书指纹从同一记录取出。设备 ID 有歧义时暂停派发。连接前验证设备签名绑定。
+2. 发送任务前先交换不含正文的签名加密探测包。对端必须回答本轮随机挑战。在线证明有效 15 秒，接收桌面任务还需表明已开启共享。重连或设备密钥变化后重新验证。
 3. 每次只加密给一个接收设备。沿用设备证书签名和 X25519、AES-GCM 封装，签名绑定账号、收发设备、消息类型、标识与时限。广播载荷只含密文。接收端校验再执行，拒绝重放标记。
 4. 发送设备先在本机持久化。接收设备在本机保存后发送签名回执。WebSocket 写入成功、服务器心跳和入群成功都不能清除本机队列。断线后用原标识重试，接收端按账号和发送设备去重。回执与模型回复分开显示。
 5. 私聊和接续请求从发起时计时 5 分钟。设备下线、移动端退到后台或 Harness 重启都不延长截止时间。群目标有自己的截止时间。接收设备已经执行的操作无法靠撤回本地队列取消。
+
+### 桌面消息选路与故障定位
+
+参见[交互链路图](network-map.html#directory)。先核对两端登记的公钥与签名，再检查本机端点是否启动和对端是否已连接。只有业务回执能证明投递。连接类型为 iroh 时，不能仅凭此字段区分物理直连和加密中继。两条路径都不可用时由本机队列重试。
 
 ## 8. 桌面会话和历史数据
 
@@ -148,7 +163,7 @@ python3 tool/supabase_login.py --check
 
 ### 核对和清除云端任务副本
 
-`0009` 在数据库中提供 `onagents_task_copies`。它要求 GitHub 会话，身份取自 `auth.uid()`。RPC 接收一台仍有效的来源设备，验证它属于登录账号。账号是服务端的授权边界，同账号的持有人可直接指定该账号下的设备。桌面 Harness 的本机接口只使用自己已登记的设备，不接受客户指定其他来源。
+`0009` 在数据库中提供 `onagents_task_copies`。它要求有效的登录会话，身份取自 `auth.uid()`。RPC 接收一台仍有效的来源设备，验证它属于登录账号。账号是服务端的授权边界，同账号的持有人可直接指定该账号下的设备。桌面 Harness 的本机接口只使用自己已登记的设备，不接受客户指定其他来源。
 
 1. 不传确认内容时，仅返回设备标识、当前代次、会话数、事件数及 `deleted=false`。核对不会读取正文。
 2. 删除操作必须完整提交服务器上次返回的核对结果。服务器持有设备行锁，重新核对归属、两项计数与代次，任何一项变化都会拒绝本次操作。核对粒度是来源设备和条数，不提供单条选择或内容快照。
@@ -172,9 +187,9 @@ ONAGENTS_TEST_POSTGREST=1 ONAGENTS_TEST_SCHEMA=0010 ./tool/check_controller.sh -
 
 本地 `0009` 与候选 `0010` 均检查九张历史表没有新增内容。在真实项目上使用同一 GitHub 账号完成两次授权和公网连接验证，是独立的验收步骤。
 
-## 10. 跨公网首次配对与端口窗口打洞（`crates/network`）
+## 10. 同账号设备的自动协商与端口窗口打洞（`crates/network`）
 
-- **跨公网首次配对**：`AccountSync` 对同账号 `pairing_invites` 里的邀请通过 `punch_signals` 先向 Manager 证书发起打洞（不要求事先在 `owned_certs` 中；信令接收方校验 `account_certs` 即本账号未撤销设备证书集合，伪造外部证书信令直接丢弃）。打通后由 `Links::join_space_via_punched(code, peer_remote, socket)` 在已打通的 QUIC socket 上完成原有 `Claim → ConfirmHost → Admitted` 流程。
+- **同账号后台协商**：`AccountSync` 对同账号 `pairing_invites` 里的邀请通过 `punch_signals` 先向 Manager 证书发起打洞（不要求事先在 `owned_certs` 中；信令接收方校验 `account_certs` 即本账号未撤销设备证书集合，伪造外部证书信令直接丢弃）。打通后由 `Links::join_space_via_punched(code, peer_remote, socket)` 在已打通的 QUIC socket 上完成原有 `Claim → ConfirmHost → Admitted` 流程。
 - **安全边界不变**：公开 `JoinSpace` 与 `Links::decode` 仍强制私网 IP + `47719`（`invitation_is_not_an_arbitrary_network_target` 等测试通过）；只有 `decode_inner(code, true)` 放宽 endpoint 地址检查，且仅限内部 punched 通道调用，版本、`valid_space`、32 字节 ticket、有效期窗口、非自身证书、叶子证书校验全部保留。`reported_route`/`validate_routes` 仅允许与本机已建立 punched 映射完全一致的公网 `ip:port`，其他地址仍走严格 LAN 校验。
 - **邀请可靠性与信任保持**：邀请发布失败在后台有限重试 + 周期补发（1s 节流，已发布 code 幂等零请求）；邀请只在双方完成 `Participant` 认证加入后才消费（避免开始加入即烧掉邀请），消费 PATCH 失败重试最多 5 次；跨网加入的打洞 offer 未完成时每 2 秒重发请求。打洞自动触发不再要求 `route_peers` 已有 LAN 路由。
 - **端口预测窗口与限速轮询**：`SyncConfig.candidate_port_window`（默认 16）对公网候选端口做 `±window` 邻域扩展（仅公网 IPv4、精确候选在前、总量上限 512）；`punch_udp` 每 120ms 按 8 个 learned + 16 个静态目标轮询发送（线上周期速率 ≤200 包/秒，覆盖偏口 NAT 映射端口且不再瞬间齐射几十个包）。

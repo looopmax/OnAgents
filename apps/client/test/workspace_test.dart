@@ -66,6 +66,7 @@ class _Directory implements DeviceDirectory {
       system: 'Linux 6.8',
       architecture: 'x86_64',
       user: 'studio-user',
+      hostname: '',
       addresses: ['192.0.2.4'],
     );
   }
@@ -125,6 +126,14 @@ class _ChatLink extends MemoryLink {
   bool noCopies = false;
   final syncChanges = <ConversationCommand>[];
   final moves = <ConversationCommand>[];
+  AgentToolApproval? approval;
+  ConversationCommand? decision;
+  bool supportsTools = false;
+  final toolUpdates = <ConversationCommand>[];
+  AgentToolPolicy toolPolicy = AgentToolPolicy(
+    enabled: true,
+    mode: AgentToolMode.AUTO,
+  );
   ChatModelOptions? modelOptions;
   bool supportsVisibility = true;
   bool supportsSettings = true;
@@ -194,8 +203,13 @@ class _ChatLink extends MemoryLink {
     final thread = cmd.thread;
     expect(cmd.owner, 'test-user');
     expect(c.commandId, hasLength(32));
-    expect(c.hasHosts(), isFalse);
     switch (cmd.action) {
+      case ConversationAction.SAVE_AGENT_TOOL_POLICY:
+        toolUpdates.add(cmd.deepCopy());
+        toolPolicy = cmd.toolPolicy.deepCopy();
+      case ConversationAction.DECIDE_AGENT_TOOL:
+        decision = cmd.deepCopy();
+        approval = null;
       case ConversationAction.UPDATE_CHAT_RESUME:
         final edit = cmd.resumeEdit;
         resumeChanges.add(edit.deepCopy());
@@ -383,6 +397,10 @@ class _ChatLink extends MemoryLink {
       lastThread: last,
       accountDirectory: directory,
       supportsSearch: search != null,
+      supportsAgentTools: supportsTools,
+      supportsToolApproval: supportsTools,
+      toolPolicy: supportsTools ? toolPolicy : null,
+      toolApproval: approval,
       modelOptions: modelOptions,
       supportsAccountVisibility: supportsVisibility,
       supportsGroupControllers: supportsControllers,
@@ -522,20 +540,6 @@ void main() {
     }
     await _close(t);
   });
-  testWidgets('a conversation starter only prepares an editable draft', (
-    t,
-  ) async {
-    final link = _ChatLink()..last = 'agent/one';
-    await _start(t, link);
-    await _tap(t, find.text('制定计划'));
-    final input = t.widget<TextField>(_input);
-    expect(input.controller!.text, contains('可执行的步骤'));
-    expect(input.focusNode!.hasFocus, isTrue);
-    expect(find.text('制定计划'), findsNothing);
-    expect(find.byKey(const ValueKey('empty-direct-thread')), findsOneWidget);
-    await _close(t);
-  });
-
   testWidgets('协作目标在键盘高度变化时保留表单和底层会话', (t) async {
     final link = _withSharedGroup(count: 4);
     t.view.padding = const FakeViewPadding(top: 62, bottom: 34);
@@ -859,6 +863,8 @@ void main() {
             ),
           );
         await _start(t, link, size: size);
+        await _tap(t, find.byTooltip('更多会话操作'));
+        expect(find.text('本机文件与工具'), findsNothing);
         await _tap(t, find.byKey(const ValueKey('private-facts')));
         expect(find.textContaining('model.example.test'), findsOneWidget);
         for (final id in [10, 11, 12]) {
@@ -898,6 +904,7 @@ void main() {
           entries: [SavedFact(id: 7, source: 5, title: '偏好', text: '不要写入草稿')],
         );
       await _start(t, link);
+      await _tap(t, find.byTooltip('更多会话操作'));
       await _tap(t, find.byKey(const ValueKey('private-facts')));
       await _tap(t, find.byKey(const ValueKey('pick-fact-7')));
       await _tap(t, find.text('本次使用 1 条'));
@@ -1612,7 +1619,10 @@ void main() {
       await t.pumpAndSettle();
       expect(link.last, isEmpty);
       expect(find.text('2 位智能体 · 1 / 2 台设备在线'), findsOneWidget);
-      expect(find.text('书房 · host-1'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^书房 · host-1( · |$)')),
+        findsOneWidget,
+      );
       final first = find.byKey(const ValueKey('welcome-remote/agent-1'));
       final second = find.byKey(const ValueKey('welcome-remote/agent-0'));
       expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
@@ -1682,6 +1692,133 @@ void main() {
       apiDefault: true,
     );
   }
+
+  for (final size in const [Size(1100, 780), Size(390, 780)]) {
+    testWidgets('composer tool mode selects inline on the left at $size', (
+      t,
+    ) async {
+      final link = _ChatLink()
+        ..last = 'agent/one'
+        ..supportsTools = true
+        ..modelOptions = profiles();
+      link.toolPolicy.rootDir = '/workspace';
+      await _start(t, link, size: size);
+      final mode = find.byKey(const ValueKey('chat-tool-mode'));
+      final model = find.byKey(const ValueKey('chat-model-picker'));
+      final send = find.byTooltip('发送消息');
+      expect(
+        find.descendant(of: mode, matching: find.text('自主授权')),
+        findsOneWidget,
+      );
+      expect(t.getCenter(mode).dy, closeTo(t.getCenter(send).dy, 1));
+      expect(t.getRect(mode).right, lessThanOrEqualTo(t.getRect(model).left));
+      expect(t.getRect(model).right, lessThan(t.getRect(send).left));
+      await _tap(t, mode);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('完全授权'), findsOneWidget);
+      expect(link.toolUpdates, isEmpty);
+      await _tap(t, find.text('询问'));
+      final update = link.toolUpdates.single;
+      expect(update.thread, link.last);
+      expect(update.toolPolicy.mode, AgentToolMode.ASK);
+      expect(update.toolPolicy.enabled, isTrue);
+      expect(update.toolPolicy.rootDir, '/workspace');
+      expect(find.text('完全授权'), findsNothing);
+      expect(
+        find.descendant(of: mode, matching: find.text('询问')),
+        findsOneWidget,
+      );
+      expect(link.sent, isEmpty);
+      await _close(t);
+    });
+  }
+
+  testWidgets('composer tool mode can change during generation', (t) async {
+    final link = _ChatLink()
+      ..last = 'agent/one'
+      ..busyThread = 'agent/one'
+      ..supportsTools = true
+      ..modelOptions = profiles();
+    await _start(t, link, size: const Size(1100, 780));
+    final mode = find.byKey(const ValueKey('chat-tool-mode'));
+    expect(mode, findsOneWidget);
+    expect(find.byTooltip('停止生成'), findsOneWidget);
+    await _tap(t, mode);
+    await _tap(t, find.text('询问'));
+    expect(link.toolUpdates.single.toolPolicy.mode, AgentToolMode.ASK);
+    expect(find.byTooltip('停止生成'), findsOneWidget);
+    expect(find.text('完全授权'), findsNothing);
+    await _close(t);
+  });
+
+  for (final approve in [true, false]) {
+    testWidgets('local approval waits for explicit choice $approve', (t) async {
+      final link = _ChatLink()
+        ..last = 'agent/one'
+        ..supportsTools = true
+        ..busyThread = 'agent/one'
+        ..approval = AgentToolApproval(
+          id: 'call01',
+          agentName: '阿墨',
+          request: '{"cmd":"pwd"}',
+          rootDir: '/workspace',
+        );
+      await _start(t, link, size: const Size(390, 780));
+      expect(find.textContaining('/workspace'), findsOneWidget);
+      expect(find.textContaining('pwd'), findsOneWidget);
+      await t.pump(const Duration(seconds: 90));
+      await _tap(t, find.byKey(const ValueKey('chat-tool-mode')));
+      await _tap(t, find.text('询问'));
+      expect(link.toolUpdates.single.toolPolicy.mode, AgentToolMode.ASK);
+      expect(link.decision, isNull);
+      expect(find.textContaining('pwd'), findsOneWidget);
+      await _tap(t, find.text(approve ? '允许本次' : '拒绝本次'));
+      expect(link.decision?.toolApprovalId, 'call01');
+      expect(link.decision?.thread, 'agent/one');
+      expect(link.decision?.approveTool, approve);
+      expect(find.text('允许本次'), findsNothing);
+      expect(link.sent, isEmpty);
+      await _close(t);
+    });
+  }
+
+  testWidgets(
+    'local 429 shows the failed provider separately from current model',
+    (t) async {
+      const detail =
+          '服务商：旧服务\n服务地址：https://old.invalid\n模型：org/previous\n建议重试：12 秒后';
+      final link = _ChatLink()
+        ..last = 'agent/one'
+        ..modelOptions = profiles();
+      link.messages[link.last] = [
+        ChatMessage(
+          sequence: 1,
+          created: 100,
+          author: 'one',
+          name: '阿墨',
+          state: ChatState.REPLY_FAILED,
+          text: '模型接口返回 HTTP 429。模型接口限流，请稍后重试或查看服务额度。',
+          rateLimitDetail: detail,
+        ),
+      ];
+      await _start(t, link, size: const Size(390, 780));
+      final picker = find.byKey(const ValueKey('chat-model-picker'));
+      expect(picker, findsOneWidget);
+      final send = find.byTooltip('发送消息');
+      expect(t.getCenter(picker).dy, closeTo(t.getCenter(send).dy, 1));
+      expect(t.getRect(picker).right, lessThan(t.getRect(send).left));
+      expect(t.getRect(send).left - t.getRect(picker).right, lessThan(12));
+      expect(find.text('一对一私聊'), findsNothing);
+      expect(find.text('资料与工具'), findsNothing);
+      expect(find.byTooltip('私聊记忆'), findsNothing);
+      expect(find.text('fixture-model'), findsWidgets);
+      expect(find.text(detail), findsOneWidget);
+      expect(find.text('切换模型'), findsOneWidget);
+      expect(link.sent, isEmpty);
+      await _close(t);
+    },
+  );
 
   final inferenceSwitch = find.byKey(const ValueKey('custom-inference'));
   for (final size in const [Size(320, 640), Size(568, 320), Size(1320, 860)]) {
@@ -1824,7 +1961,7 @@ void main() {
       AccountDevice(id: 'phone', hostId: 'mobile', name: '随身手机', online: true),
     );
     await _start(t, link);
-    await _tap(t, find.text('发起群聊'));
+    await _tap(t, find.byTooltip('发起群聊'));
     final mobile = find.byKey(const ValueKey('group-controller-phone'));
     expect(t.widget<CheckboxListTile>(mobile).value, isFalse);
     await _tap(t, mobile);
@@ -1850,7 +1987,7 @@ void main() {
       ),
     );
     await _start(t, link);
-    await _tap(t, find.text('发起群聊'));
+    await _tap(t, find.byTooltip('发起群聊'));
     final local = find.byKey(const ValueKey('group-candidate-one'));
     final peer = find.byKey(
       const ValueKey('group-candidate-remote/other-agent'),
@@ -1872,7 +2009,9 @@ void main() {
     (t) async {
       final link = _ChatLink()..last = 'agent/two';
       await _start(t, link);
-      expect(find.text('这是你和小芽的私聊。'), findsOneWidget);
+      expect(find.byKey(const ValueKey('empty-direct-thread')), findsOneWidget);
+      expect(find.text('暂无消息'), findsOneWidget);
+      expect(find.text('今天'), findsNothing);
       await t.enterText(_input, '未发的草稿');
       await _tap(t, find.byKey(const ValueKey('agent-one')));
       expect(link.drafts['agent/two'], '未发的草稿');
@@ -1908,7 +2047,7 @@ void main() {
     (t) async {
       final link = _ChatLink();
       await _start(t, link);
-      await _tap(t, find.text('发起群聊'));
+      await _tap(t, find.byTooltip('发起群聊'));
       await t.enterText(find.widgetWithText(TextField, '为这个群取个名字'), '工作室');
       await _tap(t, find.byType(CheckboxListTile).last);
       await _tap(t, find.text('创建'));
@@ -2249,16 +2388,71 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('device modal opens topology and returns to the same draft', (
+    t,
+  ) async {
+    await _start(t, _ChatLink(), size: const Size(1320, 860));
+    await t.enterText(_input, '保留未发消息');
+    await _tap(t, find.byKey(const ValueKey('devices')));
+    await _tap(t, find.text('打开网络拓扑'));
+    await t.pumpAndSettle();
+    expect(find.text('全网连接概览'), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('settings-device-overview')));
+    expect(find.byKey(const ValueKey('local-device')), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('settings-back')));
+    await t.pumpAndSettle();
+    expect(find.text('打开网络拓扑'), findsNothing);
+    expect(t.widget<TextField>(_input).controller!.text, '保留未发消息');
+    await _close(t);
+  });
+
+  testWidgets('a conversation starter only prepares an editable draft', (
+    t,
+  ) async {
+    final link = _ChatLink()..last = 'agent/one';
+    await _start(t, link);
+    await _tap(t, find.text('制定计划'));
+    final input = t.widget<TextField>(_input);
+    expect(input.controller!.text, contains('可执行的步骤'));
+    expect(input.focusNode!.hasFocus, isTrue);
+    expect(find.text('制定计划'), findsNothing);
+    expect(find.byKey(const ValueKey('empty-direct-thread')), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('sidebar filtering preserves active chat and draft', (t) async {
+    final link = _ChatLink();
+    await _start(t, link);
+    await t.enterText(_input, '尚未发送');
+    final filter = find.byKey(const ValueKey('sidebar-filter'));
+    await t.enterText(filter, '小芽');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('agent-one')), findsNothing);
+    expect(find.byKey(const ValueKey('agent-two')), findsOneWidget);
+    expect(t.widget<TextField>(_input).controller!.text, '尚未发送');
+    await _tap(t, find.byTooltip('清除搜索'));
+    expect(find.byKey(const ValueKey('agent-one')), findsOneWidget);
+    await _close(t);
+  });
+
   testWidgets(
     'device visibility follows live status and a missing pinned model cannot fall back',
     (t) async {
       final link = _ChatLink();
       link.agents.first.backend = ChatBackend.DEVICE_API;
-      link.snapshot.hosts = HostDirectory(
-        peers: [LinkedHost(hostId: 'paired', name: '客厅', online: false)],
+      link.directory = AccountDirectory(
+        ready: true,
+        devices: [
+          AccountDevice(
+            id: 'living',
+            hostId: 'living-host',
+            name: '客厅',
+            online: false,
+          ),
+        ],
       );
       await _start(t, link);
-      expect(find.text('在线'), findsOneWidget);
+      expect(find.text('在线'), findsNWidgets(link.agents.length));
       expect(find.text('离线'), findsOneWidget);
       expect(find.text('客厅'), findsOneWidget);
       expect(find.text('配置所选模型后即可回复'), findsOneWidget);
@@ -2331,37 +2525,22 @@ void main() {
     },
   );
 
-  testWidgets('account agents open remote chats and preserve P2P entries', (
-    t,
-  ) async {
+  testWidgets('account agents open remote chats', (t) async {
     final link = _ChatLink();
-    final pairedHost = String.fromCharCodes(List.filled(64, 0x61));
+    final onlineHost = String.fromCharCodes(List.filled(64, 0x61));
     final accountOnlyHost = String.fromCharCodes(List.filled(64, 0x62));
-    link.snapshot.hosts = HostDirectory(
-      peers: [LinkedHost(hostId: pairedHost, name: '客厅', online: false)],
-      collaboration: Collaboration(
-        peers: [
-          AgentCard(
-            hostId: pairedHost,
-            address: 'p2p-address',
-            name: '同名成员',
-            avatar: 8,
-          ),
-        ],
-      ),
-    );
     link.directory = AccountDirectory(
       ready: true,
       devices: [
         AccountDevice(
           id: 'private-device-uuid',
-          hostId: pairedHost,
+          hostId: onlineHost,
           name: '客厅云端名',
           platform: 'Linux',
           online: true,
           agents: [
             AccountAgent(
-              id: 'cloud-agent-paired',
+              id: 'cloud-agent-online',
               deviceId: 'private-device-uuid',
               name: '同名成员',
               avatar: 3,
@@ -2388,43 +2567,30 @@ void main() {
     link.snapshot.capabilities.inference = false;
     await _start(t, link);
 
-    // The paired and account entries with the same host identity render one
-    // device row. A same-name device with another identity stays separate.
-    expect(find.byKey(ValueKey('host-$pairedHost')), findsOneWidget);
+    expect(find.byKey(ValueKey('host-$onlineHost')), findsOneWidget);
     expect(find.byKey(ValueKey('host-$accountOnlyHost')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
+      find.byKey(const ValueKey('account-agent-cloud-agent-online')),
       findsOneWidget,
     );
     expect(
       find.byKey(const ValueKey('account-agent-cloud-agent-offline')),
       findsOneWidget,
     );
-    expect(find.text('客厅'), findsNWidgets(2));
-    expect(find.text('客厅云端名'), findsNothing);
+    expect(find.text('客厅'), findsOneWidget);
+    expect(find.text('客厅云端名'), findsOneWidget);
     expect(find.text('private-device-uuid'), findsNothing);
     expect(find.text('another-private-device-uuid'), findsNothing);
 
     expect(
-      t.widget<Text>(find.byKey(ValueKey('host-status-$pairedHost'))).data,
+      t.widget<Text>(find.byKey(ValueKey('host-status-$onlineHost'))).data,
       '在线',
     );
     expect(
       t.widget<Text>(find.byKey(ValueKey('host-status-$accountOnlyHost'))).data,
       '离线',
     );
-    expect(find.byTooltip('Linux · 同账号在线 · 直连离线'), findsOneWidget);
-    expect(
-      t
-          .widget<Opacity>(
-            find.descendant(
-              of: find.byKey(const ValueKey('p2p-agent-p2p-address')),
-              matching: find.byType(Opacity),
-            ),
-          )
-          .opacity,
-      .55,
-    );
+    expect(find.byTooltip('Linux · 同账号在线'), findsOneWidget);
     final offlineAgent = find.byKey(
       const ValueKey('account-agent-cloud-agent-offline'),
     );
@@ -2439,7 +2605,7 @@ void main() {
 
     await _tap(
       t,
-      find.byKey(const ValueKey('account-agent-cloud-agent-paired')),
+      find.byKey(const ValueKey('account-agent-cloud-agent-online')),
     );
     expect(find.byType(ThreadPane), findsOneWidget);
     expect(find.text('同名成员').first, findsOneWidget);
@@ -2447,13 +2613,12 @@ void main() {
     expect(find.text('private-device-uuid'), findsNothing);
     await t.enterText(_input, '从设备 A 发给设备 B');
     await _tap(t, find.byTooltip('发送消息'));
-    expect(link.sent.single.conversation.thread, 'remote/cloud-agent-paired');
+    expect(link.sent.single.conversation.thread, 'remote/cloud-agent-online');
     expect(link.sent.single.conversation.text, '从设备 A 发给设备 B');
     expect(
       link.sent.every(
         (command) =>
             command.hasConversation() &&
-            !command.hasHosts() &&
             !command.hasInspection() &&
             !command.conversation.allowFiles &&
             !command.conversation.hasGoalOptions() &&
@@ -2488,33 +2653,19 @@ void main() {
     expect(link.sent.last.conversation.thread, 'remote/cloud-agent-offline');
     expect(link.sent.last.conversation.text, '等设备上线');
 
-    // The P2P entry remains separately addressable and keeps its old action.
-    await _tap(t, find.byKey(const ValueKey('p2p-agent-p2p-address')));
-    expect(find.text('与同名成员的跨设备消息'), findsOneWidget);
     await _close(t);
   });
 
-  testWidgets('settings and sidebar share account and direct connectivity', (
-    t,
-  ) async {
+  testWidgets('settings and sidebar share account connectivity', (t) async {
     final link = _ChatLink();
-    link.snapshot.hosts = HostDirectory(
-      peers: [
-        LinkedHost(
-          hostId: 'dual',
-          platform: 'Linux',
-          name: '书桌电脑',
-          online: true,
-        ),
-      ],
-    );
     link.directory = AccountDirectory(
       ready: true,
       devices: [
         AccountDevice(
           id: 'device-a',
           hostId: 'dual',
-          name: '重复名称',
+          name: '书桌电脑',
+          platform: 'Linux',
           online: false,
         ),
         AccountDevice(
@@ -2528,13 +2679,12 @@ void main() {
       ],
     );
     await _start(t, link);
-    expect(find.byTooltip('Linux · 同账号离线 · 直连在线'), findsOneWidget);
+    expect(find.byTooltip('Linux · 同账号离线'), findsOneWidget);
     await _tap(t, _settings);
     await _tap(t, find.text('设备与 Harness').first);
     expect(find.text('书桌电脑'), findsOneWidget);
     expect(find.text('随身手机'), findsOneWidget);
-    expect(find.text('重复名称'), findsNothing);
-    expect(find.text('Linux · 同账号离线 · 直连在线'), findsOneWidget);
+    expect(find.text('Linux · 同账号离线'), findsOneWidget);
     expect(find.textContaining('Android · 同账号离线 · 上次在线'), findsOneWidget);
     expect(find.text('已同步'), findsOneWidget);
     link.directory.devices.first.activity = DeviceActivity.ACTIVITY_SUSPENDING;
@@ -2544,8 +2694,8 @@ void main() {
       ..activity = DeviceActivity.ACTIVITY_BUSY;
     await t.pump(const Duration(seconds: 4));
     await t.pumpAndSettle();
-    expect(find.text('Linux · 系统已报告即将休眠 · 直连在线'), findsOneWidget);
-    for (final pair in {'dual': '在线', 'phone': '忙碌'}.entries) {
+    expect(find.text('Linux · 系统已报告即将休眠'), findsOneWidget);
+    for (final pair in {'dual': '休眠', 'phone': '忙碌'}.entries) {
       expect(
         find.descendant(
           of: find.byKey(ValueKey('settings-host-${pair.key}')),
@@ -2560,8 +2710,8 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     await t.pumpAndSettle();
     expect(find.text('重连中'), findsOneWidget);
-    expect(find.text('Linux · 同账号待同步 · 直连在线'), findsOneWidget);
-    for (final pair in {'dual': '在线', 'phone': '待同步'}.entries) {
+    expect(find.text('Linux · 同账号待同步'), findsOneWidget);
+    for (final pair in {'dual': '待同步', 'phone': '待同步'}.entries) {
       expect(
         find.descendant(
           of: find.byKey(ValueKey('settings-host-${pair.key}')),
@@ -2794,7 +2944,7 @@ void main() {
       expect(find.text('跨设备编辑'), findsOneWidget);
       expect(find.text('默认关闭'), findsOneWidget);
       expect(find.text('端到端加密'), findsNWidgets(2));
-      expect(find.text('设备直连'), findsOneWidget);
+      expect(find.text('设备直连'), findsNothing);
       await t.ensureVisible(find.text('模型调用'));
       await t.pumpAndSettle();
       expect(find.text('同账号可见'), findsOneWidget);

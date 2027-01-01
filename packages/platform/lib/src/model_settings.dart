@@ -8,6 +8,8 @@ import 'private_store.dart';
 /// JSON keys match apps/host/src/desktop/provider.rs (model-provider.json).
 class ModelProviderSettings {
   ModelProviderSettings({
+    this.providerName = '',
+    this.providers = const [],
     this.mode = 'openai',
     this.baseUrl = 'https://api.openai.com/v1',
     this.apiKey = '',
@@ -16,6 +18,45 @@ class ModelProviderSettings {
     this.maxTokens = 1024,
     this.timeoutSecs = 180,
   });
+
+  final String providerName;
+  // The active provider lives at the root for compatibility with the Host.
+  final List<ModelProviderSettings> providers;
+  String get displayName => providerName.isNotEmpty
+      ? providerName
+      : Uri.tryParse(baseUrl)?.host ?? '自定义接口';
+
+  ModelProviderSettings withProviders(
+    List<ModelProviderSettings> others, {
+    String? selectedMode,
+  }) => ModelProviderSettings(
+    providerName: providerName,
+    providers: List.unmodifiable(others),
+    mode: selectedMode ?? mode,
+    baseUrl: baseUrl,
+    apiKey: apiKey,
+    model: model,
+    temperature: temperature,
+    maxTokens: maxTokens,
+    timeoutSecs: timeoutSecs,
+  );
+
+  /// Position zero is active. A negative position appends a new provider.
+  ModelProviderSettings editProvider(
+    int position,
+    ModelProviderSettings entry, {
+    required bool activate,
+  }) {
+    final rest = [...providers];
+    if (position > 0) rest.removeAt(position - 1);
+    if (position == 0 || apiKey.isEmpty) return entry.withProviders(rest);
+    if (activate) return entry.withProviders([withProviders([]), ...rest]);
+    rest.insert(
+      position < 0 ? rest.length : position - 1,
+      entry.withProviders([]),
+    );
+    return withProviders(rest);
+  }
 
   String mode;
   String baseUrl;
@@ -26,6 +67,7 @@ class ModelProviderSettings {
   int timeoutSecs;
 
   Map<String, dynamic> toJson() => {
+    'provider_name': providerName,
     'mode': mode,
     'base_url': baseUrl,
     'model': model,
@@ -35,10 +77,22 @@ class ModelProviderSettings {
   };
 
   // Only private persistence and the authenticated model request need this.
-  Map<String, dynamic> _forStorage() => {...toJson(), 'api_key': apiKey};
+  Map<String, dynamic> _record() => {...toJson(), 'api_key': apiKey};
+  Map<String, dynamic> _forStorage() => {
+    ..._record(),
+    'providers': [for (final p in providers) p._record()..remove('mode')],
+  };
 
   factory ModelProviderSettings.fromJson(Map<String, dynamic> j) =>
       ModelProviderSettings(
+        providerName: j['provider_name'] as String? ?? '',
+        providers: [
+          for (final p in j['providers'] as List? ?? const [])
+            ModelProviderSettings.fromJson({
+              ...p as Map<String, dynamic>,
+              'providers': null,
+            }),
+        ],
         mode: j['mode'] == 'local_gguf' ? 'local_gguf' : 'openai',
         baseUrl: j['base_url'] as String? ?? 'https://api.openai.com/v1',
         apiKey: j['api_key'] as String? ?? '',
@@ -90,6 +144,7 @@ Future<String?> saveModelProviderSettings(
   String? dataDirOverride,
 }) async {
   if (Platform.isIOS && dataDirOverride == null) return '此设备不提供模型接口设置。';
+
   if (s.mode != 'openai' && s.mode != 'local_gguf') return '无效的模型模式';
   if (s.mode == 'openai') {
     if (s.baseUrl.trim().isEmpty ||
@@ -115,7 +170,11 @@ Future<String?> saveModelProviderSettings(
 
   if (Platform.isMacOS && dataDirOverride == null) {
     try {
-      await privateStore('save_provider', s._forStorage());
+      final record = s._forStorage();
+      if (utf8.encode(jsonEncode({'save_provider': record})).length > 65536) {
+        return '接口配置超过本机存储限制，请缩短配置或移除不用的服务商。';
+      }
+      await privateStore('save_provider', record);
       return null;
     } catch (_) {
       return const PrivateStoreUnavailable().toString();
@@ -172,11 +231,54 @@ Future<String?> removeModelProviderSettings({String? dataDirOverride}) async {
   }
 }
 
+/// Never interpolate a provider error body, request path or raw headers.
+String modelRateLimitMessage(
+  ModelProviderSettings provider,
+  Uri endpoint,
+  HttpHeaders headers, {
+  required bool catalog,
+}) {
+  final key = provider.apiKey.trim();
+  final unsafe = RegExp(
+    r'[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069?#@]|://|bearer\s|(?:^|\s)sk-',
+    caseSensitive: false,
+  );
+  String safe(String value, String fallback) {
+    if (value.trim().isEmpty ||
+        value.length > 512 ||
+        unsafe.hasMatch(value) ||
+        (key.isNotEmpty && value.contains(key))) {
+      return fallback;
+    }
+    return value.trim();
+  }
+
+  final host = safe(endpoint.host, '已隐藏');
+  final origin = host == '已隐藏' ? host : endpoint.origin;
+  final name = safe(provider.providerName, host);
+  final model = safe(provider.model, '已隐藏');
+  final retry = headers[HttpHeaders.retryAfterHeader];
+  final raw = retry?.length == 1 ? retry!.single.trim() : '';
+  final seconds = RegExp(r'^[0-9]{1,10}$').hasMatch(raw)
+      ? int.tryParse(raw)
+      : null;
+  return [
+    catalog
+        ? '获取模型列表失败（HTTP 429）。请求过于频繁，请稍后重试。'
+        : '模型接口返回 HTTP 429。模型接口限流，请稍后重试或查看服务额度。',
+    '服务商：$name',
+    '服务地址：$origin',
+    catalog ? '操作：获取模型列表' : '模型：$model',
+    if (seconds != null && raw != key) '建议重试：$seconds 秒后',
+  ].join('\n');
+}
+
 /// Performs a real OpenAI-compatible streaming (`stream: true`) chat request
 /// and collects SSE `delta.content` chunks until `[DONE]`. Never exposes API key.
 Future<Map<String, dynamic>> testOpenAiModelConnection(
-  ModelProviderSettings s,
+  ModelProviderSettings settings,
 ) async {
+  final s = settings.withProviders(const []);
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final req = await client.openUrl('POST', Uri.parse(s.chatUrl));
@@ -209,7 +311,9 @@ Future<Map<String, dynamic>> testOpenAiModelConnection(
       return {
         'ok': false,
         'status': resp.statusCode,
-        'message': 'HTTP ${resp.statusCode}',
+        'message': resp.statusCode == HttpStatus.tooManyRequests
+            ? modelRateLimitMessage(s, req.uri, resp.headers, catalog: false)
+            : 'HTTP ${resp.statusCode}',
       };
     }
     final sb = StringBuffer();

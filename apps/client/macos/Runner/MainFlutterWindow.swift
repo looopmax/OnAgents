@@ -1,4 +1,7 @@
+import AuthenticationServices
 import Cocoa
+import CryptoKit
+import Security
 import Darwin
 import FlutterMacOS
 @preconcurrency import UserNotifications
@@ -8,6 +11,8 @@ class MainFlutterWindow: NSWindow {
   // direct launches of the binary before either app has a Flutter engine.
   private static var instanceLock: FileHandle?
   private var github: FlutterMethodChannel?
+  private var appleController: ASAuthorizationController?
+  private var appleResult: FlutterResult?
   private var notifications: SystemNotificationBridge?
   private var scopedTools: FlutterMethodChannel?
   private var updates: UpdateChannel?
@@ -42,11 +47,27 @@ class MainFlutterWindow: NSWindow {
   }
 
   // The desktop account worker and client still coordinate the session
-  // through the same private, locked file. Only the public URL goes to Cocoa.
+  // through the same private, locked file. Apple returns its token to Dart only.
   private func registerGitHub(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/github.v1", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "signInApple" {
+        guard let self, let nonce = call.arguments as? String,
+          (1...1024).contains(nonce.utf8.count)
+        else { return result(FlutterError(code: "invalid", message: nil, details: nil)) }
+        self.startApple(nonce: nonce, result: result)
+        return
+      }
+      if call.method == "cancelApple" {
+        if let self, let controller = self.appleController {
+          controller.delegate = nil
+          if #available(macOS 13.0, *) { controller.cancel() }
+          self.finishApple(controller, FlutterError(code: "cancelled", message: nil, details: nil))
+        }
+        result(nil)
+        return
+      }
       if call.method == "activate" {
         guard let self, call.arguments == nil else {
           result(FlutterError(code: "invalid", message: nil, details: nil))
@@ -110,7 +131,13 @@ class MainFlutterWindow: NSWindow {
       exit(EXIT_FAILURE)
     }
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
+    var windowFrame = self.frame
+    if let visible = (screen ?? NSScreen.main)?.visibleFrame {
+      let width = min(1280, visible.width)
+      let height = min(820, visible.height)
+      windowFrame = NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2,
+                           width: width, height: height)
+    }
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
@@ -121,6 +148,56 @@ class MainFlutterWindow: NSWindow {
     updates = UpdateChannel(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+}
+
+extension MainFlutterWindow: ASAuthorizationControllerDelegate,
+  ASAuthorizationControllerPresentationContextProviding {
+  private func startApple(nonce: String, result: @escaping FlutterResult) {
+    guard let task = SecTaskCreateFromSelf(nil),
+      let modes = SecTaskCopyValueForEntitlement(
+        task, "com.apple.developer.applesignin" as CFString, nil) as? [String],
+      modes.contains("Default")
+    else { return result(FlutterError(code: "missing_entitlement", message: nil, details: nil)) }
+    guard appleController == nil, isVisible else {
+      return result(FlutterError(code: "inactive", message: nil, details: nil))
+    }
+    let request = ASAuthorizationAppleIDProvider().createRequest()
+    request.requestedScopes = [.email]
+    request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+    let controller = ASAuthorizationController(authorizationRequests: [request])
+    controller.delegate = self
+    controller.presentationContextProvider = self
+    appleController = controller
+    appleResult = result
+    controller.performRequests()
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    self
+  }
+
+  func authorizationController(
+    controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization
+  ) {
+    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+      let data = credential.identityToken, let token = String(data: data, encoding: .utf8),
+      !token.isEmpty
+    else { return finishApple(controller, FlutterError(code: "apple", message: nil, details: nil)) }
+    finishApple(controller, token)
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+    finishApple(controller, FlutterError(code: cancelled ? "cancelled" : "apple", message: nil, details: nil))
+  }
+
+  private func finishApple(_ controller: ASAuthorizationController, _ value: Any) {
+    guard appleController === controller else { return }
+    let complete = appleResult
+    appleResult = nil
+    appleController = nil
+    complete?(value)
   }
 }
 

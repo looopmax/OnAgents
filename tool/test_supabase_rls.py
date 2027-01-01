@@ -46,6 +46,9 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261231001200_remove_account_device.sql"),
     os.path.join(MIGRATION_DIR, "20270101000100_email_sessions.sql"),
     os.path.join(MIGRATION_DIR, "20270101000200_apple_sessions.sql"),
+    os.path.join(MIGRATION_DIR, "20270101000300_private_signal_notifications.sql"),
+    os.path.join(MIGRATION_DIR, "20270101000400_hide_expired_pairing_invites.sql"),
+    os.path.join(MIGRATION_DIR, "20270101000500_iroh_device_keys.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -149,6 +152,26 @@ class Cluster(object):
             "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS "
             "$$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;\n"
         )
+
+        # Simulate only the Realtime extension boundary. PostgreSQL evaluates
+        # actual triggers, role permissions, transaction rollback and RLS.
+        self.psql("""
+            create schema realtime;
+            grant usage on schema realtime to authenticated, anon;
+            create table realtime.messages (
+                topic text not null, extension text not null, event text, payload jsonb, private boolean
+            );
+            alter table realtime.messages enable row level security;
+            grant select, insert on realtime.messages to authenticated, anon;
+            create function realtime.topic() returns text language sql stable as $$
+                select current_setting('realtime.topic', true)
+            $$;
+            create function realtime.send(jsonb, text, text, boolean) returns void
+            language sql as $$
+                insert into realtime.messages (topic, extension, event, payload, private)
+                values ($3, 'broadcast', $2, $1, $4)
+            $$;
+        """)
 
     def as_role(self, role, sub, body, expect_ok=True, claims=None):
         return self.psql(self.role_sql(role, sub, body, claims) + "COMMIT;\n", expect_ok=expect_ok)
@@ -296,13 +319,13 @@ def main():
         ).format(CERT_A1, CERT_A1))
         check(lines(p) == [USER_A], "1a: A inserts device without user_id, default auth.uid() stored")
 
-        # All direct Data API reads and writes require a GitHub OAuth session.
+        # The legacy GitHub policy now covers all supported Supabase sessions.
         guarded = lines(c.psql(
             "SELECT tablename FROM pg_policies WHERE schemaname='public' "
             "AND policyname='onagents_require_github' AND permissive='RESTRICTIVE' "
             "AND cmd='ALL' ORDER BY tablename"
         ))
-        check(guarded == expected_tables, "1b: restrictive GitHub gate covers all fourteen tables")
+        check(guarded == expected_tables, "1b: restrictive session gate covers all fourteen tables")
         for label, claims in [
             ("no authentication method", {"amr": []}),
             ("password on a GitHub-linked account", {"amr": [{"method": "password"}]}),
@@ -337,6 +360,22 @@ def main():
         check(visible(apple) == ["1"], "Apple OAuth sees own devices")
         check(visible(dict(apple, amr=[{"method": "password"}])) == ["0"], "Apple identity alone cannot use password")
         check(visible(dict(apple, is_anonymous=True)) == ["0"], "anonymous Apple rejected")
+
+        # Auth links identities before RLS runs. The first provider and the
+        # method of this session may differ, but the owner must remain sub.
+        directory = "SELECT user_id, cert_sha256 FROM public.devices;"
+        for primary in ("email", "apple", "github"):
+            providers = [primary] + [p for p in ("github", "email", "apple") if p != primary]
+            for method in ("oauth", "password"):
+                claims = {"email": email["email"], "amr": [{"method": method}],
+                          "app_metadata": {"provider": primary, "providers": providers}}
+                rows = lines(c.as_role("authenticated", USER_A, directory, claims=claims))
+                check(rows == [USER_A + "|" + CERT_A1],
+                      "linked {} account retains device via {}".format(primary, method))
+        # Even a token carrying A's email must never grant B access to A's devices.
+        other = dict(apple, email=email["email"])
+        check(not lines(c.as_role("authenticated", USER_B, directory, claims=other)),
+              "email alone cannot cross the device owner's uid boundary")
 
         # 2. explicit other user_id rejected
         p = c.as_role("authenticated", USER_A, (
@@ -383,6 +422,28 @@ def main():
             check(p.returncode != 0 and "check constraint" in p.stderr,
                   "4f: device activity rejects non-enum payloads and invalid timestamps")
 
+        # Public endpoint keys share the devices RLS and must rotate atomically.
+        p = c.as_role("authenticated", USER_A,
+                      "UPDATE public.devices SET iroh_endpoint_id=repeat('1',64), "
+                      "iroh_key_version=1, iroh_binding_sig='YWJj' RETURNING iroh_key_version;")
+        check(lines(p) == ["1"], "iroh: active device accepts a complete public binding")
+        p = c.as_role("authenticated", USER_B,
+                      "SELECT count(iroh_endpoint_id) FROM public.devices;")
+        check(lines(p) == ["0"], "iroh: cross-account binding is invisible")
+        for assignment in ("iroh_binding_sig=null", "iroh_binding_sig='!!?!'",
+                           "iroh_endpoint_id=repeat('2',64)", "iroh_key_version=0",
+                           "iroh_binding_sig=null,iroh_endpoint_id=null,iroh_key_version=null"):
+            p = c.as_role("authenticated", USER_A,
+                          "UPDATE public.devices SET " + assignment + ";", expect_ok=False)
+            check(p.returncode != 0, "iroh: reject invalid binding " + assignment)
+        p = c.as_role("authenticated", USER_A,
+                      "UPDATE public.devices SET iroh_endpoint_id=repeat('2',64), "
+                      "iroh_key_version=2, iroh_binding_sig='YWJk' RETURNING iroh_key_version;")
+        check(lines(p) == ["2"], "iroh: active device rotates its key")
+        p = c.as_role("authenticated", USER_A,
+                      "UPDATE public.devices SET iroh_key_version=1;", expect_ok=False)
+        check("iroh key version conflict" in p.stderr, "iroh: rollback rejected")
+
         # 5. pairing_invites
         exp = 2000000000
         p = c.as_role("authenticated", USER_A, (
@@ -419,6 +480,73 @@ def main():
             "SELECT count(*) FROM public.punch_signals;"
         ).format(CERT_A2, CERT_A1, CERT_A2, '{"sdp":"x"}', exp))
         check(lines(p)[-1] == "1", "7a: A inserts signal between own devices")
+
+        # The broadcast contains only the receiving certificate. RLS checks
+        # the requested channel and row, including Realtime's empty probe.
+        signal_a = "oa-signal:" + USER_A
+        signal_b = "oa-signal:" + USER_B
+        def read_notifications(owner, topic, claims=None):
+            return lines(c.as_role("authenticated" if owner else "anon", owner,
+                f"set local realtime.topic = '{topic}'; select count(*) from realtime.messages;",
+                claims=claims))
+
+        messages = lines(c.psql("select topic, event, private, payload from realtime.messages"))
+        check(messages == [f"{signal_a}|signal|t|" + json.dumps({"to_cert": CERT_A2})],
+              "7a: exactly one private notification exposes only to_cert")
+        check(read_notifications(USER_A, signal_a) == ["1"],
+              "7a: owner can listen on its own topic")
+        c.psql(f"""
+            insert into realtime.messages(topic,extension)
+                values ('{signal_a}','broadcast'), ('{signal_a}','presence'), ('{signal_b}','broadcast');
+            create policy test_unrelated_read on realtime.messages for select using (true);
+            create policy test_unrelated_write on realtime.messages for insert with check (true);
+        """)
+        check(read_notifications(USER_A, signal_a) == ["3"],
+              "7a: owner sees both broadcast and presence probes")
+        check(read_notifications(USER_A, signal_b) == ["0"]
+              and read_notifications(USER_B, signal_a) == ["0"]
+              and read_notifications(USER_A, 'other') == ["0"],
+              "7a: requested topic and row must both match the owner")
+        check(read_notifications(None, signal_a) == ["0"],
+              "7a: anonymous user cannot join a signal topic")
+        check(read_notifications(USER_A, signal_a, {"amr": []}) == ["0"],
+              "7a: unapproved session cannot listen")
+        for role, owner in (("anon", None), ("authenticated", USER_A)):
+            forged = c.as_role(role, owner,
+                f"insert into realtime.messages(topic,extension) values ('{signal_a}','broadcast');",
+                expect_ok=False)
+            expect_rls_fail(forged, "7a: clients cannot forge private notifications as " + role)
+        c.psql("drop policy test_unrelated_read on realtime.messages; "
+               "drop policy test_unrelated_write on realtime.messages;")
+        def presence(owner, channel, claims=None, ok=False):
+            return c.as_role("authenticated", owner, f"""
+                set local realtime.topic = '{channel}';
+                insert into realtime.messages(topic, extension) values ('{signal_a}','presence');
+            """, claims=claims, expect_ok=ok)
+        presence(USER_A, signal_a, ok=True)
+        check(read_notifications(USER_A, signal_a) == ["4"],
+              "7a: owner can publish presence without unrelated policies")
+        expect_rls_fail(presence(USER_B, signal_a), "7a: cross-account presence denied")
+        expect_rls_fail(presence(USER_A, signal_b), "7a: wrong presence topic denied")
+        expect_rls_fail(presence(USER_A, signal_a, {"amr": []}), "7a: unauthorized presence denied")
+        ready = "select public.onagents_signal_ready();"
+        check(lines(c.as_role("authenticated", USER_A, ready)) == ["t"]
+              and lines(c.as_role("authenticated", USER_A, ready, claims={"amr": []})) == ["f"]
+              and c.as_role("anon", None, ready, expect_ok=False).returncode != 0,
+              "7a: readiness requires a valid account session")
+        c.psql("alter table public.punch_signals disable trigger onagents_notify_signal;")
+        check(lines(c.as_role("authenticated", USER_A, ready)) == ["f"],
+              "7a: disabled trigger signals fallback")
+        c.psql("alter table public.punch_signals enable trigger onagents_notify_signal;")
+        # Realtime maintenance cannot break polling fallback.
+        c.psql("alter table realtime.messages add constraint test_unavailable check (false) not valid;")
+        result = c.as_role("authenticated", USER_A, f"""
+            insert into public.punch_signals (from_cert,to_cert,kind,body,expires_at)
+            values ('{CERT_A1}','{CERT_A2}','retry','{{}}',{exp});
+            delete from public.punch_signals where kind='retry' returning kind;
+        """)
+        check(lines(result) == ["retry"], "7a: notification failure preserves the signal row")
+        c.psql("alter table realtime.messages drop constraint test_unavailable;")
 
         # Register B's device as superuser for setup, then test spoofing
         c.psql(

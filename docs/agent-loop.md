@@ -41,7 +41,7 @@ flowchart TD
   L -->|手动重试| B
 ```
 
-[调度器](../crates/scheduler/src/agent_loop.rs)先决定要生成提问、等待用户、申请权限还是执行。[运行时](../crates/runtime/src/lib.rs)回收推理结果，交给[协作流程](../crates/scheduler/src/collaboration.rs)决定交付或继续。普通个人任务一次成稿，开启本机工具后可根据返回结果继续，小组沿用四步协作。可选提问为每个任务多用一次调用，修改和恢复已有回答时不重复提问。单任务累计最多 12 次调用和 15 分钟执行时间。进入运行前也要确认剩余额度足够完成本轮。
+[调度器](../crates/scheduler/src/agent_loop.rs)先决定要生成提问、等待用户、申请权限还是执行。[运行时](../crates/runtime/src/lib.rs)回收推理结果，交给[协作流程](../crates/scheduler/src/collaboration.rs)决定交付或继续。普通个人任务一次成稿，开启本机工具后可根据返回结果继续，旧版已有的本机小组沿用四步协作。可选提问为每个任务多用一次调用，修改和恢复已有回答时不重复提问。单任务累计最多 12 次调用和 15 分钟执行时间。进入运行前也要确认剩余额度足够完成本轮。
 
 等待批准时拒绝即停止本次申请。重新申请、重试与修改都需要重新核对文件。取消后迟到的结果不会写成新草稿。模型只能请求本轮开放的自研工具。工具不支持运行脚本、访问网络、写文件或加载第三方智能体。
 
@@ -80,9 +80,9 @@ python3 tests/integration/check_task_tools.py target/debug/onagents-host
 
 ## 会话智能体的基础工具
 
-私聊或群聊中的**原生智能体**（`ChatAgent.harness_id` 为空；外部 ACP Harness 自带工具链，不进入本循环）可以由用户在「智能体设置 → 基础工具」中单独开启基础工具。它与上一节「个人任务」的 `ToolLoop` 是两套独立机制：个人任务仍然只允许整数计算和只读片段且规则不变；会话基础工具允许在授权根目录内读写文件，并按平台运行 Shell。默认全部关闭。实现位于 [basic.rs](../crates/tools/src/basic.rs)（纯协议与格式化）、桌面 [basic_tools.rs](../apps/host/src/desktop/basic_tools.rs)、移动端同步执行器 [basic_tools.rs](../crates/mobile/src/basic_tools.rs) 与桌面循环 [chat_tools.rs](../apps/host/src/desktop/service/chat_tools.rs)。
+私聊或群聊中的**原生智能体**（`ChatAgent.harness_id` 为空；外部 ACP Harness 自带工具链，不进入本循环）可以由用户在「智能体设置 → 基础工具」中单独开启基础工具。它与上一节「个人任务」的 `ToolLoop` 是两套独立机制：个人任务仍然只允许整数计算和只读片段且规则不变；会话基础工具允许在授权根目录内读写文件，并按平台运行 Shell。默认自主授权，自动读取工作目录，其余操作未获预先许可时等待审批。询问模式逐次审批，完全授权直接执行。实现位于 [basic.rs](../crates/tools/src/basic.rs)（纯协议与格式化）、桌面 [basic_tools.rs](../apps/host/src/desktop/basic_tools.rs)、移动端同步执行器 [basic_tools.rs](../crates/mobile/src/basic_tools.rs) 与桌面循环 [chat_tools.rs](../apps/host/src/desktop/service/chat_tools.rs)。
 
-- **提示词与模型输出**：策略 `enabled=true` 时，系统提示不再包含「你无法读取设备文件或调用工具」，改为注入工具使用说明（含允许的平台 Shell 和 `File:Write` 开关状态）。模型需要调用时输出一行 `OA_TOOL ` 加单行 JSON（`tool` 字段区分工具，大小写不敏感并归一化；解析器跳过代码块、支持同一行多个指令、容错忽略模型多输出的无关字段），每轮最多 4 条，最多执行 6 个工具批次（`MAX_TOOL_BATCHES`），整个工具循环总时限 15 分钟。
+- **提示词与模型输出**：策略 `enabled=true` 时，系统提示不再包含「你无法读取设备文件或调用工具」，改为注入工具使用说明（含允许的平台 Shell 和 `File:Write` 开关状态）。模型需要调用时输出一行 `OA_TOOL ` 加单行 JSON（`tool` 字段区分工具，大小写不敏感并归一化；解析器跳过代码块、支持同一行多个指令、容错忽略模型多输出的无关字段），每轮最多 4 条，最多执行 6 个工具批次（`MAX_TOOL_BATCHES`），工具循环执行时限 15 分钟，等待审批时间不计入。
 - **只发布最终答复与多轮轨迹**：工具轮次的模型文本不会写入聊天消息正文，也不会触发备忘录写入。循环复用同一条 `state=1` 挂起回复，只有最终答复才调用 `store.finish` / `finish_incoming`，因此最终答复中的 `OA_MEMO` 指令仍照常生效。从第 1 个工具批次起，提示按原生 ChatML 多轮对话渲染（`user` 原始问题 → `assistant` 历史 `OA_TOOL` 行 → `user` `<tool_result>` 工具返回，模型可看到自身已做过的调用，避免反复重读同一文件；`<|im_start|>` 等特殊 token 一律转义防止工具文本伪造角色）。单条工具结果上限 2,400 字符，群备忘录限 900 字符、历史共享有界预算。达到 6 批工具上限时额外做一次「禁止再输出 OA_TOOL、仅根据已收集 `<tool_result>` 结果直接作答」的最终总结；若模型仍只输出指令导致正文为空，则回退展示最后一次真实工具结果摘要。工具结果从不拼入原始 `text`（避开 1,500 字符原文限制）。
 
 | 工具 | 参数（`deny_unknown_fields`） | 平台与限制 |

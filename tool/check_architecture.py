@@ -24,7 +24,7 @@ RUST = {
     "cluster": {"core"},
     "mail": {"credentials", "core", "cluster"},
     "network": {"credentials", "core", "cluster", "mail"},
-    "mobile": {"bridge", "core", "mail", "runtime", "storage", "tools"},
+    "mobile": {"bridge", "core", "mail", "network", "runtime", "storage", "tools"},
     "storage": {"credentials", "core", "cluster", "memory", "scheduler"},
     "host": {"credentials", "bridge", "core", "mobile", "models", "network", "runtime", "storage", "tools"},
     "updater": set(),
@@ -85,6 +85,9 @@ def rust(target: str | None) -> None:
         for dep in pkg["dependencies"]:
             if dep["kind"] == "dev":
                 continue
+            if name == "mobile" and dep["name"] == "onagents-network":
+                check(dep.get("target") == 'cfg(any(target_os = "ios", target_os = "android"))',
+                      "Only Android and iOS embed the mobile iroh adapter")
             if name == "host" and dep["name"] == "onagents-mobile":
                 check(dep.get("target") == "cfg(windows)", "Only Windows uses the foreground process adapter")
             if dep.get("path") or dep["name"].startswith("onagents-"):
@@ -118,13 +121,18 @@ def rust(target: str | None) -> None:
     denied = imported & (forbidden | {"onagents-host", "onagents-network", "onagents-storage",
                                       "onagents-runtime", "onagents-bridge", "onagents-mobile"})
     check(not denied, f"Account mail links {sorted(denied)}")
-    # The mobile adapter may own SQLite, never the desktop executor, LAN
-    # stack, or the desktop-only file capability.
+    # SQLite is shared. Android and iOS share the account network stack. No mobile
+    # target may pull in the desktop executor or inference backend.
     mobile = cargo("tree", "--edges", "normal", "--prefix", "none", "-p", "onagents-mobile", *args)
     linked = {line.split()[0] for line in mobile.splitlines() if line.strip()}
     forbidden_mobile = (forbidden - {"rusqlite", "libsqlite3-sys", "fs2"}) | {
         "onagents-host", "onagents-network"
     }
+    if target and ("-apple-ios" in target or "-linux-android" in target):
+        # The foreground adapter uses the shared QUIC implementation. Core
+        # and mail remain portable, and the desktop executor stays excluded.
+        forbidden_mobile -= {"onagents-network","tokio","reqwest","socket2","quinn","rustls","rcgen","rustix"}
+        check({"onagents-network", "iroh"} <= linked, "Missing mobile iroh account transport")
     check(not linked & forbidden_mobile, f"Mobile adapter links {sorted(linked & forbidden_mobile)}")
     print("PASS  Rust dependency boundaries", target or "(native)")
 

@@ -22,6 +22,11 @@ class NativeTransport extends BinaryTransport {
   NativeTransport(this.host, this.socketPath);
   final String host, socketPath;
 
+  // A custom Host socket (including an integration fixture) must never
+  // query another workspace via the system default sync endpoint.
+  bool get usesLocalSocket =>
+      socketPath.isNotEmpty && socketPath == DesktopSocket.host.path;
+
   @override
   Future<void> start() async {
     // Only the package-adjacent Host is eligible, never PATH.

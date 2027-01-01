@@ -1,5 +1,6 @@
 //! Supabase account session persistence, REST helpers, and auto-pair planning.
 
+pub mod iroh_directory;
 use onagents_core::wire::HostRole;
 pub use onagents_mail::{AgentRow, DeviceRow};
 use serde::{Deserialize, Serialize};
@@ -363,6 +364,11 @@ impl SupabaseClient {
         session: &mut SessionFile,
         path: &Path,
     ) -> Result<(), String> {
+        // Foreground adapters own token refresh. An access-only lease may
+        // never read a desktop session or persist credentials on a 401.
+        if path.as_os_str().is_empty() {
+            return Err("前台会话需要更新。".into());
+        }
         match self.refresh(session, path).await {
             Ok(()) => Ok(()),
             Err(err) => {
@@ -606,8 +612,9 @@ impl SupabaseClient {
             .rest(
                 reqwest::Method::GET,
                 &format!(
-                    "{}/rest/v1/pairing_invites?consumed_at=is.null&select=*",
-                    self.base_url
+                    "{}/rest/v1/pairing_invites?consumed_at=is.null&expires_at=gt.{}&select=*",
+                    self.base_url,
+                    now_unix()
                 ),
                 None,
                 None,
@@ -615,9 +622,13 @@ impl SupabaseClient {
                 path,
             )
             .await?;
-        resp.json()
+        let mut invites: Vec<InviteRow> = resp
+            .json()
             .await
-            .map_err(|_| "解析邀请列表失败。".to_string())
+            .map_err(|_| "解析邀请列表失败。".to_string())?;
+        let now = now_unix();
+        invites.retain(|invite| invite.expires_at > now && invite.consumed_at.is_none());
+        Ok(invites)
     }
 
     pub async fn consume_invite(
@@ -1387,6 +1398,9 @@ mod tests {
             user_id: String::new(),
             cert_sha256: "ab".repeat(32),
             relay_pubkey: None,
+            iroh_endpoint_id: None,
+            iroh_binding_sig: None,
+            iroh_key_version: None,
             name: "Desk".into(),
             platform: "macos".into(),
             endpoints: vec!["192.168.1.2:1".into()],
@@ -1416,9 +1430,52 @@ mod tests {
             assert_eq!(body["last_seen_at"], 12345);
             assert!(body.get("id").is_none());
             assert!(body.get("created_at").is_none());
+            assert!(body.get("iroh_endpoint_id").is_none());
+            assert!(body.get("iroh_key_version").is_none());
+            assert!(body.get("iroh_binding_sig").is_none());
         }
         let listed = client.list_devices(&mut s, &path).await.unwrap();
         assert!(listed.is_empty() || listed[0].cert_sha256 == dev.cert_sha256);
+    }
+
+    #[tokio::test]
+    async fn publishes_only_iroh_binding_to_active_row() {
+        let server = start_mock(|req| {
+            if req.path.contains("id=eq.device-a&") {
+                (200, r#"[{"id":"device-a"}]"#.into())
+            } else {
+                (200, "[]".into())
+            }
+        });
+        let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+        let mut session = sample_session(&server.url);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.json");
+        let key = onagents_mail::Identity::load_or_create(&dir.path().join("key")).unwrap();
+        let endpoint = iroh::SecretKey::from_bytes(&[1; 32]).public().to_string();
+        for name in ["device-a", "removed"] {
+            let mut row = DeviceRow {
+                id: name.into(),
+                user_id: session.user_id.clone(),
+                cert_sha256: key.fingerprint(),
+                ..Default::default()
+            };
+            iroh_directory::bind(&mut row, &endpoint, 1, |route, data, exp| {
+                key.sign(route, data, exp)
+            })
+            .unwrap();
+            let result = client.publish_iroh(&mut session, &path, &row).await;
+            assert_eq!(result.is_ok(), name == "device-a");
+        }
+        let requests = server.requests.lock().unwrap();
+        let req = &requests[0];
+        assert_eq!(req.method, "PATCH");
+        assert!(req
+            .path
+            .contains(&format!("cert_sha256=eq.{}", key.fingerprint())));
+        assert!(req.path.contains("revoked_at=is.null"));
+        assert_eq!(req.json().as_object().unwrap().len(), 3);
+        assert_eq!(req.json()["iroh_endpoint_id"], endpoint);
     }
 
     #[tokio::test]
@@ -1426,7 +1483,13 @@ mod tests {
         let server = start_mock(|rec| match (rec.method.as_str(), rec.path.as_str()) {
             ("POST", p) if p.starts_with("/rest/v1/pairing_invites") => (201, String::new()),
             ("GET", p) if p.starts_with("/rest/v1/pairing_invites") => {
-                (200, "[{\"id\":\"inv-1\",\"code\":\"c1\"}]".into())
+                let now = now_unix();
+                let rows = serde_json::json!([
+                    {"id":"inv-1","code":"c1","expires_at":now + 600},
+                    {"id":"expired","expires_at":now},
+                    {"id":"used","expires_at":now + 600,"consumed_at":now}
+                ]);
+                (200, rows.to_string())
             }
             ("PATCH", p) if p.starts_with("/rest/v1/pairing_invites") => (200, String::new()),
             ("POST", p) if p.starts_with("/rest/v1/punch_signals") => (201, String::new()),
@@ -1456,8 +1519,11 @@ mod tests {
             created_at: 0,
         };
         client.publish_invite(&mut s, &path, &inv).await.unwrap();
+        let before_list = now_unix();
         let invites = client.list_invites(&mut s, &path).await.unwrap();
+        let after_list = now_unix();
         assert_eq!(invites.len(), 1);
+        assert_eq!(invites[0].id, "inv-1");
         client.consume_invite(&mut s, &path, "inv-1").await.unwrap();
 
         assert!(client
@@ -1518,6 +1584,19 @@ mod tests {
         assert_eq!(pub_inv.header("Prefer"), Some("return=minimal"));
         assert_eq!(pub_inv.json()["user_id"], "user-1");
         assert!(pub_inv.json().get("consumed_at").is_none());
+        let get_inv = reqs
+            .iter()
+            .find(|r| r.method == "GET" && r.path.starts_with("/rest/v1/pairing_invites"))
+            .unwrap();
+        assert!(get_inv.path.contains("consumed_at=is.null"));
+        let cutoff = get_inv
+            .path
+            .split('&')
+            .find_map(|param| param.strip_prefix("expires_at=gt."))
+            .unwrap()
+            .parse::<i64>()
+            .unwrap();
+        assert!((before_list..=after_list).contains(&cutoff));
 
         let patch = reqs.iter().find(|r| r.method == "PATCH").unwrap();
         assert!(patch.path.contains("id=eq.inv-1"));

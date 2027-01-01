@@ -4,23 +4,28 @@ import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'rows.dart';
+import 'model_picker.dart';
 
 class _ProviderPreset {
-  const _ProviderPreset(this.name, this.baseUrl, this.model);
-  final String name, baseUrl, model;
+  const _ProviderPreset(this.name, this.baseUrl);
+  final String name, baseUrl;
 }
 
 const _presets = [
-  _ProviderPreset('OpenAI', 'https://api.openai.com/v1', 'gpt-4o-mini'),
-  _ProviderPreset('DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat'),
-  _ProviderPreset('Moonshot', 'https://api.moonshot.cn/v1', 'moonshot-v1-8k'),
-  _ProviderPreset('Ollama 本机', 'http://127.0.0.1:11434/v1', 'qwen2.5:7b'),
+  _ProviderPreset('OpenAI', 'https://api.openai.com/v1'),
+  _ProviderPreset('DeepSeek', 'https://api.deepseek.com/v1'),
+  _ProviderPreset('Moonshot', 'https://api.moonshot.cn/v1'),
+  _ProviderPreset('Ollama 本机', 'http://127.0.0.1:11434/v1'),
 ];
 
 /// Owned by one settings window. Never retain the key or unvalidated URLs.
 class ModelEditorDraft {
   ({
     String url,
+    String name,
+    int position,
+    String source,
+    bool makeCurrent,
     String model,
     String tokens,
     String timeout,
@@ -34,7 +39,15 @@ class ModelEditorDraft {
 
 /// The API can be configured without making it the default for other agents.
 class ModelSettingsPage extends StatefulWidget {
-  const ModelSettingsPage({super.key, this.makeDefault = false, this.draft});
+  const ModelSettingsPage({
+    super.key,
+    this.makeDefault = false,
+    this.draft,
+    this.load = loadModelProviderSettings,
+    this.fetch = fetchProviderModels,
+  });
+  final Future<ModelProviderSettings> Function() load;
+  final Future<List<String>> Function(ModelProviderSettings) fetch;
 
   final bool makeDefault;
   final ModelEditorDraft? draft;
@@ -45,6 +58,16 @@ class ModelSettingsPage extends StatefulWidget {
 
 class _ModelSettingsPageState extends State<ModelSettingsPage> {
   final form = GlobalKey<FormState>();
+  final name = TextEditingController();
+  int position = 0;
+  bool makeCurrent = true;
+  bool fetching = false;
+  String catalogError = '';
+  List<ModelProviderSettings> get entries => [
+    original!,
+    ...original!.providers,
+  ];
+  bool get configured => original!.apiKey.isNotEmpty;
   final url = TextEditingController();
   final key = TextEditingController();
   final model = TextEditingController();
@@ -59,7 +82,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   bool checking = false;
   bool success = false;
   String status = '';
-  bool get busy => saving || checking;
+  bool get busy => saving || checking || fetching;
 
   @override
   void initState() {
@@ -67,10 +90,27 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     _load();
   }
 
+  Future<void> _requestAccess() async {
+    if (!await confirm(
+          context,
+          '请求访问模型密钥？',
+          'macOS 将核对本机服务对已保存的模型接口和密钥的访问权限。取消会保留原配置。',
+          '请求系统授权',
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => checking = true);
+    final ok = await requestProviderAccess();
+    if (!mounted) return;
+    setState(() => checking = false);
+    if (ok) await _load();
+  }
+
   Future<void> _load() async {
     late final ModelProviderSettings s;
     try {
-      s = await loadModelProviderSettings();
+      s = await widget.load();
     } catch (_) {
       if (mounted) setState(() => status = '无法读取系统钥匙串，请解锁设备后重试。');
       return;
@@ -79,20 +119,101 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     setState(() {
       original = s;
       final draft = widget.draft?._values;
-      useApi = widget.makeDefault || (draft?.useApi ?? s.mode == 'openai');
-      url.text = draft?.url ?? s.baseUrl;
-      key.text = draft == null ? s.apiKey : '';
-      model.text = draft?.model ?? s.model;
-      tokens.text = draft?.tokens ?? '${s.maxTokens}';
-      timeout.text = draft?.timeout ?? '${s.timeoutSecs}';
-      temperature = draft?.temperature ?? s.temperature.clamp(0, 2).toDouble();
+      if (draft != null &&
+          draft.position < entries.length &&
+          (draft.position < 0 ||
+              entries[draft.position].baseUrl == draft.source)) {
+        _fill(draft.position);
+        name.text = draft.name;
+        url.text = draft.url;
+        key.clear();
+        model.text = draft.model;
+        tokens.text = draft.tokens;
+        timeout.text = draft.timeout;
+        temperature = draft.temperature;
+        makeCurrent = widget.makeDefault || draft.makeCurrent;
+        useApi = widget.makeDefault || draft.useApi;
+        edited = true;
+      } else {
+        _fill(0);
+      }
     });
+  }
+
+  void _fill(int index) {
+    position = index;
+    final s = index < 0 ? ModelProviderSettings() : entries[index];
+    name.text = s.providerName;
+    url.text = s.baseUrl;
+    key.text = s.apiKey;
+    model.text = index < 0 || !configured ? '' : s.model;
+    tokens.text = '${s.maxTokens}';
+    timeout.text = '${s.timeoutSecs}';
+    temperature = s.temperature.clamp(0, 2).toDouble();
+    useApi = widget.makeDefault || original!.mode == 'openai';
+    makeCurrent = index == 0 || widget.makeDefault;
+    status = catalogError = '';
+    hidden = true;
+    edited = false;
+  }
+
+  Future<void> _select(int? index) async {
+    if (index == null || busy || index == position) return;
+    if (edited &&
+        !await confirm(context, '放弃未保存的修改？', '切换服务商会清除当前表单中未保存的修改。', '继续切换')) {
+      return;
+    }
+    if (!mounted || busy) return;
+    widget.draft?.clear();
+    form.currentState?.reset();
+    setState(() => _fill(index));
+  }
+
+  Future<void> _fetch() async {
+    final error =
+        _urlProblem(url.text) ??
+        (key.text.trim().isEmpty ? null : _secretProblem(key.text));
+    if (error != null) {
+      setState(() => catalogError = error);
+      return;
+    }
+    setState(() {
+      fetching = true;
+      status = catalogError = '';
+    });
+    try {
+      final ids = await widget.fetch(
+        ModelProviderSettings(
+          providerName: name.text.trim(),
+          baseUrl: url.text.trim(),
+          apiKey: key.text.trim(),
+          timeoutSecs: int.tryParse(timeout.text) ?? 30,
+        ),
+      );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (_) => ModelPicker(models: ids, selected: model.text.trim()),
+      );
+      if (choice != null && mounted) {
+        model.text = choice;
+        edited = true;
+      }
+    } on ModelCatalogException catch (e) {
+      if (mounted) setState(() => catalogError = e.message);
+    } finally {
+      if (mounted) setState(() => fetching = false);
+    }
   }
 
   @override
   void dispose() {
     if (edited && widget.draft != null) {
       widget.draft!._values = (
+        name: name.text,
+        position: position,
+        makeCurrent: makeCurrent,
+        source: position < 0 ? '' : entries[position].baseUrl,
         url: _urlProblem(url.text) == null ? url.text : '',
         model: model.text,
         tokens: tokens.text,
@@ -101,7 +222,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         useApi: useApi,
       );
     }
-    for (final field in [url, key, model, tokens, timeout]) {
+    for (final field in [name, url, key, model, tokens, timeout]) {
       field.dispose();
     }
     super.dispose();
@@ -130,13 +251,14 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         value.contains(RegExp(r'[\r\n]'))) {
       return '请填写接口密钥。本地免密服务可填写本机服务名。';
     }
-    if (value.trim() == original?.apiKey &&
-        url.text.trim() != original?.baseUrl &&
-        _urlProblem(url.text) == null) {
-      final old = Uri.tryParse(original!.baseUrl);
+    if (_urlProblem(url.text) == null) {
       final next = Uri.parse(url.text.trim());
-      if (old?.scheme != next.scheme || old?.authority != next.authority) {
-        return '服务地址已更换。请使用新服务的密钥。';
+      for (final entry in entries) {
+        if (value.trim() != entry.apiKey) continue;
+        final old = Uri.tryParse(entry.baseUrl);
+        if (old?.scheme != next.scheme || old?.authority != next.authority) {
+          return '服务地址已更换。请使用新服务的密钥。';
+        }
       }
     }
     return null;
@@ -154,6 +276,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
       return null;
     }
     return ModelProviderSettings(
+      providerName: name.text.trim(),
       mode: useApi ? 'openai' : 'local_gguf',
       baseUrl: url.text.trim(),
       apiKey: key.text.trim(),
@@ -167,28 +290,35 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
   Future<void> _save() async {
     final s = _collect();
     if (s == null) return;
-    if (useApi &&
-        (original!.mode != 'openai' ||
+    if (makeCurrent &&
+        (useApi || configured) &&
+        ((useApi && original!.mode != 'openai') ||
             original!.baseUrl != s.baseUrl ||
             original!.apiKey.isEmpty)) {
       final proceed = await confirm(
         context,
-        '将接口设为默认模型？',
-        '跟随设备默认模型的智能体会把之后的消息和近期对话交给 ${Uri.parse(s.baseUrl).host}。本机任务也将使用此接口。',
+        useApi ? '将接口设为默认模型？' : '切换当前接口？',
+        !useApi
+            ? '使用接口的智能体会把之后的消息和近期对话交给 ${Uri.parse(s.baseUrl).host}。设备默认模型将使用本地模型。'
+            : '跟随设备默认模型的智能体会把之后的消息和近期对话交给 ${Uri.parse(s.baseUrl).host}。本机任务也将使用此接口。',
         '确认保存',
       );
       if (!mounted || !proceed) return;
     }
     setState(() => saving = true);
-    final error = await saveModelProviderSettings(s);
+    final error = await saveModelProviderSettings(
+      original!.editProvider(position, s, activate: makeCurrent),
+    );
     if (!mounted) return;
     if (error == null) {
       edited = false;
       widget.draft?.clear();
       Navigator.pop(context);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('模型设置已保存，将用于后续请求。')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(makeCurrent ? '模型设置已保存，将用于后续请求。' : '服务商已保存，当前接口保持不变。'),
+        ),
+      );
       return;
     }
     setState(() {
@@ -202,14 +332,20 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     if (!await confirm(
           context,
           '移除模型接口？',
-          '将删除这台设备保存的接口配置和密钥。之后使用接口的智能体需要重新配置。',
+          '将删除「${entries[position].displayName}」的配置和密钥。',
           '移除接口',
         ) ||
         !mounted) {
       return;
     }
     setState(() => saving = true);
-    final error = await removeModelProviderSettings();
+    final error = position == 0
+        ? await removeModelProviderSettings()
+        : await saveModelProviderSettings(
+            original!.withProviders(
+              [...original!.providers]..removeAt(position - 1),
+            ),
+          );
     if (!mounted) return;
     if (error == null) {
       edited = false;
@@ -229,7 +365,7 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     if (s == null) return;
     setState(() {
       checking = true;
-      status = '';
+      status = catalogError = '';
     });
     final response = await testOpenAiModelConnection(s);
     if (!mounted) return;
@@ -239,6 +375,8 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
       final code = response['status'];
       status = success
           ? '连接成功，已收到模型的流式回复。'
+          : code == 429
+          ? response['message'] as String
           : code == 401 || code == 403
           ? '接口未授权，请检查密钥和模型权限。'
           : '没有收到有效回复，请检查服务地址、模型名称和网络。';
@@ -262,6 +400,62 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
           '连接支持 OpenAI 对话协议的服务。密钥只保存在这台设备上。',
           style: type(14, color: subtle, height: 1.6),
         ),
+        SettingsBlock('服务商', [
+          if (configured) ...[
+            if (position >= 0)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: busy ? null : () => _select(-1),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('添加服务商'),
+                ),
+              ),
+            DropdownButton<int>(
+              isExpanded: true,
+              value: position,
+              items: [
+                for (final (i, p) in entries.indexed)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      '${i == 0 ? "当前 · " : ""}${p.displayName} · ${p.model}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                if (position < 0)
+                  const DropdownMenuItem(value: -1, child: Text('＋ 添加服务商')),
+              ],
+              onChanged: busy ? null : _select,
+            ),
+            if (position != 0)
+              SettingsRow(
+                '切换到此服务商',
+                makeCurrent ? '保存后，使用接口的智能体将切换到此服务。' : '只保存配置，保留当前接口。',
+                control: Switch(
+                  value: makeCurrent,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          edited = true;
+                          makeCurrent = v;
+                        }),
+                ),
+              ),
+          ],
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: name,
+            enabled: !busy,
+            onChanged: _markEdited,
+            maxLength: 64,
+            decoration: const InputDecoration(
+              labelText: '服务商名称（选填）',
+              hintText: '默认使用服务地址的主机名',
+              counterText: '',
+            ),
+          ),
+        ]),
         SettingsBlock('连接信息', [
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -270,16 +464,14 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([url, model]),
+                    listenable: url,
                     builder: (context, _) => Wrap(
                       runSpacing: 4,
                       spacing: 8,
                       children: [
                         for (final preset in _presets)
                           ChoiceChip(
-                            selected:
-                                url.text.trim() == preset.baseUrl &&
-                                model.text.trim() == preset.model,
+                            selected: url.text.trim() == preset.baseUrl,
                             showCheckmark: false,
                             label: Text(preset.name),
                             onSelected: busy
@@ -287,9 +479,15 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                                 : (_) {
                                     if (url.text.trim() != preset.baseUrl) {
                                       key.clear();
+                                      model.clear();
                                     }
                                     url.text = preset.baseUrl;
-                                    model.text = preset.model;
+                                    if (preset.name == 'Ollama 本机' &&
+                                        key.text.isEmpty) {
+                                      key.text = 'ollama';
+                                    }
+                                    catalogError = '';
+
                                     setState(() {
                                       hidden = true;
                                       status = '';
@@ -307,7 +505,11 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                   onChanged: (_) {
                     edited = true;
                     key.clear();
-                    if (!hidden) setState(() => hidden = true);
+                    model.clear();
+                    setState(() {
+                      hidden = true;
+                      catalogError = '';
+                    });
                   },
                   validator: _urlProblem,
                   enabled: !busy,
@@ -322,6 +524,12 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: key,
+                  onChanged: (v) {
+                    _markEdited(v);
+                    if (catalogError.isNotEmpty) {
+                      setState(() => catalogError = '');
+                    }
+                  },
                   enabled: !busy,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -342,6 +550,19 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.refresh, size: 17),
+                    label: Text(fetching ? '正在获取…' : '获取模型列表'),
+                    onPressed: busy ? null : _fetch,
+                  ),
+                ),
+                if (catalogError.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(catalogError, style: type(13, color: danger)),
+                  ),
                 TextFormField(
                   controller: model,
                   onChanged: _markEdited,
@@ -358,19 +579,20 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
               ],
             ),
           ),
-          SettingsRow(
-            '设为设备默认模型',
-            '关闭后，跟随设备默认的智能体使用本地模型。',
-            control: Switch(
-              value: useApi,
-              onChanged: busy
-                  ? null
-                  : (v) => setState(() {
-                      edited = true;
-                      useApi = v;
-                    }),
+          if (makeCurrent)
+            SettingsRow(
+              '设为设备默认模型',
+              '关闭后，跟随设备默认的智能体使用本地模型。',
+              control: Switch(
+                value: useApi,
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() {
+                        edited = true;
+                        useApi = v;
+                      }),
+              ),
             ),
-          ),
         ]),
         SettingsBlock('', [
           ExpansionTile(
@@ -470,7 +692,11 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
             ],
           ),
         ),
-        if (original?.apiKey.isNotEmpty == true) ...[
+        if (configured && position == 0 && entries.length > 1)
+          const Text('如需移除当前服务商，请先切换到其他服务商。'),
+        if (configured &&
+            position >= 0 &&
+            (position != 0 || entries.length == 1)) ...[
           const SizedBox(height: 24),
           const Divider(),
           TextButton.icon(
@@ -496,7 +722,21 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     body: SafeArea(
       child: original == null && status.isNotEmpty
           ? Center(
-              child: TextButton(onPressed: _load, child: Text('$status  重试')),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: busy ? null : _load,
+                      child: Text('$status  重试'),
+                    ),
+                    FilledButton(
+                      onPressed: busy ? null : _requestAccess,
+                      child: Text(checking ? '正在请求…' : '检查模型密钥访问权限'),
+                    ),
+                  ],
+                ),
+              ),
             )
           : original == null
           ? const Center(child: CircularProgressIndicator())

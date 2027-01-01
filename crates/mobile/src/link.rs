@@ -1,5 +1,6 @@
-//! Foreground account controller. Authenticated HTTPS belongs to the native
-//! platform. The only outgoing bodies here come from the durable chat outbox.
+//! Foreground account controller. The platform owns session refresh.
+//! Android and iOS deliver sealed account frames in Rust. The adapter
+//! publishes the signed public binding and never supplies an access token.
 //! Neither the Flutter engine nor an incoming envelope can supply a signing
 //! request, choose a file, or run a model on this device.
 use onagents_core::wire::{
@@ -12,6 +13,8 @@ use onagents_mail::{
     live::{self, Channel, Delivery, Input, Presence},
     AgentRow, DeviceRow, Identity,
 };
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+use onagents_network::{account::iroh_directory, transport::Transport};
 use onagents_storage::{account_message, ConversationStore, GroupDirectory, Sqlite, GROUP_KIND};
 use serde::Deserialize;
 use std::{
@@ -41,6 +44,10 @@ struct Catalog {
 }
 
 pub(super) struct Controller {
+    #[cfg(any(target_os = "ios", target_os = "android", test))]
+    network: Transport,
+    #[cfg(any(target_os = "ios", target_os = "android", test))]
+    versions: BTreeMap<String, i64>,
     owner: String,
     lease: String,
     identity: Identity,
@@ -81,6 +88,10 @@ impl Controller {
         let tool_root_base = folder.join("agent-tools");
         let (tool_jobs_tx, tool_jobs_rx) = std::sync::mpsc::channel();
         Ok(Self {
+            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            network: Transport::open_mobile(&folder.join("iroh.key"))?,
+            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            versions: BTreeMap::new(),
             owner: frame.owner.clone(),
             lease: format!("{:032x}", u128::from_le_bytes(random)),
             identity: Identity::load_or_create(&folder.join("signing.key"))?,
@@ -106,7 +117,8 @@ impl Controller {
         LinkState {
             lease: self.lease.clone(),
             fingerprint: self.identity.fingerprint(),
-            live_topic: live::topic(&self.owner),
+            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            iroh_endpoint_id: self.network.endpoint_id(),
             public_key: self.relay.public_key_b64(),
             refresh_directory: true,
             ..Default::default()
@@ -206,9 +218,20 @@ impl Controller {
         }
     }
 
-    fn observe(&mut self, bytes: &[u8]) -> Result<(), String> {
-        self.roster.pause();
-        self.keys.clear();
+    fn observe(&mut self, bytes: &[u8]) -> Result<LinkState, String> {
+        let result = self.install_directory(bytes);
+        if result.is_err() {
+            self.roster.pause();
+            self.keys.clear();
+            self.presence = Presence::default();
+            self.direct = live::nearby::Path::default();
+            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            self.network.set_peers(BTreeMap::new());
+        }
+        result
+    }
+
+    fn install_directory(&mut self, bytes: &[u8]) -> Result<LinkState, String> {
         let catalog: Catalog = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         if catalog.devices.len() > 256 || catalog.agents.len() > 4096 {
             return Err(INVALID.into());
@@ -223,8 +246,56 @@ impl Controller {
             return Err("本机登记已失效或设备已移除。".into());
         }
         keys.retain(|id, _| view.devices.iter().any(|d| d.id == *id));
+        #[cfg(any(target_os = "ios", target_os = "android", test))]
+        let mut registration = LinkState::default();
+        #[cfg(not(any(target_os = "ios", target_os = "android", test)))]
+        let registration = LinkState::default();
+        #[cfg(any(target_os = "ios", target_os = "android", test))]
+        {
+            let mut local = catalog
+                .devices
+                .iter()
+                .find(|d| d.id == view.local_device_id)
+                .ok_or(INVALID)?
+                .clone();
+            let endpoint = self.network.endpoint_id();
+            if iroh_directory::ensure_binding(&mut local, &endpoint, |r, b, e| {
+                self.identity.sign(r, b, e)
+            })? {
+                registration.iroh_endpoint_id = endpoint;
+                registration.iroh_binding_sig = local.iroh_binding_sig.ok_or(INVALID)?;
+                registration.iroh_key_version = local
+                    .iroh_key_version
+                    .and_then(|v| v.try_into().ok())
+                    .ok_or(INVALID)?;
+                // Wait for the next authenticated read to confirm publication.
+                self.network.set_peers(BTreeMap::new());
+            } else {
+                let mut peers = BTreeMap::new();
+                for device in view
+                    .devices
+                    .iter()
+                    .filter(|d| d.online && keys.contains_key(&d.id))
+                {
+                    let Some(row) = catalog
+                        .devices
+                        .iter()
+                        .find(|r| r.id == device.id && r.cert_sha256 == device.host_id)
+                    else {
+                        continue;
+                    };
+                    let floor = self.versions.get(&device.host_id).copied().unwrap_or(1);
+                    if let Some(id) = iroh_directory::verified(row, &self.owner, floor) {
+                        self.versions
+                            .insert(device.host_id.clone(), row.iroh_key_version.ok_or(INVALID)?);
+                        peers.insert(device.host_id.clone(), id.to_owned());
+                    }
+                }
+                self.network.set_peers(peers);
+            }
+        }
         self.keys = keys;
-        Ok(())
+        Ok(registration)
     }
 
     fn receive(
@@ -232,7 +303,7 @@ impl Controller {
         workspace: &Sqlite,
         store: &mut ConversationStore,
         bytes: &[u8],
-        direct: bool,
+        pin: Option<&str>,
         state: &mut LinkState,
     ) -> Result<(), String> {
         let view = self.view();
@@ -248,14 +319,13 @@ impl Controller {
             accepts_tasks: false,
             now: now().into(),
         };
-        let input = if direct {
+        let input = if pin.is_none() {
             self.direct
                 .accept(&channel, bytes, |r, b, e| self.identity.sign(r, b, e))?
         } else {
-            let Some(input) = channel.incoming(&mut self.presence, bytes, |r, b, e| {
+            let Some(input) = channel.incoming_from(&mut self.presence, bytes, pin, |r, b, e| {
                 self.identity.sign(r, b, e)
             }) else {
-                // The relay also forwards ciphertext for other recipients.
                 return Ok(());
             };
             input
@@ -342,11 +412,16 @@ impl Controller {
                 channel.receipt(&msg, |r, b, e| self.identity.sign(r, b, e))?
             }
         };
-        state.outgoing.push(LinkDelivery {
-            nearby: direct,
-            sealed,
-            ..Default::default()
-        });
+        if let Some(_peer) = pin {
+            #[cfg(any(target_os = "ios", target_os = "android", test))]
+            self.network.send(_peer, &sealed);
+        } else {
+            state.outgoing.push(LinkDelivery {
+                nearby: true,
+                sealed,
+                ..Default::default()
+            });
+        }
         Ok(())
     }
 
@@ -475,12 +550,21 @@ impl Controller {
             total += sealed.len();
             if total > 720 * 1024 {
                 break;
-            } // Leave space for IPC framing and Binder.
-            state.outgoing.push(LinkDelivery {
-                nearby,
-                sealed,
-                ..Default::default()
-            });
+            }
+            if nearby {
+                state.outgoing.push(LinkDelivery {
+                    nearby,
+                    sealed,
+                    ..Default::default()
+                });
+            } else {
+                // A transport write never acknowledges a message. The durable
+                // journal retries until an authenticated business receipt.
+                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                if let Some(peer) = view.devices.iter().find(|d| d.id == item.peer && d.online) {
+                    self.network.send(&peer.host_id, &sealed);
+                }
+            }
         }
         Ok(())
     }
@@ -540,33 +624,37 @@ impl Controller {
                 self.direct = live::nearby::Path::default();
                 self.partial = None;
             }
-            LinkAction::LinkDirectory | LinkAction::LinkLive | LinkAction::LinkNearFrame => {
+            LinkAction::LinkDirectory | LinkAction::LinkNearFrame => {
                 if let Some(bytes) = self.collect(frame)? {
                     if action == LinkAction::LinkDirectory {
-                        self.observe(&bytes)?;
+                        let binding = self.observe(&bytes)?;
+                        state.iroh_endpoint_id = binding.iroh_endpoint_id;
+                        state.iroh_binding_sig = binding.iroh_binding_sig;
+                        state.iroh_key_version = binding.iroh_key_version;
                     } else {
-                        self.receive(
-                            workspace,
-                            store,
-                            &bytes,
-                            action == LinkAction::LinkNearFrame,
-                            &mut state,
-                        )?;
+                        self.receive(workspace, store, &bytes, None, &mut state)?;
                     }
                 }
             }
-            LinkAction::LinkResetLive if plain(frame) => {
-                self.presence = Presence::default();
-                self.partial = None;
-            }
             LinkAction::LinkDirectoryPaused if plain(frame) => {
+                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                self.network.set_peers(BTreeMap::new());
                 self.direct = live::nearby::Path::default();
                 self.presence = Presence::default();
                 self.roster.pause();
                 self.partial = None;
                 state.refresh_directory = true;
             }
-            LinkAction::LinkPollLive if plain(frame) => self.tick(store, &mut state)?,
+            LinkAction::LinkPollLive if plain(frame) => {
+                #[cfg(any(target_os = "ios", target_os = "android", test))]
+                for _ in 0..8 {
+                    let Some((pin, bytes)) = self.network.receive() else {
+                        break;
+                    };
+                    self.receive(workspace, store, &bytes, Some(&pin), &mut state)?;
+                }
+                self.tick(store, &mut state)?;
+            }
             LinkAction::LinkClose if plain(frame) => {
                 store.clear_account_controls()?;
                 store.stop_account_goals(&self.owner)?;

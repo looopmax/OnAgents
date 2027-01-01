@@ -16,7 +16,32 @@ abstract class NativeAuth {
   Future<Json?> read();
   Future<void> save(Json? value);
   Future<Uri> authorize(Uri url);
+  Future<Uri> waitForReset() async => throw AuthProblem.unavailable;
   Future<void> cancel();
+
+  bool get supportsApple => false;
+  Future<void> cancelApple() => cancel();
+
+  Future<String> appleIdentityToken(String nonce) async {
+    if (!supportsApple) throw AuthProblem.unavailable;
+    try {
+      final token = await ChannelAuth.channel.invokeMethod<String>(
+        'signInApple',
+        nonce,
+      );
+      if (token == null || token.isEmpty) throw AuthProblem.invalid;
+      return token;
+    } on PlatformException catch (error) {
+      if (error.code == 'missing_entitlement') {
+        throw AuthProblem.appleSigning;
+      }
+      throw error.code == 'cancelled'
+          ? AuthProblem.cancelled
+          : AuthProblem.denied;
+    } on MissingPluginException {
+      throw AuthProblem.unavailable;
+    }
+  }
 
   // Only a newly accepted interactive login may request foreground focus.
   Future<void> signInCompleted() async {}
@@ -40,6 +65,15 @@ class DesktopAuth extends NativeAuth {
       _browser = _LoopbackBrowser(ChannelAuth._launch, port: port);
 
   final bool _macos;
+
+  @override
+  bool get supportsApple => _macos;
+
+  @override
+  Future<void> cancelApple() async {
+    if (_macos) await ChannelAuth.channel.invokeMethod<void>('cancelApple');
+  }
+
   @override
   Future<void> signInCompleted() async {
     if (_macos) await ChannelAuth.channel.invokeMethod<void>('activate');
@@ -142,6 +176,9 @@ class DesktopAuth extends NativeAuth {
   Future<Uri> authorize(Uri url) => _browser.authorize(url);
 
   @override
+  Future<Uri> waitForReset() => _browser.authorize(null);
+
+  @override
   Future<void> cancel() => _browser.cancel();
 }
 
@@ -157,7 +194,7 @@ class _LoopbackBrowser {
   HttpServer? _server;
   Completer<Uri>? _callback;
 
-  Future<Uri> authorize(Uri url) async {
+  Future<Uri> authorize(Uri? url) async {
     if (_callback != null) throw AuthProblem.browser;
     final pending = _callback = Completer<Uri>();
     try {
@@ -171,12 +208,12 @@ class _LoopbackBrowser {
       }
       _server = server;
       server.listen(
-        (request) => _handle(request, pending),
+        (request) => _handle(request, pending, reset: url == null),
         onError: (_) {
           if (!pending.isCompleted) pending.completeError(AuthProblem.browser);
         },
       );
-      unawaited(_open(url, pending));
+      if (url != null) unawaited(_open(url, pending));
       return await pending.future;
     } on SocketException {
       throw AuthProblem.browser;
@@ -193,7 +230,11 @@ class _LoopbackBrowser {
     }
   }
 
-  Future<void> _handle(HttpRequest request, Completer<Uri> pending) async {
+  Future<void> _handle(
+    HttpRequest request,
+    Completer<Uri> pending, {
+    required bool reset,
+  }) async {
     final response = request.response;
     try {
       final uri = request.uri;
@@ -220,7 +261,7 @@ class _LoopbackBrowser {
           'Content-Security-Policy',
           "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
-        ..write(valid ? _returnPage(denied) : '未找到此页面。');
+        ..write(valid ? _returnPage(denied, reset) : '未找到此页面。');
       await response.close();
       if (valid && !pending.isCompleted) {
         pending.complete(redirect.replace(query: uri.query));
@@ -233,7 +274,7 @@ class _LoopbackBrowser {
 
   // Only static copy. The browser cannot prove that PKCE exchange and
   // local session persistence have completed, and never echoes the code.
-  String _returnPage(bool denied) =>
+  String _returnPage(bool denied, bool reset) =>
       '''<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -251,8 +292,12 @@ a{display:inline-block;margin-top:1.5rem;padding:.7rem 1.3rem;
 border-radius:10px;background:#183a33;color:white;text-decoration:none}
 </style>
 <main><header><b aria-hidden="true">✳</b>OnAgents</header>
-<h1>${denied ? 'GitHub 授权未完成' : '已收到授权结果'}</h1>
-<p>${denied ? '请返回 OnAgents 重新登录。' : '请返回 OnAgents 查看登录状态。'}可以关闭此页面。</p>
+<h1>${denied ? (reset ? '重置链接不可用' : 'GitHub 授权未完成') : '已收到授权结果'}</h1>
+<p>${reset
+          ? '请返回 OnAgents 继续重置密码。'
+          : denied
+          ? '请返回 OnAgents 重新登录。'
+          : '请返回 OnAgents 查看登录状态。'}可以关闭此页面。</p>
 ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">返回 OnAgents</a>' : ''}
 </main></html>''';
 
@@ -308,22 +353,8 @@ class ChannelAuth extends NativeAuth {
   final bool _appLinks;
   final bool _safari;
 
+  @override
   bool get supportsApple => _safari;
-
-  Future<String> appleIdentityToken(String nonce) async {
-    if (!supportsApple) throw AuthProblem.unavailable;
-    try {
-      final token = await channel.invokeMethod<String>('signInApple', nonce);
-      if (token == null || token.isEmpty) throw AuthProblem.invalid;
-      return token;
-    } on PlatformException catch (error) {
-      throw error.code == 'cancelled'
-          ? AuthProblem.cancelled
-          : AuthProblem.denied;
-    } on MissingPluginException {
-      throw AuthProblem.unavailable;
-    }
-  }
 
   void Function()? onRecoveryReady;
   // A replaced login can finish disposing after its successor registers.
@@ -375,7 +406,7 @@ class ChannelAuth extends NativeAuth {
     if (pending == null) return null;
     // A user may reopen the app manually before completing external OAuth.
     final created = pending['created'];
-    if (_safari &&
+    if ((_safari || pending['resetEmail'] != null) &&
         callback == null &&
         created is int &&
         created <= unixTime &&
@@ -392,11 +423,17 @@ class ChannelAuth extends NativeAuth {
       channel.invokeMethod<void>('open', url.toString());
 
   @override
-  Future<Uri> authorize(Uri url) async {
+  Future<Uri> waitForReset() => _listen(null);
+
+  @override
+  Future<Uri> authorize(Uri url) => _listen(url);
+
+  Future<Uri> _listen(Uri? url) async {
     final browser = _browser;
     if (browser != null) return browser.authorize(url);
     final pending = _callback = Completer<Uri>();
     try {
+      if (url == null) return await pending.future;
       // Listen for cancellation even while the system is opening the browser.
       unawaited(
         _launch(url).catchError((Object _) {

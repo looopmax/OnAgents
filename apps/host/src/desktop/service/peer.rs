@@ -11,16 +11,12 @@ impl Host {
         else {
             return Ok(());
         };
-        #[cfg(not(target_os = "macos"))]
-        if !self.bridge_sync.connected() {
-            return Ok(());
-        }
         let roster = sync.directory();
         if !roster.ready {
             return Ok(());
         }
         let owner = owner.clone();
-        let packets = self.bridge_sync.drain(links, &owner, &roster);
+        let packets = self.bridge_sync.drain(sync, links, &owner, &roster);
         if packets.is_empty() {
             return Ok(());
         }
@@ -46,7 +42,7 @@ impl Host {
                 Input::Receipt { from, id, kind } => {
                     if account_message(&kind) {
                         if store.acknowledge_peer(&owner, &from, &id, &kind)? {
-                            self.bridge_sync.relay_sent += 1;
+                            self.bridge_sync.confirm(&from);
                         }
                     } else if sharing && tasks.acknowledge_task(&from, &id, &kind)? {
                         self.bridge_sync.session_pushes += 1;
@@ -80,6 +76,7 @@ impl Host {
                         _ => continue,
                     }
                     self.bridge_sync.receipt(
+                        self.supabase.as_ref().ok_or("设备目录不可用")?,
                         self.links.as_ref().map_err(Clone::clone)?,
                         &owner,
                         &roster,

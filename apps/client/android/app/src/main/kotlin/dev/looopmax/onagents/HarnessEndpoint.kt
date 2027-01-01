@@ -7,7 +7,7 @@ import android.util.Log
 private object NativeHarness {
     init { System.loadLibrary("onagents_mobile") }
 
-    external fun enter(directory: ByteArray): Long
+    external fun enter(application: Context, directory: ByteArray): Long
     external fun leave(owner: Long): Int
     external fun restart(owner: Long): Int
     external fun exchange(owner: Long, command: ByteArray, reply: ByteArray): Int
@@ -25,7 +25,7 @@ internal class HarnessEndpoint(private val app: Context) : IHarness.Stub() {
     @Synchronized
     override fun attach(): Long {
         val next = try {
-            NativeHarness.enter(app.noBackupFilesDir.absolutePath.encodeToByteArray())
+            NativeHarness.enter(app, app.noBackupFilesDir.absolutePath.encodeToByteArray())
         } catch (_: LinkageError) {
             INTERNAL.toLong()
         } catch (_: Exception) {

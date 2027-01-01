@@ -2,7 +2,7 @@
 name = "onagents-network"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.88" # rcgen shares time 0.3.47+ with the desktop ACP schema.
+rust-version = "1.91" # iroh 1.7
 publish.workspace = true
 
 [features]
@@ -10,6 +10,7 @@ publish.workspace = true
 test-loopback = []
 
 [dependencies]
+iroh = { version = "1", default-features = false, features = ["tls-aws-lc-rs"] }
 onagents-core.workspace = true
 onagents-credentials.workspace = true
 onagents-mail.workspace = true
@@ -25,17 +26,25 @@ base64 = "0.22"
 if-addrs = "0.16"
 prost.workspace = true
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
 rcgen = { version = "=0.14.7", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
 
-# Non-persistent, signed account traffic. No WebSocket implementation in the embedded Harness.
+# Non-persistent, signed account traffic.
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-tokio-tungstenite = { version = "=0.28.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+
+# rustls-native-certs probes Unix certificate files on iOS, where the system
+# trust store is not exposed as a CA bundle. Use the same roots for all clients.
+[target.'cfg(target_os = "ios")'.dependencies]
+webpki-roots = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rustls-native-certs = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "process"] }
 
 [dev-dependencies]
 # Only the standalone integration test composes transport and execution.

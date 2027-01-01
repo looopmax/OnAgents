@@ -3,7 +3,7 @@
 use super::*;
 
 impl Links {
-    pub fn control(&mut self, control: &HostControl) -> Result<(), String> {
+    pub(crate) fn control(&mut self, control: &HostControl) -> Result<(), String> {
         if self.retirement.is_some() {
             return Err(self.notice.clone());
         }

@@ -59,7 +59,6 @@ windows-sys = { version = "0.61.2", features = [
 inference = ["dep:llama-cpp-2"]
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
-onagents-network = { workspace = true, features = ["test-loopback"] }
 rcgen = { version = "=0.14.7", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 

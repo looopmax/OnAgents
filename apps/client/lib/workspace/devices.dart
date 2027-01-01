@@ -22,32 +22,25 @@ extension AccountPresence on AccountDevice {
   bool sleeping([int? at]) => _suspending && _current(at);
 }
 
-/// A paired route and an account route can point to the same Host. Keep
-/// their permissions and reachability separate even when sharing a row.
 class WorkspaceDevice {
   WorkspaceDevice._({
-    required this.peer,
     required this.account,
     required this.agents,
-    required this.directOnline,
     required this.accountOnline,
     required this.syncPending,
     required this.sleepReported,
   });
 
-  final LinkedHost? peer;
-  final AccountDevice? account;
+  final AccountDevice account;
   final List<AccountAgent> agents;
-  final bool directOnline, accountOnline, syncPending, sleepReported;
+  final bool accountOnline, syncPending, sleepReported;
 
-  String get id => peer?.hostId ?? account!.hostId;
-  String get name => peer?.name ?? account!.name;
-  String get platform => peer?.platform.isNotEmpty == true
-      ? peer!.platform
-      : account?.platform ?? '';
-  bool get online => directOnline || accountOnline;
+  String get id => account.hostId;
+  String get name => account.name;
+  String get platform => account.platform;
+  bool get online => accountOnline;
   bool get busy =>
-      accountOnline && account?.activity == DeviceActivity.ACTIVITY_BUSY;
+      accountOnline && account.activity == DeviceActivity.ACTIVITY_BUSY;
 
   String get status {
     if (busy) return '忙碌';
@@ -56,20 +49,16 @@ class WorkspaceDevice {
     return syncPending ? '待同步' : '离线';
   }
 
-  String get connections => [
-    if (account != null)
-      syncPending
-          ? '同账号待同步'
-          : sleepReported
-          ? '系统已报告即将休眠'
-          : accountOnline
-          ? '同账号在线'
-          : '同账号离线',
-    if (peer != null) directOnline ? '直连在线' : '直连离线',
-  ].join(' · ');
+  String get connections => syncPending
+      ? '同账号待同步'
+      : sleepReported
+      ? '系统已报告即将休眠'
+      : accountOnline
+      ? '同账号在线'
+      : '同账号离线';
 
   String get details {
-    final at = account?.lastSeenAt ?? 0;
+    final at = account.lastSeenAt;
     final parts = [if (platform.isNotEmpty) platform, connections];
     if (at > 0 && !accountOnline) {
       final seen = DateTime.fromMillisecondsSinceEpoch(at * 1000);
@@ -82,17 +71,12 @@ class WorkspaceDevice {
   }
 
   static List<WorkspaceDevice> merge({
-    required Iterable<LinkedHost> peers,
     required Iterable<AccountDevice> accounts,
     required bool connected,
     required bool directoryReady,
   }) {
-    final paired = <String, LinkedHost>{};
     final devices = <String, AccountDevice>{};
     final profiles = <String, Map<String, AccountAgent>>{};
-    for (final peer in peers) {
-      if (peer.hostId.isNotEmpty) paired.putIfAbsent(peer.hostId, () => peer);
-    }
     for (final device in accounts) {
       if (device.hostId.isEmpty) continue;
       devices.putIfAbsent(device.hostId, () => device);
@@ -103,19 +87,13 @@ class WorkspaceDevice {
     }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return [
-      for (final id in {...paired.keys, ...devices.keys})
+      for (final device in devices.values)
         WorkspaceDevice._(
-          peer: paired[id],
-          account: devices[id],
-          agents: profiles[id]?.values.toList() ?? const [],
-          directOnline: connected && paired[id]?.online == true,
-          accountOnline:
-              connected &&
-              directoryReady &&
-              devices[id]?.reachable(now) == true,
-          syncPending: connected && devices.containsKey(id) && !directoryReady,
-          sleepReported:
-              connected && directoryReady && devices[id]?.sleeping(now) == true,
+          account: device,
+          agents: profiles[device.hostId]!.values.toList(),
+          accountOnline: connected && directoryReady && device.reachable(now),
+          syncPending: connected && !directoryReady,
+          sleepReported: connected && directoryReady && device.sleeping(now),
         ),
     ];
   }

@@ -51,6 +51,9 @@ class MemoryAuth extends NativeAuth {
   var result = Completer<Uri>();
 
   @override
+  Future<Uri> waitForReset() => result.future;
+
+  @override
   Future<Uri> authorize(Uri url) async {
     opened.complete(url);
     return result.future;
@@ -59,7 +62,8 @@ class MemoryAuth extends NativeAuth {
   @override
   Future<void> cancel() async {
     await beforeCancel?.call();
-    if (opened.isCompleted && !result.isCompleted) {
+    if ((opened.isCompleted || pending?['resetEmail'] != null) &&
+        !result.isCompleted) {
       result.completeError(AuthProblem.cancelled);
     }
   }
@@ -170,6 +174,139 @@ void main() {
   Json emailGrant() => {...token(), 'user': emailUser()};
   http.Response ok(Json value) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), 200);
+
+  test('password recovery uses PKCE without publishing the grant', () async {
+    final auth = login();
+    handler = (r) async => switch (r.url.path) {
+      '/auth/v1/token' => ok(emailGrant()),
+      '/auth/v1/user' => ok(emailUser()),
+      _ => ok({}),
+    };
+    final sent = Completer<void>();
+    final reset = auth.requestPasswordReset(email, sent.complete);
+    await sent.future;
+    final verifier = platform.pending!['verifier'] as String;
+    final request = calls.single;
+    expect(
+      request.url,
+      project.endpoint('recover', {
+        'redirect_to': platform.redirect.toString(),
+      }),
+    );
+    expect(jsonDecode(request.body), {
+      'email': email,
+      'code_challenge_method': 's256',
+      'code_challenge': base64Url
+          .encode(sha256.convert(ascii.encode(verifier)).bytes)
+          .replaceAll('=', ''),
+    });
+    expect(auth.resetEmail, isNull);
+    platform.result.complete(platform.redirect.replace(query: 'code=recovery'));
+    await reset;
+    expect(jsonDecode(calls.last.body), {
+      'auth_code': 'recovery',
+      'code_verifier': verifier,
+    });
+    expect(auth.resetEmail, email);
+    expect(platform.pending, isNull);
+    expect(auth.account, isNull);
+    expect(platform.stored, isNull);
+    await auth.resetPassword(password);
+    final update = calls.singleWhere((r) => r.method == 'PUT');
+    expect(update.url, project.endpoint('user'));
+    expect(update.headers['Authorization'], 'Bearer access');
+    expect(jsonDecode(update.body), {'password': password});
+    expect(auth.resetEmail, isNull);
+    await expectLater(
+      auth.resetPassword(password),
+      throwsA(AuthProblem.expired),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expectLocalRevocation('access');
+  });
+
+  test(
+    'recovery after relaunch cannot log in or reset a different email',
+    () async {
+      final auth = login();
+      handler = (r) async => ok(emailGrant());
+      void pending(String address) {
+        platform.recovered = (
+          pending: {
+            'origin': project.origin.origin,
+            'created': unixTime,
+            'resetEmail': address,
+            'verifier': newVerifier(),
+          },
+          callback: platform.redirect.replace(query: 'code=recovery'),
+        );
+      }
+
+      pending('other@example.org');
+      await expectLater(auth.restore(), throwsA(AuthProblem.expired));
+      expect(auth.resetEmail, isNull);
+      pending(email);
+      expect(await auth.restore(), isFalse);
+      expect(auth.account, isNull);
+      expect(platform.stored, isNull);
+      expect(auth.resetEmail, email);
+      await auth.cancelPasswordReset();
+      expect(auth.resetEmail, isNull);
+      expect(calls.where((r) => r.method == 'PUT'), isEmpty);
+    },
+  );
+
+  test('expired recovery and cancellation allow a fresh request', () async {
+    final auth = login();
+    handler = (_) async => ok({});
+    final sent = Completer<void>();
+    final reset = auth.requestPasswordReset(email, sent.complete);
+    await sent.future;
+    final original = platform.pending!['verifier'];
+    platform.result.complete(
+      platform.redirect.replace(query: 'error_code=otp_expired'),
+    );
+    await expectLater(reset, throwsA(AuthProblem.expired));
+    expect(platform.pending, isNull);
+    platform.result = Completer<Uri>();
+    final resent = Completer<void>();
+    final retry = expectLater(
+      auth.requestPasswordReset(email, resent.complete),
+      throwsA(AuthProblem.cancelled),
+    );
+    await resent.future;
+    expect(platform.pending!['verifier'], isNot(original));
+    await auth.cancelPasswordReset();
+    await retry;
+    expect(platform.pending, isNull);
+    expect(platform.stored, isNull);
+  });
+
+  test(
+    'desktop recovery receives the link on the real loopback socket',
+    () async {
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close();
+      final desktop = DesktopAuth(
+        port: port,
+        launch: (_) async => fail('unexpected browser launch'),
+      );
+      final auth = login(native: desktop);
+      handler = (_) async => ok(emailGrant());
+      final sent = Completer<void>();
+      final reset = auth.requestPasswordReset(email, sent.complete);
+      await sent.future;
+      final result = await http.get(
+        desktop.redirect.replace(query: 'code=single-use'),
+      );
+      expect(result.body, contains('继续重置密码'));
+      expect(result.body, isNot(contains('single-use')));
+      await reset;
+      expect(auth.resetEmail, email);
+      await auth.cancelPasswordReset();
+    },
+  );
 
   test(
     'registration waits for confirmation without creating a session',
@@ -310,6 +447,7 @@ void main() {
                 'cert_sha256': cert,
                 'user_id': 'one',
                 'client_info': {
+                  'hostname': 'mac.local',
                   'system': 'macOS 26',
                   'user': 'oak',
                   'architecture': 'arm64',
@@ -317,6 +455,13 @@ void main() {
                 'endpoints': [
                   '127.0.0.1:47719',
                   '192.168.2.5:47719',
+                  '[fd00::5]:47719',
+                  'fd00::5',
+                  '2001:db8::7',
+                  '[::1]:123',
+                  '[::]:123',
+                  '[ff02::1]:12',
+                  '192.168.1.1:70000',
                   'invalid',
                 ],
               },
@@ -334,7 +479,8 @@ void main() {
       };
       await api.publish('one', 'here', 'arm64');
       final facts = await api.inspect('one', 'there', cert);
-      expect(facts.addresses, ['192.168.2.5']);
+      expect(facts.hostname, 'mac.local');
+      expect(facts.addresses, ['192.168.2.5', 'fd00::5', '2001:db8::7']);
       expect(facts.user, 'oak');
       expect(facts.system, 'macOS 26');
       expect(await api.remove('one', 'here', 'here', cert), isFalse);
@@ -976,6 +1122,7 @@ void main() {
     late String? callback;
     late int closed;
     late int activations;
+    Completer<String>? applePending;
     String? appleNonce;
     Future<void> Function()? onActivate;
 
@@ -984,13 +1131,16 @@ void main() {
       opened = Completer<Uri>();
       callback = null;
       closed = 0;
+      applePending = null;
       activations = 0;
       onActivate = null;
       messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
         switch (call.method) {
+          case 'cancelApple':
+            closed++;
           case 'signInApple':
             appleNonce = call.arguments as String;
-            return 'native.identity.token';
+            return applePending?.future ?? 'native.identity.token';
           case 'open':
             opened.complete(Uri.parse(call.arguments as String));
           case 'activate':
@@ -1022,6 +1172,137 @@ void main() {
     });
     tearDown(() {
       messenger.setMockMethodCallHandler(ChannelAuth.channel, null);
+    });
+
+    test(
+      'macOS uses native Apple authorization and cancels without opening a browser',
+      () async {
+        final native = DesktopAuth.macos();
+        final auth = login(native: native);
+        expect(auth.supportsApple, isTrue);
+        expect(login(native: DesktopAuth()).supportsApple, isFalse);
+        handler = (_) async => ok(token(provider: 'github'));
+        await expectLater(auth.signInApple(), throwsA(AuthProblem.denied));
+        expect(appleNonce, hasLength(64));
+        expect(opened.isCompleted, isFalse);
+        expect(closed, 1);
+        expect(jsonDecode(calls.first.body)['provider'], 'apple');
+        expect(auth.account, isNull);
+      },
+    );
+
+    test('macOS signing failure is distinct from Apple cancellation', () async {
+      messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
+        if (call.method == 'signInApple')
+          throw PlatformException(code: 'missing_entitlement');
+        return null;
+      });
+      final auth = login(native: DesktopAuth.macos());
+      await expectLater(auth.signInApple(), throwsA(AuthProblem.appleSigning));
+      expect(calls, isEmpty);
+    });
+
+    test('Apple timeout closes the sheet and permits retry', () async {
+      final auth = login(
+        native: ChannelAuth.ios(),
+        timeout: const Duration(milliseconds: 50),
+      );
+      applePending = Completer<String>();
+      await expectLater(auth.signInApple(), throwsA(AuthProblem.timeout));
+      expect(closed, 1);
+      applePending!.complete('late.token');
+      applePending = null;
+      handler = (_) async => ok(token(provider: 'apple'));
+      await auth.signInApple();
+      expect(calls, hasLength(1));
+      expect(auth.account!.isApple, isTrue);
+    });
+
+    test(
+      'linked Apple, GitHub and password sessions retain the same UID',
+      () async {
+        final native = ChannelAuth.ios();
+        final auth = login(native: native);
+        final linked = {
+          ...emailUser(),
+          'app_metadata': {
+            'provider': 'github',
+            'providers': ['github', 'apple', 'email'],
+          },
+          'identities': [
+            for (final p in ['github', 'apple', 'email']) {'provider': p},
+          ],
+        };
+        handler = (request) async {
+          if (request.method == 'PUT') {
+            expect(request.url, project.endpoint('user'));
+            expect(request.followRedirects, isFalse);
+            expect(request.headers['Authorization'], 'Bearer access');
+            expect(jsonDecode(request.body), {'password': password});
+            return ok(linked);
+          }
+          if (request.url.path.endsWith('/logout')) {
+            return http.Response('', 204);
+          }
+          if (request.url.queryParameters['grant_type'] == 'id_token') {
+            return ok({
+              ...token(),
+              'user': {
+                ...emailUser(),
+                'app_metadata': {
+                  'provider': 'github',
+                  'providers': ['github', 'apple'],
+                },
+                'identities': [
+                  {'provider': 'github'},
+                  {'provider': 'apple'},
+                ],
+              },
+            });
+          }
+          return ok({...token(), 'user': linked});
+        };
+        await auth.signInApple();
+        expect(auth.passwordEmail, email);
+        final uid = auth.account!.id;
+        await auth.setEmailPassword(password);
+        expect(store.toString(), isNot(contains(password)));
+        await auth.signOut();
+        expect(
+          await auth.signInEmail(email, password, register: false),
+          isTrue,
+        );
+        expect(auth.account!.id, uid);
+        expect((await native.read())!['user_id'], uid);
+        expect(GitHubAccount.fromUser(linked, LoginProvider.github).id, uid);
+        handler = (_) async => ok({...linked, 'id': 'another'});
+        await expectLater(
+          auth.setEmailPassword(password),
+          throwsA(AuthProblem.denied),
+        );
+        expect(auth.account!.id, uid);
+        handler = (_) async =>
+            http.Response('{"error_code":"reauthentication_needed"}', 422);
+        await expectLater(
+          auth.setEmailPassword(password),
+          throwsA(AuthProblem.expired),
+        );
+      },
+    );
+
+    test('an unverified Apple address cannot set a password', () async {
+      final auth = login(native: ChannelAuth.ios());
+      handler = (_) async => ok({
+        ...token(),
+        'user': {...user(provider: 'apple'), 'email': email},
+      });
+      await auth.signInApple();
+      expect(auth.passwordEmail, isNull);
+      await expectLater(
+        auth.setEmailPassword(password),
+        throwsA(AuthProblem.emailUnconfirmed),
+      );
+      expect(calls, hasLength(1));
     });
 
     test(

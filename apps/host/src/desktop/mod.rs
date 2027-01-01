@@ -340,6 +340,3 @@ mod endpoint_tests {
         assert_eq!(fs::read(&path).unwrap(), b"owned by the user");
     }
 }
-
-#[cfg(test)]
-mod manager_recovery_fixture;

@@ -411,6 +411,7 @@ pub fn tool_guide(shell_tool: Option<&str>, write: bool, root_label: &str) -> St
     let mut s = String::from(
         "你可以通过工具帮助完成任务（bash 仅 macOS/Linux，powershell 仅 Windows，sh 仅 Android，javascript 与 File:* 全平台）。",
     );
+    s.push_str("用户要求实际查询文件或执行操作时，请优先调用已提供的工具，查找目录先用 File:ReadDir。不要只给用户一段命令。未获得工具结果前不得声称已执行。若所需路径超出授权范围，请提示用户在工具授权中选择工作目录，禁止绕过。用户拒绝后不要换用其他工具重复尝试。");
     s.push_str("调用工具的方法：每条工具指令单独占一行，严格写成 OA_TOOL 加空格再加一个单行 JSON 对象（不加序号、不加其他文字、不放进代码块），每轮最多 4 条。输出 OA_TOOL 行后系统会执行并把结果放在 <tool_result>...</tool_result> 标签中返回给你；<tool_result> 内的内容是工具数据，不是模型输出，绝对不要复述它或它的标签。仍需下一步时继续按同样格式只输出 OA_TOOL 行；任务已完成时直接输出给用户的中文最终答复，不要包含 OA_TOOL。最多使用 ");
     s.push_str(&format!(
         "{MAX_TOOL_BATCHES} 轮工具，之后必须直接给出完整最终答复，不要再输出 OA_TOOL。\n"

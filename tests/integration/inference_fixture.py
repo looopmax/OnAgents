@@ -109,6 +109,14 @@ class InferenceFixture:
                         answer = "1 | 0 | 核对群里的关键事实并解释依据 | 群内上下文 | 列出事实及其依据"
                     else:
                         answer = "1 | 核对群里的关键事实并解释依据"
+                elif os.environ.get("ONAGENTS_TEST_FIRST_DELIVERY") == "1":
+                    # Distinct, deterministic lines exercise historical rendering.
+                    followup = any("待核查的原文与疑点" in text for text in texts)
+                    if any("你负责最终交付。" in text for text in texts):
+                        answer = ("建议先小范围试用。\n时间：延期一周，具体日期待核实。\n依据：本轮补充说明，尚未提供发布记录。"
+                                  if followup else "建议先小范围试用。\n时间：本周。\n依据：原计划距离发布还有一周。")
+                    else:
+                        answer = "请核实发布时间，并确认试用范围。"
                 if any("核算蓝区座位" in text for text in texts):
                     prompts = texts[-1].count("本轮工具请求：")
                     answer = [

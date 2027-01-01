@@ -11,7 +11,7 @@ python3 tool/check_macos_bookmark.py target/debug/onagents-host --manual
 python3 tool/check_macos_bookmark.py target/debug/onagents-host --file
 ```
 
-`--gguf` 要求本机已有 `dist/models/Qwen3-1.7B-Q4_K_M.gguf`，且内容与 [模型校验脚本](../../tool/check_macos_bound04.py) 固定的长度和摘要一致。演练只操作临时副本，使用 APFS 克隆或普通复制。磁盘要能容纳临时源和 Host 私有副本。
+`--gguf` 要求本机已有 `dist/models/Qwen3-1.7B-Q4_K_M.gguf`，且内容与 [模型校验脚本](../../tool/check_macos_bookmark.py) 固定的长度和摘要一致。演练只操作临时副本，使用 APFS 克隆或普通复制。磁盘要能容纳临时源和 Host 私有副本。
 
 ```sh
 cargo build --locked -p onagents-host --release --features inference

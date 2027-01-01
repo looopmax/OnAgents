@@ -1,0 +1,1166 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OnAgents · 完整功能清单</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:#193831;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{background:none;border:none}button:hover,a:hover{color:#aa5b0c}a{color:#146553;text-underline-offset:4px}h1,h2,h3,p{margin:0}main,header{max-width:1272px;margin:auto;padding:0 32px}header,.row,.spread,nav,.tools,.brand{display:flex;align-items:center;gap:10px}.spread,header{justify-content:space-between}header{height:77px}.brand{font-weight:720;font-size:21px;letter-spacing:-.5px}.brand svg{width:36px;height:36px;border-radius:11px}.brand span,small,.muted{color:#61756e;font-size:13px;font-weight:450;letter-spacing:0}.brand span{border-left:1px solid #cdd7ce;padding-left:13px;margin-left:4px}.btn,.tools>*{border:1px solid #d5dfd8;background:white;border-radius:9px;padding:8px 14px;font-size:14px}header .btn{background:transparent}
+.hero{background:#123d34;color:#f5f9ee;border-radius:22px;padding:34px 38px;display:grid;grid-template-columns:1.16fr 1fr;gap:42px;align-items:center}.eyebrow,.num,.code{font:600 12px/1.45 ui-monospace,Menlo,monospace;letter-spacing:1px}.eyebrow{color:#ffd08d}h1{font-size:clamp(31px,3.6vw,47px);letter-spacing:-1.7px;line-height:1.24;margin:9px 0 12px}.hero p{font-size:14px;color:#c8ded5;max-width:490px}.hero a{color:inherit}.hero strong{font-size:38px;line-height:1.1;font-weight:600}.hero .row{align-items:baseline;gap:7px}.hero .spread{align-items:baseline}.hero .spread span{color:#d5e7e1;font-size:13px}.bar{display:flex;height:12px;gap:3px;border-radius:4px;overflow:hidden;margin:16px 0 12px}.legend{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.legend button{font-size:13px;color:#e0ede7;text-align:left;padding:3px 0}.legend button:hover{text-decoration:underline}.legend b{margin-left:5px;color:white}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+nav{gap:28px;border-bottom:1px solid #dce2db;margin:16px 0 20px}nav button{font-weight:550;padding:10px 2px 13px;border-bottom:3px solid transparent;color:#61756e}nav button.active{border-color:#14715b;color:#135944}nav a{margin-left:auto;font-size:13px;text-decoration:none}.tools{flex-wrap:wrap;margin:8px 0 20px}.tools input{flex:1;min-width:170px}.tools>*{height:43px}.tools select{padding-right:23px}.tools button:last-child{background:#e4efe9;border-color:#e4efe9;color:#175440}.layout{display:grid;grid-template-columns:224px minmax(0,1fr);gap:25px}aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;align-self:start}aside button{width:100%;display:flex;align-items:center;text-align:left;justify-content:space-between;font-size:14px;padding:9px 12px;border-radius:8px;gap:10px}aside button small{font:12px ui-monospace,monospace}aside button.active{background:#dcece3;color:#154d3e;font-weight:650}aside button:hover{background:#e9efe9}.listhead{margin-bottom:13px;padding:4px 0}.listhead b{font-size:18px}.card{background:#fff;border:1px solid #dde5df;border-radius:14px;overflow:hidden;margin-bottom:18px}.sectiontitle{display:flex;align-items:center;gap:12px;background:#edf2ec;padding:14px 18px}.num{color:#276a57}.sectiontitle small{margin-left:auto;text-align:right}.sectiontitle h2{font-size:17px}.feature{padding:15px 18px;display:grid;grid-template-columns:34px minmax(135px,1fr) 2.6fr 77px;gap:11px;align-items:start;border-top:1px solid #edf0ea}.feature:hover{background:#fcfcf8}.code{font-size:11px;color:#82918a;padding-top:4px;letter-spacing:0}.feature h3{font-size:14px}.feature p,.desc{font-size:14px;color:#485e57;line-height:1.7}.pill{display:inline-block;border-radius:6px;padding:3px 9px;text-align:center;font-size:12px;font-weight:600;background:#e6f4eb;color:#176146;white-space:nowrap;justify-self:end}.s1{color:#37569e;background:#edf1ff}.s2{color:#985413;background:#fff2dd}.s3{color:#754e86;background:#f2eaf6}.sources{font-size:12px;padding:10px 18px;display:flex;flex-wrap:wrap;gap:6px 14px;color:#677971;border-top:1px solid #ecf0ec}.sources a{overflow-wrap:anywhere}.note{font-size:13px;padding:14px 18px;border-radius:10px;background:#f7edd9;color:#745025;margin-bottom:18px}.note a{color:inherit}.empty{padding:45px 20px;text-align:center}.sub{font-size:23px;margin:20px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}td,th{padding:14px 18px;border-bottom:1px solid #e5ebe5}th{background:#ecf2ed}td:first-child{font-weight:650;white-space:nowrap}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.flow div{padding:16px;background:white;border:1px solid #dce5de;border-radius:12px}.flow p{font-size:13px;color:#586b64;margin-top:6px}.flow b{display:block;margin-top:6px}.flow i{float:right;color:#267458}.audit{display:grid;grid-template-columns:100px 1.2fr 2fr;gap:16px;padding:15px 20px;border-bottom:1px solid #e9ede8;font-size:14px}.audit span{color:#50665c}.audit b{font-weight:600}.audit a{font:13px/1.7 monospace}.evidence{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0;font-size:14px}footer{margin:28px 0 0;border-top:1px solid #dfe5dd;padding:20px 0 44px;color:#60736c;font-size:13px}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #df9639;outline-offset:1px}[hidden]{display:none!important}#module{display:none}
+@media(max-width:1010px){.hero{gap:18px;padding:26px;grid-template-columns:1fr 1fr}.layout{grid-template-columns:1fr}aside{display:none}#module{display:block}.legend{grid-template-columns:1fr 1fr}.tools>*{flex:1}.tools input{flex-basis:100%}.flow{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){main,header{padding:0 14px}header{height:63px}.brand span,nav a,.brand+div small{display:none}.hero{grid-template-columns:1fr;padding:23px 21px;border-radius:16px;gap:20px}.hero strong{font-size:29px}.hero p{font-size:13px}.legend{grid-template-columns:repeat(4,1fr)}.legend button{font-size:12px}.legend b{display:block;margin-left:15px}.bar{margin:10px 0 6px;height:9px}.dot{margin-right:4px;width:7px;height:7px}nav{gap:0;justify-content:space-between;margin:10px 0 14px}nav button{font-size:14px;padding:9px 2px}.tools{gap:7px;margin-bottom:12px}.tools>*{padding:6px 9px;min-width:0;font-size:13px;flex:1 1 42%}.tools select{padding-right:3px}.tools input{flex-basis:100%;width:100%}.tools button{flex:1 1 25%}.sectiontitle{flex-wrap:wrap;gap:4px 9px;padding:12px 14px}.sectiontitle small{width:100%;text-align:left}.feature{grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;padding:14px}.feature p{grid-row:2;grid-column:2/4}.feature h3 small{display:inline;margin-left:5px;font-size:11px}.feature br{display:none}.feature h3{font-size:15px}.listhead b{font-size:16px}.flow{grid-template-columns:1fr}.flow i{transform:rotate(90deg)}.audit{grid-template-columns:74px 1fr;gap:4px 8px;padding:14px}.audit span{grid-column:1/-1}table,tbody,tr,td{display:block}thead{display:none}tr{border-bottom:1px solid #d2ded5;padding:12px}td{border:none;padding:3px 0}td:before{content:attr(data-label);font-size:12px;color:#60736c;margin-right:12px}.sub{font-size:20px}.listhead{flex-wrap:wrap}.sources{padding:11px 14px}.eyebrow{font-size:11px}}
+@media print{body{background:white}header,main{padding:0}.tools,aside,nav,header .btn,.sources,.legend button,.bar{display:none}.layout{display:block}.hero{display:block;color:black;background:none;padding:0}.hero p,.hero .spread span,.eyebrow{color:#333}.feature,.audit,tr,.sectiontitle{break-inside:avoid}.card{overflow:visible}.sectiontitle{break-after:avoid}.feature p{font-size:12px}.feature{padding:7px 8px}a{color:inherit;text-decoration:none}}
+</style>
+<header><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#163A33"/>
+  <g fill="#FFBC67">
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(0 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(45 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(90 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(135 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(180 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(225 32 32)"/>
+    <rect x="39" y="28" width="17" height="8" rx="4" transform="rotate(270 32 32)"/>
+  </g>
+  <circle cx="45.788" cy="18.212" r="4.5" fill="#FF805D"/>
+</svg>
+ OnAgents <span>产品手册</span></div><div class="row"><small>v0.6.0+26</small><button class="btn" onclick="print()">打印 / PDF</button></div></header>
+<main>
+<section class="hero"><div><div class="eyebrow">ONAGENTS &nbsp; / &nbsp; FEATURE INDEX &nbsp; · &nbsp; 0.6.0</div><h1>完整功能清单</h1><p>同一账号下，在手机上选择电脑里的智能体，发起对话、安排分工，再回到任一设备审阅成果。</p></div><div><div class="spread"><div class="row"><strong id="total"></strong><span>项功能</span></div><span id="groups"></span></div><div class="bar" id="bar" aria-hidden="true"></div><div class="legend" id="legend"></div></div></section>
+<nav><button data-tab="0">功能目录</button><button data-tab="1">平台与发布</button><button data-tab="2">验收与变更</button><a id="repo" target="_blank" rel="noopener">源码快照 &nbsp; cbf5b71 ↗</a></nav>
+<section id="catalog">
+<div class="tools"><input id="query" type="search" aria-label="搜索功能" placeholder="搜索功能、操作或关键词，如 ACP、远程改名、备份"><select id="module" aria-label="选择模块"></select><select id="scope" aria-label="使用范围"></select><select id="state" aria-label="功能状态"></select><button id="reset">重置</button><button id="export">导出 CSV ↓</button></div>
+<div class="layout"><aside id="side" aria-label="按功能模块筛选"></aside><div><div class="spread listhead"><b id="heading"></b><small id="count" aria-live="polite"></small></div><div class="note" id="notice"></div><div id="results"></div></div></div></section>
+<section id="platform" hidden></section><section id="audit" hidden></section>
+<footer>OnAgents · v0.6.0+26 &nbsp; / &nbsp; 2026-12-31 &nbsp; / &nbsp; cbf5b71 &nbsp; · &nbsp; 功能按用户可完成的操作或独立能力计数。清单可离线使用，证据链接需要联网。打印和导出使用当前筛选结果。</footer></main>
+<script>
+const DATA=[
+ {
+  "name": "账号与登录",
+  "entry": "登录页 · 设置 / 账号",
+  "src": [
+   "docs/workspace.md",
+   "packages/platform/lib/src/auth/github_auth.dart"
+  ],
+  "items": [
+   {
+    "id": "001",
+    "name": "GitHub 登录",
+    "note": "通过系统浏览器授权，校验回调和本次登录请求，再进入工作台。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "002",
+    "name": "授权后自动返回",
+    "note": "Mac 唤回原窗口，iPhone 和 iPad 关闭 Safari 授权页。真实账号双端联测仍需确认。",
+    "scope": "苹果端",
+    "status": 3
+   },
+   {
+    "id": "003",
+    "name": "启动恢复",
+    "note": "启动本机执行服务的同时检查已保存的会话，恢复成功后跳过登录页。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "004",
+    "name": "登录重试",
+    "note": "区分授权拒绝、超时、网络异常和存储错误，支持取消和重试。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "005",
+    "name": "账号资料",
+    "note": "查看 GitHub 关联名称、用户名和登录方式。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "006",
+    "name": "退出当前设备",
+    "note": "停止本机账号同步，保留聊天记录与已下载模型，其他设备可继续使用。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "007",
+    "name": "服务端登录限制",
+    "note": "客户端只有 GitHub 登录入口。生产项目的邮箱登录开关仍需核对。",
+    "scope": "服务端",
+    "status": 3
+   }
+  ]
+ },
+ {
+  "name": "设备目录与管理",
+  "entry": "侧栏设备名 · 设置 / 设备与 Harness",
+  "src": [
+   "docs/devices.md",
+   "apps/client/lib/settings/host_inspection.dart",
+   "supabase/migrations/20261231001200_remove_account_device.sql"
+  ],
+  "items": [
+   {
+    "id": "008",
+    "name": "同账号自动发现",
+    "note": "登录后自动显示其他设备和开放的智能体，无需邀请、手动加入或开启附近扫描。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "009",
+    "name": "使用真实设备名",
+    "note": "首次登记优先取系统提供的名称。平台访问受限时使用可用的默认名。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "010",
+    "name": "本机改名",
+    "note": "修改 OnAgents 显示名，系统主机名保持原样。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "011",
+    "name": "远程改名",
+    "note": "在线且支持改名时读取对方版本，再提交新名称。发生冲突需重新核对。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "012",
+    "name": "合并设备身份",
+    "note": "按 Host 身份合并同账号和已有直连记录。名称相同、身份不同的设备保留独立行。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "013",
+    "name": "设备连接状态",
+    "note": "区分在线、忙碌、休眠、待同步和离线。超过 50 秒未收到普通心跳会显示离线。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "014",
+    "name": "最近在线时间",
+    "note": "依查看端的本地时区显示最近心跳，没有时间记录时省略。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "015",
+    "name": "网络信息",
+    "note": "显示设备上报的连接地址，无地址时展示连接状态。历史地址不能证明当前可达。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "016",
+    "name": "用户身份",
+    "note": "显示当前 GitHub 账号的登录名或名称，方便识别同账号设备。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "017",
+    "name": "系统版本与架构",
+    "note": "基础平台已可见。详细系统版本和处理器架构依赖 client_info 字段及新版来源设备。",
+    "scope": "同账号",
+    "status": 2
+   },
+   {
+    "id": "018",
+    "name": "桌面系统用户名",
+    "note": "显示来源电脑上报的系统用户名。移动端和未上报的设备隐藏此项。",
+    "scope": "同账号",
+    "status": 2
+   },
+   {
+    "id": "019",
+    "name": "删除其他设备",
+    "note": "二次确认后撤销目标注册，保留本机文件和历史，禁止删除当前设备。依赖 remove_account_device。",
+    "scope": "同账号",
+    "status": 2
+   },
+   {
+    "id": "020",
+    "name": "删除后防止复活",
+    "note": "撤销后保留指纹记录，旧心跳无法重新登记，客户端忽略迟到的旧目录。已通过本地数据库测试。",
+    "scope": "服务端",
+    "status": 2
+   },
+   {
+    "id": "021",
+    "name": "已有直连维护",
+    "note": "暂停、恢复、重试连接，核验后更新地址或解除已有直连。删除账号注册不会同步删除直连。",
+    "scope": "已有直连",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "智能体",
+  "entry": "侧栏 / 添加智能体 · 设置 / 智能体与群组",
+  "src": [
+   "apps/client/lib/workspace/agent_editor.dart",
+   "apps/client/lib/workspace/remote_agent_editor.dart",
+   "docs/workspace.md"
+  ],
+  "items": [
+   {
+    "id": "022",
+    "name": "按设备浏览",
+    "note": "展开或收起每台设备的成员列表，区分本机、远端和离线成员。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "023",
+    "name": "创建智能体",
+    "note": "设置头像、名称、职责和行为指令，指定所属执行设备。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "024",
+    "name": "编辑智能体",
+    "note": "编辑成员资料，切换会话时提醒保存未提交的设置。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "025",
+    "name": "单独选模型",
+    "note": "跟随设备默认模型，也能为成员单独选择本地 GGUF 或兼容接口。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "026",
+    "name": "推理参数",
+    "note": "分别配置温度、输出上限和输入上下文，支持恢复默认。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "027",
+    "name": "同账号可见性",
+    "note": "按成员开放或隐藏。隐藏后仍能在来源设备使用，保留原有记录。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "028",
+    "name": "允许远程编辑",
+    "note": "控制端可以修改已授权成员的名称和回复风格。版本变化时需要重新读取。",
+    "scope": "同账号",
+    "status": 0
+   },
+   {
+    "id": "029",
+    "name": "远端创建成员",
+    "note": "获管理授权后在目标设备选择已挂接的 Harness 并创建智能体。",
+    "scope": "同账号",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "私聊与检索",
+  "entry": "工作台 / 智能体对话 · 搜索",
+  "src": [
+   "docs/workspace.md",
+   "apps/client/lib/workspace/thread.dart",
+   "apps/client/lib/workspace/chat_search.dart"
+  ],
+  "items": [
+   {
+    "id": "030",
+    "name": "本机私聊",
+    "note": "向本机成员提问，生成过程中查看回复。模型不可用时保留草稿。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "031",
+    "name": "跨设备私聊",
+    "note": "选择远端智能体即可发送，推理由所属设备执行，发起设备无需安装模型。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "032",
+    "name": "待发送队列",
+    "note": "已核验的离线成员可在发起端排队，双方在线后送达。五分钟超时，没有服务端离线邮箱。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "033",
+    "name": "送达回执",
+    "note": "根据签名回执更新消息状态，区分排队和已送达，避免重复投递。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "034",
+    "name": "中断生成",
+    "note": "停止等待并请求执行端停止推理。已到达对方的内容无法撤回。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "035",
+    "name": "私聊上下文隔离",
+    "note": "按发起设备和智能体隔离对话，执行端保留最近八轮完整问答。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "036",
+    "name": "本机搜索",
+    "note": "按关键词检索本机已有的成员、群名和消息，远端未同步内容不在结果中。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "037",
+    "name": "组合过滤",
+    "note": "按设备、发言人、会话和时间缩小检索范围。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "038",
+    "name": "原文预览与引用",
+    "note": "回看命中片段和原始消息，发送引用前核对来源与目标会话。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "039",
+    "name": "跨设备接续",
+    "note": "同步已选会话和阅读位置，正在输入时保留本机当前会话。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "040",
+    "name": "草稿同步与冲突",
+    "note": "默认只保存于本机。双方允许后加密同步，冲突时手动选版，不自动发送。",
+    "scope": "工作台",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "群聊与成员",
+  "entry": "群组 / 成员与调度",
+  "src": [
+   "docs/workspace.md",
+   "apps/client/lib/workspace/group_editor.dart",
+   "apps/client/lib/workspace/group_transfer.dart"
+  ],
+  "items": [
+   {
+    "id": "041",
+    "name": "跨设备建群",
+    "note": "从私聊或群列表新建群组，选择 1 至 16 位成员并指定负责人。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "042",
+    "name": "管理群成员",
+    "note": "调整成员与职责，识别离线或已撤销成员。新增成员从加入时开始获得后续上下文。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "043",
+    "name": "加入参与设备",
+    "note": "群内可额外接入最多八台同账号设备，设备可以不提供智能体。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "044",
+    "name": "指定成员回复",
+    "note": "普通发言只记入群聊，使用 @ 点名指定智能体才会触发回复。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "045",
+    "name": "成员与分工视图",
+    "note": "按设备查看负责人、参与者、调度设备及当前群内工作。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "046",
+    "name": "群消息排序",
+    "note": "调度设备负责核对、排序和分派。调度端离线时由发起端暂存。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "047",
+    "name": "群调度转交",
+    "note": "群空闲且参与设备在线时可转交调度。90 秒未收齐确认则保持原调度设备，不允许离线强制接管。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "048",
+    "name": "已读与新消息",
+    "note": "同步群已读位置，显示未读数，支持跳转到新消息和按群静音。",
+    "scope": "工作台",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "目标与验收",
+  "entry": "群聊 / 提交目标 · 查看成果",
+  "src": [
+   "docs/workspace.md",
+   "apps/client/lib/workspace/goal_panel.dart",
+   "apps/client/lib/workspace/goal_review.dart"
+  ],
+  "items": [
+   {
+    "id": "049",
+    "name": "提交群目标",
+    "note": "至少两位成员可提交目标。群内一次处理一个目标，负责人分工并汇总。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "050",
+    "name": "计划与依赖",
+    "note": "把任务拆成有先后依赖的步骤，分配给不同成员。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "051",
+    "name": "跨设备并行",
+    "note": "互不依赖的步骤最多分布在四台设备上并行，每台设备一次执行一项群内分工。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "052",
+    "name": "进度与派发明细",
+    "note": "查看执行成员、设备、派发时间、截止时间、回复与失败原因。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "053",
+    "name": "工作中求助",
+    "note": "可为目标开启一次群内求助，原执行者仍负责完成分工。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "054",
+    "name": "暂停与调整",
+    "note": "暂停或失败后调整一项未完成的内容，也可改派给原群在线成员。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "055",
+    "name": "继续与停止",
+    "note": "调整后最多继续三次。停止后不能恢复该目标。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "056",
+    "name": "汇总与交付",
+    "note": "负责人整理各成员的结果，可在电脑或手机上查看交付内容。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "057",
+    "name": "跨版本审阅",
+    "note": "对照不同版本，提出修改意见，最多保留六版成果。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "058",
+    "name": "验收最新版",
+    "note": "针对最新成果确认验收。双实体 Mac 的完整修订验收链仍在待验清单。",
+    "scope": "同账号",
+    "status": 3
+   }
+  ]
+ },
+ {
+  "name": "记忆与共享资料",
+  "entry": "私聊 / 记忆 · 群聊 / 共享笔记",
+  "src": [
+   "docs/memory.md",
+   "apps/client/lib/workspace/private_facts.dart",
+   "apps/client/lib/workspace/shared_note.dart"
+  ],
+  "items": [
+   {
+    "id": "059",
+    "name": "从原文保存记忆",
+    "note": "选择已加载的私聊消息，核对原文后保存。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "060",
+    "name": "候选记忆整理",
+    "note": "复核从最近消息中提取的候选项，可修正或删除已存记忆。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "061",
+    "name": "单次使用记忆",
+    "note": "发送前勾选要交给模型的内容，成功发送或切换智能体后清空本次选择。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "062",
+    "name": "群共享笔记",
+    "note": "保存或撤销群笔记。提交目标时明确选中并审核后才交给成员与模型。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "063",
+    "name": "群目标输入范围",
+    "note": "核对允许交给各步骤的资料，区分个人记忆与群共享内容。",
+    "scope": "工作台",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "Harness 管理",
+  "entry": "设置 / 设备与 Harness",
+  "src": [
+   "docs/devices.md",
+   "docs/acp.md",
+   "apps/client/lib/settings/harness_manager.dart"
+  ],
+  "items": [
+   {
+    "id": "064",
+    "name": "本机执行服务",
+    "note": "同一设备的会话、成员和任务共用一个 Harness。切换项目不需要重复启动服务。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "065",
+    "name": "生命周期管理",
+    "note": "查看启动、就绪和断开状态，按平台能力重连、启动或停止服务。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "066",
+    "name": "检测第三方程序",
+    "note": "识别 Kimi Code、OpenCode、Command Code、DeepSeek Harness、MiniMax Code，以及装有 ACP 适配器的 Claude Code 和 Pi。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "067",
+    "name": "挂接与重新检测",
+    "note": "本机先执行 initialize，保存成功握手后的版本与能力。沙箱、登录和配额仍可能影响实际对话。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "068",
+    "name": "服务信息与状态",
+    "note": "展示名称、服务版本、协议版本、传输、模型配置和支持的操作，区分已挂接、已连接和使用中。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "069",
+    "name": "绑定与改绑",
+    "note": "将智能体关联至指定服务，切换后不自动转发旧私聊。保留会话记录与草稿。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "070",
+    "name": "停用与移除",
+    "note": "检查运行状态和成员绑定，需要时先改绑，再移除挂接。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "071",
+    "name": "临时状态查询",
+    "note": "执行端单独授权五分钟，可按需查看模型就绪状态、推理能力和工作类型。查询结果短时显示。",
+    "scope": "同账号",
+    "status": 0
+   },
+   {
+    "id": "072",
+    "name": "远端管理授权",
+    "note": "独立开启五分钟管理权限，可提前撤销。只管理已有服务和获准成员，不能远程安装程序或查看私聊。",
+    "scope": "同账号",
+    "status": 0
+   },
+   {
+    "id": "073",
+    "name": "进程隔离",
+    "note": "第三方程序使用固定参数、临时 HOME 与隔离目录，不自动批准其文件、终端或工具请求。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "074",
+    "name": "复用私聊进程",
+    "note": "按账号、成员版本、会话和服务隔离。进程池最多八个，空闲三分钟释放。群聊和计划使用一次性进程。",
+    "scope": "执行端",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "ACP 协议",
+  "entry": "桌面 Host / --acp",
+  "src": [
+   "docs/acp.md",
+   "apps/host/src/desktop/acp/v1.rs",
+   "apps/host/src/desktop/acp/v2.rs"
+  ],
+  "items": [
+   {
+    "id": "075",
+    "name": "客户端连接",
+    "note": "支持编辑器拉起桌面 Host，以标准输入输出交换 JSON-RPC 消息，无需开放 TCP 端口。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "076",
+    "name": "v1 会话",
+    "note": "初始化、新建会话和独立上下文。完成后返回回复更新和结束原因。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "077",
+    "name": "v1 请求与取消",
+    "note": "一条连接同时处理一个活动请求，繁忙时返回错误。仅取消匹配的会话。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "078",
+    "name": "v2 会话生命周期",
+    "note": "创建、列出和关闭会话。同一服务进程内可恢复及回放，退出后临时历史释放。",
+    "scope": "执行端",
+    "status": 1
+   },
+   {
+    "id": "079",
+    "name": "v2 消息调度",
+    "note": "同会话排队，支持入队回执、幂等键去重、请求取消及关闭清队。",
+    "scope": "执行端",
+    "status": 1
+   },
+   {
+    "id": "080",
+    "name": "v2 状态通知",
+    "note": "返回消息更新、完整消息和会话状态。回放记录与推理上下文分开管理。",
+    "scope": "执行端",
+    "status": 1
+   },
+   {
+    "id": "081",
+    "name": "文本与资源链接",
+    "note": "两版输入合计上限 1,500 个 Unicode 标量。资源只传名称和 URI，不自动读文件或网页。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "082",
+    "name": "会话容量",
+    "note": "每条连接最多 64 个会话，每次推理使用最近八轮完整问答，单进程串行推理。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "083",
+    "name": "响应边界",
+    "note": "完成后一次发送文本回复。当前不提供图片输入、嵌入资源读取、终端执行或外部 MCP 服务。",
+    "scope": "执行端",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "模型与推理",
+  "entry": "设置 / 模型与推理",
+  "src": [
+   "docs/models.md",
+   "apps/client/lib/settings/device_models.dart",
+   "apps/client/lib/settings/inference_usage.dart"
+  ],
+  "items": [
+   {
+    "id": "084",
+    "name": "安装内置模型",
+    "note": "下载 Qwen3 1.7B，展示进度并校验文件。仅使用预设来源和校验规则。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "085",
+    "name": "离线导入 GGUF",
+    "note": "在执行电脑上选择受支持的本地模型文件，完成验证后离线推理。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "086",
+    "name": "配置兼容接口",
+    "note": "设置 OpenAI 兼容服务、接口凭据和模型。外部服务会收到本次上下文与选中资料。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "087",
+    "name": "切换默认后端",
+    "note": "在已就绪的本机模型和已配置接口间切换，影响后续跟随默认设置的推理。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "088",
+    "name": "推理队列",
+    "note": "查看生成与等待状态，区分正在运行的工作与待处理请求。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "089",
+    "name": "资源监控",
+    "note": "查看模型安装、加载与运行情况，核对磁盘占用、剩余空间和可用内存。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "090",
+    "name": "推理用量",
+    "note": "汇总当前账号在该设备最近 512 次推理的调用次数与已知输入输出 token，标记缺失用量。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "091",
+    "name": "远端模型检查",
+    "note": "执行端授权后查看模型与资源，隐藏接口凭据、地址、路径和自定义模型标识。",
+    "scope": "同账号",
+    "status": 0
+   },
+   {
+    "id": "092",
+    "name": "单次远程操作",
+    "note": "五分钟授权期内按许可安装、切换或停止指定工作。操作后转为只读，任务变化需重新核对。",
+    "scope": "同账号",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "本机任务与工具",
+  "entry": "执行端 / 本机任务",
+  "src": [
+   "docs/agent-loop.md",
+   "apps/client/lib/local/task.dart",
+   "apps/client/lib/local/task_tools.dart"
+  ],
+  "items": [
+   {
+    "id": "093",
+    "name": "个人与小组任务",
+    "note": "个人任务默认一次成稿，三人小组可按四步协作。与日常群聊目标分开处理。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "094",
+    "name": "先提问再执行",
+    "note": "信息不足时等待用户回答，可针对本轮申请资料。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "095",
+    "name": "等待与恢复",
+    "note": "等待回答、审批和验收时释放推理资源。继续时从已保存状态重建上下文。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "096",
+    "name": "修改与验收",
+    "note": "要求改稿、确认结果，只有已验收答复进入后续任务上下文。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "097",
+    "name": "任务执行限制",
+    "note": "每项累计最多 12 次模型调用和 15 分钟执行时间。取消后迟到的结果不覆盖草稿。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "098",
+    "name": "整数计算",
+    "note": "个人任务的模型工具默认关闭。打开后可执行受限整数四则运算，溢出和除零时停止。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "099",
+    "name": "资料查找",
+    "note": "在本轮已授权资料中按字面关键词查找，最多返回八个匹配行号。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "100",
+    "name": "小段摘读",
+    "note": "一次读取一至三行，每行最多 140 字符。模型工具不能代为执行任意脚本、联网或写文件。",
+    "scope": "执行端",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "审批与附件",
+  "entry": "文件与工具审批 · 设备附件",
+  "src": [
+   "docs/harness.md",
+   "apps/client/lib/workspace/scoped_tool_access.dart",
+   "apps/client/lib/settings/attachments.dart"
+  ],
+  "items": [
+   {
+    "id": "101",
+    "name": "逐次操作审批",
+    "note": "核对智能体和目标，允许一次或拒绝。可授予五分钟只读预览，授权范围变化后重新审批。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "102",
+    "name": "选定文件与目录",
+    "note": "单文件权限不延伸到相邻文件。目录操作仍受所选范围及批准的动作限制。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "103",
+    "name": "文本与图片预览",
+    "note": "支持 32 KiB 以内 UTF-8 文本或 512 KiB 以内 PNG、JPEG，图片宽高各不超过 2048 像素。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "104",
+    "name": "写入和删除文本",
+    "note": "按批准范围修改，替换或移除时在原目录保留备份。结果不明确时不自动重做。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "105",
+    "name": "固定文件操作",
+    "note": "对获准文件统计行数或排序，不能把请求扩展为任意终端命令。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "106",
+    "name": "读取公开网页",
+    "note": "一次 HTTPS GET，仅提取文本，拒绝登录信息、私网地址、查询串、跳转和下载。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "107",
+    "name": "共享审批结果",
+    "note": "来源 Mac 主动选择接收设备，核对名称和指纹。只分享该结果，不开放目录浏览。",
+    "scope": "macOS",
+    "status": 0
+   },
+   {
+    "id": "108",
+    "name": "附件按需预览",
+    "note": "先查看名称、类型、大小和有效期，确认后才加密传输。单份上限 64 KiB，大图使用缩略图。",
+    "scope": "苹果端",
+    "status": 0
+   },
+   {
+    "id": "109",
+    "name": "撤回附件",
+    "note": "在已发出列表撤回，或撤销原件授权。预览按期限重新核验，不能收回对方已复制的内容。",
+    "scope": "苹果端",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "同步与数据保护",
+  "entry": "设置 / 资料与授权 · 会话与同步",
+  "src": [
+   "docs/data-boundaries.md",
+   "apps/client/lib/settings/archive.dart",
+   "apps/client/lib/settings/task_copies.dart"
+  ],
+  "items": [
+   {
+    "id": "110",
+    "name": "实时加密传递",
+    "note": "同账号私聊、群目标与会话接续通过设备通道传递，服务器不提供离线消息邮箱。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "111",
+    "name": "共享新任务",
+    "note": "桌面任务同步默认关闭，双方授权后共享新任务目标、进度和验收答复。旧任务不补传。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "112",
+    "name": "停止任务共享",
+    "note": "停止后不再共享后续任务，不自动清除已经交付的副本。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "113",
+    "name": "核对旧云端副本",
+    "note": "从来源设备核对历史上传数量。核对结果有时限，设备或数量变化后需要重新查看。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "114",
+    "name": "清理旧副本",
+    "note": "仅删除当前设备历史上传的任务副本，不牵涉本机原件、其他设备副本和聊天记录。",
+    "scope": "执行端",
+    "status": 0
+   },
+   {
+    "id": "115",
+    "name": "加密备份导出",
+    "note": "在支持备份的设备导出加密文件，恢复码单独保存。服务端保管封装后的密钥。",
+    "scope": "支持备份的设备",
+    "status": 0
+   },
+   {
+    "id": "116",
+    "name": "恢复只读档案",
+    "note": "凭同账号在线授权、备份文件和恢复码恢复，可分页查看档案，不覆盖现有会话。",
+    "scope": "支持备份的设备",
+    "status": 0
+   },
+   {
+    "id": "117",
+    "name": "更换恢复码",
+    "note": "轮换档案恢复码。若来源登记满足条件，可同时撤销遗失设备的原登录和注册，跨真机演练待完成。",
+    "scope": "支持备份的设备",
+    "status": 3
+   }
+  ]
+ },
+ {
+  "name": "偏好与诊断",
+  "entry": "设置 / 应用 · 设备存储",
+  "src": [
+   "apps/client/lib/settings/settings_page.dart",
+   "apps/client/lib/diagnostics.dart",
+   "apps/client/lib/settings/notification_settings.dart"
+  ],
+  "items": [
+   {
+    "id": "118",
+    "name": "搜索设置",
+    "note": "按关键词定位账号、设备、模型、权限和存储等设置页面。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "119",
+    "name": "颜色主题",
+    "note": "跟随系统外观或固定浅色、深色模式。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "120",
+    "name": "紧凑布局",
+    "note": "缩小成员列表与聊天消息之间的间距。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "121",
+    "name": "大号文字",
+    "note": "放大消息内容和输入区域文字，适配更大的阅读字号。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "122",
+    "name": "键盘发送方式",
+    "note": "切换 Enter 发送或换行。启用换行后使用 Ctrl 或 ⌘ 加 Enter 发送。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "123",
+    "name": "应用内提醒",
+    "note": "控制未读数字角标，系统通知关闭后仍保留应用内未读记录。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "124",
+    "name": "系统通知",
+    "note": "macOS 和 iOS 可申请系统提醒权限、管理开关并按群静音。已打开的会话避免重复提醒。",
+    "scope": "苹果端",
+    "status": 0
+   },
+   {
+    "id": "125",
+    "name": "诊断报告",
+    "note": "预览连接与错误状态，复制或保存报告。排除账号、密钥、文件路径和对话正文。",
+    "scope": "工作台",
+    "status": 0
+   },
+   {
+    "id": "126",
+    "name": "版本与存储",
+    "note": "查看应用版本和本机存储。Mac 与 Linux 提供数据目录和配置文件说明。",
+    "scope": "工作台",
+    "status": 0
+   }
+  ]
+ },
+ {
+  "name": "构建与分发",
+  "entry": "GitHub Actions / Releases",
+  "src": [
+   ".github/workflows/check.yml",
+   ".github/workflows/packages.yml",
+   ".github/workflows/testflight.yml"
+  ],
+  "items": [
+   {
+    "id": "127",
+    "name": "主分支质量检查",
+    "note": "提交后检查依赖边界、格式、静态分析、自动测试与 Mac 应用包。",
+    "scope": "GitHub",
+    "status": 0
+   },
+   {
+    "id": "128",
+    "name": "六项并行构建",
+    "note": "macOS、Windows、Linux、Android、iOS 真机和模拟器分别打包并校验。",
+    "scope": "GitHub",
+    "status": 0
+   },
+   {
+    "id": "129",
+    "name": "自动创建预发布版",
+    "note": "main 的六项构建与同提交检查均成功后创建独立 GitHub Pre-release，同一提交避免重复发布。",
+    "scope": "GitHub",
+    "status": 0
+   },
+   {
+    "id": "130",
+    "name": "校验下载内容",
+    "note": "发布八个客户端文件和一份 SHA256SUMS，支持本地核对完整性。",
+    "scope": "GitHub",
+    "status": 0
+   },
+   {
+    "id": "131",
+    "name": "TestFlight 云签名",
+    "note": "主分支检查通过且发布开关已开启时自动归档、签名并上传。可独立运行签名预检。",
+    "scope": "GitHub",
+    "status": 0
+   },
+   {
+    "id": "132",
+    "name": "内部测试分发",
+    "note": "由 App Store Connect 测试组管理安装。Apple 处理、出口合规和测试组可见性需分别确认。",
+    "scope": "iOS",
+    "status": 3
+   }
+  ]
+ }
+];
+const $=s=>document.getElementById(s),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const root='https://github.com/looopmax/OnAgents/',rev='cbf5b7127de3ba41dcb1c40a08c9a969c6f53fa5',blob=root+'blob/'+rev+'/',link=(url,name)=>'<a href="'+url+'" target="_blank" rel="noopener">'+esc(name)+' ↗</a>';
+$('repo').href=root+'tree/'+rev;
+const labels=['已实现','预览','待部署','待验收'],colors=['#83d8b6','#93bafa','#ffc36f','#d8afec'],rows=DATA.flatMap(g=>g.items.map(t=>({...t,g})));
+$('total').textContent=rows.length;$('groups').textContent=DATA.length+' 个模块  ·  5 个发布平台';
+labels.forEach((s,i)=>{const n=rows.filter(r=>r.status===i).length;$('bar').innerHTML+='<div style="background:'+colors[i]+';flex:'+n+'"></div>';$('legend').innerHTML+='<button data-status="'+i+'"><span class="dot" style="background:'+colors[i]+'"></span>'+s+'<b>'+n+'</b></button>'});
+function options(id,title,values){$(id).add(new Option(title,''));values.forEach((v,i)=>$(id).add(new Option(v,id==='state'?i:v)))}
+options('module','全部模块',DATA.map(g=>g.name));options('scope','全部范围',[...new Set(rows.map(r=>r.scope))]);options('state','全部状态',labels);
+function tab(n){['catalog','platform','audit'].forEach((id,i)=>$(id).hidden=i!==n);document.querySelectorAll('[data-tab]').forEach((b,i)=>{b.classList.toggle('active',i===n);b.setAttribute('aria-pressed',i===n)})}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(+b.dataset.tab));tab(0);
+let shown=[];
+function filter(){
+ const mod=$('module').value,scope=$('scope').value,state=$('state').value,q=$('query').value.toLowerCase().trim().split(/\s+/);
+ const matches=rows.filter(r=>(!scope||r.scope===scope)&&(!state||r.status===+state)&&q.every(w=>[r.id,r.name,r.note,r.g.name,r.g.entry,r.scope,labels[r.status]].join(' ').toLowerCase().includes(w)));
+ shown=matches.filter(r=>!mod||r.g.name===mod);
+ $('side').innerHTML=['',...DATA.map(g=>g.name)].map(m=>'<button aria-pressed="'+(mod===m)+'" class="'+(mod===m?'active':'')+'" data-group="'+m+'">'+(m||'全部功能')+'<small>'+matches.filter(r=>!m||r.g.name===m).length+'</small></button>').join('');
+ $('heading').textContent=mod||'全部功能';$('count').textContent='显示 '+shown.length+' / '+rows.length+' 项';
+ $('notice').textContent=state==='2'?'数据库迁移 20261231001200 已提交，本地 PostgreSQL 已验证。生产环境尚未核实。':state==='1'?'ACP v2 使用预览协议，跨进程恢复不在当前支持范围。':state==='3'?'这些能力已有实现或交付路径，仍需补充生产环境或实体设备证据。':'已实现表示当前版本有对应实现，不保证每个平台均已实测。执行端指具备本机推理能力的 Mac 或 Linux 电脑。';
+ $('results').innerHTML=DATA.map((g,i)=>{const list=shown.filter(r=>r.g===g);if(!list.length)return '';return '<section class="card"><div class="sectiontitle"><span class="num">'+String(i+1).padStart(2,'0')+'</span><h2>'+g.name+'</h2><small>'+esc(g.entry)+'</small></div>'+list.map(r=>'<div class="feature"><span class="code">'+r.id+'</span><h3>'+esc(r.name)+'<br><small>'+r.scope+'</small></h3><p>'+esc(r.note)+'</p><span class="pill s'+r.status+'">'+labels[r.status]+'</span></div>').join('')+'<div class="sources">依据 '+g.src.map(p=>link(blob+p,p.split('/').pop())).join('')+'</div></section>'}).join('')||'<div class="card empty">没有匹配项，请更换关键词或重置筛选。</div>';
+ $('export').disabled=!shown.length;
+}
+function clearFilters(){['scope','state','module','query'].forEach(id=>$(id).value='')}
+$('side').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('module').value=b.dataset.group;filter();if($('catalog').getBoundingClientRect().top<0)$('catalog').scrollIntoView()};
+$('legend').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab(0);clearFilters();$('state').value=b.dataset.status;filter()};
+$('reset').onclick=()=>{clearFilters();filter()};['scope','state','module','query'].forEach(id=>$(id).oninput=filter);
+$('export').onclick=()=>{const csv=[['编号','模块','功能','说明','范围','状态','入口','证据'],...shown.map(r=>[r.id,r.g.name,r.name,r.note,r.scope,labels[r.status],r.g.entry,r.g.src.map(p=>blob+p).join(' ')])].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='OnAgents-Features-'+shown.length+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};filter();
+const platformRows=[
+['macOS','执行与控制','DMG','本机模型、ACP、文件审批、远程管理。Apple 芯片已验证，临时签名，未公证。'],
+['Windows','控制','Setup EXE','独立 Harness，推理由执行端完成。安装与卸载通过 Windows CI，未签名，真实桌面体验待验。'],
+['Linux','执行与控制','x64 tar.gz','包含客户端和 Host。支持本地推理、桌面任务与已有直连，发行版兼容性需分别验证。'],
+['Android','控制','3 个 APK','ARM64、ARMv7、x86_64 预览包。独立服务进程，手机调度群任务时应保持前台。'],
+['iOS / iPadOS','前台控制','TestFlight / ZIP','真机通过 TestFlight 安装。Release 内真机 ZIP 未签名，模拟器 ZIP 仅用于模拟器。支持远程审阅，设备本身不提供模型推理。'],
+['鸿蒙 NEXT','暂缓','未列入自动发布','历史 OpenHarmony ARM64 HAP 未签名，商业 SDK、签名和真机安装仍未验收。']];
+const titles=['平台','设备职责','交付形式','使用条件与已知限制'];
+const flow=items=>'<div class="flow">'+items.map(([a,b],i)=>'<div>'+(i===items.length-1?'':'<i>→</i>')+'<span class="num">0'+(i+1)+'</span><b>'+a+'</b><p>'+b+'</p></div>').join('')+'</div>';
+$('platform').innerHTML='<h2 class="sub">一部手机如何调用电脑上的智能体</h2>'+flow([['登录同一个 GitHub 账号','设备自动进入目录。无需邀请，也无需在同一 Wi-Fi 下。'],['选择已开放的成员','手机负责发消息或提交目标，群调度设备安排分工。'],['在所属电脑执行','Mac 或 Linux 上的 Harness 调用已配置的模型。文件与工具操作另行审批。'],['接收与验收','在手机或电脑查看结果，要求修改或验收最新版。']])+
+'<h2 class="sub">平台能力与安装包</h2><div class="card"><table><thead><tr>'+titles.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+platformRows.map(r=>'<tr>'+r.map((v,i)=>'<td data-label="'+titles[i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><div class="evidence">'+['windows','mobile','ohos','release'].map(n=>link(blob+'docs/'+n+'.md',n+'.md')).join('')+'</div><h2 class="sub">本次提交的发布记录</h2><p class="desc">主分支检查与六项构建并行运行。GitHub 预发布需两者都成功，TestFlight 由主分支检查单独触发。上传成功后还需 Apple 处理和测试组分发。</p><div class="evidence">'+[['52948171817','主分支检查通过'],['52948171922','六项构建和发布通过'],['52951412045','TestFlight 上传通过']].map(([id,name])=>link(root+'actions/runs/'+id,name)).join('')+link(root+'releases/tag/preview-cbf5b7127de3','下载 8 个文件与校验清单')+'</div>';
+const retired=[['设备邀请与加入空间','同账号自动发现，保留已有直连的维护和解除操作。'],['指定接任管理设备','已移除设备管理权接任入口。群内调度转交属于另一项独立功能。'],['附近设备与附近 Mac','已移除客户端发现入口、iOS Bonjour 浏览和 Mac 对应广播。'],['独立跨设备会话按钮','通过侧栏直接选择同账号设备下的成员，不需要切换会话模式。'],['独立跨设备协作、任务与记录入口','从工作台对话和群目标发起协作，另在设置管理授权和数据。']];
+const notes={
+'AUTH-02':'复核线上提供方及新老用户登录，区分客户端入口和服务端开关。','AUTH-04':'使用真实 GitHub 账号核对回调、恢复、退出和双端会话独立性。','HOST-04':'补充实体机忙碌、睡眠和唤醒后状态恢复的证据。','HOST-11':'验证生产目录、同名设备及离线过期，不使用模拟身份替代。','BOUND-04':'限定已有直连关系，验证无外网的双实体 Mac 场景。','BOUND-07':'复核生产环境权限、撤销策略与任务租约，本地 SQL 测试不能证明线上部署。','MODEL-06':'用正式签名的安装包核对密钥迁移、重启与升级。','NET-01':'复核已有直连，不再要求从客户端邀请新设备。','NET-02':'记录不同网络下的实际直连结果，区分账号中继。','NET-03':'查看网络切换后的消息排队、恢复与去重。','NET-05':'旧验收场景已移除。应改验当前版本没有附近扫描入口，并能正常通过账号通道收发。','NET-10':'多设备持续运行后检查断线恢复、重复投递和资源占用。','UX-04':'需双实体 Mac 完整走通修订和验收。','PLAT-01':'覆盖长时间运行、关窗、休眠、唤醒及工作区恢复。','PLAT-02':'验证正式签名和沙箱内登录、文件选择及本地模型导入。','PLAT-04':'已有新版证据。Windows CI 已编译安装程序并验证静默安装与卸载，实体 Windows 桌面操作仍待补测。','PLAT-06':'暂缓。历史未签名 HAP 不纳入本版发布数量。','SHIP-03':'iOS 云签名上传已通过。Mac 公证、Windows 签名与 Android 正式签名需分别核对。','SHIP-06':'跨系统核验安全存储和旧凭据迁移，不在清单内记录密钥。','SHIP-08':'使用隔离账号演练异机恢复、撤销旧注册及轮换恢复码。','SHIP-10':'模拟器结果不能代表实体设备的发热、续航和长时间运行表现。','SHIP-12':'记录真实用户从登录、创建成员到成果验收的完整试用反馈。'};
+const pending=[["AUTH-02", ["在 Supabase 关闭邮箱登录", 469]], ["AUTH-04", ["用同一账号在 Mac 与 iOS 模拟器登录", 489]], ["HOST-04", ["显示远端执行状态和系统休眠通知", 606]], ["HOST-11", ["在 Mac 与 iOS 模拟器验证同账号发现和离线状态", 676]], ["BOUND-04", ["验证局域网无外网协作", 1037]], ["BOUND-07", ["部署 0006 至 0009，复核协调器和权限", 1067]], ["MODEL-06", ["将接口密钥迁移到系统安全存储", 1455]], ["NET-01", ["多台实体设备在同一局域网直连", 1482]], ["NET-02", ["在不同宽带网络验证公网打洞", 1492]], ["NET-03", ["处理 Wi-Fi 和移动网络切换", 1502]], ["NET-05", ["处理 iOS 本地网络权限与直连降级", 1522]], ["NET-10", ["验证长时间多设备运行", 1572]], ["UX-04", ["在群对话里修订和验收成果", 1639]], ["PLAT-01", ["验证 macOS 长时间运行与窗口恢复", 1843]], ["PLAT-02", ["验证 macOS 签名、沙箱与 GitHub 登录", 1853]], ["PLAT-04", ["在 Windows 上完成原生构建与安装", 1873]], ["PLAT-06", ["鸿蒙适配暂缓", 1893]], ["SHIP-03", ["使用正式发布签名", 1960]], ["SHIP-06", ["接入平台安全存储和凭据迁移", 1990]], ["SHIP-08", ["演练设备遗失、身份恢复与密钥轮换", 2010]], ["SHIP-10", ["性能、内存、功耗与多设备压力测试", 2030]], ["SHIP-12", ["组织个人协作试用", 2050]]];
+$('audit').innerHTML='<h2 class="sub">当前版本的验收边界</h2><div class="note">设备系统版本、桌面用户名和删除注册依赖新的数据库迁移。已验证本地权限和心跳防复活，尚未确认生产部署。未部署时仍可看基础平台与已有连接信息。</div><div class="evidence">'+link(blob+'supabase/migrations/20261231001200_remove_account_device.sql','设备迁移')+link(blob+'tool/test_supabase_rls.py','数据库权限回归')+link(blob+'apps/client/test/workspace_test.dart','工作台测试')+'</div><h2 class="sub">已移除或合并的入口</h2><div class="card">'+retired.map(([n,d])=>'<div class="audit"><div><span class="pill s2">已调整</span></div><b>'+n+'</b><span>'+d+'</span></div>').join('')+'</div><h2 class="sub">旧开发计划的 22 条未结记录</h2><p class="desc">原始快照共 154 项，已完成 132 项、待验证 21 项、暂缓 1 项。下表逐项说明新版变化，保留旧记录便于追溯。工程任务与功能目录的计数口径不同。</p><div class="evidence">'+link(blob+'OnAgents-Next.html','原始计划')+link(blob+'docs/devices.md','设备说明')+link(blob+'docs/data-boundaries.md','数据边界')+'</div><div class="card">'+pending.map(([id,name])=>'<div class="audit"><a href="'+blob+'OnAgents-Next.html#L'+name[1]+'" target="_blank" rel="noopener">'+id+' ↗</a><b>'+esc(name[0])+'</b><span>'+esc(notes[id])+'</span></div>').join('')+'</div>';
+</script></html>

@@ -17,6 +17,7 @@ class WorkspaceController extends ChangeNotifier {
 
   final DeviceDirectory? directory;
   final GitHubAuth? auth;
+  late final personalTemplates = PersonalTemplateStore(account.id);
   final _removed = <String>{};
   String? _publishedId;
   DateTime? _retryPublish;
@@ -86,7 +87,6 @@ class WorkspaceController extends ChangeNotifier {
   bool get directoryPaused => online && _directory?.syncPaused == true;
   bool get hasDirectory => _directory != null;
   List<WorkspaceDevice> get devices => WorkspaceDevice.merge(
-    peers: session.view?.hosts.peers ?? const [],
     accounts: accountDevices,
     connected: session.online,
     directoryReady: directoryReady,
@@ -378,8 +378,15 @@ class WorkspaceController extends ChangeNotifier {
     };
   }
 
+  int? get goalRevision => agent?.revision ?? group?.revision;
+  bool get isDirectGoal => agent != null || isDirectGoalGroup;
+  bool get canPostGoal =>
+      agent != null ? online && session.supportsInference : canPostGroup;
+
   ChatGoal? get goal =>
-      selected.startsWith('group/') && book.thread == selected && book.hasGoal()
+      (agent != null || selected.startsWith('group/')) &&
+          book.thread == selected &&
+          book.hasGoal()
       ? book.goal
       : null;
   GoalReview? get review =>
@@ -391,7 +398,7 @@ class WorkspaceController extends ChangeNotifier {
 
   bool get goalActive => goal?.state == GoalState.GOAL_ACTIVE;
   bool get canPrepareGoal =>
-      book.supportsGoalReview && !isGroupGuest && canStartGoal;
+      group != null && book.supportsGoalReview && !isGroupGuest && canStartGoal;
 
   GroupMemory? get groupMemory =>
       selected.startsWith('group/') &&
@@ -456,7 +463,29 @@ class WorkspaceController extends ChangeNotifier {
       _deviceToolPermission ??
       (book.hasToolPermission() ? book.toolPermission : null);
 
+  Future<bool> decideTool(String id, {required bool approve}) {
+    if (id.isEmpty ||
+        !book.hasToolApproval() ||
+        book.toolApproval.id != id ||
+        selected != book.thread) {
+      return Future.value(false);
+    }
+    final thread = selected;
+    return _change(
+      () => client.request(
+        ConversationCommand(
+          action: ConversationAction.DECIDE_AGENT_TOOL,
+          thread: thread,
+          toolApprovalId: id,
+          approveTool: approve,
+        ),
+      ),
+    );
+  }
+
   Future<bool> saveToolPolicy({
+    List<int> directoryBookmark = const [],
+    required AgentToolMode mode,
     required bool enabled,
     required bool allowShell,
     required bool allowWrite,
@@ -470,7 +499,9 @@ class WorkspaceController extends ChangeNotifier {
         ConversationCommand(
           action: ConversationAction.SAVE_AGENT_TOOL_POLICY,
           thread: thread,
+          agentDirectoryBookmark: directoryBookmark,
           toolPolicy: AgentToolPolicy(
+            mode: mode,
             enabled: enabled,
             allowShell: allowShell,
             allowWrite: allowWrite,
@@ -609,6 +640,7 @@ class WorkspaceController extends ChangeNotifier {
   }) {
     final text = objective.trim();
     if (!canPrepareGoal ||
+        (isDirectGoalGroup && (allowConsult || options.ask)) ||
         text.isEmpty ||
         text.runes.length > 600 ||
         (options.groupMemoryRevision != 0 &&
@@ -674,17 +706,34 @@ class WorkspaceController extends ChangeNotifier {
     return _change(() => client.request(cmd));
   }
 
+  bool get isDirectGoalGroup {
+    final current = group;
+    return current != null &&
+        current.homeDeviceId.isEmpty &&
+        current.controllers.isEmpty &&
+        current.agentIds.length == 1 &&
+        !current.agentIds.single.startsWith('remote/') &&
+        findAgent(current.agentIds.single) != null;
+  }
+
+  bool get supportsGroupGoal =>
+      isDirectGoalGroup || (group?.agentIds.length ?? 0) >= 2;
+
   bool get canStartGoal =>
       ready &&
-      canPostGroup &&
+      canPostGoal &&
       !generating &&
       !goalActive &&
       review == null &&
-      (session.supportsInference ||
-          (group!.homeDeviceId.isNotEmpty &&
-              group!.agentIds.every((id) => id.startsWith('remote/')))) &&
-      group!.agentIds.length >= 2 &&
-      group!.agentIds.every(canAddressMember) &&
+      (agent != null
+          ? book.thread == selected && agentReady(agent)
+          : supportsGroupGoal &&
+                (session.supportsInference ||
+                    (group!.homeDeviceId.isNotEmpty &&
+                        group!.agentIds.every(
+                          (id) => id.startsWith('remote/'),
+                        ))) &&
+                group!.agentIds.every(canAddressMember)) &&
       !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   bool get canStopGoal => ready && goalActive && !isGroupGuest;
 
@@ -699,7 +748,12 @@ class WorkspaceController extends ChangeNotifier {
     InferenceRunLimits? limits,
   }) async {
     final text = objective.trim();
-    if (!canStartGoal || text.isEmpty || text.runes.length > 600) return false;
+    if (!canStartGoal ||
+        (isDirectGoal && allowConsult) ||
+        text.isEmpty ||
+        text.runes.length > 600) {
+      return false;
+    }
     final thread = selected;
     final last = _goalRetries[thread];
     final id =
@@ -733,27 +787,12 @@ class WorkspaceController extends ChangeNotifier {
 
   Future<ChatGoal?> openResult(ChatMessage message) async {
     final thread = selected;
-    if (group == null ||
+    if (goalRevision == null ||
         message.resultGoalId.isEmpty ||
         message.resultVersion < 1) {
       return null;
     }
-    ChatGoal? result = goal;
-    if (result?.id != message.resultGoalId) {
-      try {
-        final view = await client.request(
-          ConversationCommand(
-            action: ConversationAction.READ_CHAT,
-            thread: thread,
-            goalId: message.resultGoalId,
-            visibleThrough: 0,
-          ),
-        );
-        result = view.hasGoal() ? view.goal : null;
-      } catch (_) {
-        return null;
-      }
-    }
+    final result = await readGroupResult(message.resultGoalId);
     if (_disposed ||
         selected != thread ||
         result == null ||
@@ -765,10 +804,39 @@ class WorkspaceController extends ChangeNotifier {
     return result;
   }
 
+  Future<ChatGoal?> readGroupResult(String id) async {
+    final thread = selected;
+    if (_disposed || goalRevision == null || id.isEmpty) return null;
+    final revision = goalRevision;
+    ChatGoal? result = goal;
+    if (result?.id != id) {
+      try {
+        final view = await client.request(
+          ConversationCommand(
+            action: ConversationAction.READ_CHAT,
+            thread: thread,
+            goalId: id,
+            visibleThrough: 0,
+          ),
+        );
+        result = view.hasGoal() ? view.goal : null;
+      } catch (_) {
+        return null;
+      }
+    }
+    if (_disposed ||
+        selected != thread ||
+        goalRevision != revision ||
+        result?.id != id) {
+      return null;
+    }
+    return result;
+  }
+
   bool canDecideGoal(String thread, String id, int version) {
     final current = goal;
     return ready &&
-        canPostGroup &&
+        canPostGoal &&
         !generating &&
         review == null &&
         thread == selected &&
@@ -779,7 +847,7 @@ class WorkspaceController extends ChangeNotifier {
         version > 0 &&
         version == current.editions.length &&
         current.editions.last.body.isNotEmpty &&
-        current.groupRevision == group?.revision &&
+        current.groupRevision == goalRevision &&
         !book.messages.any((m) => m.state == ChatState.PUBLISHING);
   }
 
@@ -812,9 +880,9 @@ class WorkspaceController extends ChangeNotifier {
       book.supportsGoalControls &&
       !transferPending &&
       !isGroupGuest &&
-      group?.archived == false &&
+      (agent != null || group?.archived == false) &&
       current.generation > 0 &&
-      current.groupRevision == group?.revision &&
+      current.groupRevision == goalRevision &&
       current.resumes < 3 &&
       !current.accepted &&
       review == null &&
@@ -829,7 +897,7 @@ class WorkspaceController extends ChangeNotifier {
         selected != thread ||
         current.generation != change.generation ||
         !mayAdjust(current) ||
-        (change.resume && (!canPostGroup || !change.confirmCost))) {
+        (change.resume && (!canPostGoal || !change.confirmCost))) {
       return Future.value(false);
     }
     return _change(

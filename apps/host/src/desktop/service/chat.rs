@@ -82,7 +82,7 @@ impl Host {
         let provider = self.chat_provider(&job.agent);
         let env = self.chat_conditions(&job.owner, &job.agent, &provider);
         let activity = format!("chat-{}", job.sequence);
-        let direct = if job.agent.harness_id.is_empty() {
+        let direct = if job.agent.harness_id.is_empty() || job.private_goal {
             job.history.as_slice()
         } else {
             &[]
@@ -233,7 +233,7 @@ impl Host {
                     &from.id,
                     body,
                     self.harness.repository(),
-                    self.discovery.is_none(),
+                    true,
                 )?;
             if let Some(device) = changed {
                 self.publish_device(&device);
@@ -372,13 +372,12 @@ impl Host {
         if resume_bound {
             outgoing.extend(store.attachment_deliveries(owner, &roster));
         }
-        if roster.ready && self.bridge_sync.connected() {
+        if resume_bound && !roster.sync_paused {
             let links = self.links.as_ref().map_err(Clone::clone)?;
             for item in outgoing {
-                if onagents_storage::account_message(&item.kind)
-                    && (item.kind != onagents_storage::RESUME_KIND || resume_bound)
-                {
-                    self.bridge_sync.deliver(links, owner, &roster, &item)?;
+                if onagents_storage::account_message(&item.kind) {
+                    self.bridge_sync
+                        .deliver(sync, links, owner, &roster, &item)?;
                 }
             }
             if self.bridge_sync.task_sync_enabled() {
@@ -391,7 +390,8 @@ impl Host {
                     .map(|d| d.id.clone())
                     .collect::<Vec<_>>();
                 for item in self.harness.repository().task_deliveries(&peers, time)? {
-                    self.bridge_sync.deliver(links, owner, &roster, &item)?;
+                    self.bridge_sync
+                        .deliver(sync, links, owner, &roster, &item)?;
                 }
             }
         }

@@ -41,6 +41,18 @@ abstract interface class AppleAuth {
   Future<void> signInApple();
 }
 
+abstract interface class EmailRecoveryAuth {
+  String? get resetEmail;
+  Future<void> requestPasswordReset(String email, void Function() onSent);
+  Future<void> resetPassword(String password);
+  Future<void> cancelPasswordReset();
+}
+
+abstract interface class EmailPasswordAuth {
+  String? get passwordEmail;
+  Future<void> setEmailPassword(String password);
+}
+
 abstract interface class EmailAuth {
   /// Returns false if registration succeeded but requires email confirmation.
   Future<bool> signInEmail(
@@ -65,7 +77,13 @@ class _SignInAttempt {
 
 /// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
 /// even while the UI is closed. Only the mobile client rotates its own tokens.
-class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
+class GitHubLogin
+    implements
+        GitHubAuth,
+        EmailAuth,
+        AppleAuth,
+        EmailPasswordAuth,
+        EmailRecoveryAuth {
   late final DeviceDirectory devices = _Devices(this);
   GitHubLogin({
     required this.platform,
@@ -95,6 +113,10 @@ class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
   bool _busy = false;
   SupabaseAuth? _api;
   AuthSession? _session;
+  // Never publish recovery grants to the Host, disk or normal login state.
+  ({SupabaseAuth api, AuthSession session})? _reset;
+  _SignInAttempt? _resetAttempt;
+
   Timer? _timer;
   Future<void>? _writing;
   _SignInAttempt? _attempt;
@@ -178,6 +200,19 @@ class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
             !RegExp(r'^[A-Za-z0-9_-]{64}$').hasMatch(verifier)) {
           throw AuthProblem.expired;
         }
+        if (pending.containsKey('resetEmail')) {
+          if (stored != null || pending['resetEmail'] is! String) {
+            throw AuthProblem.invalid;
+          }
+          await _acceptReset(
+            api,
+            pending['resetEmail'] as String,
+            recovery.callback,
+            verifier,
+            epoch,
+          );
+          return false;
+        }
         final session = await api.exchange(
           platform.redirect,
           recovery.callback,
@@ -209,22 +244,155 @@ class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
   }
 
   @override
-  bool get supportsApple =>
-      platform is ChannelAuth && (platform as ChannelAuth).supportsApple;
+  bool get supportsApple => platform.supportsApple;
 
   @override
   Future<void> signInApple() async {
     if (!supportsApple) throw AuthProblem.unavailable;
     await _signIn((api, epoch, attempt) async {
       final nonce = newVerifier();
-      final token = await attempt.waitFor(
-        (platform as ChannelAuth).appleIdentityToken(nonce).timeout(timeout),
-      );
+      final String token;
+      try {
+        token = await attempt.waitFor(
+          platform.appleIdentityToken(nonce).timeout(timeout),
+        );
+      } finally {
+        try {
+          await platform.cancelApple();
+        } catch (_) {
+          // Native teardown must not mask the original authorization result.
+        }
+      }
       _check(epoch);
       final exchange = api.apple(token, nonce);
       attempt.exchange = exchange;
       return attempt.waitFor(exchange);
     });
+  }
+
+  @override
+  String? get resetEmail => _reset?.session.profile?.verifiedEmail;
+
+  Future<void> _acceptReset(
+    SupabaseAuth api,
+    String email,
+    Uri callback,
+    String verifier,
+    int epoch,
+  ) async {
+    AuthSession? issued;
+    try {
+      issued = await api.exchange(
+        platform.redirect,
+        callback,
+        verifier,
+        provider: LoginProvider.email,
+      );
+      _check(epoch);
+      if (issued.profile?.verifiedEmail?.toLowerCase() != email.toLowerCase()) {
+        throw AuthProblem.denied;
+      }
+      _reset = (api: api, session: issued);
+    } on AuthProblem catch (e) {
+      if (issued != null) unawaited(_revoke(api, issued));
+      if (e == AuthProblem.invalid || e == AuthProblem.denied) {
+        throw AuthProblem.expired;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> requestPasswordReset(
+    String email,
+    void Function() onSent,
+  ) async {
+    if (_busy || _session != null || _reset != null) {
+      throw AuthProblem.cancelled;
+    }
+    _busy = true;
+    final epoch = ++_epoch;
+    final attempt = _resetAttempt = _attempt = _SignInAttempt();
+    try {
+      final api = _api = SupabaseAuth(await loadProject(), _client);
+      _check(epoch);
+      final verifier = newVerifier();
+      await platform.remember({
+        'origin': api.project.origin.origin,
+        'created': unixTime,
+        'verifier': verifier,
+        'resetEmail': email,
+      });
+      _check(epoch);
+      // Listen before sending so the link can be opened immediately.
+      final callback = platform.waitForReset();
+      Future<void> send() async {
+        await api.requestReset(email, platform.redirect, verifier);
+        if (_epoch == epoch) onSent();
+      }
+
+      await attempt.waitFor(
+        Future.wait<void>([
+          callback,
+          send(),
+        ], eagerError: true).timeout(timeout),
+      );
+      _check(epoch);
+      await _acceptReset(api, email, await callback, verifier, epoch);
+    } on TimeoutException {
+      throw AuthProblem.expired;
+    } finally {
+      try {
+        await platform.cancel();
+      } finally {
+        try {
+          await platform.remember(null);
+        } finally {
+          _busy = false;
+          _attempt = _resetAttempt = null;
+          attempt.finished.complete();
+        }
+      }
+    }
+  }
+
+  @override
+  Future<void> resetPassword(String password) async {
+    final grant = _reset;
+    if (grant == null || grant.session.expires <= unixTime) {
+      throw AuthProblem.expired;
+    }
+    if (password.length < 6) throw AuthProblem.registrationFailed;
+    await grant.api.setPassword(grant.session, password);
+    _discardReset();
+  }
+
+  void _discardReset() {
+    final grant = _reset;
+    _reset = null;
+    if (grant != null) unawaited(_revoke(grant.api, grant.session));
+  }
+
+  @override
+  Future<void> cancelPasswordReset() async {
+    if (_resetAttempt != null) await cancel();
+    _discardReset();
+  }
+
+  @override
+  String? get passwordEmail => account?.verifiedEmail;
+
+  @override
+  Future<void> setEmailPassword(String password) async {
+    final session = _session;
+    if (session == null || session.expires <= unixTime) {
+      throw AuthProblem.expired;
+    }
+    if (passwordEmail == null) throw AuthProblem.emailUnconfirmed;
+    if (password.length < 6) throw AuthProblem.registrationFailed;
+    final epoch = _epoch;
+    await _api!.setPassword(session, password);
+    _check(epoch);
   }
 
   @override
@@ -242,6 +410,7 @@ class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
     Future<AuthSession?> Function(SupabaseAuth, int, _SignInAttempt) authorize,
   ) async {
     if (_busy || _session != null) throw AuthProblem.cancelled;
+    _discardReset();
     _busy = true;
     final epoch = ++_epoch;
     final attempt = _attempt = _SignInAttempt();
@@ -430,6 +599,7 @@ class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
 
   @override
   void dispose() {
+    _discardReset();
     _epoch++;
     _timer?.cancel();
     unawaited(cancel());

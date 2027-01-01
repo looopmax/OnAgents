@@ -4,7 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents/workspace/thread.dart';
 
 import 'desktop_scenario.dart';
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 
 void main() {
   desktopScenario(

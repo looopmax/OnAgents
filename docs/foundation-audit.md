@@ -46,8 +46,8 @@ flowchart TB
 | 会话与压缩 | [事件存储](../crates/storage/src/sessions.rs)、[上下文选取](../crates/memory/src/lib.rs) | 按完整问答对选取近期内容和较早节选，可从原文重建。节选可能丢细节。远端收件箱没有写入本机群史的权限 |
 | 自定义交互 | [UI 协议](../protocols/agent_ui.proto)、[校验](../crates/core/src/agent_ui.rs)、[渲染](../packages/chat/lib/src/surface.dart) | 6 类字段，每次最多 6 个字段和 3 个动作。校验表单身份和回答，文件审批走独立路径。模型不能下发任意代码，结构合法也不保证提问合理 |
 | 智能体与群 | [成员映射](../crates/core/src/agents.rs)、[Team 结构](../protocols/local.proto)、[本机协作](../crates/scheduler/src/collaboration.rs) | 一个主成员和小组内固定的资料、审校、编辑职责。每台最多同时开放 4 位。任意编组、跨组复用和跨设备群尚未接入 |
-| 身份与发现 | [本机设备](../crates/storage/src/device.rs)、[发现](../crates/network/src/lib.rs)、[成员身份](../crates/cluster/src/lib.rs) | 本机设备 ID、临时发现标识与配对证书指纹用途不同。UDP 47718 限时发现不能授予信任。加入空间要核对指纹并由管理设备确认 |
-| 多 Host 与投递 | [QUIC](../crates/network/src/links)、[邮箱](../crates/cluster/src/mailbox)、[协议](../protocols/hosts.proto) | 每空间最多 16 台，含管理设备。可信 IPv4 局域网内 UDP 47719 直连，管理设备提供认证目录。按投递 ID 在有效期内去重，崩溃中的推理不自动重跑。没有跨机原子提交保证 |
+| 身份与发现 | [本机设备](../crates/storage/src/device.rs)、[发现](../crates/network/src/lib.rs)、[成员身份](../crates/cluster/src/lib.rs) | 本机设备 ID、临时发现标识与配对证书指纹用途不同。旧版 UDP 47718 限时发现已移除。旧版个人空间已退役 |
+| 旧版多 Host 与投递（已退役） | [QUIC](../crates/network/src/links)、[邮箱](../crates/cluster/src/mailbox)、[协议](../protocols/hosts.proto) | 每空间最多 16 台，含管理设备。可信 IPv4 局域网内 UDP 47719 直连，管理设备提供认证目录。按投递 ID 在有效期内去重，崩溃中的推理不自动重跑。没有跨机原子提交保证 |
 | 存储与隐私 | [工作区](../crates/storage/src/lib.rs)、[独立信任库](../crates/storage/src/hosts.rs) | 事务、迁移、历史和独占写锁已实现。Linux 用私有目录和 `0600` 文件权限保护信任库。私钥和正文无额外静态加密，复制该库可能同时复制设备身份 |
 
 **无公网时**　用户自己的任意一台合适的 Linux Host 可以承担管理职责，B 和 C 间的正文不经 A 转发。A 不可达时本机工作可继续，已经开始的计算可在本机收尾。缓存目录不能授权新的投递或领取。跨公网穿透、中继和管理权自动切换没有交付。生产工作台不接入[模拟 WSS](../examples/demo/README.md)。
@@ -69,12 +69,12 @@ flowchart TB
 
 | 基线可复现的问题 | 修复后的行为 | 证据 |
 | --- | --- | --- |
-| 已核验撤销，但 SQLite 拒绝事务时旧推理继续 | 立即停止对应推理，拒绝迟到回调和新协作，保留最后提交的目录。继续轮询，存储恢复后补写并重新核验 | `1e2038e` · [独立状态测试](../crates/network/src/links/tests/delivery/retirement.rs)和[实际进程故障注入](../tests/integration/host_faults.dart) |
-| 收到有效撤回或任务已到期，写入失败时仍显示运行中 | 先停止计算。发送方在接收端补写前仍显示撤回中，补写后才收到确认。到期情况通过推进测试时钟验证 | `bfcf8f7` · [失效处理](../crates/network/src/links/reconcile.rs)和[三机撤回测试](../tests/integration/delivery_smoke.dart) |
+| 已核验撤销，但 SQLite 拒绝事务时旧推理继续 | 立即停止对应推理，拒绝迟到回调和新协作，保留最后提交的目录。继续轮询，存储恢复后补写并重新核验 | `1e2038e` · [独立状态测试](../crates/network/src/links/tests/delivery/retirement.rs)和实际进程故障注入 |
+| 收到有效撤回或任务已到期，写入失败时仍显示运行中 | 先停止计算。发送方在接收端补写前仍显示撤回中，补写后才收到确认。到期情况通过推进测试时钟验证 | `bfcf8f7` · [失效处理](../crates/network/src/links/reconcile.rs)和三机撤回测试 |
 | 开放中的成员换到无路由地址后等待超过 15 秒，再试仍被拒 | 先检查出站网卡，保留现有监听。已发起的探测有 7 秒上限，失败后回退，恢复原地址的认证 | `8ad4b7f` · [超时和恢复测试](../crates/network/src/links/tests/delivery/listener.rs) |
-| UDP 端口被占时显示开放成功，目录连接随后丢失 | 首次开放先取得监听再提交，失败保留原连接。重启时已开放的成员在端口可用后恢复 | `8ad4b7f` · [隔离网络占用真实端口](../tests/integration/delivery_smoke.dart) |
+| UDP 端口被占时显示开放成功，目录连接随后丢失 | 首次开放先取得监听再提交，失败保留原连接。重启时已开放的成员在端口可用后恢复 | `8ad4b7f` · 隔离网络占用真实端口 |
 | 6 项同秒批准，原领取顺序为 1、2、6、5、4、3 | 按接收端本地批准顺序领取可达请求，重启保留。旧库中无批准序号的记录先按原规则处理 | `be9434b` · [顺序、升级和损坏校验](../crates/cluster/src/mailbox/tests.rs) |
-| 新增排序字段后，原始 0.6.0 程序拒绝读取排队记录 | 排序信息与旧版收件箱分表保存，旧版仍可读取和写入。拒绝写入排序记录时，批准操作一并回滚 | `733a7e1` · [兼容存储](../crates/storage/src/hosts.rs)和[新旧程序交替读写](../tests/integration/delivery_smoke.dart) |
+| 新增排序字段后，原始 0.6.0 程序拒绝读取排队记录 | 排序信息与旧版收件箱分表保存，旧版仍可读取和写入。拒绝写入排序记录时，批准操作一并回滚 | `733a7e1` · [兼容存储](../crates/storage/src/hosts.rs)和新旧程序交替读写 |
 
 **仍有边界**　本机与网络协议未变化。原始 0.6.0 程序写回收件箱后无法保留新排序，沿用[旧记录的顺序](delivery.md#收件箱升级)。已核验的撤销在内存中先行生效。若补写成功前整个 Host 崩溃，未提交的成员变更仍要重新从管理设备取得。
 

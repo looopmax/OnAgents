@@ -4,7 +4,7 @@
 
 **当前工作台**　[按设备查看智能体](screenshots/workspace-hosts.png)，在 Groups 下查看群聊。左侧深绿导航使用浅色高亮标出当前会话，白色主区域保留给对话。右侧[智能体设置](screenshots/agent-panel.png)可以直接修改当前成员的行为指令和模型。全局[账户页](screenshots/workspace-account.png)和[模型页](screenshots/workspace-models.png)使用独立设置导航。更多运行截图见[工作台说明](workspace.md)。
 
-**任务与记录**　[本机任务](screenshots/agent-surface.png)在主区域放目标与成员回复，详情栏标明执行位置。[设备视图](devices.md)用文字明确运行、未配对和离线状态。[个人空间](screenshots/hosts-manager.png)把本机、已核验成员、未验证的附近设备分为三个层次。名称相同的设备可以用分组显示的指纹区分。模型可以提交结构化界面，颜色、排版、可访问性和权限按钮由客户端掌握。
+**任务与记录**　[本机任务](screenshots/agent-surface.png)在主区域放目标与成员回复，详情栏标明执行位置。[设备视图](devices.md)显示同账号设备、连接状态和设备标识。模型可以提交结构化界面，颜色、排版、可访问性和权限按钮由客户端掌握。
 
 ## 模拟群聊的设计探索
 

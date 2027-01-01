@@ -18,15 +18,11 @@ class WorkspaceSidebar extends StatefulWidget {
     required this.openSettings,
     required this.openAccount,
     required this.devices,
-    required this.openRemote,
-    required this.remote,
     required this.onRemoteDevice,
   });
   final WorkspaceController state;
   final ValueChanged<String> select;
-  final ValueChanged<AgentCard> openRemote;
   final ValueChanged<AccountDevice?> onRemoteDevice;
-  final AgentCard? remote;
   final VoidCallback createAgent,
       createGroup,
       openSettings,
@@ -41,6 +37,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
   Color get _active => navigationSelection;
   Color get _muted => subtle;
   Color get _divider => ink.withValues(alpha: .12);
+  Color get _green => forest;
   static const _radius = BorderRadius.all(Radius.circular(10));
 
   final collapsed = <String>{};
@@ -124,83 +121,119 @@ class _SidebarState extends State<WorkspaceSidebar> {
     ),
   );
 
-  Widget _heading(String title, String action, VoidCallback? add) => Padding(
-    padding: const EdgeInsets.fromLTRB(13, 4, 2, 4),
+  Widget _heading(
+    String title,
+    String action,
+    VoidCallback? add, {
+    bool agents = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(left: 8, top: 6, right: 2),
     child: Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            style: type(12, color: subtle, weight: FontWeight.w600),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: type(12, color: _muted, weight: FontWeight.w600),
+            ),
           ),
         ),
-        IconButton(
-          tooltip: action,
-          onPressed: add,
-          icon: Icon(LucideIcons.plus, color: body, size: 18),
-        ),
+        if (agents && state.book.agents.isNotEmpty && search.text.isEmpty)
+          _collapse('local', state.device),
+        _button(LucideIcons.plus, action, add),
       ],
     ),
   );
 
-  Widget _item({
-    required String label,
+  Widget _collapse(String id, String name) {
+    final closed = collapsed.contains(id);
+    return _button(
+      closed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+      closed ? '展开$name' : '收起$name',
+      () => setState(() {
+        if (closed) {
+          collapsed.remove(id);
+        } else {
+          collapsed.add(id);
+        }
+      }),
+      size: 14,
+    );
+  }
+
+  Widget _row({
+    required String id,
+    required String name,
     required Widget icon,
-    required bool selected,
-    required VoidCallback onTap,
-    String? id,
+    required Key key,
+    String? subtitle,
+    Widget? trailing,
     bool dim = false,
-    Key? key,
+    VoidCallback? open,
   }) {
-    if (search.text.isNotEmpty &&
-        !label.toLowerCase().contains(search.text.trim().toLowerCase())) {
-      return const SizedBox.shrink();
-    }
+    final selected = state.selected == id;
     final count = state.prefs.hideBadges ? 0 : state.book.unread[id] ?? 0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+    return Semantics(
+      selected: selected,
       child: Material(
         color: selected ? _active : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: _radius,
         child: InkWell(
           key: key,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          hoverColor: selected ? null : accent.withValues(alpha: .08),
-          child: Padding(
+          onTap: open ?? () => widget.select(id),
+          borderRadius: _radius,
+          hoverColor: accent.withValues(alpha: .08),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
             padding: EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: state.prefs.compact ? 4 : 8,
+              horizontal: 8,
+              vertical: state.prefs.compact ? 2 : 8,
             ),
             child: Row(
               children: [
                 Opacity(opacity: dim ? .55 : 1, child: icon),
-                const SizedBox(width: 11),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: type(
-                      15,
-                      weight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected
-                          ? forest
-                          : dim
-                          ? subtle
-                          : body,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: type(
+                          state.prefs.largeText ? 16 : 14,
+                          height: 1.25,
+                          color: selected
+                              ? forest
+                              : dim
+                              ? _muted
+                              : ink,
+                          weight: selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: type(12, color: _muted, height: 1.35),
+                        ),
+                    ],
                   ),
                 ),
                 if (count > 0)
                   Container(
+                    margin: const EdgeInsets.only(left: 4),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
-                      vertical: 2,
+                      vertical: 1,
                     ),
-                    decoration: BoxDecoration(
-                      color: gold,
-                      borderRadius: BorderRadius.circular(15),
+                    decoration: const BoxDecoration(
+                      color: Color(0xffffc779),
+                      borderRadius: _radius,
                     ),
                     child: Text(
                       count > 99 ? '99+' : '$count',
@@ -211,6 +244,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
                       ),
                     ),
                   ),
+                if (trailing != null) ...[const SizedBox(width: 5), trailing],
               ],
             ),
           ),
@@ -219,276 +253,176 @@ class _SidebarState extends State<WorkspaceSidebar> {
     );
   }
 
-  Widget _accountAgent(WorkspaceDevice device, AccountAgent agent) => _item(
-    key: ValueKey('account-agent-${agent.id}'),
-    label: agent.name,
-    icon: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Avatar(agent.avatar, size: 28),
-        Positioned(
-          right: -4,
-          bottom: -3,
-          child: Tooltip(
-            message: '同账号目录',
-            child: Container(
-              decoration: BoxDecoration(
-                color: navigationCanvas,
-                shape: BoxShape.circle,
-              ),
-              padding: const EdgeInsets.all(2),
-              child: Icon(LucideIcons.cloud, size: 11, color: subtle),
-            ),
+  Widget _presence(WorkspaceDevice? device, {required bool first}) {
+    final id = device?.id ?? 'local';
+    final status = device?.status ?? state.localStatus;
+    final color = status == '忙碌'
+        ? amber
+        : status == '在线'
+        ? _green
+        : _muted;
+    return Tooltip(
+      message: device?.details ?? '本机 Harness · $status',
+      child: InkWell(
+        key: first && device != null ? ValueKey('host-$id') : null,
+        borderRadius: _radius,
+        onTap: device == null
+            ? widget.devices
+            : () => widget.onRemoteDevice(device.account),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .12),
+            borderRadius: _radius,
+          ),
+          child: Text(
+            status,
+            key: first ? ValueKey('host-status-$id') : null,
+            style: type(11, color: color, height: 1.25),
           ),
         ),
-      ],
-    ),
-    selected: state.selected == 'remote/${agent.id}',
-    dim: !device.accountOnline,
-    onTap: () => widget.select('remote/${agent.id}'),
-  );
+      ),
+    );
+  }
 
-  Widget _device(WorkspaceDevice? device, List<AgentCard> cards) {
-    final local = device == null;
-    final account = device?.account;
-    final accountAgents = device?.agents ?? const <AccountAgent>[];
-    final id = device?.id ?? 'local';
-    final name = device?.name ?? state.device;
+  Widget _agent(
+    String id,
+    String name,
+    int avatar, {
+    WorkspaceDevice? device,
+    required bool first,
+  }) {
     final online = device?.online ?? state.session.online;
-    final connection = device?.status ?? state.localStatus;
-    final status = connection == '忙碌'
-        ? amber
-        : online
-        ? teal
-        : muted;
-    final open = search.text.isNotEmpty || !collapsed.contains(id);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
+    final thread = device == null ? 'agent/$id' : 'remote/$id';
+    return _row(
+      id: thread,
+      key: ValueKey(device == null ? 'agent-$id' : 'account-agent-$id'),
+      name: name,
+      subtitle: device?.name,
+      dim: !online,
+      icon: Stack(
         children: [
-          Row(
-            children: [
-              SizedBox.square(
-                dimension: 27,
-                child: IconButton(
-                  tooltip: open ? '收起$name' : '展开$name',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                    size: 15,
-                    color: subtle,
-                  ),
-                  onPressed: () => setState(() {
-                    if (open) {
-                      collapsed.add(id);
-                    } else {
-                      collapsed.remove(id);
-                    }
-                  }),
-                ),
-              ),
-              Expanded(
-                child: InkWell(
-                  key: local ? const ValueKey('devices') : ValueKey('host-$id'),
-                  onTap: local
-                      ? widget.devices
-                      : () => widget.onRemoteDevice(account),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    child: Row(
-                      children: [
-                        Icon(
-                          switch (device?.platform ??
-                              state.session.view?.device.platform) {
-                            'Android' ||
-                            'iOS' ||
-                            'HarmonyOS' => LucideIcons.smartphone,
-                            _ =>
-                              local ? LucideIcons.laptop : LucideIcons.monitor,
-                          },
-                          color: subtle,
-                          size: 17,
-                        ),
-                        const SizedBox(width: 7),
-                        Flexible(
-                          child: Tooltip(
-                            message: name,
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: type(
-                                14,
-                                color: ink,
-                                weight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (account != null) ...[
-                          const SizedBox(width: 5),
-                          Tooltip(
-                            message: '同账号设备',
-                            child: Icon(
-                              LucideIcons.cloud,
-                              size: 13,
-                              color: subtle,
-                            ),
-                          ),
-                        ],
-                        if (local) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: navigationSelection,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Text('本机', style: type(10, color: body)),
-                          ),
-                        ],
-                      ],
-                    ),
+          Avatar(avatar, size: 32),
+          if (online)
+            Positioned(
+              right: 0,
+              top: 0,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xff57d88e),
+                  border: Border.all(
+                    width: 1.5,
+                    color: state.selected == thread ? _active : _background,
                   ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              online
-                  ? Dot(status, size: 7)
-                  : device?.sleepReported == true
-                  ? Icon(LucideIcons.moon, size: 12, color: status)
-                  : Icon(LucideIcons.circle, size: 9, color: status),
-              const SizedBox(width: 5),
-              Tooltip(
-                message: device?.details ?? '本机 Harness · $connection',
-                child: Text(
-                  connection,
-                  key: ValueKey('host-status-$id'),
-                  style: type(12, color: status),
-                ),
-              ),
-              if (local)
-                SizedBox.square(
-                  dimension: 28,
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    tooltip: '在本机添加智能体',
-                    onPressed: state.ready ? widget.createAgent : null,
-                    icon: Icon(LucideIcons.plus, size: 15, color: subtle),
-                  ),
-                )
-              else
-                const SizedBox(width: 10),
-            ],
-          ),
-          if (open)
-            Container(
-              margin: const EdgeInsets.only(left: 13),
-              padding: const EdgeInsets.only(left: 12),
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: line)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final agent in accountAgents)
-                    _accountAgent(device!, agent),
-                  if (local)
-                    for (final agent in state.book.agents)
-                      _item(
-                        key: ValueKey('agent-${agent.id}'),
-                        label: agent.member.name,
-                        id: 'agent/${agent.id}',
-                        icon: Avatar(agent.member.avatar, size: 28),
-                        selected:
-                            widget.remote == null &&
-                            state.selected == 'agent/${agent.id}',
-                        onTap: () => widget.select('agent/${agent.id}'),
-                      )
-                  else
-                    for (final card in cards)
-                      _item(
-                        key: ValueKey('p2p-agent-${card.address}'),
-                        label: card.name,
-                        icon: Avatar(card.avatar, size: 28),
-                        selected: widget.remote?.address == card.address,
-                        dim: !device.directOnline,
-                        onTap: () => widget.openRemote(card),
-                      ),
-                  if (local
-                      ? state.book.agents.isEmpty
-                      : accountAgents.isEmpty && cards.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(11, 6, 0, 7),
-                      child: Text(
-                        local
-                            ? state.controlsOtherHosts
-                                  ? '本机管理，其他设备执行'
-                                  : '还没有智能体'
-                            : online
-                            ? '未开放智能体'
-                            : '暂无可用智能体',
-                        style: type(13, color: subtle),
-                      ),
-                    ),
-                ],
               ),
             ),
         ],
       ),
+      trailing: _presence(device, first: first),
     );
   }
 
+  String _groupStatus(ChatGroup group) {
+    if (group.archived) return '已归档';
+    final home = group.homeDeviceId;
+    if (home.isEmpty || home == state.localDeviceId) {
+      return state.session.online ? '调度在线' : '调度离线';
+    }
+    if (!state.directoryReady) return '调度待同步';
+    final host = state.accountDevices
+        .where((device) => device.id == home)
+        .firstOrNull;
+    if (host?.sleeping() == true) return '调度休眠';
+    return host?.reachable() == true ? '调度在线' : '调度离线';
+  }
+
+  Widget _notice(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+    child: Text(text, style: type(12, color: _muted)),
+  );
+
   Widget _list() {
-    final hub = state.session.view?.hosts.collaboration;
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      children: [
-        _heading('Agents', '添加智能体', state.ready ? widget.createAgent : null),
-        _device(null, []),
-        if (state.directoryPaused)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 1, 8, 14),
-            child: Row(
-              children: [
-                Icon(LucideIcons.cloudOff, size: 16, color: gold),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('设备目录重连中', style: type(13, color: body)),
-                ),
-              ],
+    final query = search.text.trim().toLowerCase();
+    bool matches(String text) => text.toLowerCase().contains(query);
+    final local = state.book.agents
+        .where((a) => matches(a.member.name) || matches(state.device))
+        .toList();
+    final groups = state.book.groups.where((g) => matches(g.name)).toList();
+    final devices = state.devices;
+    final agents = <Widget>[
+      if (query.isNotEmpty || !collapsed.contains('local'))
+        for (final (i, agent) in local.indexed)
+          _agent(
+            agent.id,
+            agent.member.name,
+            agent.member.avatar,
+            first: i == 0,
+          ),
+      if (state.book.agents.isEmpty && query.isEmpty)
+        _notice(state.controlsOtherHosts ? '本机管理，其他设备执行' : '还没有智能体'),
+    ];
+    for (final device in devices) {
+      final visible = device.agents.where(
+        (a) => matches(a.name) || matches(device.name),
+      );
+      if (device.agents.isEmpty && query.isEmpty) {
+        agents.add(
+          _row(
+            key: ValueKey('device-${device.id}'),
+            id: 'device/${device.id}',
+            name: device.name,
+            subtitle: device.online ? '未开放智能体' : '暂无可用智能体',
+            icon: SizedBox.square(
+              dimension: 32,
+              child: Icon(LucideIcons.monitor, color: _muted, size: 19),
             ),
+            trailing: _presence(device, first: true),
+            open: () => widget.onRemoteDevice(device.account),
           ),
-        for (final device in state.devices)
-          _device(
-            device,
-            hub?.peers.where((a) => a.hostId == device.id).toList() ??
-                const <AgentCard>[],
+        );
+      }
+      for (final (i, agent) in visible.indexed) {
+        agents.add(
+          _agent(
+            agent.id,
+            agent.name,
+            agent.avatar,
+            device: device,
+            first: i == 0,
           ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 8, 9),
-          child: Divider(),
+        );
+      }
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      children: [
+        _heading(
+          'Agents',
+          '添加智能体',
+          state.ready ? widget.createAgent : null,
+          agents: true,
+        ),
+        if (state.directoryPaused) _notice('设备目录重连中'),
+        ...agents,
+        if (agents.isEmpty && query.isNotEmpty) _notice('没有匹配的智能体'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 13, 8, 3),
+          child: Divider(height: 1, thickness: .5, color: _divider),
         ),
         _heading('Groups', '创建群组', state.ready ? widget.createGroup : null),
-        for (final group in state.book.groups)
-          _item(
+        for (final group in groups)
+          _row(
             key: ValueKey('group-${group.id}'),
-            label: group.name,
             id: 'group/${group.id}',
-            icon: GroupIcon(state.groupIcon(group), size: 27),
-            selected:
-                widget.remote == null && state.selected == 'group/${group.id}',
-            onTap: () => widget.select('group/${group.id}'),
+            name: group.name,
+            subtitle: _groupStatus(group),
+            icon: GroupIcon(state.groupIcon(group), size: 32),
           ),
-        if (state.book.groups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 0, 15),
-            child: Text('还没有群组', style: type(13, color: subtle)),
-          ),
+        if (groups.isEmpty) _notice(query.isEmpty ? '还没有群组' : '没有匹配的群组'),
       ],
     );
   }
@@ -545,7 +479,7 @@ class _SidebarState extends State<WorkspaceSidebar> {
           LucideIcons.monitor,
           '设备与 Harness',
           widget.devices,
-          key: const ValueKey('sidebar-devices'),
+          key: const ValueKey('devices'),
           extent: 36,
         ),
         _button(

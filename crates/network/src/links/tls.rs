@@ -188,3 +188,47 @@ impl Key {
         Ok(server)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn v1_peer_keeps_the_pinned_membership_connection_without_a_mail_stream() {
+        let (owner, _) = Key::from_registration(generate().unwrap()).unwrap();
+        let (peer, _) = Key::from_registration(generate().unwrap()).unwrap();
+        let bind = "127.0.0.1:0".parse().unwrap();
+        let listener = quinn::Endpoint::server(
+            owner
+                .listener(std::iter::once(peer.cert.as_slice()), false)
+                .unwrap(),
+            bind,
+        )
+        .unwrap();
+
+        // A pre-v2 peer offers only the original hosts/1 protocol.
+        let mut roots = RootCertStore::empty();
+        add(&mut roots, &owner.cert).unwrap();
+        let mut legacy = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_client_auth_cert(peer.chain(), peer.private.clone_key())
+        .unwrap();
+        legacy.alpn_protocols = vec![ALPN.to_vec()];
+        let dialer = quinn::Endpoint::client(bind).unwrap();
+        let dial = dialer
+            .connect_with(
+                quinn::ClientConfig::new(Arc::new(QuicClientConfig::try_from(legacy).unwrap())),
+                listener.local_addr().unwrap(),
+                NAME,
+            )
+            .unwrap();
+        let (client, server) = tokio::join!(dial, async { listener.accept().await.unwrap().await });
+        let (client, server) = (client.unwrap(), server.unwrap());
+        assert_eq!(identity(&client).unwrap().unwrap(), owner.cert);
+        assert_eq!(identity(&server).unwrap().unwrap(), peer.cert);
+    }
+}

@@ -19,6 +19,7 @@ pub enum Kind {
     Session,
     Device,
     Signing,
+    Iroh,
     Relay,
 }
 
@@ -29,6 +30,7 @@ impl Kind {
             Self::Session => "dev.looopmax.onagents.session.v1",
             Self::Device => "dev.looopmax.onagents.host-tls.v1",
             Self::Signing => "dev.looopmax.onagents.signing.v1",
+            Self::Iroh => "dev.looopmax.onagents.iroh.v1",
             Self::Relay => "dev.looopmax.onagents.relay.v1",
         }
     }
@@ -113,6 +115,28 @@ impl<'a> Store<'a> {
         }
         Ok(Some(id))
     }
+    /// Check only an existing OnAgents reference. A legacy record has no
+    /// Keychain item to authorize and must not be migrated by this check.
+    #[cfg(target_os = "macos")]
+    pub fn request_mac_access(&self, reference: &[u8]) -> Result<(), String> {
+        if !enabled() {
+            return Err(LOCKED.into());
+        }
+        if let Some(id) = self.reference(reference)? {
+            apple::request_access(self.kind.service(), &id)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn request_mac_file_access(&self, path: &Path) -> Result<(), String> {
+        let record = self.locked(path, Ok)?;
+        if let Some(bytes) = record {
+            self.request_mac_access(&bytes)?;
+        }
+        Ok(())
+    }
+
     pub fn resolve(&self, bytes: &[u8]) -> Result<Option<Secret>, String> {
         self.reference(bytes)?
             .map(|id| self.vault.get(self.kind.service(), &id))

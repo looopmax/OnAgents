@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart'
+    show chooseScopedToolDirectory, scopedDirectoryBookmark;
 import 'package:onagents_ui/onagents_ui.dart';
 
 import 'controller.dart';
@@ -299,7 +301,7 @@ class AgentEditorState extends State<AgentEditor> {
                       _field('名称', name, hint: '输入智能体名称', limit: 24),
                     ] else
                       const SizedBox(height: 24),
-                    _field('职责', role, hint: '例如，文案编辑'),
+                    _field('职责', role, hint: '简述智能体负责的工作'),
                     _field(
                       '行为指令',
                       instructions,
@@ -415,9 +417,7 @@ class AgentEditorState extends State<AgentEditor> {
                           style: type(14, weight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          listed
-                              ? '其他设备可以发起私聊或邀请加入群组。'
-                              : '关闭跨设备私聊和群邀请，已有记录保留。单独的配对授权不变。',
+                          listed ? '其他设备可以发起私聊或邀请加入群组。' : '关闭跨设备私聊和群邀请，已有记录保留。',
                           style: type(13, color: subtle, height: 1.5),
                         ),
                         value: listed,
@@ -461,8 +461,11 @@ class AgentEditorState extends State<AgentEditor> {
                           ),
                           Flexible(
                             child: Text(
-                              state.supportsAgentTools &&
-                                      state.toolPolicy?.enabled == true
+                              widget.source?.harnessId.isNotEmpty == true
+                                  ? '由外部程序管理'
+                                  : state.supportsAgentTools &&
+                                        (state.toolPolicy?.enabled ??
+                                            state.book.supportsToolApproval)
                                   ? '按基础工具授权'
                                   : '聊天中不可读取文件',
                               style: type(13, color: subtle),
@@ -472,7 +475,8 @@ class AgentEditorState extends State<AgentEditor> {
                       ),
                     ),
                     if (widget.source != null &&
-                        state.agent != null &&
+                        widget.source!.harnessId.isEmpty &&
+                        state.agent?.id == widget.source!.id &&
                         !state.isRemote &&
                         state.supportsAgentTools) ...[
                       const Divider(),
@@ -523,37 +527,75 @@ class AgentEditorState extends State<AgentEditor> {
   }
 }
 
+String agentToolModeLabel(AgentToolMode mode) => switch (mode) {
+  AgentToolMode.ASK => '询问',
+  AgentToolMode.AUTO => '自主授权',
+  AgentToolMode.FULL => '完全授权',
+  _ => '旧版授权',
+};
+
+AgentToolMode effectiveToolMode(AgentToolPolicy? policy) {
+  if (policy == null) return AgentToolMode.AUTO;
+  if (policy.mode != AgentToolMode.AGENT_TOOL_MODE_UNSPECIFIED) {
+    return policy.mode;
+  }
+  return policy.enabled ? AgentToolMode.AUTO : AgentToolMode.ASK;
+}
+
 class AgentToolsCard extends StatefulWidget {
-  const AgentToolsCard({super.key, required this.state});
+  const AgentToolsCard({
+    super.key,
+    required this.state,
+    this.onSaved,
+    this.chooseDirectory = chooseScopedToolDirectory,
+    this.bookmark = scopedDirectoryBookmark,
+  });
 
   final WorkspaceController state;
+  final VoidCallback? onSaved;
+  final Future<String?> Function() chooseDirectory;
+  final Future<List<int>> Function(String path) bookmark;
 
   @override
   State<AgentToolsCard> createState() => _AgentToolsCardState();
 }
 
 class _AgentToolsCardState extends State<AgentToolsCard> {
-  late bool _enabled = widget.state.toolPolicy?.enabled ?? false;
-  late bool _allowShell = widget.state.toolPolicy?.allowShell ?? false;
-  late bool _allowWrite = widget.state.toolPolicy?.allowWrite ?? false;
-  late String _target = widget.state.toolPolicy?.targetDeviceId ?? '';
-  late final TextEditingController _root = TextEditingController(
-    text: widget.state.toolPolicy?.rootDir ?? '',
-  );
-  late AgentToolPolicy? _seen = widget.state.toolPolicy;
+  late final String _thread;
+  late bool _enabled, _allowShell, _allowWrite;
+  late AgentToolMode _mode;
+  late String _target;
+  final _root = TextEditingController();
+  ({String path, List<int> bytes})? _directory;
+  String? _directoryError;
+  AgentToolPolicy? _seen;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _thread = widget.state.selected;
+    _load(widget.state.toolPolicy);
+  }
+
+  void _load(AgentToolPolicy? policy) {
+    _seen = policy;
+    _directory = null;
+    _directoryError = null;
+    _enabled = policy?.enabled ?? widget.state.book.supportsToolApproval;
+    _mode = effectiveToolMode(policy);
+    // A saved full grant must not become an implicit exception in Auto.
+    _allowShell = _mode == AgentToolMode.AUTO && policy?.allowShell == true;
+    _allowWrite = _mode == AgentToolMode.AUTO && policy?.allowWrite == true;
+    _target = policy?.targetDeviceId ?? '';
+    _root.text = policy?.rootDir ?? '';
+  }
 
   @override
   void didUpdateWidget(covariant AgentToolsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     final policy = widget.state.toolPolicy;
-    if (policy == _seen) return;
-    _seen = policy;
-    _enabled = policy?.enabled ?? false;
-    _allowShell = policy?.allowShell ?? false;
-    _allowWrite = policy?.allowWrite ?? false;
-    _target = policy?.targetDeviceId ?? '';
-    _root.text = policy?.rootDir ?? '';
+    if (widget.state.selected == _thread && policy != _seen) _load(policy);
   }
 
   @override
@@ -562,23 +604,80 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
     super.dispose();
   }
 
+  Future<void> _pickDirectory() async {
+    final policy = _seen;
+    bool current() =>
+        mounted &&
+        widget.state.selected == _thread &&
+        widget.state.toolPolicy == policy &&
+        _enabled &&
+        _target.isEmpty;
+    setState(() {
+      _saving = true;
+      _directoryError = null;
+    });
+    try {
+      final path = await widget.chooseDirectory();
+      if (!current() || path == null || path.isEmpty) return;
+      if (path.trim() != path) {
+        _directoryError = '目录路径首尾含空格，请选择其他目录。';
+        return;
+      }
+      final bytes = await widget.bookmark(path);
+      if (!current()) return;
+      _root.text = path;
+      _directory = (path: path, bytes: bytes);
+    } catch (_) {
+      if (current()) _directoryError = '无法获取目录权限，请重新选择。';
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save() async {
+    final state = widget.state;
+    if (_saving ||
+        !state.ready ||
+        state.selected != _thread ||
+        !state.book.supportsToolApproval ||
+        state.toolPolicy != _seen) {
+      return;
+    }
     setState(() => _saving = true);
-    final ok = await widget.state.saveToolPolicy(
+    final ok = await state.saveToolPolicy(
       enabled: _enabled,
-      allowShell: _allowShell,
-      allowWrite: _allowWrite,
+      mode: _mode,
+      allowShell:
+          _enabled &&
+          (_mode == AgentToolMode.FULL ||
+              (_mode == AgentToolMode.AUTO && _allowShell)),
+      allowWrite:
+          _enabled &&
+          (_mode == AgentToolMode.FULL ||
+              (_mode == AgentToolMode.AUTO && _allowWrite)),
       rootDir: _root.text.trim(),
       targetDeviceId: _target,
+      directoryBookmark:
+          _enabled && _target.isEmpty && _directory?.path == _root.text
+          ? _directory!.bytes
+          : const [],
     );
     if (!mounted) return;
-    setState(() => _saving = false);
+    setState(() {
+      _saving = false;
+      if (ok && state.selected == _thread) _load(state.toolPolicy);
+    });
     final message = ok
         ? '已保存基础工具设置'
         : (widget.state.error.isEmpty ? '保存失败，请检查连接后重试。' : widget.state.error);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+    if (ok &&
+        state.selected == _thread &&
+        ModalRoute.isCurrentOf(context) == true) {
+      widget.onSaved?.call();
+    }
   }
 
   @override
@@ -586,6 +685,18 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
     listenable: widget.state,
     builder: (context, _) {
       final book = widget.state.book;
+      if (_thread != widget.state.selected ||
+          widget.state.toolPolicy != _seen) {
+        return const Text('会话或工具权限已变化，请重新打开设置。');
+      }
+      if (!book.supportsToolApproval) {
+        return Text(
+          '当前 Host 使用旧版工具权限。请升级 Host 后设置授权模式。',
+          style: type(13, color: subtle),
+        );
+      }
+      final automatic = _mode == AgentToolMode.AUTO;
+      final full = _mode == AgentToolMode.FULL;
       final devices = book.hasAccountDirectory()
           ? book.accountDirectory.devices
           : widget.state.accountDevices;
@@ -611,79 +722,145 @@ class _AgentToolsCardState extends State<AgentToolsCard> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionTitle('基础工具'),
           SwitchListTile(
             key: const ValueKey('agent-tools-enabled'),
             contentPadding: EdgeInsets.zero,
-            title: Text('允许基础工具', style: type(14, weight: FontWeight.w600)),
-            subtitle: Text(
-              '开启后，此成员可在私聊或群协作中调用文件和命令工具。',
-              style: type(13, color: subtle, height: 1.5),
-            ),
+            title: _sectionTitle('基础工具'),
+            subtitle: _enabled ? null : const Text('已关闭，智能体无法调用文件和命令工具。'),
             value: _enabled,
-            onChanged: (value) => setState(() => _enabled = value),
+            onChanged: _saving
+                ? null
+                : (value) => setState(() {
+                    _enabled = value;
+                    _directory = null;
+                    _directoryError = null;
+                  }),
           ),
-          SwitchListTile(
-            key: const ValueKey('agent-tools-shell'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '允许 Shell / 脚本执行',
-              style: type(14, weight: FontWeight.w600),
+          if (_enabled) ...[
+            SegmentedButton<AgentToolMode>(
+              key: const ValueKey('agent-tools-mode'),
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                textStyle: type(13, weight: FontWeight.w600),
+              ),
+              segments: [
+                for (final mode in const [
+                  AgentToolMode.ASK,
+                  AgentToolMode.AUTO,
+                  AgentToolMode.FULL,
+                ])
+                  ButtonSegment(
+                    value: mode,
+                    label: Text(agentToolModeLabel(mode)),
+                  ),
+              ],
+              selected: {_mode},
+              onSelectionChanged: _saving
+                  ? null
+                  : (values) => setState(() => _mode = values.single),
             ),
-            subtitle: Text(
-              'macOS/Linux 用 bash，Windows 用 powershell，Android 用 sh；javascript 脚本全平台可用（内嵌引擎运行）。请只给可信成员开启。',
-              style: type(13, color: subtle, height: 1.5),
-            ),
-            value: _allowShell,
-            onChanged: _enabled
-                ? (value) => setState(() => _allowShell = value)
-                : null,
-          ),
-          SwitchListTile(
-            key: const ValueKey('agent-tools-write'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '允许写入文件（File:Write）',
-              style: type(14, weight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              'File:Read 和 File:ReadDir 开启基础工具即可使用。',
-              style: type(13, color: subtle, height: 1.5),
-            ),
-            value: _allowWrite,
-            onChanged: _enabled
-                ? (value) => setState(() => _allowWrite = value)
-                : null,
-          ),
-          TextField(
-            key: const ValueKey('agent-tools-root'),
-            controller: _root,
-            enabled: _enabled,
-            style: type(13),
-            decoration: const InputDecoration(labelText: '工具工作目录（留空用私有目录）'),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            key: const ValueKey('agent-tools-target'),
-            initialValue: _target,
-            isExpanded: true,
-            style: type(13),
-            decoration: const InputDecoration(labelText: '工具执行设备'),
-            items: [
-              for (final option in options.entries)
-                DropdownMenuItem<String>(
-                  value: option.key,
-                  child: Text(option.value, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 8),
+            Text(switch (_mode) {
+              AgentToolMode.ASK => '每次读取、写入或执行命令前都会询问，等待你决定。',
+              AgentToolMode.AUTO => '可直接列目录、读文件。以下操作只有预先授权才会直接执行，否则逐次询问。',
+              _ => '可直接读取、写入文件和执行脚本，不再逐次询问。仍受执行设备和系统权限限制。',
+            }, style: type(13, color: full ? danger : subtle, height: 1.5)),
+            if (widget.state.generating || book.hasToolApproval())
+              Text(
+                '新级别用于后续调用，已显示的请求仍需单独决定。工作目录和设备变更从下一轮回复生效。',
+                style: type(13, color: subtle),
+              ),
+            if (automatic) ...[
+              SwitchListTile(
+                key: const ValueKey('agent-tools-shell'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '自动执行 Shell / 脚本',
+                  style: type(14, weight: FontWeight.w600),
                 ),
+                value: _allowShell,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _allowShell = value),
+              ),
+              SwitchListTile(
+                key: const ValueKey('agent-tools-write'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '自动写入文件（File:Write）',
+                  style: type(14, weight: FontWeight.w600),
+                ),
+                value: _allowWrite,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _allowWrite = value),
+              ),
             ],
-            onChanged: (value) => setState(() => _target = value ?? ''),
-          ),
+            if (full || (automatic && _allowShell))
+              Text(
+                'Shell 可在系统允许的范围内修改工作目录以外的文件。',
+                style: type(13, color: danger),
+              ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('agent-tools-target'),
+              initialValue: _target,
+              isExpanded: true,
+              style: type(13),
+              decoration: const InputDecoration(labelText: '工具执行设备'),
+              items: [
+                for (final option in options.entries)
+                  DropdownMenuItem<String>(
+                    value: option.key,
+                    child: Text(option.value, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                      _target = value ?? '';
+                      _directory = null;
+                      _directoryError = null;
+                    }),
+            ),
+            const SizedBox(height: 12),
+            if (_target.isEmpty)
+              TextField(
+                key: const ValueKey('agent-tools-root'),
+                controller: _root,
+                enabled: !_saving,
+                style: type(13),
+                onChanged: (_) {
+                  if (_directory != null || _directoryError != null) {
+                    setState(() {
+                      _directory = null;
+                      _directoryError = null;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: '工作目录（留空用私有目录）',
+                  helperText:
+                      '请填写绝对路径。macOS 上手填路径不会授予沙箱访问权限。Host 重启后需重新选择外部目录。',
+                  helperMaxLines: 5,
+                  errorText: _directoryError,
+                  errorMaxLines: 3,
+                  suffixIcon: TextButton(
+                    onPressed: _saving ? null : _pickDirectory,
+                    child: const Text('选择目录'),
+                  ),
+                ),
+              )
+            else
+              Text('工作目录和可用权限由执行设备的授权设置决定。', style: type(13, color: subtle)),
+          ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton(
               key: const ValueKey('save-agent-tools'),
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || !widget.state.ready ? null : _save,
               child: const Text('保存基础工具'),
             ),
           ),

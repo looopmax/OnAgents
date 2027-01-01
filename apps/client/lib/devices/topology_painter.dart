@@ -164,9 +164,7 @@ class TopologyEdgesPainter extends CustomPainter {
         paint,
         edge.view.lineStyle,
       );
-      if (edge.view.kind != TopologyEdgeKind.direct) {
-        _drawArrow(canvas, edge, color, width);
-      }
+      _drawArrow(canvas, edge, color, width);
     }
   }
 

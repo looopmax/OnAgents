@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
+import 'package:onagents_platform/onagents_platform.dart'
+    show EmailPasswordAuth;
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../appearance.dart';
-import '../collaboration/agents.dart';
+import '../auth/login_page.dart' show setEmailLoginPassword;
 import '../devices/devices.dart';
 import '../devices/metrics.dart';
 import '../devices/topology.dart';
@@ -33,14 +35,14 @@ enum SettingsSection {
     '账户',
     LucideIcons.userCircle,
     '查看你的账户详情',
-    '姓名 用户名 GitHub 个人资料 退出登录',
+    '姓名 用户名 GitHub Apple 邮箱 个人资料 退出登录',
   ),
   security(
     '账户',
     '登录与安全',
     LucideIcons.shieldCheck,
     '管理这台设备上的登录状态',
-    'GitHub 退出登录',
+    'GitHub Apple 邮箱 密码 退出登录',
   ),
   general('应用', '常规', LucideIcons.settings, '设置本机聊天习惯', '输入 发送 回车 换行'),
   appearance('应用', '外观', LucideIcons.sun, '调整文字大小和列表间距', '字体 文字 紧凑模式'),
@@ -57,15 +59,15 @@ enum SettingsSection {
     '设备与智能体',
     '设备与 Harness',
     LucideIcons.monitor,
-    '查看运行状态与已关联的设备',
-    '设备名 本机服务 启动 停止 连接 在线 关联 设备运行状态 临时授权 挂接 ACP Agents 智能体 拓扑 可达性 Coordinator',
+    '设备提供硬件与网络连接，Harness 负责运行模型、任务与智能体。',
+    '设备名 本机服务 启动 停止 连接 在线 同账号 设备运行状态 临时授权 挂接 ACP Agents 智能体 拓扑 可达性 Coordinator',
   ),
   models(
     '设备与智能体',
     '模型与推理',
     LucideIcons.cpu,
     '为这台设备上的智能体选择默认模型',
-    '模型接口 API OpenAI DeepSeek Moonshot Ollama 本地模型 GGUF 下载 密钥',
+    '模型接口 服务商 Provider Providers 获取模型列表 Fetch API OpenAI DeepSeek Moonshot Ollama 本地模型 GGUF 下载 密钥',
   ),
   agents(
     '设备与智能体',
@@ -86,7 +88,7 @@ enum SettingsSection {
     '会话与同步',
     LucideIcons.refreshCw,
     '查看哪些内容保存在设备上，哪些会发送到其他地方',
-    '聊天记录 草稿 私聊 直连 账号目录 跨设备编辑 中继 任务同步 云端 记忆 隐私',
+    '聊天记录 草稿 私聊 账号目录 跨设备编辑 中继 任务同步 云端 记忆 隐私',
   ),
   storage(
     '数据与隐私',
@@ -623,7 +625,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final work = [
       if (session.installing) '模型安装',
       if (snapshot.busyTask != 0) '任务 #${snapshot.busyTask}',
-      if (snapshot.hosts.collaboration.activeId.isNotEmpty) '设备间请求处理中',
       if (state.book.pending != 0) '正在生成的聊天回复',
     ];
     final controller = _controllerOnly;
@@ -686,7 +687,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<Widget> _details() {
     final session = state.session;
-    final hosts = session.view?.hosts;
     final device = session.view?.device;
     final devices = state.devices;
     final manage =
@@ -728,6 +728,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? '已授权'
                     : '@${state.account.login}',
               ),
+            if (!state.account.isEmail && state.account.verifiedEmail != null)
+              SettingsRow('邮箱', '已验证', value: state.account.verifiedEmail),
             SettingsRow(
               '登录方式',
               '用于验证你的身份',
@@ -749,6 +751,10 @@ class _SettingsPageState extends State<SettingsPage> {
           logout,
         ];
       case SettingsSection.security:
+        final auth = state.auth;
+        final passwordAuth = auth is EmailPasswordAuth
+            ? auth as EmailPasswordAuth
+            : null;
         return [
           SettingsBlock('当前登录', [
             SettingsRow(
@@ -764,6 +770,13 @@ class _SettingsPageState extends State<SettingsPage> {
               const SettingsRow('身份验证', '通过邮箱和密码登录', value: '邮箱')
             else
               const SettingsRow('身份验证', '由 GitHub 在系统浏览器中授权', value: 'GitHub'),
+            if (passwordAuth?.passwordEmail case final email?)
+              SettingsRow(
+                '设置邮箱登录密码',
+                email,
+                action: () =>
+                    setEmailLoginPassword(context, passwordAuth!, email),
+              ),
             SettingsRow(
               '执行设备',
               '账号登录与设备间授权分别管理',
@@ -944,7 +957,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 : null,
           ),
           SettingsBlock(
-            '已关联设备',
+            '同账号设备',
             [
               if (state.directoryPaused)
                 const SettingsRow(
@@ -957,10 +970,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SettingsRow('暂无其他设备', '连接后，开放的智能体会按设备出现在左栏。'),
               for (final other in devices)
                 SettingsRow(
-                  other.peer == null
-                      ? state.accountDeviceLabel(other.account)
-                      : other.name,
-                  manage && other.accountOnline && other.peer == null
+                  state.accountDeviceLabel(other.account),
+                  manage && other.accountOnline
                       ? [
                           if (other.platform.isNotEmpty) other.platform,
                           '${other.agents.length} 个智能体',
@@ -969,9 +980,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   compact: true,
                   key: ValueKey('settings-host-${other.id}'),
                   icon: _deviceIcon(LucideIcons.monitor),
-                  control:
-                      other.account != null &&
-                          (manage || canNameDevice(state, other.account!))
+                  control: (manage || canNameDevice(state, other.account))
                       ? Wrap(
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
@@ -993,28 +1002,28 @@ class _SettingsPageState extends State<SettingsPage> {
                                 onPressed: () => showHarnessManager(
                                   context,
                                   state,
-                                  other.account!,
+                                  other.account,
                                 ),
                                 icon: Icon(
                                   LucideIcons.serverCog,
                                   semanticLabel:
-                                      '${state.accountDeviceLabel(other.account!)} · ${other.status}',
+                                      '${state.accountDeviceLabel(other.account)} · ${other.status}',
                                   size: 17,
                                 ),
                               ),
-                            if (canNameDevice(state, other.account!))
+                            if (canNameDevice(state, other.account))
                               IconButton(
                                 tooltip: '修改设备名称',
                                 onPressed: () => editDeviceName(
                                   context,
                                   state,
-                                  other.account!,
+                                  other.account,
                                 ),
                                 icon: Icon(
                                   LucideIcons.pencil,
                                   size: 16,
                                   semanticLabel: state.accountDeviceLabel(
-                                    other.account!,
+                                    other.account,
                                   ),
                                 ),
                               ),
@@ -1022,20 +1031,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         )
                       : null,
                   value: other.status,
-                  action: other.account != null
-                      ? () => showHostStatus(context, state, other.account!)
-                      : null,
+                  action: () => showHostStatus(context, state, other.account),
                   valueColor: other.busy
                       ? amber
                       : other.online
                       ? teal
                       : subtle,
-                ),
-              if (!session.embedded)
-                SettingsRow(
-                  '管理设备',
-                  '暂停、恢复或删除已有直连设备',
-                  action: session.online ? _localDevice : null,
                 ),
             ],
             action: state.hasDirectory
@@ -1091,10 +1092,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ];
       case SettingsSection.agents:
         Widget remoteAgents(AccountDevice peer) {
-          // Only a live account route can be managed. A direct pairing
-          // with the same host has a separate permission scope.
           final route = devices
-              .where((d) => d.account?.id == peer.id && d.id == peer.hostId)
+              .where((d) => d.account.id == peer.id && d.id == peer.hostId)
               .firstOrNull;
           final available =
               manage && peer.platform != 'iOS' && route?.accountOnline == true;
@@ -1178,12 +1177,6 @@ class _SettingsPageState extends State<SettingsPage> {
               '使用兼容接口时，消息和近期上下文会发送给所选服务。',
               action: () => _open(SettingsSection.models),
             ),
-            if (hosts?.hasCollaboration() == true && session.online)
-              SettingsRow(
-                '对其他设备开放',
-                '只开放你选择的本机成员。执行和回传需要分别确认。',
-                action: () => manageAgents(context, session),
-              ),
           ]),
           Padding(
             padding: const EdgeInsets.only(top: 24),
@@ -1257,7 +1250,6 @@ class _SettingsPageState extends State<SettingsPage> {
               '群消息和已确认共享的资料只发给群成员设备。私聊记录不会放进群聊上下文，服务器不保存离线消息。',
               value: '端到端加密',
             ),
-            SettingsRow('已配对设备', '开放成员后可向对方提交任务，由对方确认执行和回传。', value: '设备直连'),
           ]),
           const SettingsBlock('账号与服务', [
             SettingsRow(

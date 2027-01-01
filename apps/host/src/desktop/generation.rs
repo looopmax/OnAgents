@@ -87,7 +87,7 @@ impl ModelProviderConfig {
     }
 
     pub(super) fn for_chat(&self, agent: &ChatAgent) -> Self {
-        let mut provider = self.clone();
+        let mut provider = self.active_provider();
         match agent.backend() {
             ChatBackend::DeviceDefault => {}
             ChatBackend::DeviceApi => provider.mode = "openai".into(),

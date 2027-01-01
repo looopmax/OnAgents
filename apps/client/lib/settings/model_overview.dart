@@ -28,7 +28,6 @@ class ModelOverview extends StatefulWidget {
 class _ModelOverviewState extends State<ModelOverview> {
   WorkspaceController get state => widget.state;
   ModelProviderSettings? provider;
-  String host = '';
   bool saving = false;
   String? message;
   @override
@@ -92,9 +91,10 @@ class _ModelOverviewState extends State<ModelOverview> {
       return;
     }
     setState(() => saving = true);
-    final next = ModelProviderSettings.fromJson(provider!.toJson())
-      ..apiKey = provider!.apiKey
-      ..mode = mode;
+    final next = provider!.withProviders(
+      provider!.providers,
+      selectedMode: mode,
+    );
     final error = await saveModelProviderSettings(next);
     if (mounted) {
       setState(() {
@@ -120,8 +120,6 @@ class _ModelOverviewState extends State<ModelOverview> {
   @override
   Widget build(BuildContext context) {
     final s = state.session;
-    final devices = s.view?.hosts.peers ?? <LinkedHost>[];
-    final peer = devices.where((d) => d.hostId == host).firstOrNull;
     final model = s.view?.localModel;
     final ready = model?.stage == InstallStage.READY;
     final configured = provider?.apiKey.isNotEmpty == true;
@@ -132,58 +130,8 @@ class _ModelOverviewState extends State<ModelOverview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 280),
-            child: DropdownButtonFormField<String>(
-              key: ValueKey(peer?.hostId ?? ''),
-              initialValue: peer?.hostId ?? '',
-              isExpanded: true,
-              style: type(14),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(LucideIcons.laptop, size: 17),
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: 9,
-                  horizontal: 11,
-                ),
-                isDense: true,
-              ),
-              items: [
-                DropdownMenuItem(
-                  value: '',
-                  child: Text(
-                    '${state.device} · 本机',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                for (final item in devices)
-                  DropdownMenuItem(
-                    value: item.hostId,
-                    child: Text(
-                      '${item.name} · ${item.online ? '在线' : '离线'}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (v) => setState(() => host = v ?? ''),
-            ),
-          ),
-        ),
-        if (peer != null)
-          SettingsBlock('远端设备', [
-            SettingsRow(
-              peer.name,
-              '远端模型由所属设备管理，不能查看或编辑密钥。',
-              value: !peer.online || !s.online
-                  ? '离线'
-                  : peer.modelReady
-                  ? '可执行'
-                  : '未就绪',
-            ),
-          ])
-        else if (!s.supportsModels || !s.online)
+        const SizedBox(height: 8),
+        if (!s.supportsModels || !s.online)
           SettingsBlock('模型状态', [
             SettingsRow(
               state.device,
@@ -198,7 +146,13 @@ class _ModelOverviewState extends State<ModelOverview> {
             ),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton(onPressed: _load, child: const Text('重试')),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(onPressed: _load, child: const Text('重试')),
+                  TextButton(onPressed: _api, child: const Text('管理服务商')),
+                ],
+              ),
             ),
           ])
         else if (provider == null)
@@ -271,13 +225,19 @@ class _ModelOverviewState extends State<ModelOverview> {
               ),
               SettingsRow(
                 configured ? provider!.model : '兼容接口',
-                configured ? '接口 · $endpoint' : '设置服务地址、模型和密钥',
+                configured
+                    ? (provider!.providerName.isEmpty
+                          ? endpoint
+                          : '${provider!.providerName} · $endpoint')
+                    : '设置服务地址、模型和密钥',
                 icon: _icon(
                   LucideIcons.cloud,
                   Theme.of(context).colorScheme.primary,
                   Theme.of(context).colorScheme.secondaryContainer,
                 ),
-                value: configured ? '已配置' : '未配置',
+                value: configured
+                    ? '${provider!.providers.length + 1} 个服务商'
+                    : '未配置',
                 valueColor: configured ? teal : muted,
                 action: _api,
               ),
@@ -288,7 +248,7 @@ class _ModelOverviewState extends State<ModelOverview> {
                 configured ? LucideIcons.pencil : LucideIcons.plus,
                 size: 15,
               ),
-              label: Text(configured ? '编辑接口' : '添加接口'),
+              label: Text(configured ? '管理服务商' : '添加接口'),
             ),
           ),
           if (state.book.inferenceUsage.isNotEmpty ||

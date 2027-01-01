@@ -82,11 +82,11 @@ class DeviceOnly(unittest.TestCase):
             "select has_table_privilege('service_role','public.agent_sessions','insert');"
         ).stdout.strip(),"t")
 
-    def test_production_publisher_remains_pinned_to_0009(self):
+    def test_production_publisher_excludes_pending_device_only_change(self):
         import rollout_supabase
         self.assertEqual(rollout_supabase.MIGRATIONS[-1],Path(MIGRATIONS[-1]))
         self.assertNotIn(PENDING,rollout_supabase.MIGRATIONS)
-        self.assertEqual(Path(MIGRATIONS[-1]).stem,"20261229000900_task_copy_control")
+        self.assertEqual(Path(MIGRATIONS[-1]).name, "20270101000500_iroh_device_keys.sql")
 
 
 if __name__=="__main__":

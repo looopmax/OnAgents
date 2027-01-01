@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart'
     show
@@ -18,22 +19,37 @@ class ScopedToolAccessButton extends StatelessWidget {
     super.key,
     required this.client,
     this.onAttachReceipt,
+    this.expanded = false,
   });
+  final bool expanded;
   final ScopedToolClient client;
   final ValueChanged<AccessReceipt>? onAttachReceipt;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: '本机文件与工具',
-    icon: const Icon(Icons.attach_file, size: 19),
-    onPressed: () => showDialog<void>(
+  Widget build(BuildContext context) {
+    void open() => showDialog<void>(
       context: context,
       builder: (_) => ScopedToolAccessDialog(
         client: client,
         onAttachReceipt: onAttachReceipt,
       ),
-    ),
-  );
+    );
+    if (expanded) {
+      return Tooltip(
+        message: '本机文件与工具',
+        child: TextButton.icon(
+          onPressed: open,
+          icon: const Icon(LucideIcons.layers, size: 15),
+          label: const Text('资料与工具'),
+        ),
+      );
+    }
+    return IconButton(
+      tooltip: '本机文件与工具',
+      icon: const Icon(Icons.attach_file, size: 19),
+      onPressed: open,
+    );
+  }
 }
 
 class ScopedToolAccessDialog extends StatefulWidget {

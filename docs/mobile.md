@@ -4,6 +4,14 @@ Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立
 
 手机启动后展示[登录与本机 Harness 状态](screenshots/github-android.png)。登录与恢复需要联网。使用同一 GitHub 账号的设备自动出现在侧栏。点击远端智能体可私聊、发起群聊。手机可以调度运行在不同电脑上的智能体，不公开本机未接入推理的成员资料。手机端暂不运行模型、授权文件或发现附近设备。正常退到后台时释放写锁，回来后重新读取工作区。
 
+## 移动 Host 与前台网络
+
+两端均通过 [Rust 移动 Host](../crates/mobile/src/lib.rs) 持有 Harness 和 SQLite 写入权。Android 用 [HarnessService](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt) 与 JNI，iOS 使用 [ForegroundHarness](../apps/client/ios/Runner/Harness.swift) 串行队列。两端可以调度远端模型和处理已授权的移动工具请求，不进行本地模型推理。
+
+Android 和 iOS 的[移动端适配器](../crates/mobile/src/link.rs)与桌面共用 [Rust iroh 传输](../crates/network/src/transport.rs)。Flutter 负责 Supabase 登录、设备目录和公钥登记。Rust 保管私钥，验证绑定和设备权限，并收发业务密文。目录授权 35 秒未刷新时停用旧路由。应用恢复后需重新授权。
+
+先部署[设备公钥迁移](../supabase/migrations/20270101000500_iroh_device_keys.sql)，再升级两端。无需配置 MQTT 或订阅 Realtime。验收需覆盖跨网络、禁 UDP、恢复、撤销和真实任务成果。
+
 ## 手机连接两台电脑
 
 | 选择智能体 | 设备列表 | 跨设备私聊 |
@@ -18,7 +26,7 @@ Android 安装包包含两个进程。主进程运行 Flutter 工作台，独立
 
 ### 哪个进程负责什么
 
-- 客户端从安全存储恢复授权，按需续期，访问固定项目的设备表、智能体表、收件箱和投递接口。HTTP 不跟随重定向。只有当前账号、当前前台会话的结果能进入工作区。OAuth 令牌不会写入本机协议。
+- 客户端从安全存储恢复授权，按需续期，访问固定项目的设备表、智能体表、收件箱和投递接口。HTTP 不跟随重定向。只有当前账号、当前前台会话的结果能进入工作区。iOS 直连开启时前台目录帧只传短期访问令牌，刷新凭据由平台保管。
 - Rust 使用账号独立的签名和收件密钥校验发送方、收件设备、消息类型和有效期。大目录分块传递，单块上限 48 KiB，总计不超过 2 MiB。聊天记录、已处理位置和待发送消息存储在工作区。中继确认后才删除待发项。
 - 手机建群时，调度状态由手机持有。保持前台可持续派发后续步骤。进入后台会暂停网络和调度，已送到远端的请求可以继续执行。重新打开后检查未过期的回执。超过有效期的任务不能保证恢复，也不会自动重复调用模型。
 - 本机登录会话由 Android Keystore 保护。设备签名和收件密钥依赖应用私有目录与禁止备份设置，尚未迁入硬件密钥库。
@@ -59,7 +67,7 @@ flowchart LR
 - [Android 入口](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/MainActivity.kt)把可见性和引擎绑定交给 [HarnessChannel](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessChannel.kt)。主线程只处理可见性、绑定和回执。串行 IPC 队列等待 [Binder 连接](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessBinding.kt)，跨引擎保持发送顺序。连接意外指向本地对象时拒绝调用。
 - [服务](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt)在[清单](../apps/client/android/app/src/main/AndroidManifest.xml)中设为非导出。只有[服务端](../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessEndpoint.kt)加载 [JNI](../apps/client/android/app/src/main/c/harness_jni.c)。[IHarness.aidl](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl)传递最多 64 KiB 的命令。`exchange` 执行一次并返回长度。客户端用 `read` 每次拉取最多 48 KiB，整条回执不超过 1 MiB。每次读取都检查凭据和偏移，新命令或新凭据会使上一条回执失效。服务不会持锁等待 UI 消费数据。
 - [移动宿主](../crates/mobile/src/lib.rs)持有进程级单例和当前前台所有者。它组合现有的 Harness、SQLite 与 `NoFiles`。平台专属逻辑留在应用工程。[运行时](../crates/runtime/src/lib.rs)保持无平台、无数据库依赖。
-- `Snapshot.capabilities` 声明推理、模型管理、附近发现与本机会话。旧版 v3 服务未声明 `conversations` 时保留原任务入口。能力只控制展示。每个请求仍由 Harness 核验，缺少能力的请求不会占用额度或写入成功回执。
+- `Snapshot.capabilities` 声明推理、模型管理与本机会话。旧版 v3 服务未声明 `conversations` 时保留原任务入口。能力只控制展示。每个请求仍由 Harness 核验，缺少能力的请求不会占用额度或写入成功回执。
 
 ## 生命周期与单例
 
@@ -99,7 +107,7 @@ Flutter 通道为 `dev.looopmax.onagents/harness.v1`。方法 `exchange` 接收�
 
 ### iOS 与鸿蒙的接入边界
 
-Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台。iOS 常规应用无法任意启动独立常驻子进程，鸿蒙需按应用模型验证可用的独立服务。两端在满足隔离和生命周期要求前，持续执行的目标路径是连接已配对的远端 Host。Android 已通过账号中继连接远端 Host。其他原生系统的验证进展见[七阶段验收记录](roadmap.md)。
+Rust 静态库、C ABI 和本机协议可复用。Binder 属于 Android 平台。iOS 常规应用无法任意启动独立常驻子进程，鸿蒙需按应用模型验证可用的独立服务。两端在满足隔离和生命周期要求前，持续执行的目标路径是连接同账号的远端 Host。Android 已通过账号中继连接远端 Host。其他原生系统的验证进展见[七阶段验收记录](roadmap.md)。
 
 | 目标 | 复用部分 | 仍需平台实现与验证 |
 | --- | --- | --- |

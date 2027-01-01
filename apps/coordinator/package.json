@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "stun": "node stun/main.ts",
+    "check:stun": "node scripts/check-stun.mjs",
     "test": "node --test tests/*.test.ts",
     "sync": "node scripts/sync-function.mjs",
     "check:sync": "node scripts/sync-function.mjs --check",

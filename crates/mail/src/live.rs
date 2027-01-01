@@ -231,6 +231,17 @@ impl Channel<'_> {
         sealed: &[u8],
         sign: impl FnOnce(Route<'_>, &[u8], u64) -> Result<Vec<u8>, String>,
     ) -> Option<Input> {
+        self.incoming_from(presence, sealed, None, sign)
+    }
+
+    /// On a pinned pipe the verified packet author must also match its TLS peer.
+    pub fn incoming_from(
+        &self,
+        presence: &mut Presence,
+        sealed: &[u8],
+        expected_pin: Option<&str>,
+        sign: impl FnOnce(Route<'_>, &[u8], u64) -> Result<Vec<u8>, String>,
+    ) -> Option<Input> {
         if !self.directory.ready || sealed.len() > MAX_SEALED {
             return None;
         }
@@ -245,6 +256,9 @@ impl Channel<'_> {
             return None;
         }
         let (key, pin) = self.peer(&from)?;
+        if expected_pin.is_some_and(|expected| expected != pin) {
+            return None;
+        }
         let body = Route {
             owner: self.owner,
             from: &from,

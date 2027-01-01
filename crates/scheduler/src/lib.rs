@@ -27,17 +27,13 @@ pub enum Effect {
     Cancel,
     Install(Option<String>),
     CancelInstall,
-    Discover(DeviceProfile),
-    EndDiscovery,
     Stop,
 }
 
 pub struct Conditions {
     pub busy: u32,
     pub activity_id: String,
-    pub discovery_id: String,
     pub installing: bool,
-    pub can_discover: Result<(), String>,
     pub can_run: Result<(), String>,
     pub can_install: Result<(), String>,
 }
@@ -109,15 +105,18 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
         if op == Operation::Conversation || cmd.conversation.is_some() {
             return Err("会话命令不能作为工作台任务执行。".into());
         }
-        if op == Operation::ManageHosts || cmd.hosts.is_some() {
-            return Err("设备关联仅由本机网络宿主管理。".into());
+        if matches!(
+            op,
+            Operation::ManageHosts | Operation::DiscoverDevices | Operation::EndDiscovery
+        ) || cmd.hosts.is_some()
+        {
+            return Err("已移除手工设备关联，未接入此操作。".into());
         }
         if (cmd.request_input || cmd.continue_from != 0 || cmd.tools.is_some())
             && op != Operation::Start
             || (!cmd.expected_recipient.is_empty()
                 && (!op.may_run_task() || cmd.expected_recipient.len() > 96))
-            || (!cmd.device_id.is_empty()
-                && !matches!(op, Operation::RenameDevice | Operation::DiscoverDevices))
+            || (!cmd.device_id.is_empty() && op != Operation::RenameDevice)
             || cmd.ui_event.is_some() != (op == Operation::SubmitInput)
         {
             return Err("命令与交互内容不匹配。".into());
@@ -134,11 +133,6 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
                 if previous != digest {
                     return Err("命令标识已用于其他操作。".into());
                 }
-                // A committed request is not a promise of an active socket.
-                // A failed/expired discovery must never reopen on replay.
-                if op == Operation::DiscoverDevices && env.discovery_id != cmd.command_id {
-                    return Err("本次附近发现未启动或已结束，请重新开启。".into());
-                }
                 return Ok((selected, Effect::None));
             }
             let mut selected = cmd.task_id;
@@ -151,30 +145,11 @@ impl<S: Repository, F: FileAccess> Scheduler<S, F> {
                 return Err("本机正在执行的工作已变化，请查看最新状态后重新确认。".into());
             }
             match op {
-                Operation::RenameDevice | Operation::DiscoverDevices
-                    if !env.discovery_id.is_empty() =>
-                {
-                    return Err("请先关闭附近发现。".into());
-                }
                 Operation::RenameDevice => tx.rename_device(
                     &cmd.device_id,
                     cmd.revision,
                     &profiles::device_name(&cmd.text)?,
                 )?,
-                Operation::DiscoverDevices => {
-                    env.can_discover?;
-                    let profile = tx.device()?;
-                    if profile.id != cmd.device_id || profile.revision != cmd.revision {
-                        return Err("本机资料已变化，请刷新后重试。".into());
-                    }
-                    effect = Effect::Discover(profile);
-                }
-                Operation::EndDiscovery => {
-                    if env.discovery_id.is_empty() || cmd.expected_activity != env.discovery_id {
-                        return Err("附近发现状态已变化，请刷新后重试。".into());
-                    }
-                    effect = Effect::EndDiscovery;
-                }
                 Operation::SaveTeam => {
                     if tx.member()?.is_none() {
                         return Err("请先创建本机成员。".into());

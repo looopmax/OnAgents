@@ -146,16 +146,22 @@ fn host_of(supabase_url: &str) -> Option<(String, u16, bool)> {
     None
 }
 
-async fn resolve_doh(host: &str) -> Vec<Ipv4Addr> {
+pub(crate) async fn resolve_doh(host: &str) -> Vec<Ipv4Addr> {
     // DoH over the normal route returns real A records of the target even when
     // local system DNS is fake-IP. Only the whoami request itself must bypass TUN.
-    let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .build()
-    {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
+    // Reuse the TLS connection across candidate gathering rounds.
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if CLIENT.get().is_none() {
+        let Ok(client) = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(5))
+            .build()
+        else {
+            return Vec::new();
+        };
+        let _ = CLIENT.set(client);
+    }
+    let client = CLIENT.get().expect("DoH client initialized");
     for base in [
         "https://dns.alidns.com/resolve",
         "https://223.5.5.5/resolve",

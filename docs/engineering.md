@@ -1,6 +1,6 @@
 # 工程边界与 Harness 接入
 
-[Flutter 客户端](../apps/client)共用纯 Dart SDK。macOS 和 Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)。iOS 通过 Swift 队列驱动应用内的前台[移动宿主](../crates/mobile)，Android 通过私有 Binder 服务在独立进程中加载同一套移动宿主。桌面端另行装配[个人空间](hosts.md)的网络适配器。业务执行与 Host 关联共用本机入口，持久化和远端协议保持独立。
+[Flutter 客户端](../apps/client)共用纯 Dart SDK。macOS 和 Linux 通过[独立进程](../apps/host)持有 [Harness](../crates/runtime/src/lib.rs)。iOS 通过 Swift 队列驱动应用内的前台[移动宿主](../crates/mobile)，Android 通过私有 Binder 服务在独立进程中加载同一套移动宿主。同账号的连接条件见[设备互联](connectivity.md)。
 
 ## 先确定代码归属
 
@@ -18,11 +18,11 @@
 | 本机计算和资料查找 | [工具清单](../crates/tools/src/registry.rs) 与 [调度器](../crates/scheduler/src/tools.rs) | 工具接收有界的整数或本次批准的文本快照，调度器控制多轮回送，桌面宿主固定本轮的模型接收方。见[执行过程](agent-loop.md#tools) |
 | 资料身份与读取 | [tools](../crates/tools/src/lib.rs) | 统一限制与 `FileAccess` 接口。Linux 的固定文件描述符实现需要显式启用 `linux-files` |
 | 数据库、事务、备份与恢复 | [storage](../crates/storage/src) | 实现 `Repository` 和 `Journal`。SQLite 文件锁、迁移和 WAL 归适配器所有 |
-| 空间成员关系、身份、控制版本与撤销 | [cluster](../crates/cluster/src) | 独立可移植库，只依赖共享类型和通用编解码、摘要库。`HostStore` 实现独立的持久化接口 |
-| 开放与收发 | [agents](../crates/cluster/src/agents.rs) 和 [mailbox](../crates/cluster/src/mailbox) | 校验地址、投递去重、持久审批和任务领取。驱动接入见[独立装配](../crates/README.md) |
+| 同账号自动组网的成员关系与身份 | [cluster](../crates/cluster/src) | 独立可移植库，只依赖共享类型和通用编解码、摘要库。`HostStore` 实现独立的持久化接口 |
+| 旧版收发协议（已退役） | [agents](../crates/cluster/src/agents.rs) 和 [mailbox](../crates/cluster/src/mailbox) | 校验地址、投递去重、持久审批和任务领取。驱动接入见[独立装配](../crates/README.md) |
 | 隔离推理 | [isolated](../crates/runtime/src/isolated.rs) | 一次纯文本调用，与本机工作互斥。网络层无法调用模型 |
 | Host 间通信 | [network/links](../crates/network/src/links) | 可选 QUIC 适配器，负责认证连接、邀请、在线状态和直连传输。不能调用工作区调度器 |
-| 附近设备发现 | [network](../crates/network/src/lib.rs) | 显式开启和限时收发，发现信息不授予执行权限 |
+| 同账号设备同步 | [network](../crates/network/src/sync.rs) | 登录后自动维护账号目录，目录可见不授予执行权限 |
 | 原始字节到命令、回执编码 | [bridge](../crates/bridge/src/lib.rs) | 校验大小与版本，绑定原始报文摘要，复用 Harness 入口 |
 | 前台单例、原生凭据、C ABI | [mobile](../crates/mobile/src) | 组合运行时和 SQLite，校验当前持有者，关闭或重新打开工作区 |
 | Android Client 与服务 | [Android 原生端](../apps/client/android/app/src/main) | 客户端串行处理 Binder 请求。独立服务取得私有目录、调用 JNI、维护写锁，详见[移动端接入](mobile.md) |
@@ -84,19 +84,19 @@ flowchart TB
 可执行参考是 [进程内调用与回执](../tests/embedded/harness.rs)、[文档提供方与授权测试](../tests/embedded/grants.rs)和 [Linux 异步驱动](../apps/host/src/desktop/service.rs)。
 
 1. 宿主在私有工作区打开一个写入器，接入 `Harness::new(repository, files)`。默认用 `NoFiles`，未接入权限机制时拒绝所有资料操作。每个工作区串行提交，禁止一个窗口或一个成员自行创建执行器。
-2. 对已验证调用方的命令正文执行 `Request::decode`。将 `Environment` 和可变 Harness 交给 `request.submit`。进程内接入可从 `Environment::embedded` 开始，显式声明模型可用性。此配置关闭安装和附近发现。
+2. 对已验证调用方的命令正文执行 `Request::decode`。将 `Environment` 和可变 Harness 交给 `request.submit`。进程内接入可从 `Environment::embedded` 开始，显式声明模型可用性。此配置关闭安装。
 3. 按返回的 `Dispatch.action` 分派。只有 `Infer` 产生一次新模型调用。提交成功前不得启动模型或读取正文。模型适配器用真实分词器调用 `Call::fit`，只返回本次文本与用量。输入上限为 6,144 个 token，输出按调用类型设上限。成员交接记录由 Harness 生成。
 4. 宿主安排工作线程、超时和周期检查点。保持 `Invocation.ticket` 原值，正常结束和失败均调用 `advance`。若它返回下一次调用，表示下一角色的额度已独立提交。过期、跨实例和已取消的返回值会被忽略。检查点只记录活动耗时。
-5. 通过 `snapshot` 查询所选任务和分页，按需传入当前调用凭据与流式内容。只有当前公开正文可进入预览。宿主附加模型安装、发现状态，再用 `encode_reply` 返回有界回执。
+5. 通过 `snapshot` 查询所选任务和分页，按需传入当前调用凭据与流式内容。只有当前公开正文可进入预览。宿主附加模型安装状态，再用 `encode_reply` 返回有界回执。
 6. 收到取消、停止或超时时，宿主必须实际终止对应原生工作并回收资源。用户发出的停止请求须通过 `STOP_HOST` 校验当前活动。系统将挂起或关闭进程时，宿主先停止原生工作，再调用 `shutdown` 并释放实例。恢复时重新打开仓库，等待用户明确重试。
 
 ### 宿主必须遵守的约束
 
 - **唯一写入者**　Linux 进程持有账户运行锁。SQLite 适配器在迁移和中断恢复前独占数据库旁的 `.writer` 文件，直到关闭连接。锁文件可以保留，禁止运行中删除。不同工作区或内存库仍须由应用生命周期管理单例。
 - **事务**　替换存储时，任务、事件、会话游标、投影、用量和回执必须在同一事务内提交。出错时全部回滚。终态写入失败后停止受理工作，重新打开仓库进行恢复。随包 SQLite 保证迁移与 `RETURNING` 语法兼容，替换为系统 SQLite 须验证版本和锁语义。
-- **副作用**　同一命令 ID 只允许相同的原始字节。命令回执用于防重复提交，安装和临时发现的实际状态以最新快照为准。启动安装或发现时保留动作给出的活动标识，后续在 `Environment` 中原样传回。提交后进程意外退出不自动补发副作用。失败或结束的发现需用户重新开启，旧命令不能恢复监听。
+- **副作用**　同一命令 ID 只允许相同的原始字节。命令回执用于防重复提交，安装的实际状态以最新快照为准。启动安装时保留动作给出的活动标识，后续在 `Environment` 中原样传回。提交后进程意外退出不自动补发副作用。
 - **资料**　提供方的 `inspect` 只捕获元数据与不可变版本。用户看到的清单必须和绑定逐项一致。批准后由 `read_approved` 固定版本并验证读取前后身份，拒绝替换和内容变化。后续角色只接收受限的内存交接。系统选择器和模型表单无权代替用户批准。
-- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。移动端的 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 单独封装在 `mobile`，JNI 只属于 Android 工程。移动端的配对与跨设备执行仍待接入。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
+- **边界**　`bridge` 提供 Rust API 和 Protobuf 正文编解码。移动端的 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 单独封装在 `mobile`，JNI 只属于 Android 工程。Rust 目标编译、原生链接、设备实跑和应用发布分别验收。
 
 ## 最小验证路径
 
@@ -132,4 +132,4 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 ANDROID_SERIAL=emulator-5554 ./tool/check_embedded_android.sh
 ```
 
-[设备脚本](../tool/check_embedded_android.sh)用 NDK 链接真实 SQLite，将测试程序复制到所选设备的临时目录。覆盖执行循环和移动宿主的单例状态。模型输出由测试提供，退出后清理。Android 生产入口另用 [APK 检查](../tool/check_android_client.py)验证。真实推理、单例和双端发现分别按 [Linux 运行说明](../apps/host/README.md)和 [Harness 生命周期](harness.md)验证。
+[设备脚本](../tool/check_embedded_android.sh)用 NDK 链接真实 SQLite，将测试程序复制到所选设备的临时目录。覆盖执行循环和移动宿主的单例状态。模型输出由测试提供，退出后清理。Android 生产入口另用 [APK 检查](../tool/check_android_client.py)验证。真实推理和单例分别按 [Linux 运行说明](../apps/host/README.md)和 [Harness 生命周期](harness.md)验证。

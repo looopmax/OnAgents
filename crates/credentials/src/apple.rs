@@ -42,6 +42,15 @@ mod desktop {
             .is_ok_and(|identity| client.check_validity(Flags::empty(), &identity).is_ok())
     }
 
+    // Called only from the bundled app's one-shot, foreground access check.
+    // macOS owns the permission dialog. Do not export a value to the caller
+    // or change the process-wide interaction policy for background reads.
+    pub(crate) fn request_access(service: &str, id: &str) -> Result<(), String> {
+        let keychain = SecKeychain::default().map_err(|_| LOCKED)?;
+        drop(MacVault(&keychain).get(service, id)?);
+        Ok(())
+    }
+
     impl Vault for System {
         fn get(&self, service: &str, id: &str) -> Result<Secret, String> {
             unattended(|| {
@@ -156,4 +165,4 @@ impl Vault for System {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use desktop::check_client;
+pub(crate) use desktop::{check_client, request_access};

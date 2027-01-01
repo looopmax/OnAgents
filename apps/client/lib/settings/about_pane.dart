@@ -41,10 +41,10 @@ class AboutRow extends StatelessWidget {
               const Divider(),
               for (final (name, description) in const [
                 ('model-provider.json', '模型接口地址、模型名称和推理参数'),
-                ('supabase-account.json', '当前设备的 GitHub 登录会话配置'),
+                ('supabase-account.json', '当前设备的登录会话配置'),
                 ('workspace.sqlite3', '工作台成员、任务和成果'),
                 ('conversations.sqlite3', '会话、消息和草稿'),
-                ('hosts.sqlite3', '设备身份、信任关系和投递记录'),
+                ('hosts.sqlite3', '设备身份与同账号连接记录'),
               ]) ...[
                 const SizedBox(height: 10),
                 Text(name, style: type(14, weight: FontWeight.w600)),

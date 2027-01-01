@@ -12,7 +12,7 @@ import 'package:onagents/local/page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 import 'smoke_support.dart' as smoke;
 
 void main() {

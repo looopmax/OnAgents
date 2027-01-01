@@ -93,7 +93,9 @@ class Rollout(unittest.TestCase):
         cls.pg.bootstrap()
 
     def setUp(self):
-        self.pg.psql("drop schema if exists onagents_backup_private cascade; "
+        self.pg.psql("drop policy if exists oa_signal_no_publish on realtime.messages; "
+                     "drop policy if exists oa_signal_no_anon on realtime.messages; "
+                     "drop schema if exists onagents_backup_private cascade; "
                      "drop schema if exists onagents_task_private cascade; "
                      "drop schema public cascade; create schema public; grant usage on schema public to public;")
         for migration in MIGRATIONS[:5]:
@@ -194,22 +196,67 @@ class Rollout(unittest.TestCase):
         self.assertFalse(self.admin.writes)
 
     def test_email_and_apple_upgrade_does_not_enable_apple(self):
-        for migration in release.MIGRATIONS[:-2]:
+        for migration in release.MIGRATIONS[:-5]:
             self.pg.psql(migration.read_text())
-        self.assertEqual(self.admin.pending(), [release.EMAIL, release.APPLE])
+        self.assertEqual(self.admin.pending(), [release.EMAIL, release.APPLE, release.SIGNAL, release.INVITE_EXPIRY, release.IROH])
         self.assertTrue(self.run_plan())
         self.assertNotIn("external_apple_enabled", self.admin.config)
 
-    def test_apple_only_upgrade_and_unexpected_helper_grants_fail_closed(self):
-        for migration in release.MIGRATIONS[:-1]:
+    def test_apple_and_signal_upgrade_and_unexpected_helper_grants_fail_closed(self):
+        for migration in release.MIGRATIONS[:-4]:
             self.pg.psql(migration.read_text())
         self.admin.config["external_apple_enabled"] = True
-        self.assertEqual(self.admin.pending(), [release.APPLE])
+        self.assertEqual(self.admin.pending(), [release.APPLE, release.SIGNAL, release.INVITE_EXPIRY, release.IROH])
         self.assertTrue(self.run_plan())
-        self.assertEqual(self.admin.writes.count("/database/migrations"), 1)
+        self.assertEqual(self.admin.writes.count("/database/migrations"), 4)
         self.assertTrue(self.admin.config["external_apple_enabled"])
         self.admin.writes.clear()
         self.pg.psql("grant execute on function public.onagents_email_confirmed() to anon;")
+        with self.assertRaises(release.Stop):
+            self.run_plan()
+        self.assertFalse(self.admin.writes)
+
+    def test_signal_and_invite_upgrade_and_policy_drift(self):
+        for migration in release.MIGRATIONS[:-3]:
+            self.pg.psql(migration.read_text())
+        self.assertEqual(self.admin.pending(), [release.SIGNAL, release.INVITE_EXPIRY, release.IROH])
+        self.assertTrue(self.run_plan())
+        self.assertEqual(self.admin.writes.count("/database/migrations"), 3)
+        self.admin.writes.clear()
+        for ddl, undo in [
+            ("alter table public.punch_signals disable trigger onagents_notify_signal",
+             "alter table public.punch_signals enable trigger onagents_notify_signal"),
+            ("grant execute on function public.onagents_signal_ready() to anon",
+             "revoke execute on function public.onagents_signal_ready() from anon"),
+            ("alter table realtime.messages disable row level security",
+             "alter table realtime.messages enable row level security"),
+            ("alter policy oa_signal_presence on realtime.messages with check (true)", release.SIGNAL.read_text()),
+            ("alter policy oa_signal_scope on realtime.messages using (true)", release.SIGNAL.read_text()),
+        ]:
+            with self.subTest(ddl=ddl):
+                self.pg.psql(ddl)
+                with self.assertRaises(release.Stop):
+                    self.run_plan()
+                self.assertFalse(self.admin.writes)
+                self.pg.psql(undo)
+
+    def test_iroh_upgrade_and_disabled_rotation_guard(self):
+        for migration in release.MIGRATIONS[:-1]:
+            self.pg.psql(migration.read_text())
+        self.assertEqual(self.admin.pending(), [release.IROH])
+        self.assertTrue(self.run_plan())
+        self.admin.writes.clear()
+        self.pg.psql("alter table public.devices disable trigger onagents_iroh_guard;")
+        with self.assertRaises(release.Stop):
+            self.run_plan()
+        self.assertFalse(self.admin.writes)
+
+    def test_invite_expiry_standalone_and_drift(self):
+        self.pg.psql(release.INVITE_EXPIRY.read_text())
+        self.assertEqual(self.admin.pending(), [m for m in release.MIGRATIONS if m != release.INVITE_EXPIRY])
+        self.assertTrue(self.run_plan())
+        self.admin.writes.clear()
+        self.pg.psql("alter policy oa_invites_unexpired on public.pairing_invites using (true);")
         with self.assertRaises(release.Stop):
             self.run_plan()
         self.assertFalse(self.admin.writes)

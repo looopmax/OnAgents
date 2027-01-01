@@ -11,8 +11,6 @@ fn available() -> Conditions {
     Conditions {
         busy: 0,
         activity_id: String::new(),
-        discovery_id: String::new(),
-        can_discover: Ok(()),
         installing: false,
         can_run: Ok(()),
         can_install: Ok(()),

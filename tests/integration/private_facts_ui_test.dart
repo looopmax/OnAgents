@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'desktop_scenario.dart';
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 
 void main() {
   desktopScenario(
@@ -24,6 +24,7 @@ void main() {
       }
 
       await send('我喜欢简洁的要点。', 1);
+      await ui.tap(t, find.byTooltip('更多会话操作'));
       await ui.tap(t, open);
       await ui.tap(t, find.text('核对并保存'));
       await t.enterText(body, '三条以内，先说结论。');
@@ -33,6 +34,7 @@ void main() {
       await ui.visible(t, find.text('已保存 · 1 / 24'));
       await ui.tap(t, find.text('不带入记忆'));
       await send('给我一个开场白的思路。', 2);
+      await ui.tap(t, find.byTooltip('更多会话操作'));
       await ui.tap(t, open);
       final dataBefore = (await client.read('agent/writer')).facts;
       expect(dataBefore.entries.single.text, '三条以内，先说结论。');
@@ -45,6 +47,7 @@ void main() {
       await send('写一份周末读书会的邀请。', 3);
       expect(find.byTooltip('清空本次记忆'), findsNothing);
       await send('再安排一个提问环节。', 4);
+      await ui.tap(t, find.byTooltip('更多会话操作'));
       await ui.tap(t, open);
       await ui.tap(t, find.text('原消息'));
       await ui.visible(t, find.text('查看原消息'));

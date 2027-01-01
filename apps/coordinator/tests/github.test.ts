@@ -40,7 +40,7 @@ test('only the Supabase-verified token may identify the caller', async () => {
   assert.equal((await request(userToken(alice), { id: alice, user_metadata: { provider: 'github' } })).status, 403);
 });
 
-test('GitHub-linked email sign-in does not authorize any coordinator data route', async () => {
+test('Unconfirmed GitHub-linked email sign-in does not authorize any coordinator data route', async () => {
   const user = { id: alice, app_metadata: { provider: 'email', providers: ['email', 'github'] } };
   const token = userToken(alice, { app_metadata: user.app_metadata, amr: [{ method: 'password' }] });
   for (const action of ['net.whoami', 'group.list', 'relay.pull', 'relay.push', 'session.pull', 'session.push']) {
@@ -89,4 +89,18 @@ test('Apple ID token sessions need matching trusted provider and OAuth AMR', asy
   assert.equal((await request(token, user)).status, 200);
   assert.equal((await request(token, githubUser(alice))).status, 403);
   assert.equal((await request(userToken(alice, { app_metadata, amr: [{method:'password'}] }), user)).status, 403);
+});
+
+test('a linked account can use OAuth or verified password regardless of its first identity', async () => {
+  const email = 'linked@example.test';
+  const providers = ['github', 'apple', 'email'];
+  for (const provider of providers) {
+    const app_metadata = { provider, providers };
+    const user = { id: alice, app_metadata, email, email_confirmed_at: '2026-01-01T00:00:00Z' };
+    for (const method of ['oauth', 'password']) {
+      const token = userToken(alice, { app_metadata, email, amr: [{ method }] });
+      assert.equal((await request(token, user)).status, 200);
+      assert.equal((await request(token, { ...user, id: 'another' })).status, 403);
+    }
+  }
 });

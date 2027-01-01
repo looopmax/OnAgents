@@ -13,7 +13,7 @@ const topologyDevicePrefix = 'device:';
 
 String topologyDeviceNodeId(String hostId) => '$topologyDevicePrefix$hostId';
 
-enum TopologyEdgeKind { live, direct, coordinator }
+enum TopologyEdgeKind { live, coordinator }
 
 enum TopologyEdgeTone { probeOk, linkOk, heartbeatOk, warning, muted, busy }
 
@@ -30,11 +30,7 @@ class TopologyNode {
     required this.statusLabel,
     required this.isLocal,
     required this.isCoordinatorService,
-    required this.managerRole,
     required this.groupCoordinatorCount,
-    required this.paired,
-    required this.directOnline,
-    required this.directUnsynced,
     required this.accountOnline,
     required this.sleepReported,
     required this.syncPending,
@@ -48,11 +44,7 @@ class TopologyNode {
   final String statusLabel;
   final bool isLocal;
   final bool isCoordinatorService;
-  final bool managerRole;
   final int groupCoordinatorCount;
-  final bool paired;
-  final bool directOnline;
-  final bool directUnsynced;
   final bool accountOnline;
   final bool sleepReported;
   final bool syncPending;
@@ -62,7 +54,6 @@ class TopologyNode {
 
   List<String> get roleLabels => [
     if (isLocal) '本机',
-    if (managerRole) '管理设备',
     if (groupCoordinatorCount > 0) '群调度',
   ];
 
@@ -82,7 +73,6 @@ class TopologyNode {
 class TopologyData {
   factory TopologyData.fromState(WorkspaceController state, {int? at}) =>
       TopologyData._(
-        hosts: state.session.view?.hosts ?? HostDirectory(),
         sessionOnline: state.session.online,
         directoryReady: state.directoryReady,
         directoryPaused: state.directoryPaused,
@@ -100,7 +90,6 @@ class TopologyData {
       );
 
   TopologyData._({
-    required this.hosts,
     required this.sessionOnline,
     required this.directoryReady,
     required this.directoryPaused,
@@ -115,11 +104,6 @@ class TopologyData {
     required List<ChatGroup> groups,
     required String Function(AccountDevice?) labelFor,
   }) {
-    final member = hosts.role == HostRole.PARTICIPANT;
-    final waiting =
-        member &&
-        !hosts.peers.any((p) => p.hostId == hosts.managerId && p.online);
-    waitingManager = waiting;
     final sharedGroups = groups.where((g) => !g.archived).toList();
     final localGroupCount = localDeviceId.isEmpty
         ? 0
@@ -137,14 +121,7 @@ class TopologyData {
           : '在线',
       isLocal: true,
       isCoordinatorService: false,
-      managerRole: hosts.role == HostRole.MANAGER,
       groupCoordinatorCount: localGroupCount,
-      paired: hosts.role != HostRole.STANDALONE,
-      directOnline:
-          sessionOnline &&
-          !hosts.paused &&
-          (member || hosts.role == HostRole.MANAGER),
-      directUnsynced: false,
       accountOnline: directoryReady,
       sleepReported: false,
       syncPending: false,
@@ -159,54 +136,26 @@ class TopologyData {
       statusLabel: '云服务',
       isLocal: false,
       isCoordinatorService: true,
-      managerRole: false,
       groupCoordinatorCount: 0,
-      paired: false,
-      directOnline: false,
-      directUnsynced: false,
       accountOnline: false,
       sleepReported: false,
       syncPending: false,
       device: null,
     );
 
-    final nameCounts = <String, int>{};
-    for (final d in merged) {
-      nameCounts[d.name] = (nameCounts[d.name] ?? 0) + 1;
-    }
     final nodes = <TopologyNode>[];
     for (final d in merged) {
       final account = d.account;
-      final peer = d.peer;
-      final isManagerPeer =
-          hosts.managerId.isNotEmpty && d.id == hosts.managerId;
-      final unsynced =
-          sessionOnline &&
-          !hosts.paused &&
-          waiting &&
-          !isManagerPeer &&
-          peer != null;
-      final directOnline =
-          sessionOnline &&
-          !hosts.paused &&
-          (!waiting || isManagerPeer) &&
-          peer?.online == true;
       final accountOnline =
-          sessionOnline &&
-          directoryReady &&
-          account != null &&
-          account.reachable(now);
+          sessionOnline && directoryReady && account.reachable(now);
       final sleepReported =
-          sessionOnline &&
-          directoryReady &&
-          account != null &&
-          account.sleeping(now);
-      final syncPending = sessionOnline && account != null && !directoryReady;
+          sessionOnline && directoryReady && account.sleeping(now);
+      final syncPending = sessionOnline && !directoryReady;
       final busy =
           accountOnline && account.activity == DeviceActivity.ACTIVITY_BUSY;
       final statusLabel = busy
           ? '忙碌'
-          : (directOnline || accountOnline)
+          : accountOnline
           ? '在线'
           : sleepReported
           ? '休眠'
@@ -214,19 +163,12 @@ class TopologyData {
           ? '待同步'
           : '离线';
       final shortName = d.name.isEmpty ? '未命名设备' : d.name;
-      final label = account != null
-          ? labelFor(account)
-          : (nameCounts[d.name] ?? 0) > 1
-          ? '$shortName · ${d.id.substring(0, math.min(6, d.id.length))}'
-          : shortName;
-      final groupCount = account == null
-          ? 0
-          : sharedGroups
-                .where(
-                  (g) =>
-                      g.homeDeviceId.isNotEmpty && g.homeDeviceId == account.id,
-                )
-                .length;
+      final label = labelFor(account);
+      final groupCount = sharedGroups
+          .where(
+            (g) => g.homeDeviceId.isNotEmpty && g.homeDeviceId == account.id,
+          )
+          .length;
       nodes.add(
         TopologyNode._(
           id: topologyDeviceNodeId(d.id),
@@ -236,11 +178,7 @@ class TopologyData {
           statusLabel: statusLabel,
           isLocal: false,
           isCoordinatorService: false,
-          managerRole: isManagerPeer,
           groupCoordinatorCount: groupCount,
-          paired: peer != null,
-          directOnline: directOnline,
-          directUnsynced: unsynced,
           accountOnline: accountOnline,
           sleepReported: sleepReported,
           syncPending: syncPending,
@@ -255,31 +193,13 @@ class TopologyData {
     peers = List.unmodifiable(nodes);
   }
 
-  final HostDirectory hosts;
   final bool sessionOnline, directoryReady, directoryPaused, hasDirectory;
   final int now;
   final String localDeviceId, localArchitecture;
-  late final bool waitingManager;
   late final TopologyNode local, coordinator;
   late final List<TopologyNode> peers;
 
   List<TopologyNode> get nodes => [local, coordinator, ...peers];
-
-  String get managerAddress => hosts.managerAddress;
-  String get checkingAddress => hosts.checkingAddress;
-  bool get directPaused => hosts.paused;
-  bool get spaceActive =>
-      hosts.role == HostRole.MANAGER || hosts.role == HostRole.PARTICIPANT;
-
-  String get spaceSummary {
-    if (!spaceActive || hosts.change.isEmpty) return '未加入直连空间';
-    if (!sessionOnline) return '本机服务未连接';
-    if (hosts.paused) return '直连已暂停';
-    if (hosts.checkingAddress.isNotEmpty) return '正在核验直连地址';
-    if (waitingManager) return '管理设备未连接';
-    final count = peers.where((p) => p.paired && p.directOnline).length;
-    return '直连在线 $count / ${peers.where((p) => p.paired).length}';
-  }
 
   TopologyNode? nodeById(String id) {
     for (final node in nodes) {
@@ -314,7 +234,6 @@ String? deviceProbeBlocker(
     return '当前本机服务不支持设备实时探测';
   }
   final account = device.account;
-  if (account == null) return '该设备尚未同步到同账号目录，当前只显示直连信息';
   if (state.localDeviceId.isEmpty) return '本机设备标识尚未同步，请稍后再试';
   if (account.id == state.localDeviceId) return '起点与目标是同一台设备';
   if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(account.hostId)) {
@@ -455,64 +374,6 @@ TopologyEdgeView liveEdgeView(
     TopologyLineStyle.dotted,
     '离线',
     '同账号心跳离线或已过期（未实测）',
-  );
-}
-
-TopologyEdgeView directEdgeView(
-  TopologyNode node, {
-  required bool sessionOnline,
-  required bool paused,
-}) {
-  TopologyEdgeView build(
-    TopologyEdgeTone tone,
-    TopologyLineStyle style,
-    String shortLabel,
-    String detailLabel,
-  ) => TopologyEdgeView(
-    kind: TopologyEdgeKind.direct,
-    targetNodeId: node.id,
-    tone: tone,
-    lineStyle: style,
-    shortLabel: shortLabel,
-    detailLabel: detailLabel,
-  );
-  if (!sessionOnline) {
-    return build(
-      TopologyEdgeTone.muted,
-      TopologyLineStyle.dotted,
-      '未连接',
-      '本机服务未连接',
-    );
-  }
-  if (paused) {
-    return build(
-      TopologyEdgeTone.warning,
-      TopologyLineStyle.dotted,
-      '已暂停',
-      '直连链路已暂停',
-    );
-  }
-  if (node.directUnsynced) {
-    return build(
-      TopologyEdgeTone.muted,
-      TopologyLineStyle.dotted,
-      '未同步',
-      '管理设备未连接，其他成员的直连状态未同步到本机',
-    );
-  }
-  if (node.directOnline) {
-    return build(
-      TopologyEdgeTone.linkOk,
-      TopologyLineStyle.solid,
-      '直连在线',
-      'QUIC mTLS 直连心跳在线（来自被动心跳，非本次 ping）',
-    );
-  }
-  return build(
-    TopologyEdgeTone.muted,
-    TopologyLineStyle.dotted,
-    '直连离线',
-    '最近直连心跳未在线',
   );
 }
 
@@ -750,8 +611,8 @@ TopologyLayout computeTopologyLayout({
 }) {
   final compact = viewportWidth < 560;
   final scale = textScale.clamp(1.0, 2.2).toDouble();
-  final nodeW = (compact ? 112.0 : 132.0) * (1 + (scale - 1) * 0.55);
-  final nodeH = (compact ? 50.0 : 54.0) + 56 * scale;
+  final nodeW = (compact ? 142.0 : 172.0) * (1 + (scale - 1) * 0.55);
+  final nodeH = 54.0 + 92 * scale;
   final pad = 24.0;
   const deltaDeg = 34.0;
   final alpha = (90 - deltaDeg) * math.pi / 180;
@@ -856,4 +717,94 @@ TopologyLayout computeTopologyLayout({
     nodeWidth: nodeW,
     nodeHeight: nodeH,
   );
+}
+
+/// A registered endpoint is local evidence only. Only a verified reply identifies
+/// the path back from an individual device.
+class TopologyTransportStatus {
+  const TopologyTransportStatus._(
+    this.connected,
+    this.phase,
+    this.error,
+    this.routes,
+    this.irohReady,
+  );
+
+  final bool? connected;
+  final String phase;
+  final String error;
+  final Map<String, String> routes;
+  final Set<String>? irohReady;
+
+  factory TopologyTransportStatus.parse(
+    Map<String, dynamic> data,
+    String localId,
+  ) {
+    final id = data['device_uuid'];
+    if ((id != null && id != localId) ||
+        (data['transport'] != 'iroh' && data['live_state'] != 'signed_out')) {
+      return const TopologyTransportStatus._(null, '', '', {}, null);
+    }
+    final live = data['live_connected'];
+    final phase = data['live_state'];
+    final error = data['live_error'];
+    final routes = data['confirmed_routes'];
+    final ready = data['iroh_ready_devices'];
+    final current =
+        data['transport'] == 'iroh' && id == localId && localId.isNotEmpty;
+    return TopologyTransportStatus._(
+      live is bool ? live : null,
+      phase is String ? phase : '',
+      error is String && live == false ? error : '',
+      {
+        if (current && routes is Map)
+          for (final item in routes.entries)
+            if (item.key is String && item.value == 'iroh')
+              item.key as String: item.value as String,
+      },
+      current && ready is List ? ready.whereType<String>().toSet() : null,
+    );
+  }
+
+  String get label {
+    if (connected == true) return '已就绪';
+    if (connected == null) return '未上报';
+    return switch (phase) {
+      'connecting' => '正在连接',
+      'retrying' => '正在重连',
+      'waiting_directory' => '等待设备目录',
+      'waiting_key' => '等待本机密钥同步',
+      'waiting_session' => '等待账号会话',
+      'signed_out' => '未登录',
+      _ => '未连接',
+    };
+  }
+}
+
+enum DirectLinkState {
+  unknown('未上报'),
+  paused('已暂停'),
+  joining('正在加入'),
+  unrelated('未建立直连关系'),
+  linked('已关联，未连接'),
+  online('在线');
+
+  const DirectLinkState(this.label);
+  final String label;
+}
+
+DirectLinkState directLinkState(HostDirectory? hosts, String fingerprint) {
+  if (hosts == null || hosts.hostId.isEmpty || fingerprint.isEmpty) {
+    return DirectLinkState.unknown;
+  }
+  if (hosts.paused) return DirectLinkState.paused;
+  if (hosts.role == HostRole.JOINING) return DirectLinkState.joining;
+  // Participants can see other members but only talk directly to the manager.
+  if (hosts.role != HostRole.MANAGER &&
+      !(hosts.role == HostRole.PARTICIPANT && hosts.managerId == fingerprint)) {
+    return DirectLinkState.unrelated;
+  }
+  final peer = hosts.peers.where((p) => p.hostId == fingerprint).firstOrNull;
+  if (peer == null) return DirectLinkState.unrelated;
+  return peer.online ? DirectLinkState.online : DirectLinkState.linked;
 }

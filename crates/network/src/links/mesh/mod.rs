@@ -5,6 +5,7 @@ use onagents_cluster::{
     agents::valid_adverts,
     wire::{Advert, Exchange, Roster, Route},
 };
+#[cfg(test)]
 use onagents_core::agents::LocalAgent;
 use onagents_core::wire::{Collaboration, CollaborationAction as Local, CollaborationControl};
 use transport::Query;
@@ -46,7 +47,8 @@ pub(super) struct Mesh {
 
 impl Links {
     /// Accept only the registered profiles from the trusted local embedding.
-    pub fn update_agents<'a>(
+    #[cfg(test)]
+    pub(crate) fn update_agents<'a>(
         &mut self,
         profiles: impl IntoIterator<Item = LocalAgent<'a>>,
     ) -> Result<(), String> {
@@ -158,7 +160,8 @@ impl Links {
 
     /// Local owner only. A detail read never mutates state. Ordinary sync
     /// carries only bounded summaries, not all the original texts and drafts.
-    pub fn manage(&mut self, control: &HostControl) -> Result<HostDirectory, String> {
+    #[cfg(test)]
+    pub(crate) fn manage(&mut self, control: &HostControl) -> Result<HostDirectory, String> {
         if let Some(cmd) = &control.collaboration {
             if cmd.action() == Local::ReadDelivery {
                 let expected = HostControl {
@@ -228,7 +231,8 @@ impl Links {
     }
     /// Called only by an embedding with an idle local compute slot. Persist
     /// the reservation before returning it, and never auto-retry a lost run.
-    pub fn reserve(&mut self) -> Result<Option<Reservation>, String> {
+    #[cfg(test)]
+    pub(crate) fn reserve(&mut self) -> Result<Option<Reservation>, String> {
         if !self.verified()
             || !self.profile.model_ready
             || !self.mailbox.authorized()
@@ -248,13 +252,15 @@ impl Links {
         Ok(Some(run))
     }
 
-    pub fn is_running(&self, id: &str) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_running(&self, id: &str) -> bool {
         // Ownership is durable. Loss of directory capability blocks all new
         // reservations and transfers, but must not strand an existing job.
         // Pause, expiry and revocation retire it through reconcile().
         self.effective_mailbox().running() == Some(id)
     }
-    pub fn finish(&mut self, id: &str, result: Option<&str>) -> Result<(), String> {
+    #[cfg(test)]
+    pub(crate) fn finish(&mut self, id: &str, result: Option<&str>) -> Result<(), String> {
         if self.retirement.is_some() {
             return Err(STALE.into());
         }

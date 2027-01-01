@@ -1,4 +1,4 @@
 // Native include paths are relative to apps/client/ios.
 SWIFT_INCLUDE_PATHS = $(inherited) "$(SRCROOT)/../../../crates/mobile/include"
 LIBRARY_SEARCH_PATHS = $(inherited) "$(BUILT_PRODUCTS_DIR)"
-OTHER_LDFLAGS = $(inherited) -lonagents_mobile -framework Security -framework SafariServices -liconv
+OTHER_LDFLAGS = $(inherited) -lonagents_mobile -framework Network -framework SystemConfiguration -lresolv -framework Security -framework SafariServices -liconv

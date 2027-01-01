@@ -4,8 +4,8 @@
 use onagents_core::{
     wire::{
         ArchiveAction, ArchiveControl, ChatSearch, Command, ConversationAction,
-        ConversationCommand, DeviceNameCommand, HostControl, InspectionCommand, LinkFrame,
-        Operation, Reply, ResumeEdit,
+        ConversationCommand, DeviceNameCommand, InspectionCommand, LinkFrame, Operation, Reply,
+        ResumeEdit,
     },
     PROTOCOL_VERSION,
 };
@@ -321,7 +321,12 @@ impl Request {
                     })
                 }
                 expected.before = op.before;
-                if op.thread.starts_with("group/") && op.before == 0 {
+                if op.before == 0
+                    && (op.thread.starts_with("group/")
+                        || (op.thread.starts_with("agent/")
+                            && !op.goal_id.is_empty()
+                            && op.visible_through == Some(0)))
+                {
                     expected.visible_through = op.visible_through;
                     if op.visible_through == Some(0) {
                         expected.goal_id.clone_from(&op.goal_id);
@@ -411,9 +416,33 @@ impl Request {
                 }
                 expected.memo_doc_id.clone_from(&op.memo_doc_id);
             }
+            ConversationAction::DecideAgentTool => {
+                if !(op.thread.starts_with("agent/") || op.thread.starts_with("group/"))
+                    || op.tool_approval_id.len() != 32
+                    || !op.tool_approval_id.bytes().all(|b| b.is_ascii_hexdigit())
+                {
+                    return Err("请重新核对工具请求。".into());
+                }
+                expected.tool_approval_id.clone_from(&op.tool_approval_id);
+                expected.approve_tool = op.approve_tool;
+            }
             ConversationAction::SaveAgentToolPolicy => {
                 if !op.thread.starts_with("agent/") || op.tool_policy.is_none() {
                     return Err("请在本机智能体设置中配置基础工具。".into());
+                }
+                if !op.agent_directory_bookmark.is_empty() {
+                    let policy = op.tool_policy.as_ref().unwrap();
+                    if !cfg!(target_os = "macos")
+                        || op.agent_directory_bookmark.len() > 16 * 1024
+                        || !policy.enabled
+                        || !policy.target_device_id.is_empty()
+                        || !std::path::Path::new(&policy.root_dir).is_absolute()
+                    {
+                        return Err("请重新选择本机工具目录。".into());
+                    }
+                    expected
+                        .agent_directory_bookmark
+                        .clone_from(&op.agent_directory_bookmark);
                 }
                 expected.tool_policy.clone_from(&op.tool_policy);
             }
@@ -553,31 +582,13 @@ impl Request {
         Ok(Some((op, &self.digest)))
     }
 
-    /// A trusted local embedding may route this variant to its optional
-    /// network adapter. Selection and pagination only shape the local reply.
-    /// Never forward workspace payloads or use this parser on a peer stream.
-    pub fn host_control(&self) -> Result<Option<&HostControl>, String> {
+    /// Legacy frames must not reach the internal account pairing controls.
+    pub fn reject_legacy_pairing(&self) -> Result<(), String> {
         let cmd = self.command();
-        if cmd.operation != Operation::ManageHosts as i32 && cmd.hosts.is_none() {
-            return Ok(None);
+        if cmd.operation == Operation::ManageHosts as i32 || cmd.hosts.is_some() {
+            return Err("已移除手工设备关联。".into());
         }
-        let control = cmd.hosts.as_ref().ok_or("缺少设备管理操作。")?;
-        if cmd.command_id.is_empty()
-            || cmd.command_id.len() > 96
-            || *cmd
-                != (Command {
-                    version: PROTOCOL_VERSION,
-                    command_id: cmd.command_id.clone(),
-                    operation: Operation::ManageHosts as i32,
-                    task_id: cmd.task_id,
-                    offset: cmd.offset,
-                    hosts: Some(control.clone()),
-                    ..Default::default()
-                })
-        {
-            return Err("无效的本机设备管理命令。".into());
-        }
-        Ok(Some(control))
+        Ok(())
     }
 
     /// Identical entry point for framed IPC and in-process byte buffers.
@@ -608,6 +619,7 @@ pub fn encode_reply(reply: &Reply) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use onagents_core::wire::HostControl;
     #[test]
     fn model_grant_is_bounded_local_import_input_only() {
         let mut command = Command {
@@ -1019,19 +1031,19 @@ mod tests {
             hosts: Some(HostControl::default()),
             ..Default::default()
         };
-        assert_eq!(parse(&cmd).host_control().unwrap(), cmd.hosts.as_ref());
+        assert!(parse(&cmd).reject_legacy_pairing().is_err());
         cmd.text = "unexpected payload".into();
-        assert!(parse(&cmd).host_control().is_err());
+        assert!(parse(&cmd).reject_legacy_pairing().is_err());
         cmd.text.clear();
         cmd.command_id.clear();
-        assert!(parse(&cmd).host_control().is_err());
+        assert!(parse(&cmd).reject_legacy_pairing().is_err());
         cmd.command_id = "id".into();
         cmd.operation = Operation::Sync.into();
-        assert!(parse(&cmd).host_control().is_err());
+        assert!(parse(&cmd).reject_legacy_pairing().is_err());
         cmd.hosts = None;
-        assert!(parse(&cmd).host_control().unwrap().is_none());
+        parse(&cmd).reject_legacy_pairing().unwrap();
         cmd.operation = Operation::ManageHosts.into();
-        assert!(parse(&cmd).host_control().is_err());
+        assert!(parse(&cmd).reject_legacy_pairing().is_err());
     }
 
     #[test]
@@ -1215,6 +1227,37 @@ mod tests {
     }
 
     #[test]
+    fn private_result_reads_are_local_and_do_not_move_the_read_cursor() {
+        let allowed = |thread: &str, through, before, goal: &str| {
+            let command = Command {
+                version: PROTOCOL_VERSION,
+                operation: Operation::Conversation as i32,
+                command_id: "read".into(),
+                conversation: Some(ConversationCommand {
+                    owner: "account".into(),
+                    thread: thread.into(),
+                    action: ConversationAction::ReadChat as i32,
+                    goal_id: goal.into(),
+                    visible_through: through,
+                    before,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            Request::decode(&command.encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok_and(|op| op.is_some())
+        };
+        assert!(allowed("agent/a", Some(0), 0, "report"));
+        assert!(!allowed("agent/a", None, 0, "report"));
+        assert!(!allowed("agent/a", Some(0), 1, "report"));
+        assert!(!allowed("agent/a", Some(1), 0, "report"));
+        assert!(!allowed("agent/a", Some(0), 0, ""));
+        assert!(!allowed("remote/a", Some(0), 0, "report"));
+    }
+
+    #[test]
     fn only_a_local_review_approval_accepts_a_file_grant() {
         let request = |action: ConversationAction, options: bool| {
             let op = ConversationCommand {
@@ -1336,6 +1379,29 @@ mod tests {
             conversation: Some(op.clone()),
             ..Default::default()
         };
+        let mut review = ConversationCommand {
+            owner: "user".into(),
+            thread: "agent/a1".into(),
+            action: ConversationAction::DecideAgentTool as i32,
+            tool_approval_id: "a".repeat(32),
+            ..Default::default()
+        };
+        let valid = |cmd: &ConversationCommand| {
+            Request::decode(&make(cmd).encode_to_vec())
+                .unwrap()
+                .conversation()
+                .is_ok()
+        };
+        assert!(valid(&review));
+        review.approve_tool = true;
+        review.thread = "group/g1".into();
+        assert!(valid(&review));
+        review.text = "混入正文".into();
+        assert!(!valid(&review));
+        review.text.clear();
+        review.tool_approval_id.clear();
+        assert!(!valid(&review));
+
         let mut policy_op = ConversationCommand {
             owner: "user".into(),
             thread: "agent/a1".into(),

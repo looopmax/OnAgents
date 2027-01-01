@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OnAgents · 双设备通信架构</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f3;color:#182b31;font:15px/1.65 system-ui,"PingFang SC",sans-serif}main{max-width:1440px;padding:0 4vw 48px;margin:auto}header,nav,.ends,.row,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:22px 0;border-bottom:1px solid #d7dedb}b{font-weight:650}header b{font-size:19px;letter-spacing:-.6px}header b:before{content:"";display:inline-block;width:13px;height:13px;border:4px solid #13826f;border-radius:50%;margin-right:9px;vertical-align:-3px}small,code,.mono,.num{font:12px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}small,.muted{color:#566b70}h1{font-size:clamp(28px,3.6vw,49px);letter-spacing:-.045em;line-height:1.2;margin:32px 0 12px}p{margin:6px 0 16px}a{color:#076f64;text-underline-offset:4px}nav{flex-wrap:wrap;font-size:13px}.status{color:#824f13;background:#fff0d7;padding:5px 12px;border-radius:7px;font-size:13px}.layout{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;margin:22px 0}.map,aside,details{background:white;border:1px solid #dbe1de;border-radius:18px;padding:22px}.map{background:radial-gradient(#dbe4e1 .8px,transparent .9px) 0 0/16px 16px,#fff}.ends{margin:17px 0 0}.host{background:#172e36;color:white;border-radius:12px;padding:13px 18px;width:40%;font-size:17px}.host:last-child{text-align:right}.host small{display:block;color:#b7d7d7}.paths{position:relative;padding:10px 0}.paths:before{position:absolute;content:"";inset:0 7% 30px;border:solid #adc0bd;border-width:0 1px;pointer-events:none}.row{position:relative;gap:0;width:86%;margin:8px 7%;text-decoration:none;color:var(--c);scroll-margin:16px}.wire{flex:1;height:0;border-top:1.5px solid currentColor;position:relative}.wire:after{content:"";position:absolute;top:-4px;right:-1px;border:solid currentColor;border-width:1.5px 1.5px 0 0;width:6px;height:6px;transform:rotate(45deg)}.wire:first-child{transform:rotate(180deg)}.node{background:#fff;border:1px solid #d6e0de;width:76%;border-radius:10px;padding:9px 12px;display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:5px}.node b{font-size:14px}.node small{font-size:11px}.row:hover .node,.row[aria-current] .node{border-color:currentColor;box-shadow:0 0 0 2px color-mix(in srgb,currentColor 14%,transparent);background:color-mix(in srgb,currentColor 6%,white)}.row[aria-current] .wire{border-width:3px}.row:last-child .wire{border-top-style:dashed}.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}.legend span:before{content:'●';margin-right:5px}.bar{flex-wrap:wrap}.bar b{font-size:17px}aside{background:#132b32;color:#eff7f4;overflow-wrap:anywhere}aside small,aside .muted{color:#b6cccb}aside a{color:#83e4cf}aside h2{margin:13px 0 6px;font-size:25px}aside h3{color:#8fdbc9;font-size:13px;margin:16px 0 5px}aside p,aside li{font-size:14px}aside code{display:block;white-space:pre-wrap;color:#cff7ec;background:#0a2028;border:1px solid #345058;border-radius:9px;padding:12px}ol{padding-left:21px;margin:5px 0}li{padding:3px 0}.refs{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:13px}button{font:inherit;color:inherit;border:1px solid #527077;background:transparent;border-radius:7px;padding:5px 10px;cursor:pointer;font-size:13px}button:hover{background:#274851}details{margin:12px 0;padding:16px 22px}summary{cursor:pointer;font-weight:650}.steps{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.steps a{background:#e4f1eb;padding:6px 12px;border-radius:7px;text-decoration:none;font-size:14px}.steps a+a:before{content:"→ ";color:#6a8178}footer{padding:10px 0}#print{display:none}
+@media(max-width:1050px){.layout{grid-template-columns:1fr}.map{padding:16px}.paths:before{bottom:34px}aside{scroll-margin:10px}}
+@media(max-width:600px){header,.bar{align-items:flex-start;flex-direction:column}.host{width:48%;padding:10px;font-size:14px}.host small{font-size:10px}.map{padding:12px}.node{width:87%;grid-template-columns:22px 1fr;gap:0;padding:5px 8px}.node small{grid-column:2}.row{margin:7px 4%;width:92%}.paths:before{inset:0 4% 45px}.num{font-size:10px}.ends>small{display:none}aside{padding:17px}}
+@media print{body{background:white}main{padding:0}aside,button,nav{display:none}.layout{display:block}.map,article{break-inside:avoid}#print{display:block}#print article{border-top:1px solid #bbb}code{white-space:pre-wrap}.refs{display:none}}
+</style>
+<main>
+<header><b>OnAgents</b><nav><a href="#iroh">iroh 主方案</a><a href="architecture.md">系统架构</a><a href="connectivity.md">连通性实测</a><a href="architecture.md">传输决策</a><a href="../TODO.md">验收清单</a></nav></header>
+<h1>两台设备怎样传递一条任务？</h1>
+<p class="muted">从本机 Host 到对端回执，逐条查看连接地址、传输内容和失败后的处理方式。图中设备为示例，页面不发起网络探测。</p>
+<details open id="iroh"><summary>同账号消息 · 四个平台共用 Rust iroh</summary>
+<div class="steps"><a href="#auth">Supabase 登录</a><a href="#directory">设备公钥登记</a><a href="#binding">身份校验</a><a href="#discovery">iroh 地址发现</a><a href="#quic">直连</a><a href="#relay">加密中继</a><a href="#receipt">业务回执</a></div>
+<p>macOS 与 Linux 由独立 Host 持有端点。Android 与 iOS 由前台 Harness 持有端点。四端使用同一套 Rust 传输代码。空间成员 RPC 仍走独立协议。</p></details>
+<div class="bar"><span class="status">生产设备表已迁移 · 真机登记待验收</span><small>iroh 1.7 · 同账号消息</small></div>
+<div class="layout">
+<section class="map" id="map">
+<div class="bar"><b>链路总览</b><div class="legend"><span style="color:#345aa3">账号与信令</span><span style="color:#855520">地址发现</span><span style="color:#007566">业务传输</span></div></div>
+<div class="ends"><div class="host">MacBook Air<small>A · 发起端 Host</small></div><small>同一账号</small><div class="host">Mac mini<small>B · 执行端 Host</small></div></div>
+<div class="paths" id="paths"></div>
+<small>选择任意连线查看详情。两端各自访问中间服务，直连时数据由两端直接交换。虚线表示回退路径。编号用于查阅，部分操作并行发生。</small>
+</section>
+<aside id="info" aria-live="polite"></aside>
+</div>
+<details open><summary>从发出任务到收到结果</summary>
+<div class="steps"><a href="#ipc">本机提交</a><a href="#directory">确认设备</a><a href="#quic">优先直连</a><a href="#relay">必要时中继</a><a href="#receipt">对端提交与回执</a><a href="#ipc">返回执行结果</a></div>
+<p>接收回执只说明对端已处理并提交这条消息。模型执行完成后，成果还要通过反向业务链路返回。跨设备验收要同时检查回执、实际成果和重复消息数。</p></details>
+<details open><summary>设备在线，为什么收不到任务？</summary>
+<ol><li>先查<a href="#directory">设备目录</a>。两台 Host 是否属于同一用户、证书未撤销、都有中继公钥？心跳新鲜只说明最近上报过。</li>
+<li>检查<a href="#binding">签名绑定</a>。旧版没有 iroh 公钥，需升级两端。授权失败时拒绝连接。</li>
+<li>检查<a href="#discovery">发现服务</a>与<a href="#relay">中继</a>。仅有设备名和心跳不能证明对端可达。</li>
+<li>核对<a href="#receipt">回执</a>与原消息 ID。禁止 UDP 后检查是否通过中继收到真实回执。</li></ol></details>
+<details open id="usage"><summary>生产流量调查 · 2027-01-01</summary>
+<p>旧 Host 每 15 秒获取未使用邀请，查询遗漏过期条件。部署前约 23 小时内，网关记录 6,077 次成功读取，每次返回 1,000 行。数据库样本序列化约 937,875 字节，推算约 5.70 GB 未压缩 JSON。该估算不等同于控制台累计的 11.53 GB 计费流量。</p>
+<p>过滤前　<meter min="0" max="1000" value="1000" style="width:50%"></meter>　1,000 行</p>
+<p>过滤后　<meter min="0" max="1000" value="0" style="width:50%"></meter>　0 行</p>
+<p>先上线<a href="../supabase/migrations/20270101000400_hide_expired_pairing_invites.sql">邀请读取策略</a>，在清理前确认旧请求仍为 HTTP 200 且返回空列表。随后删除过期邀请 1,495 条和过期打洞信令 2,558 条。<a href="../tool/schedule_pairing_cleanup.sql">独立 pg_cron 任务</a>每小时第 48 分钟运行，首次于 15:48 UTC 成功。有效邀请仍按需返回。</p></details>
+<details open id="mobile"><summary>移动端 · Host 与 Harness</summary>
+<div class="steps"><a href="../apps/client/android/app/src/main/kotlin/dev/looopmax/onagents/HarnessService.kt">Android · Binder 私有服务</a><a href="../crates/mobile/src/lib.rs">Rust Host 与 Harness</a><a href="../crates/mobile/src/link.rs">SQLite 工作区和任务调度</a></div>
+<div class="steps"><a href="../apps/client/ios/Runner/Harness.swift">iPhone · Swift 串行队列</a><a href="../crates/mobile/src/link.rs">前台账号通道</a><a href="../crates/network/src/transport.rs">共享 iroh</a></div>
+<p>手机负责本地任务调度与授权，远端执行模型推理。移动端目录授权超过 35 秒没有刷新时停止收发，恢复前台后重新核对目录。</p>
+<p>本地验证覆盖模拟器启动和真实回环 UDP / QUIC。两台实体设备跨运营商接入、Wi-Fi 切换蜂窝、直接回执及最终成果仍待验收。<a href="mobile.md">移动端说明</a></p></details>
+
+<footer><small>静态快照 · 生产配置核验与双机验收分开记录。没有采集真实设备地址、账号标识或密钥。源码链接以当前仓库为基准。</small></footer>
+<section id="print"></section>
+</main>
+<script>
+const base='ayfuibribjgawvkhyxpj.supabase.co',rest='https://'+base+'/rest/v1/',net='../crates/network/src/',desk='../apps/host/src/desktop/',mail='../crates/mail/src/';
+const links=[
+['ipc','客户端与本机 Host','Unix socket',0,'每台桌面设备内部 · Flutter ↔ Rust Harness',
+'$HOME/.local/share/onagents/host.sock',
+['客户端先同步本机状态。仅在套接字不存在或连接被拒绝时尝试启动 Host。','Host 管理任务、权限、模型和本地 SQLite 工作区。收到任务后由执行端按授权运行工具。'],
+'窗口关闭或重建时，已接收的操作仍由 Harness 管理。排查本机连接时先确认进程和套接字。',['harness.md','../packages/platform/lib/native.dart']],
+['auth','身份与会话','HTTPS · 443',0,'两端分别登录 → Supabase Auth',
+'https://'+base+'/auth/v1/\nGET user\nPOST token?grant_type=refresh_token',
+['GitHub、Apple 或邮箱登录由 Supabase 处理。两端比较最终 user.id，不能仅凭显示邮箱判断。','同一已验证邮箱可关联身份。Apple 隐藏邮箱可能产生不同地址。客户端恢复会话时需要联网。'],
+'刷新失败时暂停目录同步。Apple 原生签名和真实登录仍需单独验收。',['supabase-account.md',net+'account.rs']],
+['directory','公钥登记与心跳','HTTPS · 443',0,'设备 → Supabase → 同账号设备',
+rest+'devices\nPATCH / GET · iroh_endpoint_id\niroh_binding_sig · iroh_key_version',
+['本机生成 iroh 密钥。设备证书对应私钥签名绑定账号、设备 ID、指纹、公钥与版本。','仅发布公钥和绑定证明，原有业务加密公钥继续独立使用。'],
+'2027-01-02 已完成迁移。核验时登记数为 0。公钥缺失时无法投递。',['../supabase/migrations/20270101000500_iroh_device_keys.sql',net+'account/iroh_directory.rs']],
+['binding','校验设备身份','本机验签',0,'本机目录 → 已授权端点集合',
+'cert_sha256 → EndpointId\n32 bytes · 64 hex',
+['检查账号、撤销状态、证书指纹和绑定版本。','只向授权集合内的对端发送，接收时用实际握手公钥匹配设备。'],
+'密钥冲突、签名无效或已撤销时拒绝使用该端点。',[net+'sync/mail.rs','../crates/mobile/src/link.rs']],
+['discovery','端点地址发现','n0 · DNS / HTTPS',1,'公开 EndpointId → 对端中继地址',
+'presets::N0\nAddrFilter::relay_only()',
+['n0 默认发现服务可见公钥和中继地址。应用限制发布内容，不公开本机直连 IP 列表。','通过 iroh 建立连接后协商可用直连路径。'],
+'同机临时端点经 n0 发现并首次往返 7,901 ms，含建连。生产中继保障和费用需单独评估。',[net+'transport.rs','../crates/network/examples/iroh_public.rs']],
+['quic','端到端连接','iroh · QUIC',2,'设备 A ↔ 设备 B',
+'ALPN onagents/account-mail/1\n单向流 · 每帧上限 256 KiB',
+['连接由 iroh 选择可用路径，支持中继起步后切换直连。','每条消息使用独立单向流。接收端再次核对设备和业务签名。'],
+'显示 iroh 只代表传输协议，不能据此判断物理路径。',[net+'transport.rs',mail+'live.rs']],
+['relay','加密中继','iroh Relay',2,'设备 A ↔ n0 中继 ↔ 设备 B',
+'EndpointId → relay URL\n运行时动态选择',
+['直连不可用时沿 iroh 加密中继收发。无需 MQTT 或 Supabase Realtime。','中继与直连共用业务消息 ID，离线时依赖本地待发队列。'],
+'公共中继用于开发验证。未收到有效回执时不能标为送达。',[net+'transport.rs',desk+'bridge_sync.rs']],
+['receipt','业务回执与去重','消息 ID',2,'接收端本地提交 → 原发送端核对 → 清理发件箱',
+'B → A   live-receipt\n校验    账号 / 对端 / 消息 ID / 类型',
+['接收端按消息 ID 去重，业务处理与本地提交完成后才回执。','发送端核对回执再清理对应待发记录。聊天发件箱通常每 3 秒重试，重复发送沿用原 ID。'],
+'超时后继续重试至过期。发送入队、收到业务回执和任务完成是不同事件。',[desk+'service/peer.rs','../crates/storage/src/conversations/remote.rs']],
+];
+const $=id=>document.getElementById(id),num=i=>String(i+1).padStart(2,'0');
+$('paths').innerHTML=links.map(([id,title,proto,type],i)=>`<a class="row" href="#${id}" style="--c:${['#345aa3','#855520','#007566'][type]}"><i class="wire"></i><span class="node"><span class="num">${num(i)}</span><b>${title}</b><small>${proto}</small></span><i class="wire"></i></a>`).join('');
+function detail([id,title,proto,type,route,endpoint,steps,fallback,refs],i){
+return `<small>LINK ${num(i)}　 /　${proto}</small><h2>${title}</h2><p class="muted">${route}</p><code>${endpoint.replaceAll('&','&amp;')}</code><h3>如何传输</h3><ol>${steps.map(s=>'<li>'+s+'</li>').join('')}</ol><h3>排查要点</h3><p>${fallback}</p><div class="refs">${refs.map(r=>'<a href="'+r+'">'+r.split('/').pop()+' ↗</a>').join('')}</div>`}
+$('print').innerHTML=links.map((d,i)=>'<article>'+detail(d,i)+'</article>').join('');
+function show(scroll){
+if(["#usage","#iroh","#mobile"].includes(location.hash))scroll=false;
+let i=links.findIndex(d=>d[0]===location.hash.slice(1));if(i<0)i=4;
+document.querySelectorAll('.row').forEach((a,k)=>{if(k===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current')});
+$('info').innerHTML='<div class="bar"><button id="back">↑ 链路总览</button><button id="copy">复制链路链接</button></div><hr style="border:0;border-top:1px solid #385059;margin:17px 0">'+detail(links[i],i);
+$('back').onclick=()=>document.querySelector('[aria-current]').focus()||$('map').scrollIntoView();
+$('copy').onclick=async e=>{const url=location.href.split('#')[0]+'#'+links[i][0];try{await navigator.clipboard.writeText(url);e.target.textContent='已复制'}catch{prompt('复制当前链路地址',url)}};
+if(scroll && matchMedia('(max-width:1050px)').matches)$('info').scrollIntoView();
+else if(scroll)$('map').scrollIntoView({block:'nearest'});
+}
+window.onhashchange=()=>show(true);
+document.addEventListener('click',e=>{let a=e.target.closest('a[href^="#"]');if(a&&a.hash===location.hash)show(true)});
+show(!!location.hash);
+</script>
+</html>

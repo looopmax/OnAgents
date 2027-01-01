@@ -150,10 +150,14 @@ fn scope(
     if !cmd.thread.starts_with("group/")
         || group.archived
         || (!group.home_device_id.is_empty() && group.home_device_id != dir.local)
-        || group.agent_ids.len() < 2
     {
         return Err(UNAVAILABLE.into());
     }
+    goals::check_roster(
+        &group,
+        cmd.allow_consult,
+        cmd.goal_options.as_ref().is_some_and(|o| o.ask),
+    )?;
     groups::handoff::writable(conn, &cmd.owner, &cmd.thread)?;
     if goals::active(conn, &cmd.owner, &cmd.thread)? || groups::busy(conn, &cmd.owner, &cmd.thread)?
     {

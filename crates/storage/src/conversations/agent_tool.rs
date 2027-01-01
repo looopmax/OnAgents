@@ -11,6 +11,7 @@ pub(crate) fn initialize(conn: &Connection) -> Result<(), String> {
             root_dir TEXT NOT NULL DEFAULT '',
             target_device_id TEXT NOT NULL DEFAULT '',
             revision INTEGER NOT NULL DEFAULT 1,
+            mode INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(owner, agent_id));
          CREATE TABLE IF NOT EXISTS device_tool_permission(
             owner TEXT PRIMARY KEY,
@@ -19,7 +20,22 @@ pub(crate) fn initialize(conn: &Connection) -> Result<(), String> {
             allow_write INTEGER NOT NULL DEFAULT 0,
             root_dir TEXT NOT NULL DEFAULT '');",
     )
-    .map_err(db)
+    .map_err(db)?;
+    let has_mode: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_tool_policy') WHERE name='mode')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db)?;
+    if !has_mode {
+        conn.execute(
+            "ALTER TABLE agent_tool_policy ADD COLUMN mode INTEGER NOT NULL DEFAULT 0",
+            [],
+        )
+        .map_err(db)?;
+    }
+    Ok(())
 }
 
 fn root_ok(s: &str) -> Result<(), String> {
@@ -48,8 +64,8 @@ pub(crate) fn policy_for_agent(
     owner: &str,
     agent_id: &str,
 ) -> Result<AgentToolPolicy, String> {
-    conn.query_row(
-        "SELECT enabled,allow_shell,allow_write,root_dir,target_device_id FROM agent_tool_policy WHERE owner=? AND agent_id=?",
+    let saved = conn.query_row(
+        "SELECT enabled,allow_shell,allow_write,root_dir,target_device_id,mode FROM agent_tool_policy WHERE owner=? AND agent_id=?",
         params![owner, agent_id],
         |r| {
             Ok(AgentToolPolicy {
@@ -58,12 +74,42 @@ pub(crate) fn policy_for_agent(
                 allow_write: r.get::<_, i64>(2)? != 0,
                 root_dir: r.get(3)?,
                 target_device_id: r.get(4)?,
+                mode: r.get(5)?,
             })
         },
     )
     .optional()
-    .map_err(db)
-    .map(|p| p.unwrap_or_default())
+    .map_err(db)?;
+    let Some(mut policy) = saved else {
+        return Ok(AgentToolPolicy {
+            enabled: true,
+            mode: AgentToolMode::Auto as i32,
+            ..Default::default()
+        });
+    };
+    match AgentToolMode::try_from(policy.mode).map_err(|_| INVALID)? {
+        AgentToolMode::Unspecified => {
+            // Preserve explicit opt-outs and existing per-operation grants.
+            policy.mode = if policy.enabled {
+                AgentToolMode::Auto
+            } else {
+                AgentToolMode::Ask
+            } as i32;
+        }
+        // ASK is persisted only for enabled policies. Explicitly disabled
+        // agents use Unspecified + enabled=false, including after ASK.
+        AgentToolMode::Ask => policy.enabled = true,
+        AgentToolMode::Full if !policy.allow_shell || !policy.allow_write => {
+            // An older writer can revoke a grant without updating the mode.
+            policy.mode = AgentToolMode::Auto as i32;
+        }
+        _ => {}
+    }
+    if !policy.enabled || policy.mode() == AgentToolMode::Ask {
+        policy.allow_shell = false;
+        policy.allow_write = false;
+    }
+    Ok(policy)
 }
 
 pub(crate) fn permission_for(
@@ -104,34 +150,37 @@ pub(crate) fn user_command(
             let _: ChatAgent = record(tx, &cmd.owner, &cmd.thread)?;
             root_ok(&policy.root_dir)?;
             target_ok(&policy.target_device_id)?;
-            if !policy.target_device_id.is_empty() {
-                if !directory.devices.is_empty()
-                    && !directory.devices.contains(&policy.target_device_id)
-                {
-                    return Err("所选工具执行设备不在当前账号设备目录中。".into());
-                }
-                if policy.target_device_id == directory.local {
-                    let mut local = policy.clone();
-                    local.target_device_id.clear();
-                    tx.execute(
-                        "INSERT INTO agent_tool_policy(owner,agent_id,enabled,allow_shell,allow_write,root_dir,target_device_id,revision)
-                         VALUES(?,?,?,?,?,?,?,1)
-                         ON CONFLICT(owner,agent_id) DO UPDATE SET enabled=excluded.enabled, allow_shell=excluded.allow_shell,
-                            allow_write=excluded.allow_write, root_dir=excluded.root_dir, target_device_id=excluded.target_device_id,
-                            revision=agent_tool_policy.revision+1",
-                        params![cmd.owner, agent_id, local.enabled as i64, local.allow_shell as i64, local.allow_write as i64, local.root_dir, ""],
-                    )
-                    .map_err(db)?;
-                    return Ok(());
-                }
+            let target = if policy.target_device_id == directory.local {
+                ""
+            } else {
+                &policy.target_device_id
+            };
+            if !target.is_empty()
+                && !directory.devices.is_empty()
+                && !directory.devices.contains(target)
+            {
+                return Err("所选工具执行设备不在当前账号设备目录中。".into());
             }
+            let requested = AgentToolMode::try_from(policy.mode).map_err(|_| INVALID)?;
+            let mode = match (policy.enabled, requested) {
+                (false, _) => AgentToolMode::Unspecified,
+                (true, AgentToolMode::Unspecified) => AgentToolMode::Auto,
+                (true, mode) => mode,
+            };
+            // Older Hosts do not know how to wait for a decision. Make ASK
+            // look disabled to them, never silently executable.
+            let (enabled, shell, write) = match mode {
+                AgentToolMode::Ask | AgentToolMode::Unspecified => (false, false, false),
+                AgentToolMode::Auto => (true, policy.allow_shell, policy.allow_write),
+                AgentToolMode::Full => (true, true, true),
+            };
             tx.execute(
-                "INSERT INTO agent_tool_policy(owner,agent_id,enabled,allow_shell,allow_write,root_dir,target_device_id,revision)
-                 VALUES(?,?,?,?,?,?,?,1)
+                "INSERT INTO agent_tool_policy(owner,agent_id,enabled,allow_shell,allow_write,root_dir,target_device_id,mode,revision)
+                 VALUES(?,?,?,?,?,?,?,?,1)
                  ON CONFLICT(owner,agent_id) DO UPDATE SET enabled=excluded.enabled, allow_shell=excluded.allow_shell,
                     allow_write=excluded.allow_write, root_dir=excluded.root_dir, target_device_id=excluded.target_device_id,
-                    revision=agent_tool_policy.revision+1",
-                params![cmd.owner, agent_id, policy.enabled as i64, policy.allow_shell as i64, policy.allow_write as i64, policy.root_dir, policy.target_device_id],
+                    mode=excluded.mode, revision=agent_tool_policy.revision+1",
+                params![cmd.owner, agent_id, enabled, shell, write, policy.root_dir, target, mode as i32],
             )
             .map_err(db)?;
             Ok(())
@@ -206,12 +255,13 @@ mod tests {
     }
 
     #[test]
-    fn tool_policy_and_device_permission_default_off_and_persist_via_view() {
+    fn policy_defaults_to_auto_and_remote_access_stays_off_until_granted() {
         let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
         seed_agent(&mut db, "a1");
         let view = db.view("user-a", "agent/a1", 0).unwrap();
         let tp = view.tool_policy.unwrap();
-        assert!(!tp.enabled && !tp.allow_shell && !tp.allow_write && tp.root_dir.is_empty());
+        assert_eq!(tp.mode(), AgentToolMode::Auto);
+        assert!(tp.enabled && !tp.allow_shell && !tp.allow_write && tp.root_dir.is_empty());
         let perm = view.tool_permission.unwrap();
         assert!(!perm.allow_remote && !perm.allow_shell && !perm.allow_write);
 
@@ -232,12 +282,14 @@ mod tests {
                 allow_write: true,
                 root_dir: "/tmp/work".into(),
                 target_device_id: "dev-win".into(),
+                ..Default::default()
             }),
             ..Default::default()
         };
         apply(&mut db, 2, &save, &dir).unwrap();
         assert!(apply(&mut db, 2, &save, &dir).unwrap().is_none());
         let got = db.tool_policy_for("user-a", "a1").unwrap();
+        assert_eq!(got.mode(), AgentToolMode::Auto);
         assert!(
             got.enabled && got.allow_shell && got.allow_write && got.target_device_id == "dev-win"
         );
@@ -282,6 +334,118 @@ mod tests {
                 .unwrap()
                 .allow_remote
         );
+    }
+
+    #[test]
+    fn legacy_policy_migration_keeps_opt_out_and_individual_grants() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE agent_tool_policy(
+                owner TEXT, agent_id TEXT, enabled INTEGER, allow_shell INTEGER,
+                allow_write INTEGER, root_dir TEXT, target_device_id TEXT, revision INTEGER,
+                PRIMARY KEY(owner, agent_id));
+             INSERT INTO agent_tool_policy VALUES('a','one',0,1,1,'/old','',1);
+             INSERT INTO agent_tool_policy VALUES('b','one',1,1,0,'/work','dev',3);",
+        )
+        .unwrap();
+        initialize(&conn).unwrap();
+        initialize(&conn).unwrap();
+        let off = policy_for_agent(&conn, "a", "one").unwrap();
+        assert!(!off.enabled && !off.allow_shell && !off.allow_write);
+        assert_eq!(off.mode(), AgentToolMode::Ask);
+        assert_eq!(off.root_dir, "/old");
+        let kept = policy_for_agent(&conn, "b", "one").unwrap();
+        assert!(kept.enabled && kept.allow_shell && !kept.allow_write);
+        assert_eq!(kept.mode(), AgentToolMode::Auto);
+        assert_eq!(kept.target_device_id, "dev");
+        assert_eq!(kept.root_dir, "/work");
+    }
+
+    #[test]
+    fn explicitly_disabling_ask_keeps_the_agent_off_after_reopen() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("conversations.sqlite3");
+        let mut db = ConversationStore::open(&path).unwrap();
+        seed_agent(&mut db, "a1");
+        for (n, enabled) in [(2, true), (3, false)] {
+            let cmd = ConversationCommand {
+                owner: "user-a".into(),
+                action: ConversationAction::SaveAgentToolPolicy as i32,
+                thread: "agent/a1".into(),
+                tool_policy: Some(AgentToolPolicy {
+                    enabled,
+                    mode: AgentToolMode::Ask as i32,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            apply(&mut db, n, &cmd, &GroupDirectory::default()).unwrap();
+            drop(db);
+            db = ConversationStore::open(&path).unwrap();
+            let saved = db.tool_policy_for("user-a", "a1").unwrap();
+            assert_eq!(saved.mode(), AgentToolMode::Ask);
+            assert_eq!(saved.enabled, enabled);
+            assert!(!saved.allow_shell && !saved.allow_write);
+        }
+    }
+
+    #[test]
+    fn saves_all_three_modes_without_leaking_grants_and_rejects_unknown_modes() {
+        let mut db = ConversationStore::open(Path::new(":memory:")).unwrap();
+        seed_agent(&mut db, "a1");
+        let dir = GroupDirectory::default();
+        let mut cmd = ConversationCommand {
+            owner: "user-a".into(),
+            action: ConversationAction::SaveAgentToolPolicy as i32,
+            thread: "agent/a1".into(),
+            ..Default::default()
+        };
+        for (mode, grants, expected) in [
+            (AgentToolMode::Full, (false, false), (true, true)),
+            (AgentToolMode::Ask, (true, true), (false, false)),
+            (AgentToolMode::Auto, (false, true), (false, true)),
+        ] {
+            cmd.tool_policy = Some(AgentToolPolicy {
+                enabled: true,
+                mode: mode as i32,
+                allow_shell: grants.0,
+                allow_write: grants.1,
+                ..Default::default()
+            });
+            apply(&mut db, 20 + mode as u32, &cmd, &dir).unwrap();
+            let saved = db
+                .view("user-a", "agent/a1", 0)
+                .unwrap()
+                .tool_policy
+                .unwrap();
+            assert!(saved.enabled);
+            assert_eq!(saved.mode(), mode);
+            assert_eq!((saved.allow_shell, saved.allow_write), expected);
+            let legacy_enabled: bool = db
+                .conn
+                .query_row(
+                    "SELECT enabled FROM agent_tool_policy WHERE owner='user-a' AND agent_id='a1'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(legacy_enabled, mode != AgentToolMode::Ask);
+        }
+        cmd.tool_policy.as_mut().unwrap().mode = 91;
+        assert!(apply(&mut db, 30, &cmd, &dir).is_err());
+        assert_eq!(
+            db.tool_policy_for("user-a", "a1").unwrap().mode(),
+            AgentToolMode::Auto
+        );
+        cmd.tool_policy = None;
+        cmd.action = ConversationAction::DecideAgentTool as i32;
+        assert!(apply(&mut db, 31, &cmd, &dir).is_err());
+        cmd.action = ConversationAction::ReadChat as i32;
+        cmd.approve_tool = true;
+        assert!(apply(&mut db, 32, &cmd, &dir).is_err());
+        cmd.approve_tool = false;
+        cmd.tool_approval_id = "pending".into();
+        assert!(apply(&mut db, 33, &cmd, &dir).is_err());
     }
 
     #[test]

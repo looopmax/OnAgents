@@ -19,27 +19,39 @@ List<bool> changedLines(List<String> lines, List<String> other) {
   }).toList();
 }
 
-Future<void> compareDrafts(BuildContext context, Draft before, Draft after) {
+Future<void> compareDrafts(
+  BuildContext context,
+  Draft before,
+  Draft after, {
+  bool recheck = false,
+}) {
   final oldLines = before.text.split('\n');
   final newLines = after.text.split('\n');
   final oldPanel = _TextColumn(
-    version: before.version,
+    label: recheck ? '核查前 · v${before.version}' : 'v${before.version}',
     lines: oldLines,
     changed: changedLines(oldLines, newLines),
     previous: true,
   );
   final newPanel = _TextColumn(
-    version: after.version,
+    label: recheck ? '核查后 · v${after.version}' : 'v${after.version}',
     lines: newLines,
     changed: changedLines(newLines, oldLines),
     previous: false,
   );
   return panel<void>(
     context,
-    '版本对比',
+    recheck ? '核查前后对比' : '版本对比',
     Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (recheck) ...[
+          Text(
+            '按目标中的引用对比两份群内成果。高亮表示文字变化，请另行核对引用和证据。',
+            style: type(13, color: subtle),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (after.instruction.isNotEmpty) ...[
           Text('修改要求', style: type(13, color: subtle)),
           const SizedBox(height: 4),
@@ -71,12 +83,12 @@ Future<void> compareDrafts(BuildContext context, Draft before, Draft after) {
 
 class _TextColumn extends StatelessWidget {
   const _TextColumn({
-    required this.version,
+    required this.label,
     required this.lines,
     required this.changed,
     required this.previous,
   });
-  final int version;
+  final String label;
   final List<String> lines;
   final List<bool> changed;
   final bool previous;
@@ -105,7 +117,7 @@ class _TextColumn extends StatelessWidget {
               spacing: 8,
               runSpacing: 6,
               children: [
-                Label('v$version', fg: color, bg: fill),
+                Label(label, fg: color, bg: fill),
                 Text(
                   previous ? '移除或改写 $count 行' : '新增或改写 $count 行',
                   style: type(13, color: subtle),

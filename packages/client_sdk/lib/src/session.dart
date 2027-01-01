@@ -13,7 +13,11 @@ const _workingStages = {
 };
 
 class LocalSession {
-  LocalSession(this.transport, {this.requireDeviceOnly = false}) {
+  LocalSession(
+    this.transport, {
+    this.requireDeviceOnly = false,
+    this.authorizeLaunch,
+  }) {
     if (transport case DeviceProfileChangeSource source) {
       _deviceProfileSubscription = source.deviceProfileChanges.listen(
         _applyDeviceProfile,
@@ -21,6 +25,11 @@ class LocalSession {
     }
   }
   final bool requireDeviceOnly;
+  // Only the foreground desktop client supplies this callback. A live
+  // listener, an IPC timeout or an ordinary poll must never prompt.
+  final Future<bool> Function()? authorizeLaunch;
+  bool checkingAccess = false;
+  bool accessBlocked = false;
   final LocalTransport transport;
   final _changes = StreamController<void>.broadcast();
   StreamSubscription<DeviceProfile>? _deviceProfileSubscription;
@@ -79,13 +88,9 @@ class LocalSession {
       view?.hasCapabilities() == true ? view!.capabilities : null;
   bool get supportsInference => _features?.inference ?? !embedded;
   bool get supportsModels => _features?.modelManagement ?? !embedded;
-  bool get supportsDiscovery => _features?.nearbyDiscovery ?? !embedded;
   bool get ready =>
       online && supportsInference && view?.model.stage == InstallStage.READY;
-  bool get working =>
-      installing ||
-      (view?.busyTask ?? 0) != 0 ||
-      (view?.hosts.collaboration.activeId.isNotEmpty ?? false);
+  bool get working => installing || (view?.busyTask ?? 0) != 0;
 
   void _notify() {
     if (!_disposed) _changes.add(null);
@@ -156,24 +161,9 @@ class LocalSession {
     _timer?.cancel();
     if (!online || _disposed || _paused) return;
     // A foreground-only host has no other writers or idle work.
-    if (embedded && !working && view?.hasDiscovery() != true) return;
-    final pairing =
-        view?.hasHosts() == true &&
-        (view!.hosts.secondsLeft > 0 || view!.hosts.checkingAddress.isNotEmpty);
-    final exchanging =
-        view?.hosts.collaboration.entries.any(
-          (row) => const {
-            DeliveryPhase.QUEUED,
-            DeliveryPhase.EXECUTING,
-            DeliveryPhase.AUTHORIZED,
-            DeliveryPhase.WITHDRAWING,
-          }.contains(row.phase),
-        ) ??
-        false;
+    if (embedded && !working) return;
     final delay = working
         ? const Duration(milliseconds: 320)
-        : view?.hasDiscovery() == true || pairing || exchanging
-        ? const Duration(seconds: 1)
         : const Duration(seconds: 4);
     _timer = Timer(delay, () => refresh());
   }
@@ -228,6 +218,7 @@ class LocalSession {
     final generation = ++_generation;
     _timer?.cancel();
     connecting = true;
+    accessBlocked = false;
     error = '';
     _notify();
     try {
@@ -266,6 +257,24 @@ class LocalSession {
           if (!_current(generation) || embedded || attempt >= 200) rethrow;
           if (!launched) {
             launched = true;
+            final authorize = authorizeLaunch;
+            if (authorize != null) {
+              checkingAccess = true;
+              _notify();
+              bool allowed;
+              try {
+                allowed = await authorize();
+              } finally {
+                checkingAccess = false;
+              }
+              if (!_current(generation)) return;
+              if (!allowed) {
+                accessBlocked = true;
+                error = '未能确认钥匙串访问权限。原凭据已保留，请解锁钥匙串后重试。';
+                return;
+              }
+              _notify();
+            }
             await transport.start();
           }
           await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -331,77 +340,6 @@ class LocalSession {
     }
   }
 
-  /// Use the dialog's original change token, even if a newer roster has
-  /// arrived. An approval may never transfer to the next applicant.
-  Future<bool> manageHosts(
-    HostDirectory displayed,
-    HostAction action, {
-    String? hostId,
-    String? invitation,
-    String? address,
-  }) => submit(
-    Operation.MANAGE_HOSTS,
-    hosts: HostControl(
-      action: action,
-      expectedChange: displayed.change,
-      hostId: hostId,
-      invitation: invitation,
-      address: address,
-    ),
-  );
-
-  /// Only addresses and revisions from the displayed directory can be
-  /// submitted. No paths, credentials or local profile instructions.
-  Future<bool> collaborate(
-    HostDirectory displayed,
-    CollaborationAction action, {
-    AgentCard? agent,
-    AgentCard? origin,
-    AgentCard? target,
-    String? text,
-    Delivery? delivery,
-  }) {
-    if (!displayed.hasCollaboration() ||
-        view?.hosts.hasCollaboration() != true) {
-      return Future.value(false);
-    }
-    return submit(
-      Operation.MANAGE_HOSTS,
-      hosts: HostControl(
-        action: HostAction.COLLABORATE,
-        expectedChange: displayed.change,
-        collaboration: CollaborationControl(
-          action: action,
-          slot: agent?.slot,
-          origin: origin?.address,
-          target: target?.address,
-          text: text,
-          id: delivery?.id,
-          revision: action == CollaborationAction.READ_DELIVERY
-              ? null
-              : delivery?.revision,
-        ),
-      ),
-    );
-  }
-
-  /// Full text and private drafts are not part of ordinary sync replies.
-  Future<DeliveryDetail?> readDelivery(
-    HostDirectory displayed,
-    Delivery delivery,
-  ) async {
-    final ok = await collaborate(
-      displayed,
-      CollaborationAction.READ_DELIVERY,
-      delivery: delivery,
-    );
-    if (!ok) return null;
-    final detail = view?.hosts.collaboration.detail;
-    return detail?.delivery.id == delivery.id && delivery.id.isNotEmpty
-        ? detail
-        : null;
-  }
-
   /// The caller supplies the version it actually displayed. An intervening
   /// refresh must never retarget an approval, revision or acceptance.
   Future<bool> submit(
@@ -418,7 +356,6 @@ class LocalSession {
     String? expectedRecipient,
     UiEvent? uiEvent,
     DeviceProfile? device,
-    HostControl? hosts,
     InferenceRunLimits? executionLimits,
     InferenceQueueControl? queueControl,
   }) async {
@@ -430,12 +367,6 @@ class LocalSession {
       throw ArgumentError('模型授权无效，请重新选择 GGUF 文件。');
     }
     if (!online || sending || _disposed) return false;
-    if (op == Operation.MANAGE_HOSTS &&
-        (view?.hasHosts() != true ||
-            hosts == null ||
-            hosts.expectedChange.isEmpty)) {
-      return false;
-    }
     final generation = ++_generation;
     _timer?.cancel();
     error = '';
@@ -448,7 +379,6 @@ class LocalSession {
       taskId: op == Operation.START ? 0 : target?.row.id ?? _selected,
       revision: device?.revision ?? target?.row.revision,
       deviceId: device?.id,
-      hosts: hosts,
       executionLimits: executionLimits,
       queueControl: queueControl,
       draftVersion: target?.drafts.lastOrNull?.version,

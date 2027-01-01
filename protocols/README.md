@@ -1,18 +1,10 @@
 # OnAgents 线协议
 
-## Host 间的成员目录与点对点投递 v1
+## 同账号自动组网
 
-[hosts.proto](hosts.proto) 只用于设备间 QUIC，命名空间 `onagents.hosts.v1`，ALPN 为 `onagents/hosts/1`。每条双向流收发一次 Protobuf 正文，以流结束为边界，请求最多 16 KiB，回执最多 32 KiB。`Claim` 在固定管理证书的 TLS 连接中领取邀请。`Presence` 必须在双向认证后逐次校验身份、空间和接纳代次。只有 `ADMITTED` 才带目录。普通设备目录不包含同级设备的私网地址或证书。详见[成员规则](../docs/hosts.md)。
+[hosts.proto](hosts.proto) 保留设备间 QUIC 链路的内部登记与目录协议。登录后的账号同步服务负责自动建立连接。设备证书沿用原安装身份，成员关系按账号隔离，不导入旧手工空间的授权与信箱。
 
-`Roster.delivery_version = 1` 表示管理端支持直连协作。只有主动报告开放智能体及端口的成员才能获得含接纳标识和直连路由的目录。`Exchange` 只在参与方间直传。`DELIVER` 携带文字，`POLL` 和 `WITHDRAW` 只携带同一头部。投递 ID 为固定字段头部的 Protobuf 编码摘要，包含正文摘要、双方地址、用途、空间、创建时间及随机量。`Receipt` 只在 `SHARED` 时允许带结果。协议未开放传送本机命令、提示词配置或文件的字段。见[任务状态与重试](../docs/delivery.md)。
-
-本机 `onagents.local.v3` 新增可选 `Snapshot.hosts` 与 `MANAGE_HOSTS`。旧服务缺少该字段时客户端隐藏关联入口。`HostControl.expected_change` 必须来自用户看到的视图。确认和移除要求完整目标指纹，只有加入可以附邀请，只有改址可以附 IPv4。管理操作不写入工作区命令回执，重放时旧版本失效。丢失回执后先刷新，禁止自动重复操作。
-
-支持接任的 Host 通过 `HostDirectory.supports_manager_recovery` 声明能力。管理端用 `SET_RECOVERY_MANAGER` 指定一位已配对成员，以 `CLEAR_RECOVERY_MANAGER` 取消，两次操作都核对完整目标指纹并提升信任版本。成员只接受已认证名册的 `Roster.recovery_manager_id`。同版本不能替换指派。名册未携带该字段时，本机没有接任资格。
-
-只有收到指派并已暂停的成员可发送 `RECOVER_MANAGEMENT`，其中 `host_id` 必须是原管理端完整指纹。事务保留空间编号，停用旧指纹，清除既有成员绑定和临时连接，接任后仍暂停。其余参与者在原空间内执行 `RETIRE_LOST_MANAGER` 后，重新加入同一编号时必须命中最后同步的指派，还需新邀请和双向确认。离线设备可能保留旧名册，详见[管理端遗失处置](../docs/hosts.md)。
-
-`HostAction.COLLABORATE` 只允许附带对应的 `CollaborationControl`。发送使用完整地址，处理已有请求另需所见修订号。普通同步的 `HostDirectory.collaboration` 仅提供本机候选、可达伙伴和收发摘要。客户端通过 `READ_DELIVERY` 获取单条正文，旧版服务没有该能力时隐藏协作操作。
+本机 v3 保留旧字段编号以兼容历史消息。服务拒绝 `MANAGE_HOSTS`、携带 `hosts` 的命令、`DISCOVER_DEVICES` 和 `END_DISCOVERY`。同账号设备以账号目录为准。
 
 ## 同账号设备状态
 
@@ -108,11 +100,10 @@
 - `HostDirectory.link_issue` 只给本机工作台提供连接提示。离线、休眠、系统拒绝 UDP、打洞超时、身份验证失败、普通超时和缺少路由各有独立枚举。默认值无提示。界面只在 `supports_link_retry` 为真且成员未暂停、未连接时提供 `RETRY_LINK`。服务校验 `change` 并提前重试，不更换证书、成员关系或正在核验的地址。旧端忽略新字段。
 - 移动控制端遇到 HTTP 连接中断或超时，用当前租约发送 `LINK_DIRECTORY_PAUSED`。保留只读目录、草稿与在途消息 ID，重新登记并核对身份后继续。明确的账号拒绝会清理旧目录。
 
-- `Snapshot.capabilities` 分开声明 `inference`、`model_management`、`nearby_discovery` 三项平台集成。支持某项能力不代表模型已就绪、已获用户授权或正在发现。宿主必须在执行前检查实际可用性。0.4.2 以前的 v3 Linux 服务未发送此字段，客户端保留原有桌面入口。嵌入端缺省关闭三项能力。
+- `Snapshot.capabilities.nearby_discovery` 仅保留旧版字段，当前服务不提供附近发现。推理和模型管理能力分别声明。
 - Android 主进程通过 [Binder](../apps/client/android/app/src/main/aidl/dev/looopmax/onagents/IHarness.aidl) 传递 v3 命令，并分块读取回执。独立服务进程使用 [C ABI v1](../crates/mobile/include/onagents_mobile.h) 连接 Rust。停止、前后台转换、错误码和缓冲区所有权见[移动宿主契约](../docs/mobile.md)。
 
 - `Snapshot.device` 是当前本机资料。`Task.execution_device` 是任务创建时的快照，旧任务可能为空。`RENAME_DEVICE` 绑定所见 `device_id`、设备修订号和新名称，不能给附近设备改名。
-- `DISCOVER_DEVICES` 也要核对本机资料。只在显式开启期间返回 `Snapshot.discovery`，包含倒计时和未认证的可见设备。`END_DISCOVERY` 使用 `discovery.activity_id` 作为 `expected_activity`，与任务活动分开。发现的活动 ID 取自发起命令的 ID。同一活动仍在进行时，重复命令返回当前快照。过期的启动和关闭命令都不能影响新的发现。详见[发现协议边界](../docs/devices.md)。
 
 ### 小组
 

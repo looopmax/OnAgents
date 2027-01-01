@@ -165,12 +165,7 @@ class _FakeCoordinatorProbe extends CoordinatorProbe {
 }
 
 class _Fixture {
-  _Fixture({
-    bool managerOnline = true,
-    bool secondPaired = false,
-    bool includeOffline = true,
-    int? now,
-  }) {
+  _Fixture({bool includeOffline = true, int? now}) {
     final time = now ?? topologyNow();
     port = _TopoPort()..offlineIds = {if (includeOffline) 'uuid-c'};
     snapshot = Snapshot(
@@ -186,28 +181,6 @@ class _Fixture {
         deviceOnly: true,
         deviceNaming: true,
         hostInspection: true,
-      ),
-      hosts: HostDirectory(
-        role: HostRole.PARTICIPANT,
-        hostId: 'local-fingerprint',
-        managerId: _fpA,
-        managerAddress: '192.168.1.20',
-        change: 'change-7',
-        peers: [
-          LinkedHost(
-            hostId: _fpA,
-            name: 'MacBook Pro',
-            platform: 'macOS',
-            online: managerOnline,
-          ),
-          if (secondPaired)
-            LinkedHost(
-              hostId: _fpB,
-              name: 'Windows Studio',
-              platform: 'Windows',
-              online: true,
-            ),
-        ],
       ),
     );
     session = LocalSession(port);
@@ -343,80 +316,166 @@ DeviceReachabilityProbe _fastProbe(_Fixture fx, {int timeoutMs = 3000}) =>
 void main() {
   setUpAll(_loadFontsIfPresent);
 
+  test('only a linked manager or a managed peer is a direct route', () {
+    final hosts = HostDirectory(
+      hostId: 'local',
+      role: HostRole.PARTICIPANT,
+      managerId: _fpA,
+      peers: [LinkedHost(hostId: _fpB, online: true)],
+    );
+    expect(directLinkState(hosts, _fpB), DirectLinkState.unrelated);
+    hosts.role = HostRole.MANAGER;
+    expect(directLinkState(hosts, _fpB), DirectLinkState.online);
+    hosts.peers.single.online = false;
+    expect(directLinkState(hosts, _fpB), DirectLinkState.linked);
+    hosts.paused = true;
+    expect(directLinkState(hosts, _fpB), DirectLinkState.paused);
+    expect(directLinkState(null, _fpB), DirectLinkState.unknown);
+  });
+
+  test(
+    'a ready endpoint is not a peer receipt and stale accounts are ignored',
+    () {
+      final data = <String, dynamic>{
+        'live_connected': true,
+        'transport': 'iroh',
+        'device_uuid': _localAccountId,
+        'confirmed_routes': {'a': 'iroh', 'b': 'relay', 'c': 'unknown'},
+        'iroh_ready_devices': ['a'],
+      };
+      final status = TopologyTransportStatus.parse(data, _localAccountId);
+      expect(status.routes, {'a': 'iroh'});
+      expect(status.irohReady, {'a'});
+      expect(
+        TopologyTransportStatus.parse(data, 'different').connected,
+        isNull,
+      );
+      expect(
+        TopologyTransportStatus.parse({
+          'live_connected': true,
+        }, _localAccountId).routes,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'independent iroh receipt is visible without a management relationship',
+    (t) async {
+      final fx = _Fixture();
+      addTearDown(fx.dispose);
+      fx.snapshot.hosts = HostDirectory(
+        hostId: 'local',
+        role: HostRole.MANAGER,
+      );
+      fx.state.directoryList[0].online = false;
+      await _pumpWidget(
+        t,
+        DeviceTopologyPage(
+          state: fx.state,
+          readTransportStatus: () async => {
+            'transport': 'iroh',
+            'device_uuid': _localAccountId,
+            'live_connected': false,
+            'iroh_ready_devices': ['uuid-b'],
+            'confirmed_routes': {'uuid-b': 'iroh'},
+          },
+        ),
+      );
+      await t.pump();
+      expect(find.text('消息通道就绪'), findsOneWidget);
+      expect(find.text('iroh 加密连接'), findsOneWidget);
+      expect(find.text('未建立直连关系'), findsNothing);
+      expect(fx.port.requests, isEmpty);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'an online heartbeat and unavailable iroh are displayed separately',
+    (t) async {
+      final fx = _Fixture();
+      addTearDown(fx.dispose);
+      fx.snapshot.hosts = HostDirectory(
+        hostId: 'local',
+        role: HostRole.MANAGER,
+      );
+      fx.state.directoryList[0].online = false;
+      await _pumpWidget(
+        t,
+        DeviceTopologyPage(
+          state: fx.state,
+          readTransportStatus: () async => {
+            'transport': 'iroh',
+            'device_uuid': _localAccountId,
+            'live_connected': false,
+            'live_state': 'retrying',
+            'live_error': '密钥登记失败',
+          },
+        ),
+      );
+      await t.pump();
+      expect(find.text('正在重连'), findsOneWidget);
+      expect(find.text('密钥登记失败'), findsOneWidget);
+      expect(find.text('未上报'), findsWidgets);
+      expect(find.text('未确认路径'), findsOneWidget);
+      expect(fx.port.requests, isEmpty);
+      await _tap(t, find.byKey(const ValueKey('topology-run-check')));
+      expect(fx.port.requests.single.deviceName.deviceId, 'uuid-b');
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump(const Duration(seconds: 1));
+    },
+  );
+
   group('TopologyData and edge semantics', () {
-    test(
-      'joins UUID group home and fingerprint manager separately and keeps stable order',
-      () {
-        final fx = _Fixture();
-        addTearDown(fx.dispose);
-        final data = TopologyData.fromState(fx.state);
-        expect(data.local.name, '随身工作站');
-        expect(data.peers, hasLength(3));
-        final a = data.peers.firstWhere((p) => p.account?.id == 'uuid-a');
-        expect(a.managerRole, isTrue);
-        expect(a.groupCoordinatorCount, 1);
-        expect(a.roleLabels, containsAll(['管理设备', '群调度']));
-        expect(a.paired, isTrue);
-        expect(a.directOnline, isTrue);
-        expect(data.local.managerRole, isFalse);
-        expect(data.local.groupCoordinatorCount, 0);
-        final orderBefore = data.peers.map((p) => p.id).toList();
+    test('matches group home by account device ID and keeps stable order', () {
+      final fx = _Fixture();
+      addTearDown(fx.dispose);
+      final data = TopologyData.fromState(fx.state);
+      expect(data.local.name, '随身工作站');
+      expect(data.peers, hasLength(3));
+      final a = data.peers.firstWhere((p) => p.account?.id == 'uuid-a');
+      expect(a.groupCoordinatorCount, 1);
+      expect(a.roleLabels, equals(['群调度']));
+      expect(data.local.groupCoordinatorCount, 0);
+      final orderBefore = data.peers.map((p) => p.id).toList();
 
-        fx.state.directoryList[0].online = false;
-        fx.state.directoryList[0].lastSeenAt = topologyNow() - 120;
-        final offlineData = TopologyData.fromState(fx.state);
-        final offlineA = offlineData.peers.firstWhere(
-          (p) => p.account?.id == 'uuid-a',
-        );
-        expect(offlineA.accountOnline, isFalse);
-        expect(offlineData.peers.map((p) => p.id).toList(), orderBefore);
+      fx.state.directoryList[0].online = false;
+      fx.state.directoryList[0].lastSeenAt = topologyNow() - 120;
+      final offlineData = TopologyData.fromState(fx.state);
+      final offlineA = offlineData.peers.firstWhere(
+        (p) => p.account?.id == 'uuid-a',
+      );
+      expect(offlineA.accountOnline, isFalse);
+      expect(offlineData.peers.map((p) => p.id).toList(), orderBefore);
 
-        final live = liveEdgeView(a, sessionOnline: true, directoryReady: true);
-        expect(live.tone, TopologyEdgeTone.heartbeatOk);
-        expect(live.lineStyle, TopologyLineStyle.dashed);
-        expect(live.shortLabel, '心跳在线');
+      final live = liveEdgeView(a, sessionOnline: true, directoryReady: true);
+      expect(live.tone, TopologyEdgeTone.heartbeatOk);
+      expect(live.lineStyle, TopologyLineStyle.dashed);
+      expect(live.shortLabel, '心跳在线');
 
-        final active = liveEdgeView(
-          a,
-          sessionOnline: true,
-          directoryReady: true,
-          result: const DeviceProbeResult(
-            outcome: DeviceProbeOutcome.reachable,
-            elapsed: Duration(milliseconds: 180),
-            requestId: 'r1',
-          ),
-        );
-        expect(active.tone, TopologyEdgeTone.probeOk);
-        expect(active.lineStyle, TopologyLineStyle.solid);
-        expect(active.shortLabel, '可达');
-      },
-    );
-
-    test(
-      'mirrors HostSpace unsynced semantics for non-manager peers when manager is down',
-      () {
-        final fx = _Fixture(managerOnline: false, secondPaired: true);
-        addTearDown(fx.dispose);
-        final data = TopologyData.fromState(fx.state);
-        expect(data.waitingManager, isTrue);
-        final b = data.peers.firstWhere((p) => p.account?.id == 'uuid-b');
-        expect(b.paired, isTrue);
-        expect(b.directOnline, isFalse);
-        expect(b.directUnsynced, isTrue);
-        expect(
-          directEdgeView(b, sessionOnline: true, paused: false).shortLabel,
-          '未同步',
-        );
-      },
-    );
+      final active = liveEdgeView(
+        a,
+        sessionOnline: true,
+        directoryReady: true,
+        result: const DeviceProbeResult(
+          outcome: DeviceProbeOutcome.reachable,
+          elapsed: Duration(milliseconds: 180),
+          requestId: 'r1',
+        ),
+      );
+      expect(active.tone, TopologyEdgeTone.probeOk);
+      expect(active.lineStyle, TopologyLineStyle.solid);
+      expect(active.shortLabel, '可达');
+    });
 
     test(
       'deviceProbeBlocker enforces heartbeat freshness, directory and capability',
       () {
         final fx = _Fixture();
         addTearDown(fx.dispose);
-        final a = fx.state.devices.firstWhere((d) => d.account?.id == 'uuid-a');
-        final c = fx.state.devices.firstWhere((d) => d.account?.id == 'uuid-c');
+        final a = fx.state.devices.firstWhere((d) => d.account.id == 'uuid-a');
+        final c = fx.state.devices.firstWhere((d) => d.account.id == 'uuid-c');
         expect(deviceProbeBlocker(fx.state, a), isNull);
         expect(deviceProbeBlocker(fx.state, c), contains('心跳已过期'));
 
@@ -540,6 +599,62 @@ void main() {
   });
 
   group('Topology page interactions', () {
+    testWidgets('嵌入式拓扑展示本机可用资源，筛选和全屏不会发起检测', (t) async {
+      final fx = _Fixture();
+      addTearDown(fx.dispose);
+      fx.snapshot.localModel = Model(memoryMib: 2048, diskMib: 512);
+      fx.snapshot.hosts = HostDirectory(
+        hostId: 'local',
+        role: HostRole.PARTICIPANT,
+        managerId: _fpA,
+        peers: [
+          LinkedHost(hostId: _fpA, online: true),
+          LinkedHost(hostId: _fpB, online: true),
+        ],
+      );
+      await _pumpWidget(
+        t,
+        DeviceTopologyPage(
+          state: fx.state,
+          embedded: true,
+          readTransportStatus: () async => {
+            'transport': 'iroh',
+            'device_uuid': _localAccountId,
+            'iroh_ready_devices': ['uuid-a'],
+          },
+        ),
+      );
+      await t.pump();
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('全网连接概览'), findsOneWidget);
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.text('2.0 GiB'), findsOneWidget);
+      expect(find.text('512 MiB'), findsOneWidget);
+      await _tap(t, find.byKey(const ValueKey('topology-resources')));
+      expect(find.text('2.0 GiB'), findsNothing);
+      await _tap(t, find.byTooltip('全屏'));
+      expect(find.byKey(const ValueKey('topology-inspector')), findsNothing);
+      await _tap(t, find.byTooltip('退出全屏'));
+      await _tap(t, find.text('指标'));
+      await t.enterText(find.byKey(const ValueKey('topology-search')), 'macOS');
+      await t.pumpAndSettle();
+      expect(find.text('2.0 GiB'), findsOneWidget);
+      expect(
+        find.byKey(
+          ValueKey('topology-list-node-${topologyDeviceNodeId(_fpA)}'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          ValueKey('topology-list-node-${topologyDeviceNodeId(_fpB)}'),
+        ),
+        findsNothing,
+      );
+      expect(fx.port.deviceCommands, isEmpty);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('Settings entry and topology search open the graph page', (
       t,
     ) async {
@@ -574,7 +689,6 @@ void main() {
         find.byKey(const ValueKey('topology-node-coordinator')),
         findsOneWidget,
       );
-      expect(find.text('管理'), findsWidgets);
       expect(find.text('调度'), findsWidgets);
       expect(t.takeException(), isNull);
     });

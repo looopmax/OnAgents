@@ -1,7 +1,8 @@
 //! STUN Binding discovery (RFC 5389) and UDP hole punching for Host-to-Host QUIC.
 //! A punched path only proves packet reachability. Every QUIC connection on a
 //! punched socket still pins the peer certificate and checks space membership.
-use std::collections::BTreeSet;
+use futures_util::{stream::FuturesUnordered, StreamExt};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::Arc;
@@ -18,10 +19,10 @@ const TARGET_BATCH: usize = 16;
 const LEARNED_BATCH: usize = 8;
 const ROUND_INTERVAL: Duration = Duration::from_millis(120);
 
-/// Public STUN servers used when the user has no server of their own.
+/// Desktop Host defaults for public IPv4 mapping discovery.
 pub const DEFAULT_STUN_SERVERS: &[&str] = &[
-    "stun.l.google.com:19302",
     "stun.cloudflare.com:3478",
+    "stun3.l.google.com:19302",
     "stun.miwifi.com:3478",
 ];
 
@@ -126,6 +127,46 @@ pub fn local_ipv4_candidates(port: u16) -> Vec<SocketAddrV4> {
     set.into_iter().take(16).collect()
 }
 
+// Only known public names can use external DNS. Never disclose private
+// deployment names or replace explicitly configured local endpoints.
+fn public_stun(name: &str) -> bool {
+    matches!(
+        name,
+        "stun.cloudflare.com"
+            | "stun.l.google.com"
+            | "stun1.l.google.com"
+            | "stun2.l.google.com"
+            | "stun3.l.google.com"
+            | "stun4.l.google.com"
+            | "stun.qq.com"
+            | "stun.miwifi.com"
+            | "stun.aliyun.com"
+            | "stun.stunprotocol.org"
+            | "stun.voip.blackberry.com"
+    )
+}
+
+async fn resolve_stun(server: &str) -> io::Result<Vec<SocketAddr>> {
+    let system: Vec<_> = tokio::net::lookup_host(server).await?.collect();
+    let Some((host, port)) = server.rsplit_once(':') else {
+        return Ok(system);
+    };
+    let fake_ip = system.iter().any(|addr| match addr.ip() {
+        std::net::IpAddr::V4(ip) => matches!(ip.octets(), [198, 18 | 19, ..]),
+        _ => false,
+    });
+    if !public_stun(host) || !fake_ip {
+        return Ok(system);
+    }
+    let port = port.parse::<u16>().map_err(io::Error::other)?;
+    Ok(crate::direct::resolve_doh(host)
+        .await
+        .into_iter()
+        .take(2)
+        .map(|ip| SocketAddr::from((ip, port)))
+        .collect())
+}
+
 /// Probe public STUN servers and return this socket's server-reflexive IPv4
 /// mappings. Failure to reach STUN returns an empty list so local candidates
 /// can still be tried.
@@ -134,54 +175,85 @@ pub async fn discover_stun(
     stun_servers: &[String],
     budget: Duration,
 ) -> Vec<SocketAddrV4> {
-    let mut targets = Vec::new();
-    for server in stun_servers.iter().take(8) {
-        if let Ok(addrs) = tokio::net::lookup_host(server.as_str()).await {
-            for addr in addrs {
-                if let SocketAddr::V4(v4) = addr {
-                    if v4.port() != 0 && !targets.contains(&v4) {
-                        targets.push(v4);
+    let lookups = stun_servers
+        .iter()
+        .take(8)
+        .map(|server| resolve_stun(server));
+    discover_with_lookups(socket, lookups, budget).await
+}
+
+async fn discover_with_lookups<F, A>(
+    socket: &tokio::net::UdpSocket,
+    lookups: impl IntoIterator<Item = F>,
+    budget: Duration,
+) -> Vec<SocketAddrV4>
+where
+    F: std::future::Future<Output = io::Result<A>>,
+    A: IntoIterator<Item = SocketAddr>,
+{
+    let started = tokio::time::Instant::now();
+    let deadline = started + budget;
+    // Leave at least half the budget for replies even for the last lookup.
+    let resolve_by = started + budget / 2;
+    let mut lookups: FuturesUnordered<_> = lookups
+        .into_iter()
+        .map(|lookup| tokio::time::timeout_at(resolve_by, lookup))
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut pending = BTreeMap::new();
+    let mut mapped = Vec::new();
+    let mut buf = [0u8; MAX_DATAGRAM];
+    // Drive DNS and UDP together. A stalled resolver must not prevent a
+    // successful server from being probed or its reply from being consumed.
+    while (!lookups.is_empty() || !pending.is_empty()) && tokio::time::Instant::now() < deadline {
+        tokio::select! {
+            biased;
+            _ = tokio::time::sleep_until(deadline) => break,
+            resolved = lookups.next(), if !lookups.is_empty() => {
+                let Some(Ok(Ok(addrs))) = resolved else { continue };
+                for addr in addrs {
+                    let SocketAddr::V4(target) = addr else { continue };
+                    if target.port() == 0 || !seen.insert(target) {
+                        continue;
+                    }
+                    let Ok(id) = new_txid() else { continue };
+                    let request = binding_request(&id);
+                    match tokio::time::timeout_at(deadline, socket.send_to(&request, target)).await {
+                        Ok(Ok(_)) => { pending.insert(target, id); }
+                        Ok(Err(_)) => continue,
+                        Err(_) => return mapped,
+                    }
+                }
+            }
+            received = socket.recv_from(&mut buf), if !pending.is_empty() => {
+                let Ok((len, SocketAddr::V4(from))) = received else { continue };
+                let Some(id) = pending.get(&from) else { continue };
+                if let Some(addr) = parse_mapped_response(&buf[..len], id) {
+                    pending.remove(&from);
+                    if !mapped.contains(&addr) {
+                        mapped.push(addr);
                     }
                 }
             }
         }
     }
-    let mut txids = Vec::new();
-    for target in &targets {
-        if let Ok(id) = new_txid() {
-            let _ = socket.send_to(&binding_request(&id), *target).await;
-            txids.push(id);
-        }
-    }
-    let deadline = tokio::time::Instant::now() + budget;
-    let mut mapped = Vec::new();
-    let mut buf = [0u8; MAX_DATAGRAM];
-    while tokio::time::Instant::now() < deadline {
-        let Some(remaining) = deadline.checked_duration_since(tokio::time::Instant::now()) else {
-            break;
-        };
-        let Ok(Ok((len, _))) = tokio::time::timeout(
-            remaining.min(Duration::from_millis(250)),
-            socket.recv_from(&mut buf),
-        )
-        .await
-        else {
-            continue;
-        };
-        for (idx, id) in txids.iter().enumerate() {
-            if let Some(addr) = parse_mapped_response(&buf[..len], id) {
-                if !mapped.contains(&addr) {
-                    mapped.push(addr);
-                }
-                txids.remove(idx);
-                break;
-            }
-        }
-        if txids.is_empty() {
-            break;
-        }
-    }
     mapped
+}
+
+// Retransmit the same challenge to each destination, never across peers.
+// A received request alone is insufficient to confirm a learned endpoint.
+async fn send_probe(
+    socket: &tokio::net::UdpSocket,
+    probes: &mut BTreeMap<SocketAddrV4, [u8; 12]>,
+    target: SocketAddrV4,
+) -> io::Result<()> {
+    let id = match probes.get(&target) {
+        Some(id) => *id,
+        None => new_txid()?,
+    };
+    socket.send_to(&binding_request(&id), target).await?;
+    probes.insert(target, id);
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -206,7 +278,7 @@ pub async fn punch_udp(
             "仅支持 IPv4 打洞。",
         ));
     };
-    let txid = new_txid()?;
+    let mut probes = BTreeMap::new();
     let mut targets = Vec::new();
     for candidate in peer_candidates.iter().take(MAX_CANDIDATES) {
         let candidate = SocketAddrV4::new(*candidate.ip(), candidate.port());
@@ -232,7 +304,6 @@ pub async fn punch_udp(
     let mut learned_cursor = 0usize;
     let mut last_send = std::time::Instant::now() - Duration::from_millis(200);
     let mut buf = [0u8; MAX_DATAGRAM];
-    let request = binding_request(&txid);
 
     while std::time::Instant::now() < deadline {
         if !confirmed.is_empty()
@@ -268,8 +339,7 @@ pub async fn punch_udp(
             }
             for target in &batch {
                 sends += 1;
-                if socket
-                    .send_to(&request, target)
+                if send_probe(&socket, &mut probes, *target)
                     .await
                     .is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied)
                 {
@@ -283,7 +353,10 @@ pub async fn punch_udp(
             let packet = &buf[..len];
             if let SocketAddr::V4(sender) = from {
                 if sender.port() != 0 && sender != local {
-                    if parse_mapped_response(packet, &txid).is_some() {
+                    if probes
+                        .get(&sender)
+                        .is_some_and(|id| parse_mapped_response(packet, id).is_some())
+                    {
                         if !confirmed.contains(&sender) {
                             confirmed.push(sender);
                             if first_confirmed.is_none() {
@@ -293,11 +366,14 @@ pub async fn punch_udp(
                     } else if is_binding_request(packet) {
                         if !learned.contains(&sender) {
                             if learned.len() >= MAX_CANDIDATES {
-                                learned.remove(0);
+                                let retired = learned.remove(0);
+                                if !targets.contains(&retired) {
+                                    probes.remove(&retired);
+                                }
                             }
                             learned.push(sender);
                         }
-                        let _ = socket.send_to(&request, SocketAddr::V4(sender)).await;
+                        let _ = send_probe(&socket, &mut probes, sender).await;
                         if let Some(their_txid) = txid_of(packet) {
                             let _ = socket
                                 .send_to(
@@ -363,6 +439,18 @@ pub fn server_endpoint_on(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn public_fallback_keeps_private_endpoints_local() {
+        assert!(!public_stun("stun.cloudflare.com.internal"));
+        assert!(!public_stun("custom.internal"));
+        for endpoint in ["127.0.0.1:3478", "198.18.0.4:3478", "192.168.0.2:3478"] {
+            assert_eq!(
+                resolve_stun(endpoint).await.unwrap(),
+                vec![endpoint.parse::<SocketAddr>().unwrap()]
+            );
+        }
+    }
+
     #[test]
     fn stun_binding_roundtrip_and_strict_validation() {
         let txid = [7u8; 12];
@@ -422,6 +510,118 @@ mod tests {
         .await;
         handle.await.unwrap();
         assert_eq!(found, vec![expected]);
+    }
+
+    async fn localhost() -> tokio::net::UdpSocket {
+        tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap()
+    }
+
+    async fn receive_probe(socket: &tokio::net::UdpSocket) -> (SocketAddr, [u8; 12]) {
+        let mut request = [0u8; MAX_DATAGRAM];
+        let (len, client) =
+            tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut request))
+                .await
+                .unwrap()
+                .unwrap();
+        assert!(is_binding_request(&request[..len]));
+        (client, txid_of(&request[..len]).unwrap())
+    }
+
+    #[tokio::test]
+    async fn discover_keeps_valid_mapping_while_another_lookup_stalls() {
+        let server = localhost().await;
+        let client = localhost().await;
+        let addr = server.local_addr().unwrap();
+        let mapped = "198.51.100.22:40700".parse().unwrap();
+        // Deterministic, offline DNS outcomes: stalled, failed, then valid.
+        let lookups = (0..3).map(|n| async move {
+            match n {
+                0 => std::future::pending().await,
+                1 => Err(io::ErrorKind::NotFound.into()),
+                _ => Ok([addr, addr]),
+            }
+        });
+        let (found, ()) = tokio::join!(
+            discover_with_lookups(&client, lookups, Duration::from_millis(600)),
+            async {
+                let (peer, id) = receive_probe(&server).await;
+                server
+                    .send_to(&binding_response(mapped, &id), peer)
+                    .await
+                    .unwrap();
+            }
+        );
+        assert_eq!(found, vec![mapped]);
+    }
+
+    #[tokio::test]
+    async fn discover_matches_each_transaction_to_its_exact_udp_endpoint() {
+        let a = localhost().await;
+        let b = localhost().await;
+        let unrelated = localhost().await;
+        let client = localhost().await;
+        let servers = [
+            a.local_addr().unwrap().to_string(),
+            b.local_addr().unwrap().to_string(),
+        ];
+        let wrong = "198.51.100.99:50000".parse().unwrap();
+        let original = "198.51.100.1:50001".parse().unwrap();
+        let other = "198.51.100.2:50002".parse().unwrap();
+        let (mut found, ()) = tokio::join!(
+            discover_stun(&client, &servers, Duration::from_secs(1)),
+            async {
+                let (peer, first) = receive_probe(&a).await;
+                let (_, second) = receive_probe(&b).await;
+                assert_ne!(first, second);
+                unrelated
+                    .send_to(&binding_response(wrong, &first), peer)
+                    .await
+                    .unwrap();
+                a.send_to(&binding_response(wrong, &second), peer)
+                    .await
+                    .unwrap();
+                b.send_to(&binding_response(wrong, &first), peer)
+                    .await
+                    .unwrap();
+                a.send_to(&binding_response(original, &first), peer)
+                    .await
+                    .unwrap();
+                a.send_to(&binding_response(wrong, &first), peer)
+                    .await
+                    .unwrap();
+                b.send_to(&binding_response(other, &second), peer)
+                    .await
+                    .unwrap();
+            }
+        );
+        found.sort();
+        assert_eq!(found, vec![original, other]);
+    }
+
+    #[tokio::test]
+    async fn punch_does_not_confirm_a_different_sender_with_a_replayed_id() {
+        let a = localhost().await;
+        let b = localhost().await;
+        let own = localhost().await;
+        let SocketAddr::V4(target) = a.local_addr().unwrap() else {
+            unreachable!()
+        };
+        let SocketAddr::V4(decoy) = b.local_addr().unwrap() else {
+            unreachable!()
+        };
+        let targets = [target, decoy];
+        let (result, ()) = tokio::join!(punch_udp(own, &targets, Duration::from_secs(1)), async {
+            let (peer, first) = receive_probe(&a).await;
+            let (_, second) = receive_probe(&b).await;
+            assert_ne!(first, second);
+            let SocketAddr::V4(mapped) = peer else {
+                unreachable!()
+            };
+            let response = binding_response(mapped, &first);
+            b.send_to(&response, peer).await.unwrap();
+            a.send_to(&response, peer).await.unwrap();
+        });
+        assert_eq!(result.unwrap().confirmed, vec![target]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

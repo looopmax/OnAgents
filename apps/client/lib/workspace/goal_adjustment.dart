@@ -82,7 +82,7 @@ class _AdjustState extends State<_Adjust> {
     } else {
       setState(() {
         sending = false;
-        error = state.error.isEmpty ? '进度已变化，请重新核对分工。' : state.error;
+        error = state.error.isEmpty ? '进度已变化，请重新核对。' : state.error;
       });
     }
   }
@@ -135,7 +135,7 @@ class _AdjustState extends State<_Adjust> {
         affected.add(i);
         impact = '使用调整后的前置产物再执行';
       } else {
-        impact = '按原分工继续';
+        impact = goal.steps.length == 1 ? '继续执行目标' : '按原分工继续';
       }
       rows.add(
         Padding(
@@ -161,7 +161,7 @@ class _AdjustState extends State<_Adjust> {
           live?.id != goal.id ||
           live?.generation != goal.generation ||
           !state.mayAdjust(goal)) {
-        return const Text('进度或成员已变化，请关闭后重新查看分工。');
+        return const Text('进度或成员已变化，请关闭后重新查看进度。');
       }
       final remaining = goal.steps.where((s) => s.resultSeq == 0).length;
       final changes = <int>[
@@ -186,7 +186,7 @@ class _AdjustState extends State<_Adjust> {
           (!widget.resume ||
               (confirmed &&
                   (!goal.error.startsWith("预算暂停") || limits != null) &&
-                  state.canPostGroup &&
+                  state.canPostGoal &&
                   (slot == 0 ||
                       (instruction.text.trim().isNotEmpty &&
                           instruction.text.trim().runes.length <= 160 &&
@@ -206,7 +206,9 @@ class _AdjustState extends State<_Adjust> {
             )
           else ...[
             Text(
-              '保留已完成的 ${goal.steps.length - remaining} 步。本次剩余分工预计需要 ${remaining + extra} 次调用。不会重新读取原始文件。',
+              state.isDirectGoal
+                  ? '继续执行预计需要 1 次调用，不会重新读取原始文件。'
+                  : '保留已完成的 ${goal.steps.length - remaining} 步。本次剩余分工预计需要 ${remaining + extra} 次调用。不会重新读取原始文件。',
               style: type(14, color: body, height: 1.6),
             ),
             if (widget.state.book.supportsInferenceQueue)

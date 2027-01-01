@@ -7,7 +7,7 @@ use p256::{
         signature::{Signer, Verifier},
         DerSignature, SigningKey, VerifyingKey,
     },
-    pkcs8::DecodePublicKey,
+    pkcs8::{DecodePublicKey, EncodePrivateKey},
 };
 use prost::Message;
 use std::{path::Path, str::FromStr, time::Duration};
@@ -107,8 +107,8 @@ fn verifier(der: &[u8]) -> Option<VerifyingKey> {
     VerifyingKey::from_public_key_der(&key.to_der().ok()?).ok()
 }
 
-/// Controller-only devices have no QUIC listener. Register an independent
-/// P-256 certificate for the same proof format instead of a shared app key.
+/// A controller's durable P-256 identity. Only an ephemeral account TLS
+/// key may leave this module, never the underlying signing key.
 pub struct Identity {
     key: SigningKey,
     cert: Vec<u8>,
@@ -160,6 +160,77 @@ impl Identity {
             },
         )
     }
+    pub fn certificate(&self) -> &[u8] {
+        &self.cert
+    }
+
+    /// WebPKI verifies the leaf against the one pinned trust anchor. Only the
+    /// original controller CA profile can delegate, never a desktop leaf.
+    pub fn is_controller_root(der: &[u8]) -> bool {
+        use x509_cert::ext::pkix::BasicConstraints;
+        let Ok(root) = Certificate::from_der(der) else {
+            return false;
+        };
+        let tbs = root.tbs_certificate;
+        tbs.issuer == tbs.subject
+            && Name::from_str("CN=OnAgents").is_ok_and(|name| name == tbs.subject)
+            && tbs
+                .get::<BasicConstraints>()
+                .ok()
+                .flatten()
+                .is_some_and(|(_, bc)| bc.ca)
+    }
+
+    /// Issue a leaf for one foreground controller instance. Do not replace
+    /// the registered certificate or expose a general-purpose signing API.
+    pub fn account_tls_leaf(&self) -> Result<(Vec<u8>, Zeroizing<Vec<u8>>), String> {
+        use std::time::SystemTime;
+        use x509_cert::{
+            der::asn1::Ia5String,
+            ext::pkix::{name::GeneralName, SubjectAltName},
+        };
+        if !Self::is_controller_root(&self.cert) {
+            return Err(BAD_KEY.into());
+        }
+        let mut secret = Zeroizing::new([0u8; 32]);
+        getrandom::getrandom(secret.as_mut()).map_err(|_| BAD_KEY)?;
+        let leaf = SigningKey::from_slice(secret.as_ref()).map_err(|_| BAD_KEY)?;
+        let spki =
+            SubjectPublicKeyInfoOwned::from_key(*leaf.verifying_key()).map_err(|_| BAD_KEY)?;
+        let mut serial = [0u8; 16];
+        getrandom::getrandom(&mut serial).map_err(|_| BAD_KEY)?;
+        let profile = Profile::Leaf {
+            issuer: Name::from_str("CN=OnAgents").map_err(|_| BAD_KEY)?,
+            enable_key_agreement: false,
+            enable_key_encipherment: false,
+        };
+        let mut validity =
+            Validity::from_now(Duration::from_secs(30 * 86400)).map_err(|_| BAD_KEY)?;
+        validity.not_before = (SystemTime::now() - Duration::from_secs(300))
+            .try_into()
+            .map_err(|_| BAD_KEY)?;
+        let mut builder = CertificateBuilder::new(
+            profile,
+            SerialNumber::new(&serial).map_err(|_| BAD_KEY)?,
+            validity,
+            Name::from_str("CN=OnAgents Account").map_err(|_| BAD_KEY)?,
+            spki,
+            &self.key,
+        )
+        .map_err(|_| BAD_KEY)?;
+        let dns = Ia5String::new("host.onagents.invalid").map_err(|_| BAD_KEY)?;
+        builder
+            .add_extension(&SubjectAltName(vec![GeneralName::DnsName(dns)]))
+            .map_err(|_| BAD_KEY)?;
+        let cert = builder
+            .build::<DerSignature>()
+            .map_err(|_| BAD_KEY)?
+            .to_der()
+            .map_err(|_| BAD_KEY)?;
+        let key = leaf.to_pkcs8_der().map_err(|_| BAD_KEY)?;
+        Ok((cert, key.to_bytes()))
+    }
+
     pub fn fingerprint(&self) -> String {
         fingerprint(&self.cert)
     }

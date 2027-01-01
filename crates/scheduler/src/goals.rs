@@ -26,7 +26,7 @@ fn contract(role: GoalRole) -> GoalStepContract {
         .into(),
     }
 }
-const INVALID: &str = "请填写目标，并选择至少两位不同的群成员。";
+const INVALID: &str = "请填写目标，并选择有效且不重复的群成员。";
 
 pub fn start(
     id: &str,
@@ -44,7 +44,7 @@ pub fn start(
         || objective.is_empty()
         || objective.chars().count() > MAX_OBJECTIVE
         || objective.contains('\0')
-        || !(2..=16).contains(&team.len())
+        || !(1..=16).contains(&team.len())
         || team
             .iter()
             .any(|(member, name)| member.is_empty() || !onagents_core::device::valid_name(name))
@@ -66,26 +66,41 @@ pub fn start(
         result_seq: 0,
         ..Default::default()
     };
-    let mut steps = vec![step(
-        leader,
-        GoalRole::GoalPlan,
-        "拆解目标，安排成员分工".into(),
-    )];
-    for (index, person) in team.iter().filter(|(m, _)| m != lead).enumerate() {
+    let mut steps = Vec::with_capacity(team.len() + 1);
+    if team.len() == 1 {
+        // Use the same terminal step as a team, including revisions and acceptance.
+        let mut delivery = step(
+            leader,
+            GoalRole::GoalSynthesize,
+            "独立完成目标并交付".into(),
+        );
+        delivery.contract = Some(GoalStepContract {
+            dependencies_only: false,
+            completion: "按用户指定的语言和格式交付完整成果。".into(),
+        });
+        steps.push(delivery);
+    } else {
         steps.push(step(
-            person,
-            GoalRole::GoalContribute,
-            format!(
-                "按负责人给出的第 {} 项分工，用自己的专长完成一份可直接使用的成果。",
-                index + 1
-            ),
+            leader,
+            GoalRole::GoalPlan,
+            "拆解目标，安排成员分工".into(),
+        ));
+        for (index, person) in team.iter().filter(|(m, _)| m != lead).enumerate() {
+            steps.push(step(
+                person,
+                GoalRole::GoalContribute,
+                format!(
+                    "按负责人给出的第 {} 项分工，用自己的专长完成一份可直接使用的成果。",
+                    index + 1
+                ),
+            ));
+        }
+        steps.push(step(
+            leader,
+            GoalRole::GoalSynthesize,
+            "整合成员产出，核对目标并交付".into(),
         ));
     }
-    steps.push(step(
-        leader,
-        GoalRole::GoalSynthesize,
-        "整合成员产出，核对目标并交付".into(),
-    ));
     Ok(ChatGoal {
         id: id.into(),
         objective: objective.into(),
@@ -157,6 +172,7 @@ pub fn prompt_for(goal: &ChatGoal, index: usize) -> Result<String, String> {
         GoalRole::GoalContribute => format!("你是第 {index} 位执行成员{}。你的分工是{}。请独立完成你的部分，写出新的成果，不要照抄群中原文。若负责检查，明确指出哪一句准确、哪里需要修改和修改理由。",step.name,step.assignment),
         GoalRole::GoalSynthesize if !goal.revision_request.is_empty()=>format!(
             "请按用户的修订要求修改上一版成果，直接交付修改后的完整版本，保留未要求改变的内容。只使用群里已交付的文字，不要声称重新读取文件。\n修订要求\n{}",goal.revision_request),
+        GoalRole::GoalSynthesize if goal.steps.len() == 1 => String::from("你负责最终交付。请独立完成用户目标，直接给出成果。没有依据的内容请明确说明，不要声称做过未执行的外部操作。"),
         GoalRole::GoalSynthesize=>String::from("你负责最终交付。结合群内各人的成果，重新组织语言，核对遗漏和篇幅，严格按用户要求的视角与格式给出成品。不要照抄任一成员的发言，不要声称做过未执行的外部操作。"),
     };
     if let Some(contract) = &step.contract {
@@ -325,7 +341,7 @@ pub fn complete_at(goal: &mut ChatGoal, index: usize, seq: u32, reply: &str) -> 
         return Ok(());
     }
     goal.steps[index].result_seq = seq;
-    if index == 0 {
+    if goal.steps[index].role() == GoalRole::GoalPlan {
         assign(goal, reply);
     }
     goal.current = goal.steps.iter().take_while(|s| s.result_seq != 0).count() as u32;
@@ -469,9 +485,26 @@ mod tests {
     }
 
     #[test]
+    fn solo_delivery_is_terminal_without_a_plan() {
+        let mut g = start("g", "Return JSON", "local", &roster()[..1], 12).unwrap();
+        assert_eq!(g.steps.len(), 1);
+        assert_eq!(g.steps[0].role(), GoalRole::GoalSynthesize);
+        assert_eq!(actor(&g, 0), Some("local"));
+        let text = prompt(&g).unwrap();
+        assert!(text.contains("Return JSON") && text.contains("独立完成"));
+        assert!(!text.contains("分工") && !text.contains("汇总"));
+        g.revision_request = "只返回数组".into();
+        assert!(prompt(&g).unwrap().contains("只返回数组"));
+        complete_step(&mut g, 3, "1 | 0 | result").unwrap();
+        assert_eq!(g.state(), GoalState::GoalSucceeded);
+        assert_eq!(g.steps[0].result_seq, 3);
+        assert!(complete_step(&mut g, 4, "duplicate").is_err());
+    }
+
+    #[test]
     fn bounded_team_and_prompts_have_a_deterministic_fallback() {
         let roster = roster();
-        assert!(start("g", "t", "local", &roster[..1], 12).is_err());
+        assert!(start("g", "t", "local", &[], 12).is_err());
         assert!(start("g", "t", "unknown", &roster, 12).is_err());
         assert!(start(
             "g",

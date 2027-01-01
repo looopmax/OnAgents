@@ -322,6 +322,8 @@ class _GoalReviewDialogState extends State<_GoalReviewDialog> {
                 '审核有效期：${_expiry(current)}',
                 style: type(13, color: expired ? danger : subtle),
               ),
+              if (widget.state.isDirectGoalGroup)
+                Text('确认后由本机成员直接交付，预计调用 1 次。', style: type(13, color: subtle)),
               if (current.allowConsult)
                 Text('本次允许一次群内求助，最多额外调用两次模型。', style: type(13, color: subtle)),
               if (current.designing) ...[

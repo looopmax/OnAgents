@@ -239,3 +239,90 @@ fn receiver_rejects_invalid_names_and_external_profile_ids_before_writing() {
     assert_eq!(ws.device_profile().unwrap(), before);
     assert!(b.deliveries(OWNER, now()).unwrap().is_empty());
 }
+
+#[test]
+fn small_clock_lead_allows_read_and_matching_replies_only() {
+    let (mut a, mut b) = (open(), open());
+    let (da, db) = (directory("a", "b"), directory("b", "a"));
+    let ws = workspace();
+    let original = ws.device_profile().unwrap();
+    let ahead = |raw: &[u8]| {
+        let mut frame: Frame = serde_json::from_slice(raw).unwrap();
+        frame.expires = now() + REQUEST_TTL + 4;
+        serde_json::to_vec(&frame).unwrap()
+    };
+
+    for (id, allowed, expected) in [
+        ("profile", true, NameReady),
+        ("hidden", false, NameUnavailable),
+    ] {
+        a.device_name(&command(RequestDeviceName), id, &[1; 32], &da)
+            .unwrap();
+        let request = ahead(&pop(&a));
+        b.receive_device_name(OWNER, &db, "a", &request, &ws, allowed)
+            .unwrap();
+        let reply = ahead(&pop(&b));
+        a.receive_device_name(OWNER, &da, "b", &reply, &ws, false)
+            .unwrap();
+        assert_eq!(poll(&mut a, id).state(), expected);
+    }
+
+    let mut set = command(SetDeviceName);
+    set.name = "改名".into();
+    set.revision = original.revision;
+    a.device_name(&set, "rename", &[2; 32], &da).unwrap();
+    let write = pop(&a);
+    b.receive_device_name(OWNER, &db, "a", &ahead(&write), &ws, true)
+        .unwrap();
+    assert!(b.deliveries(OWNER, now()).unwrap().is_empty());
+    assert_eq!(ws.device_profile().unwrap(), original);
+    b.receive_device_name(OWNER, &db, "a", &write, &ws, true)
+        .unwrap();
+    let reply = pop(&b);
+    a.receive_device_name(OWNER, &da, "b", &ahead(&reply), &ws, false)
+        .unwrap();
+    assert_eq!(poll(&mut a, "rename").state(), NamePending);
+    a.receive_device_name(OWNER, &da, "b", &reply, &ws, false)
+        .unwrap();
+    assert_eq!(poll(&mut a, "rename").state(), NameReady);
+}
+
+#[test]
+fn expired_or_distant_read_frames_remain_invalid() {
+    let (mut a, mut b) = (open(), open());
+    let (da, db) = (directory("a", "b"), directory("b", "a"));
+    let ws = workspace();
+    a.device_name(&command(RequestDeviceName), "read", &[1; 32], &da)
+        .unwrap();
+    let query = pop(&a);
+    let mut request: Frame = serde_json::from_slice(&query).unwrap();
+    for expires in [now(), now() + REQUEST_TTL + 10] {
+        request.expires = expires;
+        b.receive_device_name(
+            OWNER,
+            &db,
+            "a",
+            &serde_json::to_vec(&request).unwrap(),
+            &ws,
+            true,
+        )
+        .unwrap();
+        assert!(b.deliveries(OWNER, now()).unwrap().is_empty());
+    }
+    b.receive_device_name(OWNER, &db, "a", &query, &ws, true)
+        .unwrap();
+    let mut reply: Frame = serde_json::from_slice(&pop(&b)).unwrap();
+    for expires in [now(), now() + REQUEST_TTL + 10] {
+        reply.expires = expires;
+        a.receive_device_name(
+            OWNER,
+            &da,
+            "b",
+            &serde_json::to_vec(&reply).unwrap(),
+            &ws,
+            false,
+        )
+        .unwrap();
+        assert_eq!(poll(&mut a, "read").state(), NamePending);
+    }
+}

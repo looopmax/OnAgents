@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/local/page.dart';
-import 'package:onagents/local/prompts.dart';
 import 'package:onagents_chat/onagents_chat.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
+
+import 'legacy_team_fixture.dart';
 
 class MemoryLink implements LocalTransport {
   MemoryLink(this.snapshot, {this.running = true});
@@ -96,7 +97,6 @@ Snapshot fixture(Stage? stage, {int? versions}) {
       deviceOnly: true,
       inference: true,
       modelManagement: true,
-      nearbyDiscovery: true,
     ),
     member: member,
     model: Model(
@@ -585,7 +585,14 @@ void main() {
       expect(find.text('启用服务'), findsNothing);
       expect(link.requests.every((c) => c.operation == Operation.SYNC), isTrue);
       await tap(t, find.text('设置成员'));
+      for (final field in t.widgetList<TextFormField>(
+        find.byType(TextFormField),
+      )) {
+        expect(field.initialValue, isEmpty);
+      }
       await t.enterText(find.byType(TextFormField).first, '星禾');
+      await t.enterText(find.byType(TextFormField).last, '按用户要求完成任务');
+      await t.pumpAndSettle();
       await tap(t, find.widgetWithText(FilledButton, '创建成员'));
       expect(link.snapshot.member.name, '星禾');
       expect(find.text('选择模型'), findsOneWidget);
@@ -699,13 +706,49 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('team and individual composers keep distinct unsent goals', (
+  testWidgets('no preset team or creation controls on a new task host', (
     t,
   ) async {
     final link = MemoryLink(fixture(null));
     await show(t, link);
+    expect(find.text('创建第一个小组'), findsNothing);
+    expect(find.byTooltip('新建小组'), findsNothing);
+    expect(find.text('已有小组'), findsNothing);
+    expect(link.snapshot.teams, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'a saved team task can still be accepted without reconfiguration',
+    (t) async {
+      final view = fixture(Stage.REVIEW);
+      final group = savedTeam(view.member);
+      view.teams.add(group);
+      view.pendingByTeam[group.id] = view.selected.row.id;
+      view.selected.team = group;
+      view.selected.row.teamId = group.id;
+      final link = MemoryLink(view);
+      await show(t, link);
+      await tap(t, find.text('验收 v1'));
+      expect(link.requests.last.operation, Operation.ACCEPT);
+      expect(link.requests.last.draftVersion, 1);
+      expect(
+        link.requests.any((c) => c.operation == Operation.SAVE_TEAM),
+        isFalse,
+      );
+      expect(find.text('已验收的成果'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('team and individual composers keep distinct unsent goals', (
+    t,
+  ) async {
+    final link = MemoryLink(fixture(null));
+    link.snapshot.teams.add(savedTeam(link.snapshot.member));
+    await show(t, link);
     await t.enterText(find.byType(TextField), '留给个人的未发草稿');
-    await tap(t, find.text('创建第一个小组'));
+    await tap(t, find.byTooltip('编辑协作小组'));
     await tap(t, find.text('保存配置'));
     expect(link.requests.last.operation, Operation.SAVE_TEAM);
     expect(find.textContaining('想让协作小组'), findsOneWidget);
@@ -732,7 +775,7 @@ void main() {
       final session = LocalSession(link);
       addTearDown(session.dispose);
       await session.connect();
-      final team = newLocalTeam(link.snapshot.member)
+      final team = savedTeam(link.snapshot.member)
         ..id = 2
         ..revision = 7;
       expect(
@@ -754,9 +797,7 @@ void main() {
       t,
     ) async {
       final view = fixture(Stage.WAITING);
-      final group = newLocalTeam(view.member)
-        ..id = 1
-        ..revision = 1;
+      final group = savedTeam(view.member);
       view.teams.add(group);
       view.pendingByTeam[1] = view.selected.row.id;
       view.selected.team = group;

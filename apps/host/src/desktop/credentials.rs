@@ -15,6 +15,10 @@ use std::{
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
+    #[serde(rename = "request_keychain_access")]
+    KeychainAccess,
+    #[serde(rename = "request_provider_access")]
+    ProviderAccess,
     ReadProvider,
     SaveProvider(ModelProviderConfig),
     RemoveProvider,
@@ -87,6 +91,22 @@ fn dispatch(
     let account = dir.join("supabase-account.json");
     let models = Store::new(Kind::Provider, vault);
     match request {
+        Request::KeychainAccess => {
+            // Fixed paths and kinds only, never accept a credential identifier
+            // or a filesystem path through the request.
+            Store::new(Kind::Relay, vault).request_mac_file_access(&dir.join("relay-key.json"))?;
+            Store::new(Kind::Session, vault).request_mac_file_access(&account)?;
+            if account.try_exists().map_err(|_| LOCKED)? {
+                if let Some(session) = SessionFile::protected_read(&account, vault)? {
+                    let path =
+                        onagents_network::sync::AccountSync::iroh_key_path(&account, &session);
+                    Store::new(Kind::Iroh, vault).request_mac_file_access(&path)?;
+                }
+            }
+            onagents_storage::HostStore::request_mac_identity_access(&dir.join("hosts.sqlite3"))?;
+        }
+        // The settings page asks separately. Login never requests API keys.
+        Request::ProviderAccess => models.request_mac_file_access(&provider)?,
         Request::ReadProvider => return encode(&ModelProviderConfig::protected(&provider, vault)?),
         Request::SaveProvider(config) => {
             if config.mode != "local_gguf" && config.mode != "openai" {
@@ -136,6 +156,64 @@ mod tests {
                 .map(|_| ())
                 .ok_or_else(|| LOCKED.into())
         }
+    }
+
+    #[test]
+    fn keychain_check_accepts_no_external_paths_or_item_ids() {
+        let req = serde_json::from_str::<Request>(r#"{"request_keychain_access":null}"#).unwrap();
+        assert!(matches!(req, Request::KeychainAccess));
+        assert!(serde_json::from_str::<Request>(
+            r#"{"request_keychain_access":{"path":"unexpected"}}"#
+        )
+        .is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let result = dispatch(req, dir.path(), &Fixture::default()).unwrap();
+        assert_eq!(result.as_slice(), b"true");
+    }
+
+    #[test]
+    fn provider_access_is_independent_parameterless_and_never_provisions_a_key() {
+        for invalid in [
+            r#"{"request_provider_access":{"path":"elsewhere"}}"#,
+            r#"{"request_provider_access":{"id":"external"}}"#,
+            r#"{"request_provider_access":"unexpected"}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(invalid).is_err());
+        }
+        let req = serde_json::from_str::<Request>(r#"{"request_provider_access":null}"#).unwrap();
+        assert!(matches!(req, Request::ProviderAccess));
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Fixture::default();
+        // A broken session record must not interfere with provider access.
+        fs::create_dir(dir.path().join("supabase-account.json")).unwrap();
+        let reply = dispatch(req, dir.path(), &vault).unwrap();
+        assert_eq!(reply.as_slice(), b"true");
+        assert!(!dir.path().join("model-provider.json").exists());
+        assert!(vault.0.borrow().is_empty());
+        fs::create_dir(dir.path().join("model-provider.json")).unwrap();
+        assert!(dispatch(Request::ProviderAccess, dir.path(), &vault).is_err());
+    }
+
+    #[test]
+    fn private_store_round_trips_inactive_providers_without_plaintext_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Fixture::default();
+        let config = serde_json::json!({
+            "provider_name":"first", "api_key":"synthetic-first",
+            "providers":[{"provider_name":"second","api_key":"synthetic-second","model":"second-model",
+                "base_url":"https://second.invalid/v1","temperature":0.25,"max_tokens":8192,"timeout_secs":60}]
+        });
+        let request = serde_json::from_value(serde_json::json!({"save_provider":config})).unwrap();
+        dispatch(request, dir.path(), &vault).unwrap();
+        let raw = fs::read_to_string(dir.path().join("model-provider.json")).unwrap();
+        assert!(!raw.contains("synthetic") && !raw.contains("second"));
+        let reply = dispatch(Request::ReadProvider, dir.path(), &vault).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        assert!(saved["provider_name"] == config["provider_name"]);
+        assert!(saved["api_key"] == config["api_key"]);
+        assert!(saved["providers"] == config["providers"]);
+        dispatch(Request::RemoveProvider, dir.path(), &vault).unwrap();
+        assert!(vault.0.borrow().is_empty());
     }
 
     #[test]

@@ -4,6 +4,7 @@
 pub mod directory;
 pub mod envelope;
 mod keys;
+pub use keys::iroh_secret;
 pub mod live;
 mod proof;
 pub use proof::{Identity, Route};
@@ -21,6 +22,12 @@ pub struct DeviceRow {
     pub cert_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pubkey: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iroh_endpoint_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iroh_binding_sig: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iroh_key_version: Option<i64>,
     #[serde(default)]
     pub name: String,
     #[serde(default)]

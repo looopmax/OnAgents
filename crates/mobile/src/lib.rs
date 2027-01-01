@@ -340,11 +340,7 @@ fn dispatch(harness: &mut Local, request: &Request) -> Result<Reply, String> {
         }
         Action::Stop => reply.stopping = true,
         // Unsupported actions must be rejected before committing a receipt.
-        Action::Infer(_)
-        | Action::Install { .. }
-        | Action::CancelInstall
-        | Action::Discover { .. }
-        | Action::EndDiscovery => {
+        Action::Infer(_) | Action::Install { .. } | Action::CancelInstall => {
             harness.shutdown()?;
             return Err("本机服务能力不匹配。".into());
         }

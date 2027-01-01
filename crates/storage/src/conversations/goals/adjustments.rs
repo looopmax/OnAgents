@@ -14,10 +14,9 @@ pub(in crate::conversations) fn adjust(
     let change = cmd.adjustment.as_ref().ok_or(INVALID)?;
     let owner = &cmd.owner;
     let thread = &cmd.thread;
-    let group = record::<ChatGroup>(conn, owner, thread)?;
+    let group = roster(conn, owner, thread)?;
     let mut goal = load_run(conn, owner, thread)?;
-    if !thread.starts_with("group/")
-        || group.archived
+    if group.archived
         || goal.accepted
         || cmd.goal_id != goal.id
         || goal.group_revision != group.revision

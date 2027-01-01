@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents_chat/onagents_chat.dart';
 import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/workspace/goal_panel.dart';
+import 'package:onagents/workspace/goal_source.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
@@ -182,6 +183,104 @@ class _State extends WorkspaceController {
 }
 
 void main() {
+  Future<void> openEditor(
+    WidgetTester t,
+    _State state, {
+    String text = '',
+    GoalSource? recheck,
+  }) async {
+    addTearDown(state.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => editGoal(
+                context,
+                state,
+                initialObjective: text,
+                recheck: recheck,
+              ),
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('打开'));
+    await t.pumpAndSettle();
+  }
+
+  final input = find.byKey(const ValueKey('goal-objective'));
+  final start = find.byKey(const ValueKey('start-goal'));
+
+  testWidgets('新目标从空白开始，只提交用户填写的内容', (t) async {
+    final state = _State()..allowPrepare = true;
+    await openEditor(t, state);
+    for (final name in ['方案评审', '项目周报', '资料调研']) {
+      expect(find.text(name), findsNothing);
+    }
+    expect(t.widget<TextField>(input).controller!.text, isEmpty);
+    expect(state.started, isNull);
+    expect(state.preparedObjective, isNull);
+    await t.enterText(input, '仅核对日期');
+    await t.pumpAndSettle();
+    await t.ensureVisible(start);
+    await t.pumpAndSettle();
+    await t.tap(start);
+    await t.pumpAndSettle();
+    expect(state.started, '仅核对日期');
+    expect(state.preparedOptions, isNull);
+  });
+
+  testWidgets('超长草稿不截断，精简后才允许提交', (t) async {
+    final text = '好' * 601;
+    await openEditor(t, _State(), text: text);
+    expect(t.widget<TextField>(input).controller!.text, text);
+    expect(t.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.textContaining('目标超过'), findsOneWidget);
+    await t.enterText(input, '精简目标');
+    await t.pump();
+    expect(t.widget<FilledButton>(start).onPressed, isNotNull);
+  });
+
+  testWidgets('成员变化后旧编辑器不向新成员提交', (t) async {
+    final state = _State();
+    await openEditor(t, state, text: '未发送的草稿');
+    final submit = t.widget<FilledButton>(start).onPressed!;
+    state.selectedGroup!.revision++;
+    submit();
+    state.updateGoal(ChatGoal(id: 'next'));
+    await t.pumpAndSettle();
+    expect(state.started, isNull);
+    expect(find.textContaining('请关闭后重新核对'), findsOneWidget);
+    expect(start, findsNothing);
+  });
+
+  testWidgets('核查不继承旧材料，旧版本变化时阻止提交', (t) async {
+    final state = _State()
+      ..allowPrepare = true
+      ..activeGoal = ChatGoal(id: 'original', generation: 1);
+    await openEditor(
+      t,
+      state,
+      text: '核对日期',
+      recheck: const GoalSource('original', 1),
+    );
+    expect(find.textContaining('原文件授权不会沿用'), findsOneWidget);
+    expect(find.textContaining('未选择新文件'), findsOneWidget);
+    expect(
+      t
+          .widget<CheckboxListTile>(find.byKey(const ValueKey('goal-recall')))
+          .value,
+      isFalse,
+    );
+    state.updateGoal(ChatGoal(id: 'original', generation: 2));
+    await t.pumpAndSettle();
+    expect(start, findsNothing);
+    expect(state.preparedOptions, isNull);
+  });
+
   testWidgets('编辑器展示预算与权限说明，只在确认后启动', (tester) async {
     tester.view.physicalSize = const Size(320, 720);
     tester.view.devicePixelRatio = 1;
@@ -503,6 +602,37 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('单成员目标显示交付进度，不展示分工或汇总阶段', (tester) async {
+    final state = _State()
+      ..selected = 'group/g'
+      ..selectedGroup = ChatGroup(id: 'g', agentIds: ['a'], lead: 'a')
+      ..activeGoal = ChatGoal(
+        id: 'direct',
+        objective: '核对资料',
+        state: GoalState.GOAL_ACTIVE,
+        steps: [
+          GoalStep(
+            memberId: 'a',
+            name: '阿墨',
+            role: GoalRole.GOAL_SYNTHESIZE,
+            pendingSeq: 1,
+          ),
+        ],
+      );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GoalProgress(state: state, compact: true)),
+      ),
+    );
+    await tester.tap(find.text('进度'));
+    await tester.pumpAndSettle();
+    expect(find.text('执行进度'), findsOneWidget);
+    expect(find.textContaining('直接交付'), findsWidgets);
+    expect(find.textContaining('汇总'), findsNothing);
+    expect(find.textContaining('旧计划'), findsNothing);
+  });
+
   testWidgets('窄屏进度条可展开查看分工和失败状态', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -691,14 +821,14 @@ void main() {
     await tap(find.text('成果'));
     await tap(find.text('第 1 版'));
     expect(find.textContaining('这是历史版本'), findsOneWidget);
-    expect(find.text('要求修改'), findsNothing);
+    expect(find.text('修改成果'), findsNothing);
     await tap(find.text('第 3 版'));
     await tap(find.byTooltip('选择对比版本'));
     await tap(find.text('与第 1 版对比'));
     expect(find.text('v1'), findsOneWidget);
     expect(find.text('v3'), findsOneWidget);
     await tap(find.byTooltip('关闭').last);
-    await tap(find.text('要求修改'));
+    await tap(find.text('修改成果'));
     await tester.enterText(
       find.byKey(const ValueKey('revision-request')),
       '补上时间',

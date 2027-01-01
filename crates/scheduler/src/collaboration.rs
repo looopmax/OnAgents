@@ -180,7 +180,7 @@ impl Flow {
                 let reviewer = team.reviewer.as_ref().ok_or(INVALID)?;
                 (
                     format!("你是审校{}。{}只提问，不回答。", reviewer.name, reviewer.instructions),
-                    format!("{initial}\n请向资料员提一个具体问题。核对完成目标时最容易混淆或遗漏的事实。只写一个简短的中文问句。"),
+                    format!("{initial}\n请向资料员提一个具体问题。核对完成目标时最容易混淆或遗漏的事实。只写一个简短问句，以 ? 或 ？ 结尾。"),
                     Mode::Question,
                 )
             }
@@ -327,6 +327,32 @@ mod tests {
     }
 
     #[test]
+    fn personal_and_tool_tasks_follow_the_requested_delivery_format() {
+        let mut input = task();
+        input.team = None;
+        input.sources.clear();
+        input.row.as_mut().unwrap().goal = "Return an English CSV".into();
+        input.instruction = "Use Spanish instead".into();
+        for tools in [
+            None,
+            Some(crate::wire::TaskTools {
+                calculation: true,
+                ..Default::default()
+            }),
+        ] {
+            input.tools = tools;
+            let (_, call) = Flow::begin(input.clone(), vec![]).unwrap();
+            assert_eq!(call.mode, Mode::Text);
+            assert!(call.prompt.contains(engine::DELIVERY));
+            assert!(call.prompt.contains("Return an English CSV"));
+            assert!(call.prompt.contains("Use Spanish instead"));
+            assert!(!call.prompt.contains("用中文"));
+            assert!(!call.prompt.contains("完整正文"));
+            assert_eq!(call.prompt.contains("OA_TOOL"), tools.is_some());
+        }
+    }
+
+    #[test]
     fn unselected_text_is_not_forwarded_and_turns_belong_to_one_draft() {
         let (mut flow, call) = Flow::begin(
             task(),
@@ -347,6 +373,8 @@ mod tests {
                 panic!("missing role")
             };
             assert_eq!(call.mode, mode);
+            assert_eq!(call.prompt.contains(engine::DELIVERY), mode == Mode::Text);
+            assert!(!call.prompt.contains("用中文"));
             assert!(flow.candidates.is_empty());
             assert!(!call.prompt.contains("DO_NOT_FORWARD"));
             assert!(!call.prompt.contains("/never/pass/"));

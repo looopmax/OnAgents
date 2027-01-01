@@ -71,6 +71,25 @@ fn legacy(
     Ok(buf)
 }
 
+/// Dedicated local endpoint seed, never shared with signing or mail encryption.
+pub fn iroh_secret(path: &Path) -> Result<Zeroizing<[u8; 32]>, String> {
+    load_or_create(
+        onagents_credentials::Kind::Iroh,
+        path,
+        || {
+            let mut bytes = Zeroizing::new(vec![0; 32]);
+            getrandom::getrandom(&mut bytes).map_err(|_| ERROR)?;
+            Ok(bytes)
+        },
+        |bytes| {
+            bytes
+                .try_into()
+                .map(Zeroizing::new)
+                .map_err(|_| ERROR.into())
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{envelope::RelayKeyPair, Identity};

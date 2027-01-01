@@ -135,3 +135,36 @@ fn approval_commits_the_reviewed_material_exactly_once() {
     assert!(edit(&mut a, "").is_err());
     assert_eq!(a.view().messages.len(), 1);
 }
+
+#[test]
+fn single_member_reviews_group_memory_and_prior_deliveries_before_use() {
+    let mut a = Device::new("A");
+    a.create(&["writer"], 0).unwrap();
+    edit(&mut a, "只在授权后使用").unwrap();
+    a.apply(goal_cmd()).unwrap();
+    let first = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    assert!(!first
+        .history
+        .iter()
+        .any(|m| m.text.contains("只在授权后使用")));
+    a.db.finish(&first, Ok("上一轮成果".into())).unwrap();
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    let revision = a.view().group_memory.unwrap().revision;
+    let approve = prepare(&mut a, revision, "review").unwrap();
+    let preview = a.view().review.unwrap();
+    assert_eq!(preview.group_memory.unwrap().text, "只在授权后使用");
+    assert!(preview.memory.contains("上一轮成果"));
+    assert!(a.db.poll_goals(OWNER, &a.dir, true).unwrap().is_none());
+    a.db.approve_goal(&approve, "approved", &[23; 32], &a.dir, |_| {
+        panic!("no files")
+    })
+    .unwrap();
+    let next = a.db.poll_goals(OWNER, &a.dir, true).unwrap().unwrap();
+    let context = next
+        .history
+        .iter()
+        .find(|m| m.author == "goal-context")
+        .unwrap();
+    assert!(context.text.contains("只在授权后使用"));
+    assert!(context.text.contains("上一轮成果"));
+}

@@ -15,6 +15,26 @@ fn interrupted_link(from: &mut Links, peer: &Links) -> UdpSocket {
 }
 
 #[tokio::test]
+async fn stale_manager_listener_allows_recovery_without_forgetting_the_peer() {
+    let (mut a, mut b) = (node("管理"), node("书房"));
+    associate(&mut a, &mut b).await;
+    until(&mut [&mut a, &mut b], |n| {
+        n[0].fresh(&n[1].book.local_id).is_some()
+    })
+    .await;
+    let previous = a.book.clone();
+    let _silent = interrupted_link(&mut a, &b);
+    let peer = &b.book.local_id;
+    assert!(a.active_punch_peers().contains(peer));
+    a.punch_endpoints.get_mut(peer).unwrap().since -= ONLINE;
+    assert!(a.active_punch_peers().contains(peer));
+    a.live.clear();
+    assert!(!a.active_punch_peers().contains(peer));
+    assert!(a.punch_endpoints.contains_key(peer));
+    assert!(a.book == previous);
+}
+
+#[tokio::test]
 async fn stale_punch_cannot_permanently_mask_the_saved_manager_route() {
     let (mut a, mut b) = (node("管理"), node("书房"));
     associate(&mut a, &mut b).await;

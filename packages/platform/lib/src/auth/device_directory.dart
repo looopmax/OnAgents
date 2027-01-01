@@ -1,11 +1,23 @@
 part of 'github_auth.dart';
 
 typedef DeviceFacts = ({
+  String hostname,
   String system,
   String architecture,
   String user,
   List<String> addresses,
 });
+
+InternetAddress? _endpointAddress(String value) {
+  // SocketAddr brackets IPv6 when it includes a port. Bare IPv6 stays intact.
+  final endpoint = RegExp(
+    r'^(?:\[([^\]]+)\]|([^:]+)):(\d{1,5})$',
+  ).firstMatch(value);
+  if (endpoint == null) return InternetAddress.tryParse(value);
+  final port = int.parse(endpoint[3]!);
+  if (port == 0 || port > 65535) return null;
+  return InternetAddress.tryParse(endpoint[1] ?? endpoint[2]!);
+}
 
 abstract interface class DeviceDirectory {
   Future<void> publish(String owner, String localId, String architecture);
@@ -90,6 +102,8 @@ class _Devices implements DeviceDirectory {
       },
       data: {
         'client_info': {
+          if (!Platform.isAndroid && !Platform.isIOS)
+            'hostname': Platform.localHostname,
           'system': Platform.operatingSystemVersion,
           'architecture': architecture,
           if (!Platform.isAndroid && !Platform.isIOS && user != null)
@@ -137,16 +151,17 @@ class _Devices implements DeviceDirectory {
     final addresses = <String>{};
     if (endpoints is List) {
       for (final entry in endpoints.whereType<String>().take(12)) {
-        final ip = InternetAddress.tryParse(entry.split(':').first);
+        final ip = _endpointAddress(entry);
         if (ip != null &&
             !ip.isLoopback &&
             !ip.isMulticast &&
-            ip.address != '0.0.0.0') {
+            ip.rawAddress.any((byte) => byte != 0)) {
           addresses.add(ip.address);
         }
       }
     }
     return (
+      hostname: field('hostname'),
       system: field('system'),
       architecture: field('architecture'),
       user: field('user'),

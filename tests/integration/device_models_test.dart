@@ -12,7 +12,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
 import 'account_smoke.dart' show findAgent, roster, save, until;
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 
 void main() {
   final binding = LiveTestWidgetsFlutterBinding();

@@ -25,5 +25,9 @@ rquickjs = { version = "0.15.0", default-features = false, features = ["std", "c
 libc = "0.2"
 
 [dev-dependencies]
+onagents-network = { workspace = true, features = ["test-loopback"] }
 prost.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+onagents-network.workspace = true

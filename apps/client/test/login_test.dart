@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onagents/auth/login_page.dart';
 import 'package:onagents/local/page.dart';
 import 'package:onagents/main.dart';
+import 'package:onagents/settings/settings_page.dart';
+import 'package:onagents/workspace/controller.dart';
 import 'package:onagents/workspace/workspace_page.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
@@ -27,7 +29,269 @@ class _LogoutFailure extends FakeAuth {
   }
 }
 
+class _PasswordAuth extends FakeAuth implements EmailPasswordAuth {
+  @override
+  String? passwordEmail;
+
+  final attemptsToSave = <String>[];
+
+  @override
+  Future<void> setEmailPassword(String password) async {
+    attemptsToSave.add(password);
+    if (attemptsToSave.length == 1) throw AuthProblem.registrationFailed;
+  }
+}
+
+class _RecoveryAuth implements EmailRecoveryAuth {
+  @override
+  String? resetEmail;
+  int attempts = 0;
+  String? updated;
+
+  @override
+  Future<void> requestPasswordReset(String email, void Function() sent) async {
+    sent();
+    if (++attempts == 1) throw AuthProblem.expired;
+    resetEmail = email;
+  }
+
+  @override
+  Future<void> resetPassword(String password) async {
+    updated = password;
+    resetEmail = null;
+  }
+
+  @override
+  Future<void> cancelPasswordReset() async {
+    resetEmail = null;
+  }
+}
+
 void main() {
+  testWidgets(
+    'forgot password supports expired link, retry and fresh sign-in',
+    (t) async {
+      t.view.physicalSize = const Size(320, 640);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final session = LocalSession(MemoryLink(fixture(null)));
+      await session.connect();
+      final auth = _RecoveryAuth();
+      await t.pumpWidget(
+        MaterialApp(
+          home: LoginPage(
+            session: session,
+            phase: LoginPhase.ready,
+            problem: null,
+            onLogin: () {},
+            onCancel: () {},
+            onRetry: () {},
+            recovery: auth,
+            onEmail: (_, _, {required register}) async =>
+                fail('unexpected login'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap('使用邮箱登录或注册');
+      final fields = find.byType(TextField);
+      await t.enterText(fields.first, 'oak@example.com');
+      await t.enterText(fields.last, 'forgotten');
+      await tap('忘记密码？');
+      expect(fields, findsOneWidget);
+      await tap('发送重置邮件');
+      expect(find.textContaining('链接已失效'), findsOneWidget);
+      await tap('发送重置邮件');
+      expect(fields, findsNWidgets(3));
+      expect(t.widget<TextField>(fields.first).readOnly, isTrue);
+      expect(t.widget<TextField>(fields.at(1)).controller!.text, isEmpty);
+      await t.enterText(fields.at(1), 'replacement');
+      await t.enterText(fields.last, 'different');
+      await tap('保存密码');
+      expect(auth.updated, isNull);
+      await t.enterText(fields.last, 'replacement');
+      await tap('保存密码');
+      expect(auth.updated, 'replacement');
+      expect(find.textContaining('密码已重置'), findsOneWidget);
+      expect(t.widget<TextField>(fields.last).controller!.text, isEmpty);
+      await t.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+    },
+  );
+
+  testWidgets('set login password for a verified Apple account, retry safely', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final auth = _PasswordAuth();
+    final session = LocalSession(MemoryLink(fixture(null)));
+    const account = GitHubAccount('account', 'Apple 用户', '', isApple: true);
+    final state = WorkspaceController(session, account, auth: auth);
+    addTearDown(() {
+      state.dispose();
+      session.dispose();
+      auth.dispose();
+    });
+    Future<void> openSettings() async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: SettingsPage(
+            state: state,
+            initial: SettingsSection.security,
+            onSignOut: () async {},
+            manageAgent: (_) {},
+            manageGroup: (_) {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    Future<void> tap(String label) async {
+      final button = find.text(label);
+      await t.ensureVisible(button);
+      await t.pumpAndSettle();
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    await openSettings();
+    expect(find.text('设置邮箱登录密码'), findsNothing);
+    auth.passwordEmail = 'user@example.com';
+    await openSettings();
+    await tap('设置邮箱登录密码');
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(t.widget<TextField>(fields.first).readOnly, isTrue);
+    expect(
+      t.widget<TextField>(fields.first).controller!.text,
+      auth.passwordEmail,
+    );
+    await t.enterText(fields.at(1), 'secret 123');
+    await t.enterText(fields.last, 'typo');
+    await tap('保存密码');
+    expect(find.text('两次输入的密码不一致。'), findsOneWidget);
+    expect(auth.attemptsToSave, isEmpty);
+    await t.enterText(fields.last, 'secret 123');
+    await tap('保存密码');
+    expect(find.textContaining('无法设置密码'), findsOneWidget);
+    expect(t.widget<TextField>(fields.last).obscureText, isTrue);
+    await tap('保存密码');
+    expect(auth.attemptsToSave, ['secret 123', 'secret 123']);
+    expect(find.textContaining('已设置密码'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets(
+    'missing listener asks once, cancellation stops, manual retry launches',
+    (t) async {
+      final link = MemoryLink(fixture(null), running: false);
+      var attempts = 0;
+      final session = LocalSession(
+        link,
+        authorizeLaunch: () async => ++attempts == 2,
+      );
+      await session.connect();
+      expect(attempts, 1);
+      expect(session.accessBlocked, isTrue);
+      expect(session.connecting, isFalse);
+      expect(link.starts, 0);
+      var restored = false;
+      await t.pumpWidget(
+        MaterialApp(
+          home: LoginPage(
+            problem: null,
+            session: session,
+            phase: LoginPhase.ready,
+            onLogin: () {},
+            onRetry: () {
+              restored = true;
+            },
+            onCancel: () {},
+            requestAccess: () async => throw StateError('extra prompt'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('原凭据已保留'), findsOneWidget);
+      await t.ensureVisible(find.text('重新授权'));
+      await t.tap(find.text('重新授权'));
+      await t.pumpAndSettle();
+      expect(attempts, 2);
+      expect(link.starts, 1);
+      expect(session.online, isTrue);
+      expect(session.accessBlocked, isFalse);
+      expect(restored, isTrue);
+      await t.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+    },
+  );
+
+  testWidgets('existing listener needs no authorization', (t) async {
+    var attempts = 0;
+    final session = LocalSession(
+      MemoryLink(fixture(null)),
+      authorizeLaunch: () async => ++attempts > 0,
+    );
+    await session.connect();
+    expect(session.online, isTrue);
+    expect(attempts, 0);
+    session.dispose();
+  });
+
+  testWidgets('Keychain access only starts after confirmation', (t) async {
+    final session = LocalSession(MemoryLink(fixture(null)));
+    await session.connect();
+    var attempts = 0, retries = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        home: LoginPage(
+          session: session,
+          phase: LoginPhase.ready,
+          problem: AuthProblem.storage,
+          onLogin: () {},
+          onCancel: () {},
+          onRetry: () {
+            retries++;
+          },
+          requestAccess: () async => ++attempts == 2,
+        ),
+      ),
+    );
+    Future<void> tap(String label) async {
+      final button = find.text(label);
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    expect(attempts, 0);
+    await tap('检查钥匙串访问权限');
+    await tap('取消');
+    expect(attempts, 0);
+    await tap('检查钥匙串访问权限');
+    await tap('请求系统授权');
+    expect(attempts, 1);
+    expect(retries, 0);
+    await tap('检查钥匙串访问权限');
+    await tap('请求系统授权');
+    expect(retries, 1);
+    await t.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
   testWidgets('Apple sign-in uses its own action on supported devices', (
     tester,
   ) async {
@@ -42,11 +306,14 @@ void main() {
           problem: null,
           onLogin: () => fail('GitHub should not be called'),
           onApple: () => calls++,
+          onEmail: (_, _, {required register}) async => false,
           onCancel: () {},
           onRetry: () {},
         ),
       ),
     );
+    expect(find.text('使用 Apple ID 登录'), findsOneWidget);
+    expect(find.textContaining('隐藏邮件地址'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('sign-in-apple')));
     await tester.tap(find.byKey(const ValueKey('sign-in-apple')));
     expect(calls, 1);
@@ -92,6 +359,7 @@ void main() {
 
       await tap('使用邮箱登录或注册');
       await tap('没有账号，去注册');
+      expect(find.textContaining('请用原方式登录'), findsOneWidget);
       await tap('注册账号');
       expect(find.text('请输入有效的邮箱地址。'), findsOneWidget);
       expect(calls, isEmpty);

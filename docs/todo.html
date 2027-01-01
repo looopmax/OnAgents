@@ -585,7 +585,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-02">自动把同账号设备加入设备树</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>模拟器在登录后自动展示两台 Mac Host。工作区测试用合法的 64 位指纹验证异名同指纹合并、同名不同指纹保留，浏览目录和私聊不附带文件或 Host 管理授权。合并使用组件夹具。</p><p><b>验收</b>另一台设备出现在左侧，目录和已配对记录按指纹合并，不因登录自动获得文件或模型权限。</p>
+      <p><b>现状</b>模拟器在登录后自动展示两台 Mac Host。工作区测试用合法的 64 位指纹验证异名同指纹合并、同名不同指纹保留，浏览目录和私聊不附带文件或 Host 管理授权。合并使用组件夹具。</p><p><b>验收</b>另一台设备出现在左侧，按同账号设备身份区分同名设备，不因登录自动获得文件或模型权限。</p>
       <div class="sources"><span class="id">HOST-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/roadmap.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -605,7 +605,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-HOST-04">显示远端执行状态和系统休眠通知</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>独立 macOS Host 已接入 IOKit 电源通知。真实注册、卸载与模拟睡眠、取消和唤醒事件通过。仍需验证硬件休眠前的心跳和唤醒后草稿。</p><p><b>验收</b>目录过期后清除活动标记。断网不推断休眠。新心跳覆盖旧标记。直连状态独立，唤醒保留草稿且不自动发送。</p>
+      <p><b>现状</b>独立 macOS Host 已接入 IOKit 电源通知。真实注册、卸载与模拟睡眠、取消和唤醒事件通过。仍需验证硬件休眠前的心跳和唤醒后草稿。</p><p><b>验收</b>目录过期后清除活动标记。断网不推断休眠。新心跳覆盖旧标记。唤醒保留草稿且不自动发送。</p>
       <div class="sources"><span class="id">HOST-04</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/devices.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1014,7 +1014,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="BOUND-02" data-stage="1" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-BOUND-02" checked></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-02">区分本机保存、直连任务与账号同步</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-02">区分本机保存与账号同步</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
       <p><b>现状</b>设置中已说明双方授权、实时加密、发送设备本地排队与模型调用边界。已通过五项隔离审计测试，包括明文、Base64、额外字段、持久化选项、重放和旧端点。</p><p><b>验收</b>在隔离账号服务检查目录请求和中继信封，同时用含明文、未知字段和仅经 Base64 编码的反例验证检查有效。外部模型和线上数据保留策略另行验收。</p>
       <div class="sources"><span class="id">BOUND-02</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/data-boundaries.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
@@ -1034,9 +1034,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="BOUND-04" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
   <label><input type="checkbox" aria-labelledby="t-BOUND-04"></label>
   <details>
-    <summary><span class="topic" id="t-BOUND-04">验证局域网无外网协作</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-BOUND-04">验证账号目录中断时的本机边界</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>同机两个独立 Mac Host 通过 QUIC 配对，沙箱拒绝访问外网。获准后本地 Qwen 生成私有草稿，明确分享前收件端看不到内容，分享后结果一致。仍需在两台实体 Mac 保持局域网、切断外网复测。</p><p><b>验收</b>在已配对且具备有效身份的两台设备上切断外网，用本地模型完成获准的直接任务。记录必须联网的例外场景。</p>
+      <p><b>现状</b>旧版个人空间已退役。历史测试用两个 Mac Host 在隔离环境验证本地 Qwen 草稿与审核回传。</p><p><b>验收</b>同账号设备在目录失效时不得凭缓存发起新请求，已登录的有效会话可继续本机推理。记录必须联网的例外场景。</p>
       <div class="sources"><span class="id">BOUND-04</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/delivery.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1473,7 +1473,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <section class="module" id="net" data-priority="P1" aria-labelledby="heading-net">
 <header class="section-head">
   <span class="glyph"><svg aria-hidden="true" class="icon"><use href="#i-net"/></svg></span>
-  <div class="section-title"><h2 id="heading-net"><span class="module-name">P2P 与跨网连接</span><span class="priority p1">P1</span></h2><p class="desc">局域网直连是当前基础，公网和移动网络要分开验证。</p></div>
+  <div class="section-title"><h2 id="heading-net"><span class="module-name">P2P 与跨网连接</span><span class="priority p1">P1</span></h2><p class="desc">同账号目录是当前基础，公网和移动网络要分开验证。</p></div>
   <div class="section-numbers"><span><span class="counter">7 / 12</span><span class="suffix"> 已完成</span></span><progress value="7" max="12" aria-label="P2P 与跨网连接已完成"></progress></div>
 </header>
 <article class="task" data-id="NET-01" data-stage="2" data-base="verify" data-view="verify" data-label="待验证">
@@ -1481,7 +1481,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-01">多台实体设备在同一局域网直连</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>需要两台实体 Mac 在同一局域网配对、投递并撤销。</p><p><b>验收</b>至少两台物理机互相配对、核验身份、发起请求和回传结果，撤销后不能再连接。</p>
+      <p><b>现状</b>需要两台实体 Mac 登录同一账号，核对局域网投递与撤销。</p><p><b>验收</b>至少两台物理机登录同一账号、核验身份、发起请求和回传结果，撤销后不能再连接。</p>
       <div class="sources"><span class="id">NET-01</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1509,7 +1509,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="NET-04" data-stage="6" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-NET-04" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-04">在 iOS 前台发现附近的 Mac 并配对</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-04">在 iOS 前台发现同账号 Mac 并核验身份</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
       <p><b>现状</b>iPhone 16 Pro 模拟器与两台独立 Mac Host 关闭全部实时中继，Bonjour 定位指定设备，经双向身份核对后完成私聊和回执。只有选中的 Host 调用模型一次。旧帧隔离和重连身份复核已测试。</p><p><b>验收</b>允许本地网络后发现附近 Mac，核对设备指纹，排除重名误配，断线重连后重新核验身份。</p>
       <div class="sources"><span class="id">NET-04</span><span>阶段 6 · 跨端交付</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/mobile.md#ios-构建和验收">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
@@ -1531,7 +1531,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-NET-06">设备地址变化后自动重连</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>隔离局域网内两次更换管理设备 IP，已验证同名设备拒绝、原管理机自动换址、重启后保留地址、暂停后仅手动恢复。地址提示须来自有效的同账号目录。</p><p><b>验收</b>处理 DHCP 变更、路由器重启和设备休眠，优先尝试可信的局域网地址，重新验证对端身份。</p>
+      <p><b>现状</b>旧版空间已退役。历史测试在隔离局域网内两次更换管理设备 IP，已验证同名设备拒绝、原管理机自动换址、重启后保留地址、暂停后仅手动恢复。地址提示须来自有效的同账号目录。</p><p><b>验收</b>处理 DHCP 变更、路由器重启和设备休眠，优先尝试可信的局域网地址，重新验证对端身份。</p>
       <div class="sources"><span class="id">NET-06</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/hosts.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1579,9 +1579,9 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
 <article class="task" data-id="NET-11" data-stage="2" data-base="done" data-view="done" data-label="已完成">
   <label><input type="checkbox" aria-labelledby="t-NET-11" checked></label>
   <details>
-    <summary><span class="topic" id="t-NET-11">局域网一对一文本投递与结果审核</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
+    <summary><span class="topic" id="t-NET-11">旧版文本投递与结果审核（已退役）</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已验证断线重投、撤回、掉线恢复和失效身份拒绝。</p><p><b>验收</b>已配对 Host 之间可以直接留言或申请执行，接收者批准后运行，审核后回传结果。</p>
+      <p><b>现状</b>已验证断线重投、撤回、掉线恢复和失效身份拒绝。</p><p><b>验收</b>旧版直接任务已退役。历史测试中已配对 Host 可以直接留言或申请执行，接收者批准后运行，审核后回传结果。</p>
       <div class="sources"><span class="id">NET-11</span><span>阶段 2 · 跨 Host 私聊</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/supabase-account.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -1718,7 +1718,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-UX-12">收紧工作台、聊天和设备管理的交互布局</span><span class="status">已完成</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>手机首屏同时显示两台 Mac 的管理与改名。停止控制端收为一个按钮，确认时说明只影响本机。接任设置默认折叠。320 宽、横屏、双倍字号和键盘通过测试。iPad 双栏回顶时仅详情滚动，导航位置保留。</p><p><b>验收</b>桌面与窄屏能看到更多有效内容。常用动作保持直接可达，长名称、大字体、键盘与触控不会受阻。</p>
+      <p><b>现状</b>手机首屏同时显示两台 Mac 的管理与改名。停止控制端收为一个按钮，确认时说明只影响本机。320 宽、横屏、双倍字号和键盘通过测试。iPad 双栏回顶时仅详情滚动，导航位置保留。</p><p><b>验收</b>桌面与窄屏能看到更多有效内容。常用动作保持直接可达，长名称、大字体、键盘与触控不会受阻。</p>
       <div class="sources"><span class="id">UX-12</span><span>阶段 1 · 账号与设备统一</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/workspace.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>
@@ -2009,7 +2009,7 @@ noscript p { margin-block: 18px; padding: 12px; background: var(--tint); color: 
   <details>
     <summary><span class="topic" id="t-SHIP-08">演练设备遗失、身份恢复与密钥轮换</span><span class="status">待验证</span><svg aria-hidden="true" class="icon"><use href="#i-down"/></svg></summary>
     <div class="detail">
-      <p><b>现状</b>已用隔离账号服务验证恢复、换码、旧会话 403 和证书拒绝。四个独立 Host 验证预授权成员可在重启后接任原空间，其他成员须重新核验，也可新建空间。离线设备可能保留旧指派，无法远程擦除已有明文，真实账号与异机撤销待验。</p><p><b>验收</b>丢失管理设备后，在新设备恢复空间并轮换密钥。旧设备无法继续读取历史或重新连接。</p>
+      <p><b>现状</b>已用隔离账号服务验证恢复、换码、旧会话 403 和证书拒绝。旧版空间接任已退役。离线设备可能保留旧指派，无法远程擦除已有明文，真实账号与异机撤销待验。</p><p><b>验收</b>丢失设备后，在新设备恢复档案并更换恢复码。旧设备无法继续读取历史或重新连接。</p>
       <div class="sources"><span class="id">SHIP-08</span><span>阶段 7 · 正式发布</span><a class="ref" target="_blank" rel="noreferrer noopener" href="https://github.com/looopmax/OnAgents/blob/f40f21ac63d49e5a8dc5c5eebdd3851aaa0142f3/docs/release.md">查看相关文档 <svg aria-hidden="true" class="icon"><use href="#i-link"/></svg></a></div>
     </div>
   </details>

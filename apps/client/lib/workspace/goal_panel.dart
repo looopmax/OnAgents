@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
@@ -12,22 +13,69 @@ import 'goal_dispatches.dart';
 import 'goal_result.dart';
 import 'goal_review.dart';
 import 'goal_step_inputs.dart';
+import 'goal_source.dart';
 import 'group_activity.dart';
+import 'personal_templates.dart';
 
-Future<bool> editGoal(BuildContext context, WorkspaceController state) async =>
-    await panel<bool>(context, '提交协作目标', _GoalEditor(state), width: 520) ??
+// Bind the editor to the participants and result visible when it opened.
+// A dialog can outlive a selection change or an incoming revision.
+typedef _GoalContext = (String, String?, int?, String?, int?, int?, bool?);
+
+_GoalContext _goalContext(WorkspaceController state) {
+  final group = state.group;
+  final goal = state.goal;
+  return (
+    state.selected,
+    group?.id,
+    state.goalRevision,
+    goal?.id,
+    goal?.generation,
+    goal?.editions.length,
+    goal?.accepted,
+  );
+}
+
+Future<bool> editGoal(
+  BuildContext context,
+  WorkspaceController state, {
+  String initialObjective = '',
+  GoalSource? recheck,
+}) async =>
+    await panel<bool>(
+      context,
+      state.isDirectGoal ? '提交目标' : '提交协作目标',
+      _GoalEditor(state, _goalContext(state), initialObjective, recheck),
+      width: 520,
+    ) ??
     false;
 
 class _GoalEditor extends StatefulWidget {
-  const _GoalEditor(this.state);
+  const _GoalEditor(
+    this.state,
+    this.source,
+    this.initialObjective,
+    this.recheck,
+  );
   final WorkspaceController state;
+  final _GoalContext source;
+  final String initialObjective;
+  final GoalSource? recheck;
 
   @override
   State<_GoalEditor> createState() => _GoalEditorState();
 }
 
 class _GoalEditorState extends State<_GoalEditor> {
-  final objective = TextEditingController();
+  late final objective = TextEditingController(text: widget.initialObjective);
+  String get marker => widget.recheck?.marker ?? '';
+  int get availableCharacters => 600 - marker.runes.length;
+  String get submission => '$marker${objective.text.trim()}';
+  bool get stale => _goalContext(widget.state) != widget.source;
+  bool get direct => widget.state.isDirectGoal;
+  int get calls => direct
+      ? 1
+      : members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0);
+
   String? error;
   bool busy = false;
   bool askLocal = false;
@@ -46,7 +94,8 @@ class _GoalEditorState extends State<_GoalEditor> {
   }
 
   ChatGroup? get group => widget.state.group;
-  List<String> get members => group?.agentIds ?? const [];
+  List<String> get members =>
+      group?.agentIds ?? [if (widget.state.agent case final agent?) agent.id];
   ChatAgent? get lead => widget.state.findAgent(group?.lead ?? '');
   ChatAgent? get localDesigner {
     final localLead = lead;
@@ -65,11 +114,11 @@ class _GoalEditorState extends State<_GoalEditor> {
 
   bool get validObjective {
     final text = objective.text.trim();
-    return text.isNotEmpty && text.runes.length <= 600;
+    return text.isNotEmpty && text.runes.length <= availableCharacters;
   }
 
   Future<void> _start() async {
-    if (!validObjective || busy) return;
+    if (!validObjective || busy || stale) return;
     if (noteRevision != 0 &&
         noteRevision != widget.state.groupMemory?.revision) {
       setState(() {
@@ -94,13 +143,13 @@ class _GoalEditorState extends State<_GoalEditor> {
     });
     final ok = useReview
         ? await widget.state.prepareGoal(
-            objective.text.trim(),
+            submission,
             options,
             allowConsult: allowConsult,
             limits: limits,
           )
         : await widget.state.startGoal(
-            objective.text.trim(),
+            submission,
             allowConsult: allowConsult,
             limits: limits,
           );
@@ -110,15 +159,46 @@ class _GoalEditorState extends State<_GoalEditor> {
     } else {
       setState(() {
         busy = false;
-        error = '目标未能开始，请检查群组状态后重试。';
+        error = '目标未能开始，请检查会话状态后重试。';
       });
     }
   }
 
+  Future<void> _applyTemplate() async {
+    final item = await choosePersonalTemplate(
+      context,
+      widget.state.personalTemplates,
+    );
+    if (!mounted || stale || item == null) return;
+    if ((objective.text.trim().isNotEmpty ||
+            needsReview ||
+            allowConsult ||
+            limits != null) &&
+        !await confirm(
+          context,
+          '替换当前目标？',
+          '将使用“${item.name}”的目标和求助设置。已选文件、记忆和预算将重置。',
+          '替换目标',
+        )) {
+      return;
+    }
+    if (!mounted || stale) return;
+    setState(() {
+      objective.text = item.objective;
+      allowConsult =
+          !direct && widget.state.book.supportsGoalControls && item.consult;
+      paths = const [];
+      noteRevision = 0;
+      askLocal = recall = false;
+      limits = null;
+      error = null;
+    });
+  }
+
   Future<void> _chooseFiles() async {
-    if (busy || !widget.state.canPrepareGoal) return;
+    if (busy || stale || !widget.state.canPrepareGoal) return;
     final chosen = await chooseDocuments();
-    if (!mounted || chosen.isEmpty) return;
+    if (!mounted || stale || chosen.isEmpty) return;
     final unique = chosen.toSet().toList();
     final supported = unique.every((path) {
       final lower = path.toLowerCase();
@@ -135,15 +215,50 @@ class _GoalEditorState extends State<_GoalEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.state,
+    builder: (context, _) => stale
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('群组、成员或成果已变化，请关闭后重新核对。'),
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(context, false),
+                child: const Text('关闭'),
+              ),
+            ],
+          )
+        : _form(context),
+  );
+
+  Widget _form(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        widget.state.book.supportsGoalControls
+        direct
+            ? '由本机成员直接交付成果，完成后可修改或验收。'
+            : widget.state.book.supportsGoalControls
             ? '负责人安排分工和依赖关系。独立步骤可在不同设备并行，最后由负责人汇总。'
             : '负责人分配工作，成员依次提交成果，最后由负责人汇总。',
         style: type(14, color: subtle, height: 1.55),
       ),
+      if (widget.recheck != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            '重新核查第 ${widget.recheck!.version} 版 · 新目标将引用原稿编号，原成果将转为只读。原文件授权不会沿用。成员已配置的工具权限仍然有效。',
+            style: type(13, color: forest, height: 1.5),
+          ),
+        ),
+      if (widget.recheck == null)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: busy ? null : _applyTemplate,
+            icon: const Icon(Icons.bookmarks_outlined, size: 16),
+            label: const Text('个人模板'),
+          ),
+        ),
       const SizedBox(height: 16),
       TextField(
         key: const ValueKey('goal-objective'),
@@ -151,15 +266,30 @@ class _GoalEditorState extends State<_GoalEditor> {
         autofocus: true,
         minLines: 3,
         maxLines: 6,
-        maxLength: 600,
+        maxLength: availableCharacters,
+        maxLengthEnforcement: MaxLengthEnforcement.none,
         enabled: !busy,
         onChanged: (_) => setState(() => error = null),
-        decoration: const InputDecoration(
-          labelText: '团队目标',
-          hintText: '例如，为儿童天文展设计一个有趣的开场活动',
+        decoration: InputDecoration(
+          labelText: direct ? '任务目标' : '团队目标',
+          hintText: '描述要完成的任务、具体要求和期望的成果',
           alignLabelWithHint: true,
         ),
       ),
+      if (objective.text.runes.length > availableCharacters)
+        Text(
+          '目标超过 $availableCharacters 个字符，请精简后提交。原文已保留。',
+          style: type(13, color: danger),
+        ),
+      if (widget.recheck != null && paths.isEmpty)
+        Text(
+          widget.state.agent != null
+              ? '请在目标中补充可核查的证据。'
+              : widget.state.canPrepareGoal
+              ? '未选择新文件。仅凭原稿无法验证事实，缺少证据时请标记为待核实。'
+              : '本设备无法附加文件。可在调度电脑上重新选择资料，或在目标中补充证据。',
+          style: type(13, color: amber),
+        ),
       const SizedBox(height: 16),
       Container(
         padding: const EdgeInsets.all(16),
@@ -173,18 +303,20 @@ class _GoalEditorState extends State<_GoalEditor> {
             Semantics(
               header: true,
               child: Text(
-                '协作安排',
+                direct ? '执行安排' : '协作安排',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              lead == null
-                  ? '负责人：当前群组负责人'
-                  : '负责人：${lead!.member.name} · ${widget.state.memberDeviceLabel(lead!.id)}',
-              style: type(13, color: body),
-            ),
-            const SizedBox(height: 8),
+            if (!direct) ...[
+              Text(
+                lead == null
+                    ? '负责人：当前群组负责人'
+                    : '负责人：${lead!.member.name} · ${widget.state.memberDeviceLabel(lead!.id)}',
+                style: type(13, color: body),
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
               members.isEmpty
                   ? '成员：当前群组成员'
@@ -193,7 +325,9 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: 8),
             Text(
-              '分工预计调用：${members.length + 1 + (askLocal ? 1 : 0) + (allowConsult ? 2 : 0)} 次${askLocal ? '（含本机提问）' : ''}',
+              direct
+                  ? '预计调用：1 次'
+                  : '分工预计调用：$calls 次${askLocal ? '（含本机提问）' : ''}',
               style: type(13, color: body),
             ),
           ],
@@ -213,20 +347,12 @@ class _GoalEditorState extends State<_GoalEditor> {
               : () async {
                   final value = await editInferenceLimits(
                     context,
-                    limits ??
-                        InferenceRunLimits(
-                          calls:
-                              members.length +
-                              1 +
-                              (askLocal ? 1 : 0) +
-                              (allowConsult ? 2 : 0),
-                          seconds: 1200,
-                        ),
+                    limits ?? InferenceRunLimits(calls: calls, seconds: 1200),
                   );
                   if (mounted && value != null) setState(() => limits = value);
                 },
         ),
-      if (widget.state.book.supportsGoalControls)
+      if (!direct && widget.state.book.supportsGoalControls)
         CheckboxListTile(
           key: const ValueKey('goal-consult'),
           value: allowConsult,
@@ -269,23 +395,25 @@ class _GoalEditorState extends State<_GoalEditor> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CheckboxListTile(
-                      key: const ValueKey('goal-ask-local'),
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      value: askLocal,
-                      onChanged: !busy && canAskLocally
-                          ? (value) => setState(() => askLocal = value ?? false)
-                          : null,
-                      title: Text('先由本机成员提问', style: type(13, color: body)),
-                      subtitle: Text(
-                        canAskLocally
-                            ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
-                            : '需要本机成员和可用的本机模型。',
-                        style: type(13, color: subtle),
+                    if (!direct)
+                      CheckboxListTile(
+                        key: const ValueKey('goal-ask-local'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: askLocal,
+                        onChanged: !busy && canAskLocally
+                            ? (value) =>
+                                  setState(() => askLocal = value ?? false)
+                            : null,
+                        title: Text('先由本机成员提问', style: type(13, color: body)),
+                        subtitle: Text(
+                          canAskLocally
+                              ? '目标会交给${localDesigner!.member.name}所用的设备模型（可能使用设备配置的 API）；回答先供你核对。'
+                              : '需要本机成员和可用的本机模型。',
+                          style: type(13, color: subtle),
+                        ),
+                        controlAffinity: ListTileControlAffinity.leading,
                       ),
-                      controlAffinity: ListTileControlAffinity.leading,
-                    ),
                     if (widget.state.groupMemory case final note?
                         when note.text.isNotEmpty)
                       CheckboxListTile(
@@ -380,9 +508,18 @@ class _GoalEditorState extends State<_GoalEditor> {
       Text(
         widget.state.controlsOtherHosts
             ? '本机负责调度，智能体在各自的设备上执行。请保持应用在前台，以便传递任务和接收结果。此次协作不会授予工具权限。'
+            : widget.state.agent != null
+            ? '仅交给当前智能体执行。不会附加已选的私聊记忆或新增工具权限。'
             : '直接开始只使用群聊内容和成员已有的能力，不会授予工具权限。',
         style: type(13, color: subtle, height: 1.55),
       ),
+      if (!widget.state.canStartGoal && !busy)
+        Text(
+          !direct && members.length < 2
+              ? '请先在群中添加至少两位智能体。'
+              : '暂时无法开始，请检查成员在线状态、模型和当前任务。',
+          style: type(13, color: amber),
+        ),
       if (error != null) ...[
         const SizedBox(height: 8),
         Text(error!, style: type(13, color: danger)),
@@ -413,7 +550,13 @@ class _GoalEditorState extends State<_GoalEditor> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(LucideIcons.play, size: 16),
-            label: Text(needsReview ? '准备并审核' : '开始协作'),
+            label: Text(
+              needsReview
+                  ? '准备并审核'
+                  : direct
+                  ? '开始执行'
+                  : '开始协作',
+            ),
           ),
         ],
       ),
@@ -454,7 +597,7 @@ class GoalProgress extends StatelessWidget {
               state.selected != thread ||
               current?.id != goalId) {
             return AlertDialog(
-              title: const Text('协作分工'),
+              title: Text(state.isDirectGoal ? '执行进度' : '协作分工'),
               content: const Text('当前会话已切换，此协作目标不再显示。'),
               actions: [
                 TextButton(
@@ -465,7 +608,7 @@ class GoalProgress extends StatelessWidget {
             );
           }
           return AlertDialog(
-            title: const Text('协作分工'),
+            title: Text(state.isDirectGoal ? '执行进度' : '协作分工'),
             content: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: 260,
@@ -485,20 +628,18 @@ class GoalProgress extends StatelessWidget {
                       Text(limitsSummary(current.executionLimits)),
                     if (state.book.groupQueue.isNotEmpty)
                       ExpansionTile(
-                        title: Text(
-                          '本机群任务队列 · ${state.book.groupQueue.length}',
-                        ),
+                        title: Text('本机任务队列 · ${state.book.groupQueue.length}'),
                         children: [
                           for (final (i, item) in state.book.groupQueue.indexed)
                             ListTile(
                               title: Text(item.objective),
                               trailing: IconButton(
-                                tooltip: '停止此群目标',
+                                tooltip: '停止此目标',
                                 icon: const Icon(Icons.stop_circle_outlined),
                                 onPressed: () async {
                                   if (await confirm(
                                     context,
-                                    '停止此群目标？',
+                                    '停止此目标？',
                                     item.objective,
                                     '确认停止',
                                   )) {
@@ -661,12 +802,13 @@ class GoalProgress extends StatelessWidget {
                   '输入范围：${goalInputLabel(goal, index)}',
                   style: type(13, color: subtle),
                 ),
-                Text(
-                  step.hasContract()
-                      ? '完成条件：${step.contract.completion}'
-                      : '完成条件：旧计划未记录',
-                  style: type(13, color: subtle),
-                ),
+                if (!state.isDirectGoal || step.hasContract())
+                  Text(
+                    step.hasContract()
+                        ? '完成条件：${step.contract.completion}'
+                        : '完成条件：旧计划未记录',
+                    style: type(13, color: subtle),
+                  ),
                 if (step.dispatches.isNotEmpty) GoalDispatches(state, step),
               ],
             ),
@@ -676,12 +818,14 @@ class GoalProgress extends StatelessWidget {
     );
   }
 
-  String _role(GoalRole role) => switch (role) {
-    GoalRole.GOAL_PLAN => '规划',
-    GoalRole.GOAL_CONTRIBUTE => '协作',
-    GoalRole.GOAL_SYNTHESIZE => '汇总',
-    _ => '成员',
-  };
+  String _role(GoalRole role) => state.isDirectGoal
+      ? '直接交付'
+      : switch (role) {
+          GoalRole.GOAL_PLAN => '规划',
+          GoalRole.GOAL_CONTRIBUTE => '协作',
+          GoalRole.GOAL_SYNTHESIZE => '汇总',
+          _ => '成员',
+        };
 
   @override
   Widget build(BuildContext context) {
@@ -728,7 +872,11 @@ class GoalProgress extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => _details(context, goal),
-          child: Text(compact ? '分工' : '查看分工'),
+          child: Text(
+            state.isDirectGoal
+                ? (compact ? '进度' : '查看进度')
+                : (compact ? '分工' : '查看分工'),
+          ),
         ),
         if (goal.editions.isNotEmpty)
           TextButton(

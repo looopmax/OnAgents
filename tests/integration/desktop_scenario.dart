@@ -14,7 +14,7 @@ import 'package:onagents_platform/native.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 
 import 'account_smoke.dart' show save;
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 import 'smoke_support.dart' as smoke;
 
 class _Local extends ui.SignedInFixture {

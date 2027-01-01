@@ -1,4 +1,4 @@
-//! Drive the portable Harness with Linux workers, installation and discovery.
+//! Drive the portable Harness with desktop workers and account sync.
 mod backup;
 mod chat;
 mod chat_tools;
@@ -17,18 +17,13 @@ use super::{
     provider::ModelProviderConfig,
 };
 use onagents_bridge::Request;
-use onagents_core::{
-    agents::{workspace_agents, LocalAgent},
-    model_hint,
-    wire::*,
-    PROTOCOL_VERSION,
-};
+use onagents_core::{model_hint, wire::*, PROTOCOL_VERSION};
 use onagents_models::Call;
 use onagents_network::{
     account::SessionFile,
     links::Links,
+    punch::DEFAULT_STUN_SERVERS,
     sync::{AccountSync, SyncConfig},
-    Discovery,
 };
 use onagents_runtime::{Action, Dispatch, Environment, Harness, Invocation, TextTicket, Ticket};
 use onagents_storage::{AgentWorkspaces, ChatJob, ConversationStore, HostStore, Sqlite};
@@ -59,12 +54,6 @@ enum Worker {
         job: Box<ChatJob>,
         ticket: TextTicket,
     },
-    Isolated {
-        id: String,
-        member_id: String,
-        name: String,
-        ticket: TextTicket,
-    },
 }
 
 enum Delivered {
@@ -85,6 +74,7 @@ struct Run {
     worker: Worker,
     partial: watch::Receiver<String>,
     usage_id: Option<i64>,
+    limit_detail: tokio::sync::oneshot::Receiver<String>,
     handle: JoinHandle<Delivery>,
 }
 
@@ -112,7 +102,6 @@ pub struct Host {
     workspace_queue: queue::WorkspaceQueue,
     next_work_source: usize,
     next_account_source: usize,
-    discovery: Option<Discovery>,
     links: Result<Links, String>,
     supabase: Option<AccountSync>,
     bridge_sync: BridgeSyncRunner,
@@ -128,6 +117,8 @@ pub struct Host {
     probe: Option<harnesses::Probe>,
     tools: tool_access::Tools,
     checkpoint: Instant,
+    // Session only. Never persist bookmark data in the conversation store.
+    agent_folders: std::collections::BTreeMap<String, (String, Vec<u8>)>,
     tool_loops: std::collections::BTreeMap<String, chat_tools::ActiveLoop>,
     tool_out_tx: tokio::sync::mpsc::UnboundedSender<(String, String, Vec<u8>)>,
     tool_out_rx: tokio::sync::mpsc::UnboundedReceiver<(String, String, Vec<u8>)>,
@@ -145,6 +136,27 @@ fn file_stamp(path: &std::path::Path) -> Option<(std::time::SystemTime, u64)> {
 
 type AccountKey = (String, String);
 
+fn stun_servers(configured: Option<&std::ffi::OsStr>, project: &str) -> Vec<String> {
+    match configured {
+        // Local HTTP projects and offline fixtures must not contact public nodes.
+        None if project.starts_with("https://") => DEFAULT_STUN_SERVERS
+            .iter()
+            .copied()
+            .map(str::to_owned)
+            .collect(),
+        None => Vec::new(),
+        Some(value) => value
+            .to_str()
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|server| !server.is_empty())
+            .take(8)
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
 fn session_key(session: &SessionFile) -> AccountKey {
     (session.supabase_url.clone(), session.user_id.clone())
 }
@@ -157,72 +169,18 @@ fn sync_scope(key: &AccountKey) -> String {
     format!("{:x}", hash.finalize())
 }
 
-// Populate the private picker only. A user must explicitly publish a member
-// before it is visible to a paired host. Isolated peer jobs always use the
-// device default, so never register a profile pinned to a different backend.
-fn update_catalog(
-    links: &mut Links,
-    primary: Option<&Member>,
-    teams: &[Team],
-    chats: &Result<ConversationStore, String>,
-    account_path: &std::path::Path,
-) -> Result<(), String> {
-    let owner = SessionFile::load(account_path).ok().map(|s| s.user_id);
-    let book = owner
-        .as_deref()
-        .and_then(|id| chats.as_ref().ok()?.view(id, "", 0).ok())
-        .unwrap_or_default();
-    let mut entries = workspace_agents(primary, teams);
-    let owner = owner.unwrap_or_default();
-    for agent in &book.agents {
-        if entries.len() >= 64 {
-            break;
-        }
-        if agent.backend() != ChatBackend::DeviceDefault {
-            continue;
-        }
-        if let Some(member) = agent.member.as_ref() {
-            let digest = Sha256::digest(format!("{owner}/{}", agent.id));
-            entries.push(LocalAgent {
-                slot: format!("{digest:x}"),
-                group: agent.role.clone(),
-                member,
-            });
-        }
-    }
-    links.update_agents(entries)
-}
-
 impl Host {
-    #[cfg(test)]
-    pub(super) fn open_loopback_for_test(dir: PathBuf) -> Result<Self, String> {
-        let mut host = Self::open(dir)?;
-        host.links
-            .as_mut()
-            .map_err(|e| e.clone())?
-            .bind_ephemeral_loopback_for_test();
-        Ok(host)
-    }
-
     pub fn open(dir: PathBuf) -> Result<Self, String> {
         let workspaces = AgentWorkspaces::new(dir.clone());
         let store = Sqlite::open(&workspaces.default_path())?;
         let device = store.device_profile()?;
         let account_path = dir.join("supabase-account.json");
         let chats = ConversationStore::open(&dir.join("conversations.sqlite3"));
-        // Corrupt trust state fails closed without taking down local tasks.
-        let links = HostStore::open(&dir.join("hosts.sqlite3"))
-            .and_then(|storage| Links::open(Box::new(storage), &device))
-            .and_then(|mut links| {
-                let (primary, teams) = store.agents()?;
-                update_catalog(&mut links, primary.as_ref(), &teams, &chats, &account_path)?;
-                Ok(links)
-            });
         let bridge_sync = BridgeSyncRunner::open(&dir)?;
         let (tool_out_tx, tool_out_rx) = tokio::sync::mpsc::unbounded_channel();
         let mut host = Self {
             chats,
-            links,
+            links: Err("请先使用 GitHub 登录。".into()),
             supabase: None,
             bridge_sync,
             task_copies: Default::default(),
@@ -248,11 +206,11 @@ impl Host {
             workspace_queue: Default::default(),
             next_work_source: 0,
             next_account_source: 0,
-            discovery: None,
             installing: None,
             probe: None,
             tools: Default::default(),
             checkpoint: Instant::now(),
+            agent_folders: Default::default(),
             tool_loops: Default::default(),
             tool_out_tx,
             tool_out_rx,
@@ -283,19 +241,6 @@ impl Host {
                 );
             }
         }
-        if let Ok(links) = &mut self.links {
-            if let Err(reason) = self.harness.snapshot(0, 0, None).and_then(|view| {
-                update_catalog(
-                    links,
-                    view.member.as_ref(),
-                    &view.teams,
-                    &self.chats,
-                    &self.account_path,
-                )
-            }) {
-                self.links = Err(reason);
-            }
-        }
     }
 
     fn launch(&mut self, invocation: Invocation) {
@@ -304,17 +249,13 @@ impl Host {
             call,
             remaining,
         } = invocation;
-        let provider = self.model_provider.clone();
+        let provider = self.model_provider.active_provider();
         self.launch_with_provider(
             Worker::Workspace(ticket, Box::new(provider.clone())),
             call,
             remaining,
             provider,
         )
-    }
-
-    fn launch_worker(&mut self, worker: Worker, call: Call, remaining: Duration) {
-        self.launch_with_provider(worker, call, remaining, self.model_provider.clone())
     }
 
     fn launch_with_provider(
@@ -342,6 +283,7 @@ impl Host {
         let reservation = allowance.and_then(|_| self.reserve_usage(&worker, &provider_cfg));
         let usage_id = reservation.as_ref().ok().copied();
         let adapter = worker.adapter_turn();
+        let (limit_tx, limit_detail) = tokio::sync::oneshot::channel();
         let handle = tokio::spawn(async move {
             reservation?;
             let fut = async move {
@@ -363,9 +305,11 @@ impl Host {
                     return Ok((Delivered::Adapter(result), None));
                 }
                 if provider_cfg.is_openai() {
-                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part)
-                        .await
-                        .map(|(reply, usage)| (Delivered::Inference(reply), usage))
+                    engine::infer_openai_measured(&provider_cfg, call, &mut send_part, |detail| {
+                        let _ = limit_tx.send(detail);
+                    })
+                    .await
+                    .map(|(reply, usage)| (Delivered::Inference(reply), usage))
                 } else {
                     engine::infer(&model, call, provider_cfg.tuning, &mut send_part)
                         .await
@@ -390,6 +334,7 @@ impl Host {
         self.running = Some(Run {
             worker,
             usage_id,
+            limit_detail,
             partial,
             handle,
         });
@@ -397,7 +342,7 @@ impl Host {
     }
 
     fn conditions(&mut self, cmd: &Command) -> Environment {
-        self.provider_conditions(cmd, &self.model_provider.clone())
+        self.provider_conditions(cmd, &self.model_provider.active_provider())
     }
 
     fn provider_conditions(
@@ -412,7 +357,6 @@ impl Host {
             model::SIZE
         };
         Environment {
-            discovery: Ok(self.discovery.as_ref().map(|d| d.id.clone())),
             installing: self.installing.as_ref().map(|i| i.activity_id.clone()),
             can_install: model::preflight(&self.model, bytes),
             can_run: if provider.is_openai() {
@@ -448,7 +392,6 @@ impl Host {
             model.set_stage(stage);
             model.received = bytes;
         }
-        view.discovery = self.discovery.as_ref().map(Discovery::view);
         view.capabilities = Some(HostCapabilities {
             inference: true,
             model_management: true,
@@ -498,39 +441,22 @@ impl Host {
     fn directory(&self) -> HostDirectory {
         match &self.links {
             Ok(links) => {
-                let mut view = links.view();
-                if let Some(account) = &self.supabase {
-                    account.describe_connection(&mut view);
+                // Automatic pairing credentials and legacy controls stay inside AccountSync.
+                let state = links.view();
+                HostDirectory {
+                    host_id: state.host_id,
+                    role: state.role,
+                    manager_id: state.manager_id,
+                    peers: state.peers,
+                    paused: state.paused,
+                    ..Default::default()
                 }
-                view
             }
             Err(message) => HostDirectory {
                 notice: message.clone(),
                 ..Default::default()
             },
         }
-    }
-
-    // Only local, uid-checked IPC reaches this method. The remote transport
-    // decodes a separate schema and has no handle to this Host or its Harness.
-    async fn manage(&mut self, cmd: &Command, control: &HostControl) -> Result<Reply, String> {
-        if self.stopping() {
-            return Err("本机服务正在停止。".into());
-        }
-        let mut view = self.snapshot(cmd.task_id, cmd.offset)?;
-        let ready = self.effective_model_ready();
-        let links = self.links.as_mut().map_err(|e| e.clone())?;
-        links.set_model_ready(ready);
-        let directory = links.manage(control)?;
-        if self.abort_retired().await {
-            view = self.snapshot(cmd.task_id, cmd.offset)?;
-        }
-        view.hosts = Some(directory);
-        Ok(Reply {
-            version: PROTOCOL_VERSION,
-            snapshot: Some(view),
-            ..Default::default()
-        })
     }
 
     fn begin_install(
@@ -623,10 +549,6 @@ impl Host {
                     }
                     self.next_chat_check = Instant::now();
                 }
-                Worker::Isolated { id, ticket, .. } => {
-                    let _ = self.harness.end_text(ticket, Err("任务已停止。".into()));
-                    self.finish_isolated(&id, None);
-                }
                 Worker::Conversation { job, ticket } => {
                     let _ = self.harness.end_text(ticket, Err("已停止回复。".into()));
                     if let Ok(store) = &mut self.chats {
@@ -637,67 +559,6 @@ impl Host {
                 }
                 Worker::Workspace(..) => {}
             }
-        }
-    }
-
-    async fn abort_retired(&mut self) -> bool {
-        if let Some(Run {
-            worker: Worker::Isolated { id, .. },
-            ..
-        }) = &self.running
-        {
-            if !self.links.as_ref().is_ok_and(|l| l.is_running(id)) {
-                self.cancel_run().await;
-                return true;
-            }
-        }
-        false
-    }
-
-    fn finish_isolated(&mut self, id: &str, text: Option<&str>) {
-        if let Ok(links) = &mut self.links {
-            if links.is_running(id) {
-                if let Err(reason) = links.finish(id, text) {
-                    self.links = Err(reason);
-                }
-            }
-        }
-    }
-
-    // No local workspace command, source capability, UI event or history
-    // can be constructed from a peer request. The two journals share only
-    // the Harness's exclusive compute slot.
-    fn schedule_isolated(&mut self) {
-        if self.running.is_some() || self.installing.is_some() || self.stopping() {
-            return;
-        }
-        let Ok(links) = &mut self.links else {
-            return;
-        };
-        let job = match links.reserve() {
-            Ok(Some(job)) => job,
-            Ok(None) => return,
-            Err(error) => {
-                self.links = Err(error);
-                return;
-            }
-        };
-        let env = self.conditions(&Command::default());
-        match self
-            .harness
-            .begin_text(&job.id, &job.member, &job.text, env)
-        {
-            Ok(run) => self.launch_worker(
-                Worker::Isolated {
-                    id: job.id,
-                    member_id: job.member_slot,
-                    name: job.member.name.clone(),
-                    ticket: run.ticket,
-                },
-                run.call,
-                run.remaining,
-            ),
-            Err(_) => self.finish_isolated(&job.id, None),
         }
     }
 
@@ -828,7 +689,9 @@ impl Host {
         self.clear_adapters();
         self.tools = Default::default();
         self.supabase = None;
+        self.links = Err("请先使用 GitHub 登录。".into());
         self.account_user_key = None;
+        self.agent_folders.clear();
         self.tool_loops.clear();
         self.bridge_sync.reset_account();
         self.task_copies = Default::default();
@@ -838,18 +701,28 @@ impl Host {
         self.next_chat_check = Instant::now();
         self.last_continuation_notice.clear();
         self.harness.repository().set_sync_scope("")?;
-        if let (Some(session), Some(key), Ok(links)) = (session, key, self.links.as_ref()) {
+        if let (Some(session), Some(key)) = (session, key) {
+            let scope = sync_scope(&key);
+            self.links = HostStore::open_account(&self.dir.join("hosts.sqlite3"), &scope)
+                .and_then(|storage| Links::open(Box::new(storage), &self.device));
+            let Ok(links) = self.links.as_ref() else {
+                // Keep the local workspace available when the device key is unreadable.
+                return Ok(());
+            };
             if let Ok(sync) = AccountSync::open(
                 links,
                 &self.device,
                 session,
                 &self.account_path,
                 SyncConfig {
+                    stun_servers: stun_servers(
+                        std::env::var_os("ONAGENTS_STUN_SERVERS").as_deref(),
+                        &key.0,
+                    ),
                     relay_pubkey: Some(self.bridge_sync.relay_public_key_b64()),
                     ..SyncConfig::default()
                 },
             ) {
-                let scope = sync_scope(&key);
                 self.harness.repository().set_sync_scope(&scope)?;
                 let policy = self
                     .harness
@@ -878,9 +751,16 @@ impl Host {
             .map(session_key);
         if current.is_none() || current != self.account_user_key || self.supabase.is_none() {
             return match method {
-                "status" => Ok(
-                    serde_json::json!({"online":false,"session_pushes":0,"device_only":true,"live_connected":false,"task_sync_enabled":false}),
-                ),
+                "status" => Ok(serde_json::json!({
+                    "online": false,
+                    "session_pushes": 0,
+                    "device_only": true,
+                    "live_connected": false,
+                    "live_state": "signed_out",
+                    "live_error": "",
+                    "confirmed_routes": {},
+                    "task_sync_enabled": false,
+                })),
                 "list_remote_sessions" | "list_remote_session_events" => Ok(serde_json::json!([])),
                 _ => Err("请先使用 GitHub 登录。".into()),
             };
@@ -896,6 +776,18 @@ impl Host {
         }
         match method {
             "status" => {
+                let (live_state, live_error) = self.bridge_sync.live_status();
+                let mut iroh_ready_devices = Vec::new();
+                if let Some(sync) = &self.supabase {
+                    let roster = sync.directory();
+                    if roster.ready && !roster.sync_paused {
+                        for peer in roster.devices {
+                            if sync.iroh_ready(&peer.host_id) {
+                                iroh_ready_devices.push(peer.id);
+                            }
+                        }
+                    }
+                }
                 let peer_keys: std::collections::BTreeMap<String, String> =
                     self.peer_public_key_map();
                 Ok(serde_json::json!({
@@ -905,12 +797,16 @@ impl Host {
                     "task_sync_enabled": self.bridge_sync.task_sync_enabled(),
                     "session_pushes": self.bridge_sync.session_pushes,
                     "session_events_pulled": self.bridge_sync.session_events_pulled,
-                    "relay_sent": self.bridge_sync.relay_sent,
-                    "relay_received": self.bridge_sync.relay_received,
                     "last_error": self.bridge_sync.last_error,
                     "pending_continuations": self.harness.repository().pending_followups()?,
                     "device_only": true,
-                    "live_connected":self.bridge_sync.connected(),
+                    "live_connected":live_state == "connected",
+                    "live_state": live_state,
+                    "live_error": live_error,
+                    "confirmed_routes":self.bridge_sync.confirmed_routes(),
+                    "iroh_ready_devices":iroh_ready_devices,
+                    "transport":"iroh",
+                    "iroh_endpoint_id":self.supabase.as_ref().and_then(AccountSync::iroh_endpoint_id),
                     "last_continuation_notice": self.last_continuation_notice,
                     "peer_public_keys": peer_keys,
                 }))
@@ -995,7 +891,6 @@ impl Host {
         self.tools = Default::default();
         self.cancel_run().await;
         self.cancel_install().await;
-        self.discovery = None;
         self.task_copies = Default::default();
         self.supabase = None;
         self.bridge_sync.reset_account();
@@ -1008,27 +903,20 @@ impl Host {
         self.reap_tools().await?;
         self.reload_provider_if_changed();
         let model_ready_for_links = self.effective_model_ready();
-        if let Ok(links) = &mut self.links {
+        if let (Some(sync), Ok(links)) = (&mut self.supabase, &mut self.links) {
             links.set_model_ready(model_ready_for_links);
             links.tick().await;
-        }
-        if let (Some(sync), Ok(links)) = (&mut self.supabase, &mut self.links) {
             sync.update_activity(super::activity::current(
                 self.running.is_some() || self.installing.is_some(),
             ));
             sync.tick(links);
-        }
-        self.abort_retired().await;
-        // Network availability cannot take down inference or the local IPC listener.
-        if self.discovery.as_mut().is_some_and(|d| !d.tick()) {
-            self.discovery = None;
         }
         if self
             .running
             .as_ref()
             .is_some_and(|r| r.handle.is_finished())
         {
-            let run = self.running.take().unwrap();
+            let mut run = self.running.take().unwrap();
             self.model_activity += 1;
             let result = run
                 .handle
@@ -1063,11 +951,26 @@ impl Host {
                 }
                 Worker::Conversation { job, ticket } => {
                     let result = self.end_chat_delivery(ticket, result);
+                    let detail = if job.thread.starts_with("agent/")
+                        && result.as_deref().err().map(String::as_str)
+                            == Some(model_hint::RATE_LIMIT)
+                    {
+                        run.limit_detail.try_recv().ok()
+                    } else {
+                        None
+                    };
                     if !self.handle_tool_conversation_result(&job, result.clone()) {
                         if let Ok(store) = &mut self.chats {
                             if let Err(error) = store.finish(&job, result) {
                                 self.chats = Err(error);
                             }
+                        }
+                    }
+                    // Both ordinary replies and the tool loop have now resolved
+                    // the same message. Keep diagnostics out of its body.
+                    if let (Ok(store), Some(detail)) = (&self.chats, detail) {
+                        if store.record_rate_limit(&job, &detail).is_err() {
+                            eprintln!("未能保存本机限流诊断。");
                         }
                     }
                 }
@@ -1092,13 +995,6 @@ impl Host {
                             cfg,
                         );
                     }
-                }
-                Worker::Isolated { id, ticket, .. } => {
-                    let text = self
-                        .harness
-                        .end_text(ticket, Delivered::native(result))
-                        .ok();
-                    self.finish_isolated(&id, text.as_deref());
                 }
             }
         } else if self.running.is_some() && self.checkpoint.elapsed() > Duration::from_secs(2) {
@@ -1161,8 +1057,8 @@ impl Host {
         self.pump_chat_tools().await;
         let tools_busy = !self.tool_loops.is_empty();
         let first = self.next_work_source;
-        for offset in 0..4 {
-            let source = (first + offset) % 4;
+        for offset in 0..3 {
+            let source = (first + offset) % 3;
             let free = self.running.is_none() && self.installing.is_none() && !tools_busy;
             match source {
                 0 => {
@@ -1179,11 +1075,10 @@ impl Host {
                     }
                 }
                 2 if free => self.pump_continuations(),
-                3 if free => self.schedule_isolated(),
                 _ => {}
             }
             if free && self.running.is_some() {
-                self.next_work_source = (source + 1) % 4;
+                self.next_work_source = (source + 1) % 3;
             }
         }
         Ok(())
@@ -1226,6 +1121,18 @@ impl Host {
                 ..Default::default()
             });
         }
+        // A user can send immediately after changing the active provider,
+        // before the background timer reloads the file. Show and use the same
+        // new profile, without retargeting any in-flight generation.
+        if matches!(
+            op.action(),
+            ConversationAction::ReadChat | ConversationAction::SendChat
+        ) {
+            let stamp = file_stamp(&self.provider_path);
+            if stamp != self.provider_stamp {
+                self.refresh_provider(stamp);
+            }
+        }
         if op.action() == ConversationAction::SaveAgent && op.edit_tuning {
             self.refresh_provider(file_stamp(&self.provider_path));
             let agent = op.agent.as_ref().ok_or("请选择智能体。")?;
@@ -1266,7 +1173,10 @@ impl Host {
             self.harness.repository(),
             self.bridge_sync.device_uuid.as_deref(),
         );
-        let handled = if matches!(
+        let handled = if op.action() == ConversationAction::DecideAgentTool {
+            self.decide_agent_tool(op)?;
+            true
+        } else if matches!(
             op.action(),
             ConversationAction::CheckTaskCopies | ConversationAction::DeleteTaskCopies
         ) {
@@ -1326,6 +1236,11 @@ impl Host {
                     | ConversationAction::UpdateChatResume
                     | ConversationAction::SaveDraft
                     | ConversationAction::SendChat
+                    | ConversationAction::StartGoal
+                    | ConversationAction::ReviseGoal
+                    | ConversationAction::AcceptGoal
+                    | ConversationAction::StopGoal
+                    | ConversationAction::AdjustGoal
             ) || op.thread.starts_with("group/")
                 && matches!(
                     op.action(),
@@ -1336,23 +1251,53 @@ impl Host {
                         | ConversationAction::SaveGroupMemoWork
                         | ConversationAction::SaveAgentToolPolicy
                         | ConversationAction::TransferGroup
-                        | ConversationAction::SendChat
-                        | ConversationAction::StartGoal
-                        | ConversationAction::ReviseGoal
-                        | ConversationAction::AcceptGoal
-                        | ConversationAction::StopGoal
-                        | ConversationAction::AdjustGoal
                 ) {
                 self.next_chat_check = Instant::now();
                 self.group_directory()?
             } else {
                 Default::default()
             };
+            let mut clean;
+            let mut selection = None;
+            let op = if op.action() == ConversationAction::SaveAgentToolPolicy
+                && !op.agent_directory_bookmark.is_empty()
+            {
+                let policy = op.tool_policy.as_ref().ok_or("缺少工具配置")?;
+                let path = tool_access::bookmark::selection_path(&policy.root_dir);
+                let _grant = tool_access::bookmark::resolve(&op.agent_directory_bookmark, &path)?;
+                if !std::path::Path::new(path.as_ref()).is_dir() {
+                    return Err("请选择可访问的目录。".into());
+                }
+                clean = op.clone();
+                selection = Some((
+                    policy.root_dir.clone(),
+                    std::mem::take(&mut clean.agent_directory_bookmark),
+                ));
+                &clean
+            } else {
+                op
+            };
             let job = self
                 .chats
                 .as_mut()
                 .map_err(|e| e.clone())?
                 .apply_with_directory(op, id, digest, available, &directory)?;
+            if op.action() == ConversationAction::SaveAgentToolPolicy {
+                self.refresh_agent_tool_policy(&op.owner, &op.thread)?;
+                if let Some(folder) = selection {
+                    self.agent_folders.insert(op.thread.clone(), folder);
+                } else if let Some(policy) = &op.tool_policy {
+                    if !policy.enabled
+                        || !policy.target_device_id.is_empty()
+                        || self
+                            .agent_folders
+                            .get(&op.thread)
+                            .is_some_and(|(path, _)| path != &policy.root_dir)
+                    {
+                        self.agent_folders.remove(&op.thread);
+                    }
+                }
+            }
             if matches!(
                 op.action(),
                 ConversationAction::StopGoal | ConversationAction::AdjustGoal
@@ -1361,7 +1306,6 @@ impl Host {
             }
             if op.action() == ConversationAction::SaveAgent {
                 self.refresh_catalog();
-                self.abort_retired().await;
             }
             if let Some(job) = job {
                 self.launch_workbench_chat(job)?;
@@ -1425,6 +1369,8 @@ impl Host {
         view.supports_goal_review = true;
         view.supports_memo = true;
         view.supports_agent_tools = true;
+        view.supports_tool_approval = true;
+        view.tool_approval = self.pending_agent_tool(&op.owner, &op.thread);
         if bound {
             view.task_sync = self.harness.repository().task_sync_policy()?;
             view.task_copies = Some(self.task_copies.snapshot(self.harness.repository())?);
@@ -1446,6 +1392,7 @@ impl Host {
     }
 
     pub async fn handle(&mut self, request: &Request) -> Result<Reply, String> {
+        request.reject_legacy_pairing()?;
         self.refresh_account().await?;
         let cmd = request.command();
         if let Some((op, digest)) = request.device_models()? {
@@ -1511,9 +1458,6 @@ impl Host {
         if let Some((op, digest)) = request.conversation()? {
             return self.conversation(op, &cmd.command_id, digest).await;
         }
-        if let Some(control) = request.host_control()? {
-            return self.manage(cmd, control).await;
-        }
         self.check_task_recipient(cmd)?;
         let env = self.conditions(cmd);
         let grant = models::import_grant(request)?;
@@ -1524,16 +1468,6 @@ impl Host {
         } = request.submit(&mut self.harness, env)?;
         match action {
             Action::None => {}
-            Action::Discover {
-                activity_id,
-                profile,
-            } => {
-                self.discovery =
-                    Some(Discovery::open(activity_id, &profile).map_err(|_| {
-                        "无法开启发现，请连接可信的局域网并检查组播权限。".to_owned()
-                    })?);
-            }
-            Action::EndDiscovery => self.discovery = None,
             Action::Infer(invocation) => self.launch(invocation),
             Action::Cancel => self.cancel_run().await,
             Action::Install {
@@ -1545,10 +1479,6 @@ impl Host {
                 self.cancel_run().await;
                 self.cancel_install().await;
             }
-        }
-        if matches!(cmd.operation(), Operation::SaveMember | Operation::SaveTeam) {
-            self.refresh_catalog();
-            self.abort_retired().await;
         }
         Ok(Reply {
             version: PROTOCOL_VERSION,
@@ -1572,6 +1502,37 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stun_defaults_only_when_unset_and_custom_nodes_replace_them() {
+        let project = "https://example.invalid";
+        assert_eq!(
+            stun_servers(None, project),
+            [
+                "stun.cloudflare.com:3478",
+                "stun3.l.google.com:19302",
+                "stun.miwifi.com:3478"
+            ]
+        );
+        for disabled in ["", " , , "] {
+            assert!(stun_servers(Some(disabled.as_ref()), project).is_empty());
+        }
+        assert_eq!(
+            stun_servers(
+                Some(" 127.0.0.1:3478, , host.example:3479 ".as_ref()),
+                project
+            ),
+            ["127.0.0.1:3478", "host.example:3479"]
+        );
+        let nodes = "a:1,b:2,c:3,d:4,e:5,f:6,g:7,h:8,i:9";
+        assert_eq!(stun_servers(Some(nodes.as_ref()), project).len(), 8);
+        let local = "http://127.0.0.1:54321";
+        assert!(stun_servers(None, local).is_empty());
+        assert_eq!(
+            stun_servers(Some("127.0.0.1:3478".as_ref()), local),
+            ["127.0.0.1:3478"]
+        );
+    }
 
     fn write_session(path: &std::path::Path, rt: &str, at: &str) {
         let s = SessionFile {
@@ -1833,7 +1794,89 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn private_chat_catalog_tracks_account_and_explicit_model_changes() {
+    async fn private_rate_limit_uses_request_profile_after_switch() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = Host::open(dir.path().to_path_buf()).unwrap();
+        write_session(&host.account_path, "rt", "at");
+        let mut cfg = ModelProviderConfig {
+            provider_name: "一号接口".into(),
+            model: "org/model-one".into(),
+            base_url: format!("{origin}/private-path/v1"),
+            api_key: "secret-token".into(),
+            ..Default::default()
+        };
+        fs::write(&host.provider_path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+        let mut op = ConversationCommand {
+            action: ConversationAction::SaveAgent.into(),
+            owner: "00000000-0000-0000-0000-000000000001".into(),
+            thread: "agent/one".into(),
+            agent: Some(ChatAgent {
+                id: "one".into(),
+                role: "编辑".into(),
+                style: "auto".into(),
+                member: Some(Member {
+                    name: "助手".into(),
+                    instructions: "简单回答".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        host.conversation(&op, "a", &[1; 32]).await.unwrap();
+        op.agent = None;
+        op.set_action(ConversationAction::SendChat);
+        op.text = "private-input".into();
+        host.conversation(&op, "b", &[2; 32]).await.unwrap();
+        assert!(host.running.is_some());
+        let (mut stream, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut buf = [0; 8192];
+        assert!(stream.read(&mut buf).await.unwrap() > 0);
+        cfg.provider_name = "二号接口".into();
+        cfg.model = "other".into();
+        fs::write(&host.provider_path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+        op.set_action(ConversationAction::ReadChat);
+        op.text.clear();
+        host.conversation(&op, "read", &[3; 32]).await.unwrap();
+        assert_eq!(host.model_provider.model, "other");
+        stream.write_all(b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 24\r\nContent-Length: 12\r\nConnection: close\r\n\r\nsecret-token").await.unwrap();
+        stream.shutdown().await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while host.running.is_some() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                host.tick().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        let view = host
+            .chats
+            .as_ref()
+            .unwrap()
+            .view(&op.owner, &op.thread, 0)
+            .unwrap();
+        let reply = view.messages.last().unwrap();
+        assert_eq!(reply.text, model_hint::RATE_LIMIT);
+        assert_eq!(
+            reply.rate_limit_detail,
+            format!("服务商：一号接口\n服务地址：{origin}\n模型：org/model-one\n建议重试：24 秒后")
+        );
+        cfg.model = "bad\nsecret-token".into();
+        cfg.provider_name = "secret-token".into();
+        assert_eq!(
+            cfg.rate_limit_detail(Some("private-header")),
+            format!("服务商：127.0.0.1\n服务地址：{origin}\n模型：已隐藏")
+        );
+    }
+
+    #[tokio::test]
+    async fn private_chat_requires_the_current_account_and_keeps_model_changes() {
         let dir = tempfile::tempdir().unwrap();
         let mut host = Host::open(dir.path().to_path_buf()).unwrap();
         let owner = "00000000-0000-0000-0000-000000000001";
@@ -1860,38 +1903,25 @@ mod tests {
         op.owner = "wrong".into();
         assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
         op.owner = owner.into();
-        let initial = host.directory().change;
         let result = host.conversation(&op, "a", &[0; 32]).await.unwrap();
         assert_eq!(result.conversation.unwrap().agents[0].revision, 1);
-        // With no space there must be no public directory. The change
-        // generation advances exactly when the private catalog differs.
-        let after_create = host.directory();
-        assert_ne!(after_create.change, initial);
-        assert!(after_create.collaboration.is_none());
         host.next_account_check = Instant::now();
         host.reload_account_if_changed().unwrap();
-        assert_eq!(host.directory().change, after_create.change);
         fs::remove_file(&path).unwrap();
         host.next_account_check = Instant::now();
         host.reload_account_if_changed().unwrap();
-        let after_logout = host.directory().change;
-        assert_ne!(after_logout, after_create.change);
         assert!(host.conversation(&op, "a", &[0; 32]).await.is_err());
         write_session(&path, "second", "at");
         host.next_account_check = Instant::now();
         host.reload_account_if_changed().unwrap();
-        let after_restore = host.directory().change;
-        assert_ne!(after_restore, after_logout);
         let agent = op.agent.as_mut().unwrap();
         agent.revision = 1;
         agent.backend = ChatBackend::DeviceGguf as i32;
-        host.conversation(&op, "b", &[1; 32]).await.unwrap();
-        assert_ne!(host.directory().change, after_restore);
-        host.refresh_catalog();
-        let pinned = host.directory().change;
-        fs::remove_file(&path).unwrap();
-        host.refresh_catalog();
-        assert_eq!(pinned, host.directory().change);
+        let result = host.conversation(&op, "b", &[1; 32]).await.unwrap();
+        let book = result.conversation.unwrap();
+        assert_eq!(book.agents[0].revision, 2);
+        assert_eq!(book.agents[0].backend(), ChatBackend::DeviceGguf);
+        assert!(host.directory().collaboration.is_none());
     }
 
     #[tokio::test]
@@ -1964,7 +1994,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut host = Host::open(dir.path().to_path_buf()).unwrap();
         assert!(host.supabase.is_none());
-
+        assert!(host.links.is_err());
+        assert!(!dir.path().join("hosts.sqlite3").exists());
         let path = host.account_path.clone();
         write_session(&path, "rt-one", "at-one");
         host.next_account_check = Instant::now();
@@ -1975,6 +2006,8 @@ mod tests {
             Some("00000000-0000-0000-0000-000000000001".into())
         );
         let ptr1 = host.supabase.as_ref().unwrap().instance_id();
+        let first_id = host.directory().host_id;
+        assert_eq!(first_id.len(), 64);
 
         // Self token rotation (both access and refresh token change) for same user
         // must preserve the account, profile directory and local jobs.
@@ -1994,6 +2027,7 @@ mod tests {
         host.next_account_check = Instant::now();
         host.reload_account_if_changed().unwrap();
         let ptr3 = host.supabase.as_ref().unwrap().instance_id();
+        assert_eq!(host.directory().host_id, first_id);
         assert_ne!(ptr2, ptr3, "account switch must rebuild AccountSync");
 
         fs::write(&path, br#"{"provider":"email"}"#).unwrap();
@@ -2001,6 +2035,7 @@ mod tests {
         host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_none());
         assert!(host.account_user_key.is_none());
+        assert!(host.links.is_err());
 
         write_session(&path, "rt-three", "at-three");
         host.next_account_check = Instant::now();
@@ -2012,6 +2047,9 @@ mod tests {
         host.reload_account_if_changed().unwrap();
         assert!(host.supabase.is_none());
         assert!(host.account_user_key.is_none());
+        assert!(host.links.is_err());
+        // The account ledger lease must already be released while Host remains open.
+        HostStore::open(&dir.path().join("hosts.sqlite3")).unwrap();
     }
 
     #[tokio::test]
@@ -2022,6 +2060,10 @@ mod tests {
             .handle_sync_rpc(&serde_json::json!({"method": "status"}))
             .unwrap();
         assert_eq!(st["session_pushes"], 0);
+        assert_eq!(st["live_connected"], false);
+        assert_eq!(st["live_state"], "signed_out");
+        assert_eq!(st["live_error"], "");
+        assert_eq!(st["confirmed_routes"], serde_json::json!({}));
         let list = host
             .handle_sync_rpc(
                 &serde_json::json!({"method": "list_remote_sessions", "params": {"limit": 10}}),

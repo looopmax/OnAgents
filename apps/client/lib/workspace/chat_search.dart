@@ -3,7 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../collaboration/status.dart' show timeLabel;
+import 'time_label.dart';
 import 'controller.dart';
 
 /// Keep transient results inside this route. Discard them, including a
@@ -533,10 +533,7 @@ class _SearchState extends State<_Search> {
         if (related && results == null && !busy)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              '尝试查找同义词。例如搜「哪天发版」，也能找到「周五发布」。',
-              style: type(13, color: subtle),
-            ),
+            child: Text('同时查找含义相近的词语。', style: type(13, color: subtle)),
           ),
         if (names.isNotEmpty) ...[
           const SizedBox(height: 16),

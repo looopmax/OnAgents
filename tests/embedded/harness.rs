@@ -305,39 +305,17 @@ fn a_callback_cannot_cross_two_instances_with_identical_task_counters() {
 }
 
 #[test]
-fn replay_of_a_failed_discovery_does_not_report_success_or_restart_the_adapter() {
+fn retired_network_operations_cannot_be_replayed_by_an_embedding() {
     let mut h = configured(database(), NoFiles);
-    let profile = h.snapshot(0, 0, None).unwrap().device.unwrap();
-    let mut cmd = command(Operation::DiscoverDevices, "once", 0, profile.revision);
-    cmd.device_id = profile.id;
-    let run = |h: &mut Harness<Sqlite, NoFiles>, cmd: &Command| {
-        let request = Request::decode(&cmd.encode_to_vec()).unwrap();
-        let mut env = Environment::embedded(Ok(()));
-        env.discovery = Ok(None);
-        request.submit(h, env)
-    };
-    assert!(matches!(
-        run(&mut h, &cmd).unwrap().action,
-        Action::Discover { activity_id, .. } if activity_id == cmd.command_id
-    ));
-    // Simulate an adapter that couldn't create the socket.
-    assert!(run(&mut h, &cmd).is_err());
-    let with_activity = |h: &mut Harness<Sqlite, NoFiles>, id: &str| {
-        let request = Request::decode(&cmd.encode_to_vec()).unwrap();
-        let mut env = Environment::embedded(Ok(()));
-        env.discovery = Ok(Some(id.to_owned()));
-        request.submit(h, env)
-    };
-    assert!(with_activity(&mut h, "a-different-discovery").is_err());
-    assert!(matches!(
-        with_activity(&mut h, "once").unwrap().action,
-        Action::None
-    ));
-    cmd.command_id = "explicit-retry".into();
-    assert!(matches!(
-        run(&mut h, &cmd).unwrap().action,
-        Action::Discover { activity_id, .. } if activity_id == cmd.command_id
-    ));
+    for op in [
+        Operation::DiscoverDevices,
+        Operation::EndDiscovery,
+        Operation::ManageHosts,
+    ] {
+        let cmd = command(op, "once", 0, 0);
+        assert!(submit(&mut h, &cmd).is_err());
+        assert!(submit(&mut h, &cmd).is_err());
+    }
 }
 
 #[test]

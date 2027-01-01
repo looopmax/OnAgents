@@ -56,7 +56,7 @@ class WorkspaceWelcome extends StatelessWidget {
         ? '$count 位智能体 · $connected / ${hosts.length} 台设备在线'
         : controller
         ? state.directoryReady
-              ? '在电脑上用同一 GitHub 账号登录 OnAgents，添加智能体后，它们会自动出现在这里。'
+              ? '在电脑上用同一 OnAgents 账号登录 OnAgents，添加智能体后，它们会自动出现在这里。'
               : '正在同步账号下的设备。请确认本机和运行智能体的电脑已联网。'
         : '为它取个名字，写下职责，就可以开始一对一对话。';
     return LayoutBuilder(

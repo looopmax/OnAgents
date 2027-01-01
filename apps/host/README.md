@@ -1,6 +1,6 @@
 # OnAgents 本机 Host
 
-这里是桌面进程适配器（[Linux 与 macOS](src/desktop)）。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、受约束文件读取、局域网发现和 llama.cpp 工作进程（macOS 默认构建未开启推理特性）。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。可选的[设备发现](../../docs/devices.md)短时收发局域网组播，未配对设备没有远程调用权限。
+这里是桌面进程适配器（[Linux 与 macOS](src/desktop)）。它持有一份 [Rust Harness](../../crates/runtime)，接入 Unix 套接字、计时器、SQLite、受约束文件读取、同账号设备同步和 llama.cpp 工作进程（macOS 默认构建未开启推理特性）。任务调度、授权、会话和恢复由共享库负责。其他平台接入时请从[工程边界](../../docs/engineering.md)开始。当前支持单独的本机成员和至多 16 个可编辑的三人组。每个小组同时只能有一项未完成任务。一个 Harness 同时只运行一个生成步骤。命令只通过同一用户的 Unix 套接字接收。
 
 ## 连接 ACP 客户端
 
@@ -8,7 +8,7 @@
 
 ## 多 Host 互联
 
-[个人空间](../../docs/hosts.md)由本机 Linux Host 持有一份 `Links`，通过独立的 `hosts.sqlite3` 保存设备证书、私钥、成员关系和已验证地址。信任库使用单独的写锁和 `0600` 权限，不做额外加密。普通单机启动不开空间监听。管理设备在已有成员或发出邀请时监听可信局域网 UDP 47719，暂停时释放。成员设备仅在主动开放智能体后监听同一端口。[直连投递](../../docs/delivery.md)仅接受有界文本，本机用户逐条授权执行并审核回传。消息、草稿与状态保存在同一信任库。对等端无法提交本机命令。
+登录后由同账号同步服务自动建立连接。设备身份保存在独立的 `hosts.sqlite3` 中。每个账号使用独立的成员记录，不继承旧版手工配对关系或投递权限。
 
 ## 使用与打包
 
@@ -34,7 +34,9 @@ ONAGENTS_AUTH_CONFIG=~/.config/onagents/supabase.json FLUTTER_BIN=/path/to/flutt
 
 ## 模型提供方配置（OpenAI 兼容协议）
 
-Host 支持两种模型提供方，由数据目录下的 `model-provider.json`（0600，客户端设置页原子写入）决定并每秒热加载：
+Host 支持两种推理模式，每秒检查本机配置。macOS 沙箱应用将密钥保存在钥匙串中，`model-provider.json` 保存引用。非钥匙串环境使用权限为 0600 的配置文件。
+
+当前接口沿用顶层字段，`provider_name` 为可选名称。`providers` 只存备用接口的名称、地址、密钥、模型和推理参数。切换默认模式保留备用列表。推理进程只接收当前接口，不会在失败时自动向其他服务商发送消息。
 
 - `mode: "openai"`：统一使用 OpenAI `/chat/completions` 协议调用配置的 `base_url`、`model`，请求头 `Authorization: Bearer <api_key>`（`api_key` 为空则不发送 Bearer 头，但就绪判定要求非空配置）。字段还包括 `temperature`（默认 0.7）、`max_tokens`（默认 1024，并按 Harness 当前 `Mode` 上限截断）、`timeout_secs`（默认 180，限制 5–900）。Harness 传入的 ChatML prompt 会被解析成标准 `system` / `user` / `assistant` `messages`（去除 `<|im_start|>` 标签与 `/no_think` 标记）。就绪条件：`base_url`、`model`、`api_key` 三者非空；此时无需本地 GGUF 文件也视为模型 Ready（本机工作台与协调器任务共用此路径）。采用 SSE 流式请求（`stream: true`，附带 `stream_options: {"include_usage": true}`；若服务端因不支持 `stream_options` 返回 400 则自动去掉该字段重试一次）。字节级增量解析 SSE：完整行切分前保留残余字节，因此网络分片把 UTF-8 汉字或 JSON 从中间切断也能无损拼装；忽略 `: 注释` 保活帧与 `reasoning_content` 思考增量，遇到 `data: [DONE]` 结束，结束时对未满一行的尾帧做收尾解析。每个新增 `delta.content` 片段实时调用 Harness 的 `partial` 预览回调（本机工作台生成过程实时显示正文），完成后返回完整拼接正文。token 用量优先取流式末块 `usage`，缺失时按字符数保守估算并限制在合法范围。HTTP 非 2xx 错误会截断并脱敏正文。
 - `mode: "local_gguf"`：使用本地已验证的 `Qwen3-1.7B-Q4_K_M.gguf`（需 `--features inference` 构建）。
@@ -51,34 +53,11 @@ Host 支持两种模型提供方，由数据目录下的 `model-provider.json`�
 
 ```sh
 ./tool/check.sh --rust-only
-# 单独验证同一回环接口上两个发现实例的可见性，需允许 IPv4 组播
-cargo test --locked -p onagents-network discovery_loopback_only -- --ignored
 CMAKE_BUILD_PARALLEL_LEVEL=3 cargo test --locked --release -p onagents-host --features inference
 CMAKE_BUILD_PARALLEL_LEVEL=3 cargo build --locked --release -p onagents-host --features inference
 ```
 
 默认特性不编译原生推理引擎，适合快速验证数据库、文件、协议及真实进程通信。此构建会明确报告缺少推理组件。`--features inference` 构建才能安装模型并生成正文。
-
-### 三个 Host 的独立进程和客户端联测
-
-先解压 Linux 完整包，下方示例假定解压目录为 `/tmp/OnAgents`。在仓库根目录执行。工具依赖与双端发现相同。脚本自动清理自己的隔离网络和临时工作区。
-
-```sh
-(cd tests/integration && flutter pub get --enforce-lockfile)
-./tool/check_linux_hosts.sh /tmp/OnAgents/onagents-host
-./tool/check_linux_hosts.sh --client /tmp/OnAgents/onagents-host
-```
-
-### 双端设备发现
-
-在仓库根目录执行下列命令。先解析集成测试依赖。Linux 需允许普通用户创建用户与网络命名空间，安装 util-linux、iproute2，内核支持 veth。向[脚本](../../tool/check_linux_discovery.sh)传入解压后的服务路径即可，无需模型。脚本新建两个临时工作区，通过虚拟网卡连接两个真实进程。隔离失败即退出，不会改用现有局域网。
-
-```sh
-(cd tests/integration && flutter pub get --enforce-lockfile)
-./tool/check_linux_discovery.sh /path/to/OnAgents/onagents-host
-```
-
-[客户端测试](../../tests/integration/discovery_smoke.dart)验证默认关闭、改名、双方可见、对方退出后过期、再次加入更新临时标识以及拒绝过期操作。[运行截图](../../docs/screenshots/devices-nearby.png)来自同样的隔离方式。
 
 ### 本机模型与会话
 

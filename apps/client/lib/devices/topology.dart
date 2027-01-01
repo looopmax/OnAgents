@@ -5,14 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
+import 'package:onagents_platform/native.dart' show NativeTransport;
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../settings/host_inspection.dart';
 import '../workspace/controller.dart';
+import 'metrics.dart';
 import 'topology_model.dart';
 import 'topology_painter.dart';
 
-enum TopologyDisplayMode { graph, list }
+enum TopologyDisplayMode { graph, list, metrics }
+
+enum _Filter { all, online, offline, verified }
+
+typedef _Resources = ({String cpu, String memory, String disk});
 
 Future<void> showDeviceTopology(
   BuildContext context,
@@ -27,6 +33,7 @@ class DeviceTopologyPage extends StatefulWidget {
     required this.state,
     this.embedded = false,
     this.deviceProbe,
+    this.readTransportStatus,
     this.coordinatorProbe,
     this.initialTargetId,
     this.initialMode = TopologyDisplayMode.graph,
@@ -35,6 +42,7 @@ class DeviceTopologyPage extends StatefulWidget {
   final WorkspaceController state;
   final bool embedded;
   final DeviceReachabilityProbe? deviceProbe;
+  final Future<Map<String, dynamic>> Function()? readTransportStatus;
   final CoordinatorProbe? coordinatorProbe;
   final String? initialTargetId;
   final TopologyDisplayMode initialMode;
@@ -91,6 +99,89 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
   late TopologyDisplayMode _mode;
   String? _targetId;
   bool _viewingLocal = false;
+  bool _resources = true;
+  final _fullscreen = OverlayPortalController();
+  bool get _expanded => _fullscreen.isShowing;
+
+  void _toggleFullscreen() {
+    _fullscreen.toggle();
+    setState(() {});
+  }
+
+  _Filter _filter = _Filter.all;
+  final _search = TextEditingController();
+
+  bool get _overview => !_viewingLocal && _targetId == null;
+
+  TopologyTransportStatus? _transportStatus;
+  bool _readingTransport = false;
+
+  Future<void> _refreshTransport() async {
+    if (_readingTransport || !mounted) return;
+    final owner = state;
+    final localId = owner.localDeviceId;
+    final transport = owner.session.transport;
+    final injected = widget.readTransportStatus;
+    if (injected == null &&
+        (transport is! NativeTransport || !transport.usesLocalSocket)) {
+      return;
+    }
+    _readingTransport = true;
+    TopologyTransportStatus? next;
+    try {
+      if (owner.session.online && localId.isNotEmpty) {
+        final read =
+            injected ??
+            UnixSyncRpcClient(timeout: const Duration(seconds: 3)).status;
+        next = TopologyTransportStatus.parse(await read(), localId);
+      }
+    } catch (_) {
+      // Older hosts can lack the diagnostic endpoint. Never retain stale success.
+    } finally {
+      _readingTransport = false;
+    }
+    if (!mounted || owner != state) return;
+    setState(
+      () => _transportStatus =
+          owner.session.online && localId == state.localDeviceId ? next : null,
+    );
+  }
+
+  bool _irohReady(TopologyNode node) {
+    if (!state.session.online || !state.directoryReady || !node.accountOnline) {
+      return false;
+    }
+    return _transportStatus?.irohReady?.contains(node.account?.id) ?? false;
+  }
+
+  bool _verified(TopologyNode node) =>
+      _deviceEntries[node.id]?.result?.outcome == DeviceProbeOutcome.reachable;
+
+  _Resources _measure(TopologyNode node) {
+    final view = node.isLocal && state.session.online
+        ? state.session.view
+        : null;
+    final model = view?.hasLocalModel() == true
+        ? view!.localModel
+        : view?.model;
+    final arch = view?.device.architecture ?? '';
+    String size(int? mib) => mib == null || mib <= 0
+        ? '—'
+        : mib < 1024
+        ? '$mib MiB'
+        : '${(mib / 1024).toStringAsFixed(1)} GiB';
+    return (
+      cpu: arch.isEmpty ? '—' : arch,
+      memory: size(model?.memoryMib),
+      disk: size(model?.diskMib),
+    );
+  }
+
+  void _select(TopologyNode node) => setState(() {
+    _viewingLocal = node.isLocal;
+    _targetId = node.isLocal ? null : node.id;
+    _fullscreen.hide();
+  });
 
   final _deviceEntries = <String, _DeviceEntry>{};
   final _deviceRunIds = <String, int>{};
@@ -121,8 +212,12 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       );
       _ownsCoordinatorProbe = true;
     }
+    unawaited(_refreshTransport());
     _tick = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        unawaited(_refreshTransport());
+      }
     });
   }
 
@@ -135,6 +230,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       for (final entry in _deviceEntries.values) {
         entry.dispose();
       }
+      _transportStatus = null;
       _deviceEntries.clear();
       _deviceRunIds.clear();
       _deviceEpoch++;
@@ -147,6 +243,8 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       _cancelEpoch++;
       _targetId = widget.initialTargetId;
       _viewingLocal = false;
+      _search.clear();
+      _filter = _Filter.all;
     }
   }
 
@@ -157,6 +255,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     for (final entry in _deviceEntries.values) {
       entry.dispose();
     }
+    _search.dispose();
     if (_ownsCoordinatorProbe) _coordinatorProbe?.close();
     super.dispose();
   }
@@ -174,7 +273,9 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     if (id == topologyCoordinatorId || data.peers.any((p) => p.id == id)) {
       return id!;
     }
-    return data.peers.isNotEmpty ? data.peers.first.id : topologyCoordinatorId;
+    return data.peers.where((n) => n.accountOnline).firstOrNull?.id ??
+        data.peers.firstOrNull?.id ??
+        topologyCoordinatorId;
   }
 
   _DeviceEntry _entry(String nodeId) =>
@@ -199,7 +300,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     final entry = _entry(nodeId);
     entry.timer?.cancel();
 
-    if (blocker != null || wd?.account == null) {
+    if (blocker != null || wd == null) {
       if (!mounted) return;
       setState(() {
         entry
@@ -212,7 +313,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       return;
     }
 
-    final pinned = wd!.account!.deepCopy();
+    final pinned = wd.account.deepCopy();
     setState(() {
       entry
         ..busy = true
@@ -234,6 +335,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     );
     if (!mounted || _deviceRunIds[nodeId] != runId) return;
 
+    unawaited(_refreshTransport());
     if (result.outcome == DeviceProbeOutcome.cancelled) {
       setState(() => entry.busy = false);
       return;
@@ -383,7 +485,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       );
     }
     if (node.isLocal) return state.session.online ? teal : muted;
-    if (node.accountOnline || node.directOnline) return teal;
+    if (node.accountOnline) return teal;
     if (node.sleepReported || node.syncPending) return amber;
     return muted;
   }
@@ -392,7 +494,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     final specs = <_EdgeSpec>[];
     for (final node in data.peers) {
       final selected = !_viewingLocal && targetId == node.id;
-      final dimmed = !_viewingLocal && !selected;
+      final dimmed = !_overview && !_viewingLocal && !selected;
       final entry = _deviceEntries[node.id];
       final live = liveEdgeView(
         node,
@@ -408,30 +510,20 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
             id: 'live:${node.id}',
             fromId: topologyLocalId,
             toId: node.id,
-            view: live,
-            bend: node.paired ? -28 : 0,
-            selected: selected,
+            view: _irohReady(node) && live.tone == TopologyEdgeTone.heartbeatOk
+                ? TopologyEdgeView(
+                    kind: live.kind,
+                    targetNodeId: node.id,
+                    tone: TopologyEdgeTone.linkOk,
+                    lineStyle: TopologyLineStyle.solid,
+                    shortLabel: 'iroh 就绪',
+                    detailLabel: '本机 Host 报告iroh 就绪',
+                  )
+                : live,
+            bend: 0,
+            selected: !_overview && selected,
             dimmed: dimmed,
-            showPill: selected || (entry?.hasActive ?? false),
-          ),
-        );
-      }
-      if (node.paired) {
-        final direct = directEdgeView(
-          node,
-          sessionOnline: data.sessionOnline,
-          paused: data.directPaused,
-        );
-        specs.add(
-          _EdgeSpec(
-            id: 'direct:${node.id}',
-            fromId: topologyLocalId,
-            toId: node.id,
-            view: direct,
-            bend: node.account != null ? 28 : 0,
-            selected: selected,
-            dimmed: dimmed,
-            showPill: selected && node.account == null,
+            showPill: (!_overview && selected) || (entry?.hasActive ?? false),
           ),
         );
       }
@@ -455,7 +547,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
         ),
         bend: 0,
         selected: coordSelected,
-        dimmed: !_viewingLocal && !coordSelected,
+        dimmed: !_overview && !_viewingLocal && !coordSelected,
         showPill: coordSelected || coordEntryActive,
       ),
     );
@@ -469,179 +561,317 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       final data = TopologyData.fromState(state);
       final targetId = _effectiveTargetId(data);
       final targetNode = data.nodeById(targetId) ?? data.coordinator;
-      final specs = _edgeSpecs(data, targetId);
-
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: widget.embedded
-            ? null
-            : AppBar(
+      final query = _search.text.trim().toLowerCase();
+      final visible = data.peers.where((p) {
+        if (!'${p.name} ${p.platform}'.toLowerCase().contains(query)) {
+          return false;
+        }
+        return switch (_filter) {
+          _Filter.all => true,
+          _Filter.online => p.accountOnline,
+          _Filter.offline => !p.accountOnline && !p.syncPending,
+          _Filter.verified => _verified(p),
+        };
+      }).toList();
+      final specs = _edgeSpecs(data, targetId)
+          .where(
+            (s) =>
+                s.toId == topologyCoordinatorId ||
+                visible.any((n) => n.id == s.toId),
+          )
+          .toList();
+      final content = LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 900;
+          final scale = MediaQuery.textScalerOf(
+            context,
+          ).scale(1).clamp(1.0, 2.5);
+          final graph = _buildGraphCard(data, targetId, specs, visible);
+          final inspector = _buildInspector(data, targetNode, targetId);
+          final padding = widget.embedded
+              ? EdgeInsets.zero
+              : EdgeInsets.all(wide ? 24 : 16);
+          if (wide && box.maxHeight >= 500 && scale <= 1.3) {
+            return Padding(
+              padding: padding,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: graph),
+                  if (!_expanded) ...[
+                    const SizedBox(width: 16),
+                    SizedBox(
+                      width: (box.maxWidth * .31).clamp(312.0, 430.0),
+                      child: SingleChildScrollView(
+                        key: ValueKey((_viewingLocal, _targetId)),
+                        child: inspector,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
+          return SingleChildScrollView(
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height:
+                      (_expanded
+                          ? math.max(550.0, box.maxHeight - padding.vertical)
+                          : box.maxHeight < 480
+                          ? 408.0
+                          : 540.0) +
+                      (scale - 1) * 370,
+                  child: graph,
+                ),
+                if (!_expanded) ...[const SizedBox(height: 16), inspector],
+              ],
+            ),
+          );
+        },
+      );
+      final page = widget.embedded
+          ? Material(type: MaterialType.transparency, child: content)
+          : Scaffold(
+              appBar: AppBar(
                 title: const Text('网络拓扑'),
-                backgroundColor: Theme.of(context).colorScheme.surface,
-                foregroundColor: ink,
                 elevation: 0,
                 scrolledUnderElevation: 0,
-                bottom: const PreferredSize(
-                  preferredSize: Size.fromHeight(1),
-                  child: Divider(height: 1),
-                ),
               ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final textScale = MediaQuery.textScalerOf(
-                context,
-              ).scale(1).clamp(1.0, 2.5);
-              final wide =
-                  box.maxWidth >= 900 &&
-                  box.maxHeight >= 500 &&
-                  textScale <= 1.3;
-              final baseGraphHeight = box.maxHeight < 620
-                  ? 360.0
-                  : wide
-                  ? 700.0
-                  : 470.0;
-              final graphHeight = baseGraphHeight + (textScale - 1) * 430;
-              final graphCard = SizedBox(
-                height: graphHeight,
-                child: _buildGraphCard(data, targetId, specs),
-              );
-              final inspector = _buildInspector(data, targetNode, targetId);
-              return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  wide ? 24 : 16,
-                  16,
-                  wide ? 24 : 16,
-                  28,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSummaryStrip(data, targetId),
-                    const SizedBox(height: 12),
-                    if (wide)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: graphCard),
-                          const SizedBox(width: 16),
-                          SizedBox(width: 344, child: inspector),
-                        ],
-                      )
-                    else ...[
-                      graphCard,
-                      const SizedBox(height: 16),
-                      inspector,
-                    ],
-                  ],
-                ),
-              );
-            },
+              body: SafeArea(child: content),
+            );
+      return OverlayPortal.targetsRootOverlay(
+        controller: _fullscreen,
+        overlayChildBuilder: (context) => Positioned.fill(
+          child: Material(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: SafeArea(child: content),
           ),
         ),
+        child: _expanded ? const SizedBox.expand() : page,
       );
     },
   );
 
-  Widget _buildSummaryStrip(TopologyData data, String targetId) {
-    final onlineCount = data.peers
-        .where((p) => p.accountOnline || p.directOnline)
-        .length;
-    final coordView = coordinatorEdgeView(
-      targetNodeId: topologyCoordinatorId,
-      busy: _coordinatorBusy,
-      enabled: _coordinatorProbe != null,
-      result: _coordinatorResult,
-      notice: _coordinatorNotice,
-    );
-    final rtt = _coordinatorResult?.healthRttMs;
-    final coordLabel = _coordinatorResult?.reachable == true && rtt != null
-        ? 'Coordinator 可达 · $rtt ms'
-        : 'Coordinator：${coordView.shortLabel}';
-
-    Widget pill(Widget child, {VoidCallback? onTap, String? keyName}) {
-      final content = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: line),
-        ),
-        child: child,
-      );
-      if (onTap == null) return content;
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: keyName != null ? ValueKey(keyName) : null,
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: content,
-        ),
-      );
-    }
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+  Widget _overviewPanel(TopologyData data) {
+    final peers = data.peers;
+    final total = peers.length;
+    final count = state.book.harnessCount;
+    final available = state.book.availableHarnesses.length;
+    final direct = data.directoryReady && _transportStatus?.irohReady != null
+        ? peers.where(_irohReady).length
+        : null;
+    String ratio(int? n) => n == null ? '—' : '$n / $total';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        pill(
+        Semantics(
+          header: true,
+          child: Text('全网连接概览', style: type(17, weight: FontWeight.w700)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '本机以外的 $total 台设备 · ${data.localConnectionSummary}',
+          style: type(13, color: subtle),
+        ),
+        const SizedBox(height: 16),
+        DeviceMetrics([
+          (
+            label: '设备心跳在线',
+            value: ratio(
+              data.directoryReady
+                  ? peers.where((n) => n.accountOnline).length
+                  : null,
+            ),
+            color: data.directoryReady ? forest : muted,
+          ),
+          (
+            label: '实测双向可达',
+            value: ratio(peers.where(_verified).length),
+            color: teal,
+          ),
+          (
+            label: 'iroh 就绪',
+            value: ratio(direct),
+            color: direct == null ? muted : accent,
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Text('双向结果保留 30 秒。— 表示未上报。', style: type(11, color: subtle)),
+        const Divider(height: 30),
+        Text('本机 Harness', style: type(14, weight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text(
+          count == 0 || !data.sessionOnline
+              ? '尚未获取统计'
+              : '共 $count 个 · 外部可用 $available 个',
+          style: type(13, color: body),
+        ),
+        Text(
+          '本机智能体 ${state.book.agents.length} 个',
+          style: type(12, color: subtle),
+        ),
+        const Divider(height: 30),
+      ],
+    );
+  }
+
+  Widget _toolbar(TopologyData data, int visibleCount) {
+    final modes = SegmentedButton<TopologyDisplayMode>(
+      key: const ValueKey('topology-view-mode'),
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(value: TopologyDisplayMode.graph, label: Text('拓扑图')),
+        ButtonSegment(value: TopologyDisplayMode.list, label: Text('列表')),
+        ButtonSegment(value: TopologyDisplayMode.metrics, label: Text('指标')),
+      ],
+      selected: {_mode},
+      onSelectionChanged: (value) => setState(() => _mode = value.first),
+      style: const ButtonStyle(
+        visualDensity: VisualDensity.compact,
+        padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+      ),
+    );
+    final actions = Wrap(
+      spacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (_mode == TopologyDisplayMode.graph)
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Dot(onlineCount > 0 ? teal : muted, size: 7),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  '${data.peers.length} 台其他设备 · $onlineCount 台在线',
-                  style: type(12, color: body, weight: FontWeight.w500),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+              Text('资源', style: type(12, color: body)),
+              Transform.scale(
+                scale: .76,
+                child: Switch(
+                  key: const ValueKey('topology-resources'),
+                  value: _resources,
+                  onChanged: (v) => setState(() => _resources = v),
                 ),
               ),
             ],
           ),
+        if (_checkingAll ||
+            _coordinatorBusy ||
+            _deviceEntries.values.any((e) => e.busy))
+          TextButton(
+            key: const ValueKey('topology-stop-check'),
+            onPressed: _stopAll,
+            child: const Text('停止'),
+          )
+        else
+          TextButton.icon(
+            key: const ValueKey('topology-check-all'),
+            onPressed: _runAll,
+            icon: Icon(LucideIcons.refreshCw, size: 15),
+            label: const Text('全部检查'),
+          ),
+      ],
+    );
+    final fullscreen = IconButton(
+      tooltip: _expanded ? '退出全屏' : '全屏',
+      icon: Icon(_expanded ? Icons.fullscreen_exit : Icons.fullscreen),
+      onPressed: _toggleFullscreen,
+    );
+    final search = Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _search,
+            key: const ValueKey('topology-search'),
+            style: type(13),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: '搜索设备或平台',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(_search.clear),
+                    ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 9),
+              constraints: const BoxConstraints(minHeight: 36),
+              prefixIconConstraints: const BoxConstraints(minWidth: 34),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: line),
+              ),
+            ),
+          ),
         ),
-        pill(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.gitBranch, size: 13, color: subtle),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  data.spaceSummary,
+        const SizedBox(width: 6),
+        PopupMenuButton<_Filter>(
+          tooltip: '筛选设备',
+          initialValue: _filter,
+          onSelected: (f) => setState(() => _filter = f),
+          itemBuilder: (_) => [
+            for (final f in _Filter.values)
+              PopupMenuItem(
+                value: f,
+                child: Text(['全部设备', '心跳在线', '离线或休眠', '实测可达'][f.index]),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.filter_list,
+                  size: 18,
+                  color: _filter == _Filter.all ? subtle : forest,
+                ),
+                Text(
+                  ' $visibleCount/${data.peers.length}',
                   style: type(12, color: body),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        pill(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Dot(_toneColor(coordView.tone), size: 7),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  coordLabel,
-                  style: type(12, color: body, weight: FontWeight.w500),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          keyName: 'topology-summary-coordinator',
-          onTap: () => setState(() {
-            _viewingLocal = false;
-            _targetId = topologyCoordinatorId;
-          }),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth >= 700 &&
+            MediaQuery.textScalerOf(context).scale(1) <= 1.1) {
+          return Row(
+            children: [
+              modes,
+              const SizedBox(width: 14),
+              actions,
+              const SizedBox(width: 14),
+              Expanded(child: search),
+              fullscreen,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                modes,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [actions, fullscreen],
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            search,
+          ],
+        );
+      },
     );
   }
 
@@ -649,52 +879,20 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     TopologyData data,
     String targetId,
     List<_EdgeSpec> specs,
+    List<TopologyNode> peers,
   ) {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: line),
       ),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.network, size: 17, color: accent),
-                  const SizedBox(width: 7),
-                  Text('连接拓扑', style: type(15, weight: FontWeight.w700)),
-                ],
-              ),
-              SegmentedButton<TopologyDisplayMode>(
-                key: const ValueKey('topology-view-mode'),
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
-                    value: TopologyDisplayMode.graph,
-                    label: Text('拓扑图'),
-                  ),
-                  ButtonSegment(
-                    value: TopologyDisplayMode.list,
-                    label: Text('列表'),
-                  ),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (value) =>
-                    setState(() => _mode = value.first),
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
+          _toolbar(data, peers.length),
+          const SizedBox(height: 10),
           Expanded(
             child: _mode == TopologyDisplayMode.graph
                 ? _TopologyGraphCanvas(
@@ -702,21 +900,21 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
                     specs: specs,
                     iconForNode: _iconForNode,
                     accentForNode: (node) => _nodeAccent(node, data),
-                    onNodeTap: (node) {
-                      if (node.isLocal) {
-                        setState(() => _viewingLocal = true);
-                      } else {
-                        setState(() {
-                          _viewingLocal = false;
-                          _targetId = node.id;
-                        });
-                      }
-                    },
+                    onNodeTap: _select,
+                    peers: peers,
+                    measure: _resources ? _measure : null,
+                    localSelected: _viewingLocal,
                   )
-                : _buildNodeList(data, targetId),
+                : _buildNodeList(data, targetId, peers),
           ),
           const SizedBox(height: 8),
-          _buildLegend(),
+          if (_mode == TopologyDisplayMode.graph)
+            _buildLegend()
+          else if (_mode == TopologyDisplayMode.metrics)
+            Text(
+              'CPU 显示架构，内存和磁盘显示可用容量。— 表示设备未上报。',
+              style: type(11, color: subtle),
+            ),
         ],
       ),
     );
@@ -740,23 +938,32 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
           spacing: 14,
           runSpacing: 5,
           children: [
-            item(TopologyLineStyle.solid, forest, 'QUIC 直连（心跳）'),
-            item(TopologyLineStyle.dashed, subtle, '实时通道（未实测）'),
+            item(TopologyLineStyle.dashed, subtle, '未实测'),
             item(TopologyLineStyle.solid, teal, '实测可达'),
+            item(TopologyLineStyle.solid, forest, 'iroh 就绪'),
+            item(TopologyLineStyle.dotted, muted, '离线'),
             item(TopologyLineStyle.dashDot, muted, 'Coordinator HTTPS'),
           ],
         ),
         const SizedBox(height: 5),
         Text(
-          '本机视角：被动状态来自心跳与目录，箭头为本机探测方向；“可达”仅来自 30 秒内的真实往返。远端设备之间的直连状态不由本机臆测。',
+          '仅显示本机到其他节点的连接。CPU 为架构，内存和磁盘为可用容量。',
           style: type(11, color: subtle, height: 1.5),
         ),
       ],
     );
   }
 
-  Widget _buildNodeList(TopologyData data, String targetId) {
-    final nodes = [data.local, data.coordinator, ...data.peers];
+  Widget _buildNodeList(
+    TopologyData data,
+    String targetId,
+    List<TopologyNode> peers,
+  ) {
+    final nodes = [
+      data.local,
+      if (_mode == TopologyDisplayMode.list) data.coordinator,
+      ...peers,
+    ];
     return ListView.separated(
       key: const ValueKey('topology-node-list'),
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -765,16 +972,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       itemBuilder: (context, index) {
         final node = nodes[index];
         final selected = !node.isLocal && !_viewingLocal && node.id == targetId;
-        final subtitle = [
-          ...node.roleLabels,
-          node.statusLabel,
-          if (node.paired && !node.isCoordinatorService)
-            node.directOnline
-                ? '直连在线'
-                : node.directUnsynced
-                ? '直连未同步'
-                : '直连离线',
-        ].join(' · ');
+        final subtitle = [...node.roleLabels, node.statusLabel].join(' · ');
         final blocker = node.device != null
             ? deviceProbeBlocker(state, node.device, at: data.now)
             : null;
@@ -826,6 +1024,8 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (_mode == TopologyDisplayMode.metrics)
+                          _resourceRow(_measure(node)),
                         Text(
                           subtitle,
                           style: type(11, color: subtle),
@@ -880,30 +1080,72 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       key: const ValueKey('topology-inspector'),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: line),
       ),
       padding: const EdgeInsets.all(16),
-      child: _viewingLocal
-          ? _buildLocalDetail(data)
-          : Column(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_overview)
+            _overviewPanel(data)
+          else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('全网连接概览'),
+                onPressed: () => setState(() {
+                  _targetId = null;
+                  _viewingLocal = false;
+                }),
+              ),
+            ),
+            if (_viewingLocal || !targetNode.isCoordinatorService) ...[
+              if (!_viewingLocal)
+                Text(
+                  targetNode.label,
+                  style: type(16, weight: FontWeight.w700),
+                ),
+              const SizedBox(height: 10),
+              _resourceRow(_measure(_viewingLocal ? data.local : targetNode)),
+              const SizedBox(height: 10),
+            ],
+          ],
+          if (_viewingLocal)
+            _buildLocalDetail(data)
+          else
+            Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildCheckHeader(),
+                if (_overview) ...[
+                  const SizedBox(height: 8),
+                  _buildEndpointSelectors(data, targetId),
+                ],
                 const SizedBox(height: 12),
-                _buildEndpointSelectors(data, targetId),
-                const SizedBox(height: 16),
                 if (targetNode.isCoordinatorService)
                   ..._buildCoordinatorRoutes(targetNode)
                 else
                   ..._buildDeviceRoutes(data, targetNode, targetId),
               ],
             ),
+        ],
+      ),
     );
   }
 
   Widget _buildCheckHeader() => Row(
     children: [
+      IconButton(
+        key: const ValueKey('topology-summary-coordinator'),
+        tooltip: '选择 Coordinator',
+        onPressed: () => setState(() {
+          _targetId = topologyCoordinatorId;
+          _viewingLocal = false;
+        }),
+        icon: Icon(LucideIcons.cloud, size: 17, color: accent),
+      ),
       Expanded(
         child: Text('可达性检查', style: type(15, weight: FontWeight.w700)),
       ),
@@ -1074,6 +1316,25 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     );
   }
 
+  Widget _pathRow(String label, String value, Color color) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        Flexible(
+          child: Text(label, style: type(12, color: subtle)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: type(12, color: color, weight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+
   List<Widget> _buildDeviceRoutes(
     TopologyData data,
     TopologyNode target,
@@ -1105,8 +1366,34 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       detail = '等待窗口内未收到对方回复。可能是休眠、断网或实时转发拥塞；超时不代表对方关机或防火墙拦截。';
     }
 
+    final transport = data.sessionOnline ? _transportStatus : null;
+    final route = transport?.routes[target.account?.id];
+    final mailReady = target.accountOnline && data.directoryReady
+        ? transport?.irohReady?.contains(target.account?.id)
+        : null;
+    final channelText = switch (mailReady) {
+      true => '消息通道就绪',
+      false => '尚未连接',
+      null => '未上报',
+    };
+    final last = target.account?.lastSeenAt ?? 0;
+    final age = data.now - last;
+    final heartbeat = last == 0
+        ? target.statusLabel
+        : age < -10
+        ? '设备时间异常'
+        : age < 60
+        ? '${math.max(0, age)} 秒前'
+        : age < 3600
+        ? '${age ~/ 60} 分钟前'
+        : '${age ~/ 3600} 小时前';
+    if (transport?.connected == false &&
+        !_irohReady(target) &&
+        target.accountOnline &&
+        result?.outcome == DeviceProbeOutcome.timeout) {
+      detail = '本机 iroh 尚未就绪。请检查账号、设备公钥和网络状态。';
+    }
     final roles = <Widget>[
-      if (target.managerRole) Label('空间管理设备', fg: forest, bg: tint),
       if (target.groupCoordinatorCount > 0)
         Label(
           target.groupCoordinatorCount > 1
@@ -1120,65 +1407,50 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
     final busy = entry?.busy == true;
 
     return [
-      Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 210),
-            child: Text(
-              target.label,
-              style: type(16, weight: FontWeight.w700),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          ...roles,
-        ],
-      ),
-      const SizedBox(height: 10),
+      if (!_overview && roles.isNotEmpty) ...[
+        Wrap(spacing: 6, runSpacing: 4, children: roles),
+        const SizedBox(height: 8),
+      ],
       _routeBox(
-        title: '实时加密通道（Device → Device · 同账号 Realtime）',
+        title: '端到端探测',
         tone: live.tone,
         headline: headline,
         detail: detail,
         footnote: footnote,
         badgeKey: 'topology-live-result',
       ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(
-          '被动依据：${wd?.connections ?? target.statusLabel} · ${data.localConnectionSummary}。心跳在线不代表刚刚完成实时往返。',
-          style: type(11, color: subtle, height: 1.5),
-        ),
+      _pathRow('设备心跳', heartbeat, target.accountOnline ? teal : subtle),
+      _pathRow('iroh 通道', channelText, mailReady == true ? teal : subtle),
+      _pathRow(
+        '本机 iroh',
+        transport?.label ?? '未上报',
+        transport?.connected == true
+            ? teal
+            : transport?.connected == false
+            ? amber
+            : subtle,
       ),
-      if (target.paired) ...[
-        Builder(
-          builder: (_) {
-            final direct = directEdgeView(
-              target,
-              sessionOnline: data.sessionOnline,
-              paused: data.directPaused,
-            );
-            final managerAddress =
-                target.managerRole && data.managerAddress.isNotEmpty
-                ? '管理设备地址 ${data.managerAddress}${data.checkingAddress.isNotEmpty ? '（正在验证 ${data.checkingAddress}）' : ''}'
-                : null;
-            return _routeBox(
-              title: 'QUIC mTLS 直连链路（配对空间）',
-              tone: direct.tone,
-              headline: direct.shortLabel,
-              detail: direct.detailLabel,
-              footnote: [
-                ?managerAddress,
-                '直连状态来自最近心跳；上方 Device → Device 实测走的是同账号实时加密通道，不是 QUIC 直连测试。',
-              ].whereType<String>().join('\n'),
-              badgeKey: 'topology-direct-status',
-            );
-          },
+      if (transport != null && transport.error.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(transport.error, style: type(12, color: amber)),
         ),
-      ],
+      _pathRow('近 30 秒回执', switch (route) {
+        'iroh' => 'iroh 加密连接',
+        _ => '未确认路径',
+      }, route == null ? subtle : teal),
+      if (target.accountOnline &&
+          mailReady == false &&
+          transport?.connected == true &&
+          route == null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(
+            '本机已就绪，尚未收到对端回执。请测试连接以确认双向可达。',
+            style: type(12, color: subtle),
+          ),
+        ),
+      const SizedBox(height: 6),
       if (blocker != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -1218,22 +1490,10 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
         spacing: 4,
         runSpacing: 4,
         children: [
-          OutlinedButton.icon(
-            key: const ValueKey('topology-check-all'),
-            onPressed: _checkingAll ? null : () => unawaited(_runAll()),
-            icon: Icon(LucideIcons.refreshCw, size: 15),
-            label: const Text('全部检查'),
-          ),
-          if (_checkingAll || busy)
-            TextButton(
-              key: const ValueKey('topology-stop-check'),
-              onPressed: _stopAll,
-              child: const Text('停止'),
-            ),
-          if (wd?.account != null)
+          if (wd != null)
             TextButton(
               key: const ValueKey('topology-open-host-status'),
-              onPressed: () => showHostStatus(context, state, wd!.account!),
+              onPressed: () => showHostStatus(context, state, wd.account),
               child: const Text('运行详情'),
             ),
         ],
@@ -1327,7 +1587,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
       Text('Coordinator（云端协调服务）', style: type(16, weight: FontWeight.w700)),
       const SizedBox(height: 4),
       Text(
-        '管理设备或群调度设备是设备节点（带「管理」「调度」徽标），请选择对应设备节点检查。',
+        '群调度设备带有「调度」徽标，请选择对应设备节点检查。',
         style: type(11, color: subtle, height: 1.5),
       ),
       const SizedBox(height: 10),
@@ -1377,26 +1637,7 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
           label: Text(_coordinatorBusy ? '正在检测…' : '检查可达性'),
         ),
       ),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        children: [
-          OutlinedButton.icon(
-            key: const ValueKey('topology-check-all'),
-            onPressed: _checkingAll ? null : () => unawaited(_runAll()),
-            icon: Icon(LucideIcons.refreshCw, size: 15),
-            label: const Text('全部检查'),
-          ),
-          if (_checkingAll || _coordinatorBusy)
-            TextButton(
-              key: const ValueKey('topology-stop-check'),
-              onPressed: _stopAll,
-              child: const Text('停止'),
-            ),
-        ],
-      ),
-      const SizedBox(height: 4),
+      const SizedBox(height: 10),
       Text(
         '只发送轻量只读健康检查与 net.whoami（不发送任务、不读写消息队列、不探测公网 IP 用于连接）。超时只代表窗口内未收到响应。',
         style: type(11, color: subtle, height: 1.5),
@@ -1439,8 +1680,6 @@ class _DeviceTopologyPageState extends State<DeviceTopologyPage> {
           headline: data.local.statusLabel,
           detail: [
             data.localConnectionSummary,
-            data.spaceSummary,
-            if (data.local.managerRole) '本机是当前个人空间的管理设备',
             if (data.local.groupCoordinatorCount > 0)
               '本机是 ${data.local.groupCoordinatorCount} 个群的调度设备',
           ].join('\n'),
@@ -1491,7 +1730,13 @@ class _TopologyGraphCanvas extends StatefulWidget {
     required this.iconForNode,
     required this.accentForNode,
     required this.onNodeTap,
+    required this.peers,
+    required this.measure,
+    required this.localSelected,
   });
+  final List<TopologyNode> peers;
+  final _Resources Function(TopologyNode)? measure;
+  final bool localSelected;
 
   final TopologyData data;
   final List<_EdgeSpec> specs;
@@ -1595,7 +1840,7 @@ class _TopologyGraphCanvasState extends State<_TopologyGraphCanvas> {
       final layout = computeTopologyLayout(
         viewportWidth: vw,
         viewportHeight: vh,
-        peerCount: widget.data.peers.length,
+        peerCount: widget.peers.length,
         textScale: textScale,
       );
       _fit(layout.size, Size(vw, vh));
@@ -1603,8 +1848,8 @@ class _TopologyGraphCanvasState extends State<_TopologyGraphCanvas> {
       final centers = <String, Offset>{
         topologyLocalId: layout.localCenter,
         topologyCoordinatorId: layout.coordinatorCenter,
-        for (var i = 0; i < widget.data.peers.length; i++)
-          widget.data.peers[i].id: layout.peerCenters[i],
+        for (var i = 0; i < widget.peers.length; i++)
+          widget.peers[i].id: layout.peerCenters[i],
       };
       final palette = TopologyPalette.of(context);
       final paintEdges = <TopologyPaintEdge>[
@@ -1649,7 +1894,11 @@ class _TopologyGraphCanvasState extends State<_TopologyGraphCanvas> {
       ];
 
       final nodes = <Widget>[
-        for (final node in widget.data.nodes)
+        for (final node in [
+          widget.data.local,
+          widget.data.coordinator,
+          ...widget.peers,
+        ])
           Positioned(
             left: centers[node.id]!.dx,
             top: centers[node.id]!.dy,
@@ -1660,9 +1909,12 @@ class _TopologyGraphCanvasState extends State<_TopologyGraphCanvas> {
                 node: node,
                 width: layout.nodeWidth,
                 height: layout.nodeHeight,
-                selected:
-                    node.id != topologyLocalId &&
-                    widget.specs.any((s) => s.selected && s.toId == node.id),
+                resources: node.isCoordinatorService
+                    ? null
+                    : widget.measure?.call(node),
+                selected: node.isLocal
+                    ? widget.localSelected
+                    : widget.specs.any((s) => s.selected && s.toId == node.id),
                 icon: _iconFor(node),
                 accent: widget.accentForNode(node),
                 statusText: _statusFor(node),
@@ -1676,7 +1928,9 @@ class _TopologyGraphCanvasState extends State<_TopologyGraphCanvas> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           decoration: BoxDecoration(
-            color: surface,
+            color: Theme.of(context).brightness == Brightness.light
+                ? const Color(0xfff6f8f5)
+                : surface,
             border: Border.all(color: line),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -1826,6 +2080,34 @@ class _EdgePill extends StatelessWidget {
   );
 }
 
+Widget _resourceRow(_Resources value) => Row(
+  children: [
+    for (final item in [
+      ('CPU', value.cpu),
+      ('内存', value.memory),
+      ('磁盘', value.disk),
+    ])
+      Expanded(
+        child: Column(
+          children: [
+            Text(
+              item.$1,
+              style: type(10, color: subtle, height: 1.15),
+              maxLines: 1,
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.$2,
+                style: type(11, weight: FontWeight.w600, height: 1.25),
+              ),
+            ),
+          ],
+        ),
+      ),
+  ],
+);
+
 class _NodeCard extends StatelessWidget {
   const _NodeCard({
     super.key,
@@ -1836,6 +2118,7 @@ class _NodeCard extends StatelessWidget {
     required this.icon,
     required this.accent,
     required this.statusText,
+    required this.resources,
     required this.onTap,
   });
 
@@ -1845,6 +2128,7 @@ class _NodeCard extends StatelessWidget {
   final Widget icon;
   final Color accent;
   final String statusText;
+  final _Resources? resources;
   final VoidCallback onTap;
 
   @override
@@ -1855,7 +2139,6 @@ class _NodeCard extends StatelessWidget {
       else if (node.isCoordinatorService)
         _TinyBadge('云服务', fg: accent, bg: tint)
       else ...[
-        if (node.managerRole) _TinyBadge('管理', fg: forest, bg: tint),
         if (node.groupCoordinatorCount > 0)
           _TinyBadge('调度', fg: accent, bg: tint),
       ],
@@ -1864,12 +2147,6 @@ class _NodeCard extends StatelessWidget {
       node.label,
       ...node.roleLabels,
       statusText,
-      if (!node.isCoordinatorService && node.paired)
-        node.directOnline
-            ? '直连心跳在线'
-            : node.directUnsynced
-            ? '直连状态未同步'
-            : '直连离线',
     ].join('，');
 
     return Semantics(
@@ -1931,7 +2208,7 @@ class _NodeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    node.isCoordinatorService ? 'Coordinator' : node.name,
+                    node.isCoordinatorService ? 'Coordinator' : node.label,
                     textAlign: TextAlign.center,
                     style: type(
                       12,
@@ -1955,6 +2232,10 @@ class _NodeCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (resources != null) ...[
+                    const SizedBox(height: 5),
+                    _resourceRow(resources!),
+                  ],
                   if (badges.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Wrap(

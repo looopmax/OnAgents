@@ -15,6 +15,27 @@ static PROCESS: LazyLock<Mutex<Mobile>> = LazyLock::new(Mutex::default);
 const MAX_PATH: usize = 4096;
 const MAX_DEVICE_NAME: usize = 4096;
 
+/// # Safety
+/// The VM and the retained JNI global application reference must outlive the process.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub unsafe extern "C" fn oa_mobile_v1_android_context(
+    vm: *mut std::ffi::c_void,
+    application: *mut std::ffi::c_void,
+) -> i32 {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    if vm.is_null() || application.is_null() {
+        return Error::Invalid as i32;
+    }
+    let mut retained = 0;
+    INIT.call_once(|| {
+        // SAFETY: the JNI bridge keeps this one global reference for process life.
+        unsafe { onagents_network::transport::install_android_jni_context(vm, application) };
+        retained = 1;
+    });
+    retained
+}
+
 unsafe fn with_name<T>(
     name: *const u8,
     len: usize,

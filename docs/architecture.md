@@ -1,4 +1,23 @@
-# 技术架构提案 · 多设备上的一个个人空间 · v0.6.0
+# 技术架构提案 · 多设备上的同账号工作台 · v0.6.0
+
+[查看双设备交互架构图](network-map.html) · [签名绑定](network-map.html#binding) · [QUIC 直连](network-map.html#quic) · [加密中继](network-map.html#relay)
+
+**传输决策**　[仅使用 iroh 的目标架构](network-map.html#iroh)由共享 Rust 网络层负责直连、打洞和中继切换。四端同账号消息已接入。空间成员 RPC 仍使用原协议。新版不接入 EMQX MQTT 或 Supabase Realtime，不做双写、兼容或回退。
+
+```mermaid
+flowchart TD
+  A[Supabase 账号与设备目录] --> B{设备授权有效且身份匹配}
+  B -->|否| X[拒绝连接并停止重试]
+  B -->|是| C{双方支持并启用 iroh}
+  C -->|是| D[iroh 直连或加密中继]
+  C -->|否| E[提示升级并保留待发消息]
+  D --> F[Host 验签与去重 → Harness → 业务回执]
+  D -->|所有路径不可用| G[持久队列退避重试]
+```
+
+**Supabase 设备公钥登记（2027-01-02 已迁移）**　每台设备在本地生成并持久保存独立的 iroh 私钥，私钥不上传。[迁移脚本](../supabase/migrations/20270101000500_iroh_device_keys.sql)在 `public.devices` 增加可空的 `iroh_endpoint_id`（公钥）、`iroh_binding_sig`（设备签名）和 `iroh_key_version`（轮换版本）。旧设备留空，保留现有 `relay_pubkey` 和 `cert_sha256` 的用途。同账号设备按 RLS 读取，撤销后不得继续使用缓存的公钥。
+
+设备用既有密钥签名绑定账号、设备 ID、EndpointId、轮换版本和签名用途。换钥时原子更新签名与公钥，拒绝低于本机已验证版本的记录。使用 n0 默认发现服务，只发布端点公钥对应的中继地址。连接时校验对端身份与目录授权，撤销时关闭已有会话。身份校验失败禁止降级。路径切换复用原消息 ID，收到有效业务回执后才清理发件箱。
 
 **运行约定**　每台设备在同一系统用户下最多有一个主客户端和一个 Harness。Host 是协作网络中的执行节点，Harness 负责该节点的成员、任务、授权和模型。客户端负责展示和交互。本地执行时将 Client 与 Harness 分到独立进程。Client 失去响应、崩溃或重建时，已接收的操作由 Harness 继续管理。协议与实现见[启动、唤醒与恢复](harness.md)。
 
@@ -8,22 +27,20 @@
 
 采用 [Flutter 跨端客户端](clients.md)，当前暂缓鸿蒙适配。Rust Harness 负责调度与授权。macOS 和 Linux Host 使用 Tokio 驱动网络和模型，SQLite 保存工作区。Linux 把设备私钥保存在私有目录的独立信任库中，系统安全存储仍待接入。
 
-生产客户端通过 [Supabase Auth](supabase-account.md) 完成 GitHub 登录和会话核验。冷启动恢复登录需要联网。桌面 Host 可用账号目录协调同账号设备的自动配对与打洞。已配对 Host 的局域网直连和本机执行独立于登录服务，详见[设备互联与网络边界](connectivity.md)。
+生产客户端通过 [Supabase Auth](supabase-account.md) 完成 GitHub 登录和会话核验。冷启动恢复登录需要联网。桌面 Host 可用账号目录协调同账号设备的自动配对与打洞。详见[设备互联与网络边界](connectivity.md)。
 
-[工作台](workspace.md)通过本机协议操作按账户划分的私聊、群组和草稿。存储与任务库、设备信任库分开。跨设备开放智能体时只发布可见目录，群历史和私聊记录不随目录分发。手工配对的任务使用直连投递、接收端授权及回传审核。同账号工作台的私聊、群聊和智能体设置使用独立的签名加密信封。智能体编辑依赖所属 Host 单独授权，仅开放名称和回复风格。
+[工作台](workspace.md)通过本机协议操作按账户划分的私聊、群组和草稿。存储与任务库、设备信任库分开。跨设备开放智能体时只发布可见目录，群历史和私聊记录不随目录分发。同账号工作台的私聊、群聊和智能体设置使用独立的签名加密信封。智能体编辑依赖所属 Host 单独授权，仅开放名称和回复风格。
 
 ### 目标部署方式
 
 | 形态 | 运行方式 | 生命周期 |
 | --- | --- | --- |
-| Client Only | 六端 Flutter 应用通过 WSS 连接配对的 Host | 关闭客户端后，远端任务继续 |
-| Host Only | Linux 等设备独立运行 Rust 服务，由已配对的客户端查看状态和管理连接 | 无图形界面即可执行并通过 QUIC 与其他 Host 协作 |
+| Client Only | 六端 Flutter 应用通过 WSS 连接同账号 Host | 关闭客户端后，远端任务继续 |
+| Host Only | Linux 等设备独立运行 Rust 服务，由同账号客户端查看状态和管理连接 | 无图形界面即可执行并通过 QUIC 与其他 Host 协作 |
 | 桌面 Client + Host | 主客户端先连接本机 Harness，未运行时自动启动，再通过本机 IPC 同步 | 退出界面保留服务，停止服务才会中断本机执行 |
 | Android Client + Host | Flutter 通过 Binder 连接私有服务。仅 `:harness` 进程通过 JNI 调用移动 C ABI | UI 单独退出时服务保留短暂重连窗口。正常退到后台释放写锁，返回后重新同步。系统可以回收服务 |
 | iOS Client | Swift 串行队列通过 C ABI 驱动前台移动宿主，退到后台后释放本地写锁 | 远端 Host 独立执行。重新进入前台后恢复会话并同步结果，已在 iPhone 和 iPad 模拟器验证 |
-| 鸿蒙 Client | 暂缓适配，原生服务和执行时限待验证 | 计划让已配对且在线的独立 Host 持续执行任务 |
-
-首版可先在桌面端完成配对，再退出界面让 Host 独立运行。对于从未安装界面的服务器，建议由受访问控制的部署面板显示一次性配对信息并确认短码。该部署路径需单独验证，未完成前仅支持预先配对的 Host 独立运行。
+| 鸿蒙 Client | 暂缓适配，原生服务和执行时限待验证 | 计划让同账号且在线的独立 Host 持续执行任务 |
 
 FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行状态归 Host 所有，避免界面重启时重复启动执行器。
 
@@ -37,7 +54,7 @@ FFI 仅跨语言调用同一进程内的函数。任务调度、授权与执行�
 
 - `apps/client` 装配 Flutter 工作台，`apps/host` 将共享 Harness 接入 macOS 和 Linux 的独立进程。iOS 通过 C ABI 驱动应用内前台实例。Android 在同一安装包里交付两个进程，只有服务进程加载移动宿主。
 - `packages/{ui,chat,client_sdk,platform}` 分别存放视觉组件、聊天交互、纯 Dart SDK 和系统适配。SDK 消费抽象传输，页面无权直接启动进程。
-- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 组成共享 Rust 运行层。`crates/mobile` 提供移动宿主与 C ABI，`crates/storage` 实现 SQLite 会话和群调度，`crates/mail` 负责同账号的设备目录与信封，`crates/cluster` 负责个人空间的可信成员与投递，`crates/network` 提供可选的 QUIC 和临时发现。运行时不依赖具体数据库、模型引擎或异步执行器。
+- `crates/{core,runtime,scheduler,memory,models,tools,bridge}` 组成共享 Rust 运行层。`crates/mobile` 提供移动宿主与 C ABI，`crates/storage` 实现 SQLite 会话和群调度，`crates/mail` 负责同账号的设备目录与信封，`crates/cluster` 保留旧版个人空间的成员与投递规则，`crates/network` 提供可选的 QUIC 和临时发现。运行时不依赖具体数据库、模型引擎或异步执行器。
 - `protocols/` 定义消息。`tests/{embedded,interop,integration}` 分别验证同进程运行、跨语言兼容和真实服务通信。
 - `examples/demo` 和 `packages/demo` 组成独立模拟环境。`experiments/mobile-host` 单独验证 Android JNI、iOS 静态库和 Wasm。这两条路径均不参与生产启动。
 
@@ -57,9 +74,9 @@ flowchart LR
   Service <-->|签名加密的消息| HB
 ```
 
-[设备间任务共享](data-boundaries.md)需要双方在本机单独开启。发送端在 SQLite 中按设备保存投递进度。对端证明在线并允许共享后，发送端才会通过 Realtime 转发加密事件。接收方持久化后签发回执。服务器不承担任务存储和补发。私聊记忆、聊天检索、草稿和工具参数留在所属设备。外部模型只按调用范围接收上下文。
+[设备间任务共享](data-boundaries.md)需要双方在本机单独开启。发送端在 SQLite 中按设备保存投递进度。对端证明在线并允许共享后，发送端才会通过 iroh 传输加密事件。接收方持久化后签发回执。服务器不承担任务存储和补发。私聊记忆、聊天检索、草稿和工具参数留在所属设备。外部模型只按调用范围接收上下文。
 
-**Linux 个人空间**
+**历史架构 · Linux 个人空间已退役**
 
 Linux 客户端连接本机 Host。管理 Host 持有个人空间成员表，向各成员提供目录。成员主动开放智能体后，可按管理 Host 返回的证书和地址建立双向认证的直连。应用按设备身份展示状态，IP 用于尝试连接。管理设备休眠时不自动切换管理权。
 
@@ -80,7 +97,7 @@ flowchart LR
 
 ### 目标部署示意
 
-下图说明完整的跨设备协作目标。当前 Linux Host 可直传单项文本任务，由接收端逐次批准推理和结果分享。工作区任务、群组及其历史仍由创建它们的本机管理。各平台的实现和验收范围见[架构基建核查](foundation-audit.md)。
+下图说明完整的跨设备协作目标。工作区任务、群组及其历史仍由创建它们的本机管理。各平台的实现和验收范围见[架构基建核查](foundation-audit.md)。
 
 ```mermaid
 flowchart LR
@@ -110,7 +127,7 @@ flowchart LR
 
 | 对象 | 关键字段与约束 |
 | --- | --- |
-| Space / Host | space_id、host_id、客户端与 Host 的独立公钥、trust_version、撤销状态。创建空间的 Host 管理配对、审批权和撤销 |
+| Space / Host | space_id、host_id、客户端与 Host 的独立公钥、trust_version、撤销状态。按账号和设备管理审批权与撤销 |
 | Agent | agent_id、profile_version、职责、工具上限、执行 host_id。首版固定执行位置，按资料和模型能力自动推荐，身份独立于地址 |
 | Group | group_id、membership_version、成员与加入序号、负责人 agent_id、coordinator_host_id。建群设备先负责调度，群空闲时可以主动转交，始终只有一个排序方 |
 | Task / Step | task_id、目标、验收标准、状态、revision、epoch、剩余额度。step_id、依赖、执行者、attempt、截止时间。每次任务固定成员配置版本 |
@@ -149,13 +166,12 @@ stateDiagram-v2
 
 ## P2P 协议草案
 
-以下是扩展至跨设备群和纯客户端的设计。当前附近发现用自定义 UDP 组播报文，配对采用一次性邀请、设备证书指纹和本机确认。已交付的连通条件、权限和限制见[空间协议](hosts.md)与[直连投递](delivery.md)。
+以下是扩展至跨设备群和纯客户端的设计。当前连接条件见[设备互联](connectivity.md)。
 
-- 发现采用局域网 mDNS 加手动地址。发现信息只用于定位。扫码携带一次性配对会话和公钥指纹，双方通过成熟配对库核对短码，确认后绑定设备身份。使用 QUIC/TLS 1.3 双向认证并核对已配对公钥。禁用修改状态的 0-RTT 请求。
 - 采用 [智能体通信协议](protocol.md)。每跳验证对端身份，最终写入方另验原始命令签名。仅信任已登记并具备对应权限的发起者。接入 Host 无权代替客户端批准读取。
 - 重连先同步信任状态、群成员与任务代次，再检查本地授权和发件箱，最后补齐可见事件。相关权威设备不可达时等待，禁止凭缓存权限继续读取或外发。
-- 局域网配对、同账号消息中继和公网打洞是不同的能力。打洞目前只有本机网络测试，跨公网和网络切换仍待实测。见[连接条件](connectivity.md)。
+- 同账号消息中继和公网打洞是不同的能力。打洞目前只有本机网络测试，跨公网和网络切换仍待实测。见[连接条件](connectivity.md)。
 
 ## 实现前要验证的风险
 
-固定协调设备降低一致性复杂度，但可能成为可用性瓶颈。记录等待设备时长及原因，区分协调、资料和信任确认。首版建议常开设备同时管理空间与群。设备永久丢失时尚无自动恢复保证，真实个人数据投入使用前需验证加密备份、恢复和密钥轮换。
+固定协调设备降低一致性复杂度，但可能成为可用性瓶颈。记录等待设备时长及原因，区分协调、资料和信任确认。建议常开设备负责群调度。设备永久丢失时尚无自动恢复保证，真实个人数据投入使用前需验证加密备份、恢复和密钥轮换。

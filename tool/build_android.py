@@ -42,6 +42,12 @@ def main() -> None:
     for name in platforms:
         _, target, prefix = PLATFORMS[name]
         suffix = target.replace("-", "_")
+        # iroh-relay also emits a cdylib. Cargo must link it with Android's
+        # target driver rather than the build machine's native cc.
+        wrapper = ".cmd" if host == "windows" else ""
+        env[f"CARGO_TARGET_{suffix.upper()}_LINKER"] = str(
+            tools / f"{prefix}{args.api}-clang{wrapper}"
+        )
         env[f"CC_{suffix}"] = str(clang)
         env[f"CFLAGS_{suffix}"] = f"--target={prefix}{args.api} -fPIC"
         env[f"BINDGEN_EXTRA_CLANG_ARGS_{suffix}"] = (

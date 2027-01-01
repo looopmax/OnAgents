@@ -5,13 +5,11 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import 'prompts.dart';
-
 Future<void> editMember(BuildContext context, LocalSession session) async {
   final current = session.view!.hasMember() ? session.view!.member : null;
   var avatar = current?.avatar ?? 0;
-  var name = current?.name ?? defaultMemberName;
-  var instructions = current?.instructions ?? defaultMemberInstructions;
+  var name = current?.name ?? '';
+  var instructions = current?.instructions ?? '';
   final result = await panel<Member>(
     context,
     current == null ? '创建本机成员' : '编辑本机成员',
@@ -59,7 +57,7 @@ Future<void> editMember(BuildContext context, LocalSession session) async {
             ),
           ),
           FormBlock(
-            '职责与写作习惯',
+            '职责与行为指令',
             TextFormField(
               initialValue: instructions,
               maxLength: 800,
@@ -71,14 +69,7 @@ Future<void> editMember(BuildContext context, LocalSession session) async {
           if (current != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                session.view!.hosts.collaboration.local.any(
-                      (a) => a.slot == 'primary' && a.address.isNotEmpty,
-                    )
-                    ? '修改后，这位智能体将不再对配对设备开放，未完成的配对任务会失效。'
-                    : '修改只对新任务生效。',
-                style: type(13, color: subtle),
-              ),
+              child: Text('修改只对新任务生效。', style: type(13, color: subtle)),
             ),
           FilledButton(
             onPressed: name.trim().isEmpty || instructions.trim().isEmpty
@@ -344,7 +335,7 @@ class LocalSetup extends StatelessWidget {
     if (session.connecting) return '正在准备工作台…';
     if (session.stopped) return '本机服务已停止';
     if (session.online) {
-      if (member && !session.supportsModels) return '成员与小组';
+      if (member && !session.supportsModels) return '本机成员';
       return '准备你的第一位成员';
     }
     if (session.embedded) return '连接本机工作台';
@@ -354,7 +345,7 @@ class LocalSetup extends StatelessWidget {
   String _description() {
     if (session.stopped) return '数据保留在此设备上。重新启动服务后即可继续。';
     if (session.embedded) {
-      return '成员和小组保存在此设备上。切到后台时服务会暂停，回来后自动恢复。';
+      return '工作台数据保存在此设备上。切到后台时服务会暂停，回来后自动恢复。';
     }
     if (!session.online && session.view != null) {
       return '成员与历史成果保存在这台电脑。重新连接后即可查看最新状态。';
@@ -440,7 +431,7 @@ class LocalSetup extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    '当前版本可管理成员、设备和小组，暂不支持模型推理。',
+                    '当前版本可管理成员、设备和已有小组，暂不支持模型推理。',
                     style: type(13, color: subtle, height: 1.6),
                   ),
                 ),

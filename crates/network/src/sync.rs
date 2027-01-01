@@ -2,6 +2,7 @@
 //! NAT hole-punch coordination. Background tasks perform all HTTP/STUN/UDP
 //! waits and communicate with the caller's `Links` over channels only.
 mod connection;
+mod mail;
 use crate::account::{
     plan_auto_pair, DeviceRow, InviteRow, PairAction, PairContext, SessionFile, SupabaseClient,
 };
@@ -168,6 +169,7 @@ enum MainCmd {
         reply: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
     },
     Snapshot(BgSnapshot),
+    PublishEndpoint(Box<DeviceRow>),
     RequestPunch(String),
     PublishInvite {
         code: String,
@@ -213,6 +215,7 @@ struct JoinPunch {
 pub struct AccountSync {
     activity: watch::Sender<DeviceActivity>,
     roster: Roster,
+    mail: mail::Endpoint,
     advertised: Option<(String, Vec<PublishedProfile>)>,
     instance_id: u64,
     main_tx: mpsc::UnboundedSender<MainCmd>,
@@ -237,6 +240,45 @@ pub struct AccountSync {
     pub last_notice: String,
 }
 
+impl BgState {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        client: SupabaseClient,
+        session: SessionFile,
+        session_path: &Path,
+        config: &SyncConfig,
+        local_cert: &str,
+        profile: &DeviceProfile,
+        updates: watch::Receiver<DeviceActivity>,
+    ) -> Self {
+        Self {
+            activity: ActivityReporter::new(updates),
+            profiles: None,
+            client,
+            session,
+            path: session_path.to_path_buf(),
+            config: config.clone(),
+            local_cert: local_cert.to_owned(),
+            name: profile.name.clone(),
+            platform: profile.platform.clone(),
+            snapshot: BgSnapshot {
+                paused: false,
+                space_id: String::new(),
+                active_punch_peers: BTreeSet::new(),
+            },
+            owned_certs: BTreeSet::new(),
+            account_certs: BTreeSet::from([local_cert.to_owned()]),
+            published_codes: BTreeSet::new(),
+            pending_out: BTreeMap::new(),
+            answered_offers: BTreeSet::new(),
+            last_punch: BTreeMap::new(),
+            last_heartbeat: None,
+            last_signal_read: None,
+            public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
+        }
+    }
+}
+
 impl AccountSync {
     pub fn open(
         links: &Links,
@@ -250,37 +292,23 @@ impl AccountSync {
         let (main_tx, main_rx) = mpsc::unbounded_channel();
         let (event_tx, event_rx) = mpsc::unbounded_channel();
         let (activity, updates) = watch::channel(DeviceActivity::ActivityUnknown);
-        let state = BgState {
-            activity: ActivityReporter::new(updates),
-            profiles: None,
+        let mail = mail::Endpoint::open(session_path, &session, config.relay_pubkey.clone())?;
+        let state = BgState::new(
             client,
             session,
-            path: session_path.to_path_buf(),
-            config: config.clone(),
-            local_cert: local_cert.clone(),
-            name: profile.name.clone(),
-            platform: profile.platform.clone(),
-            snapshot: BgSnapshot {
-                paused: false,
-                space_id: String::new(),
-                active_punch_peers: BTreeSet::new(),
-            },
-            owned_certs: BTreeSet::new(),
-            account_certs: BTreeSet::from([local_cert.clone()]),
-            published_codes: BTreeSet::new(),
-            pending_out: BTreeMap::new(),
-            answered_offers: BTreeSet::new(),
-            last_punch: BTreeMap::new(),
-            last_heartbeat: None,
-            last_poll: None,
-            public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
-        };
+            session_path,
+            &config,
+            &local_cert,
+            profile,
+            updates,
+        );
         let worker = tokio::spawn(run_bg(state, main_rx, event_tx));
         static NEXT_SYNC_INSTANCE: std::sync::atomic::AtomicU64 =
             std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
             activity,
             roster: Roster::default(),
+            mail,
             advertised: None,
             instance_id: NEXT_SYNC_INSTANCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             main_tx,
@@ -401,6 +429,8 @@ impl AccountSync {
                 } => {
                     self.roster
                         .observe(&owner, &local_cert, &devices, profiles.as_deref());
+                    self.mail
+                        .observe(&owner, &local_cert, &devices, links, &self.main_tx);
                     self.owned_certs = owned_certs;
                     self.devices = devices;
                     self.invites = invites;
@@ -460,6 +490,7 @@ impl AccountSync {
                 }
             }
         }
+        self.mail.authorize(&self.roster, links);
         for peer in std::mem::take(&mut self.manual_punch) {
             let _ = self.main_tx.send(MainCmd::RequestPunch(peer));
         }
@@ -476,22 +507,17 @@ impl AccountSync {
             }
         }
         let now = Instant::now();
-        if now < self.next_pair || self.retry_after.is_some_and(|at| now < at) {
+        if now < self.next_pair {
             return;
         }
         self.next_pair = now + self.pair_interval;
-        self.sync_pairs(links);
-    }
-
-    fn sync_pairs(&mut self, links: &mut Links) {
         let view = links.view();
         let _ = self.main_tx.send(MainCmd::Snapshot(BgSnapshot {
             paused: view.paused,
             space_id: view.space_id.clone(),
-            active_punch_peers: links.punched_peer_ids().into_iter().collect(),
+            active_punch_peers: links.active_punch_peers(),
         }));
-
-        if view.paused {
+        if self.retry_after.is_some_and(|at| now < at) || view.paused {
             return;
         }
         if links.needs_lan_hint() {
@@ -780,7 +806,7 @@ struct BgState {
     answered_offers: BTreeSet<String>,
     last_punch: BTreeMap<String, Instant>,
     last_heartbeat: Option<Instant>,
-    last_poll: Option<Instant>,
+    last_signal_read: Option<Instant>,
     public_ip_cache: std::sync::Arc<std::sync::Mutex<PublicIpState>>,
 }
 
@@ -862,14 +888,18 @@ async fn own_candidates(
         return Vec::new();
     };
     let mut out: Vec<SocketAddrV4> = Vec::new();
-    if let Some(ip) = public_ip {
-        out.push(SocketAddrV4::new(ip, local.port()));
-    }
     if !config.stun_servers.is_empty() {
         for addr in discover_stun(sock, &config.stun_servers, config.stun_budget).await {
             if !out.contains(&addr) {
                 out.push(addr);
             }
+        }
+    }
+    // HTTP only observes the egress IP. Prefer measured UDP mappings.
+    if let Some(ip) = public_ip {
+        let guess = SocketAddrV4::new(ip, local.port());
+        if !out.contains(&guess) {
+            out.push(guess);
         }
     }
     for addr in local_ipv4_candidates(local.port()) {
@@ -965,6 +995,12 @@ impl BgState {
             })
     }
 
+    fn recent_offer(&self, peer: &str) -> bool {
+        self.pending_out
+            .values()
+            .any(|p| p.peer_cert == peer && p.created.elapsed() < Duration::from_secs(10))
+    }
+
     async fn start_outgoing(&mut self, peer: &str, force: bool) {
         let allowed = self.owned_certs.contains(peer)
             || self.account_certs.contains(peer)
@@ -972,11 +1008,7 @@ impl BgState {
         if self.snapshot.paused || peer == self.local_cert.as_str() || !allowed {
             return;
         }
-        let duplicate_pending = self
-            .pending_out
-            .values()
-            .any(|p| p.peer_cert == peer && p.created.elapsed() < Duration::from_secs(10));
-        if duplicate_pending || (self.in_cooldown(peer) && !force) {
+        if self.recent_offer(peer) || (self.in_cooldown(peer) && !force) {
             return;
         }
         let Some(sock) = bind_punch_socket(&self.config).await else {
@@ -1055,6 +1087,12 @@ impl BgState {
         }
         match row.kind.as_str() {
             "punch-offer" => {
+                // Simultaneous offers create two independent UDP socket pairs.
+                // Both sides must keep the same pair, not whichever wins the
+                // local race. The lower certificate keeps its outgoing offer.
+                if self.local_cert < row.from_cert && self.recent_offer(&row.from_cert) {
+                    return;
+                }
                 let dedupe = format!("{}:{sid}", row.from_cert);
                 if self.answered_offers.contains(&dedupe) {
                     return;
@@ -1088,6 +1126,12 @@ impl BgState {
                 {
                     return;
                 }
+                // Delayed answers to the superseded offer must not replace
+                // this lane. Keep existing attempts if publishing failed.
+                self.pending_out
+                    .retain(|_, pending| pending.peer_cert != row.from_cert);
+                self.last_punch
+                    .insert(row.from_cert.clone(), Instant::now());
                 spawn_punch(
                     sock,
                     peer_cands,
@@ -1248,11 +1292,26 @@ async fn periodic(
             let _ = bg_tx.send(BgEvent::DirectoryPaused);
         }
     }
+    if st.snapshot.paused {
+        return;
+    }
+    signal_tick(st, done_tx).await;
+}
+
+async fn signal_tick(st: &mut BgState, done_tx: &mpsc::UnboundedSender<PunchDone>) {
+    // Only legacy space membership uses the SQL inbox. Account messages
+    // never publish or poll for candidates and never open a push socket.
+    let now = Instant::now();
+    let interval = if st.pending_out.is_empty() && st.snapshot.space_id.is_empty() {
+        st.config.heartbeat_interval
+    } else {
+        st.config.signal_poll_interval
+    };
     if st
-        .last_poll
-        .is_none_or(|at| now.duration_since(at) >= st.config.signal_poll_interval)
+        .last_signal_read
+        .is_none_or(|last| now.duration_since(last) >= interval)
     {
-        st.last_poll = Some(now);
+        st.last_signal_read = Some(now);
         if let Ok(rows) = st
             .client
             .poll_signals(&mut st.session, &st.path, &st.local_cert)
@@ -1300,6 +1359,11 @@ async fn run_bg(
                         }
                         st.snapshot = snap;
                     },
+                    MainCmd::PublishEndpoint(row) => {
+                        if st.client.publish_iroh(&mut st.session, &st.path, &row).await.is_ok() {
+                            st.last_heartbeat = None;
+                        }
+                    }
                     MainCmd::Profiles { name, profiles } => {
                         st.name=name;
                         st.profiles=Some(profiles);
@@ -1364,6 +1428,7 @@ mod tests {
         invites: Vec<InviteRow>,
         signals: Vec<SignalRow>,
         signal_posts: Vec<String>,
+        wait_for_crossed_offers: bool,
         refresh_count: usize,
         consume_count: usize,
     }
@@ -1493,15 +1558,37 @@ mod tests {
             http_reply(&mut stream, 200, &out);
             return;
         }
+        if path.starts_with("/rest/v1/agents") {
+            drop(st);
+            http_reply(&mut stream, 200, "[]");
+            return;
+        }
         if path.starts_with("/rest/v1/devices") {
             match method {
                 "POST" => {
                     if let Ok(mut row) = serde_json::from_slice::<DeviceRow>(body) {
                         row.user_id = "user-1".into();
+                        row.id = row.cert_sha256.clone();
+                        if let Some(old) = st.devices.get(&row.id) {
+                            row.iroh_endpoint_id = old.iroh_endpoint_id.clone();
+                            row.iroh_binding_sig = old.iroh_binding_sig.clone();
+                            row.iroh_key_version = old.iroh_key_version;
+                        }
                         st.devices.insert(row.cert_sha256.clone(), row);
                     }
                     drop(st);
                     http_reply(&mut stream, 201, "");
+                }
+                "PATCH" => {
+                    let id = query_val(path, "id").unwrap().trim_start_matches("eq.");
+                    let row = st.devices.get_mut(id).unwrap();
+                    let update: DeviceRow = serde_json::from_slice(body).unwrap();
+                    row.iroh_binding_sig = update.iroh_binding_sig;
+                    row.iroh_key_version = update.iroh_key_version;
+                    row.iroh_endpoint_id = update.iroh_endpoint_id;
+                    let out = serde_json::json!([{"id":id}]).to_string();
+                    drop(st);
+                    http_reply(&mut stream, 200, &out);
                 }
                 _ => {
                     let rows: Vec<&DeviceRow> = st.devices.values().collect();
@@ -1569,6 +1656,11 @@ mod tests {
                     http_reply(&mut stream, 201, "");
                 }
                 "GET" => {
+                    if st.wait_for_crossed_offers && st.signal_posts.len() < 2 {
+                        drop(st);
+                        http_reply(&mut stream, 200, "[]");
+                        return;
+                    }
                     let target = query_val(path, "to_cert")
                         .and_then(|v| v.strip_prefix("eq."))
                         .unwrap_or("");
@@ -1705,13 +1797,178 @@ mod tests {
         panic!("session token refresh did not persist");
     }
 
+    #[test]
+    fn endpoint_key_is_scoped_to_account_and_project_not_token() {
+        let mock = MockSupabase::start();
+        let (mut session, path, _dir) = test_session(&mock, "desktop", false);
+        let key = AccountSync::iroh_key_path(&path, &session);
+        session.access_token = "rotated".into();
+        assert_eq!(AccountSync::iroh_key_path(&path, &session), key);
+        session.user_id = "different-account".into();
+        assert_ne!(AccountSync::iroh_key_path(&path, &session), key);
+        session.user_id = "user-1".into();
+        session.supabase_url = "https://other.invalid".into();
+        assert_ne!(AccountSync::iroh_key_path(&path, &session), key);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn iroh_mail_without_membership_respects_directory_pause() {
+        let mock = MockSupabase::start();
+        let tmp = tempfile::tempdir().unwrap();
+        let account_node = |name: &str| {
+            let db =
+                onagents_storage::HostStore::open_account(&tmp.path().join(name), "owner").unwrap();
+            let mut links = Links::open(Box::new(db), &test_profile(name)).unwrap();
+            links.set_test_bind("127.0.0.1:0".parse().unwrap());
+            links
+        };
+        let mut a = account_node("甲设备");
+        let mut b = account_node("乙设备");
+        let (sa, pa, _da) = test_session(&mock, "a", false);
+        let (sb, pb, _db) = test_session(&mock, "b", false);
+
+        use crate::{
+            envelope::RelayKeyPair,
+            live::{Channel, Delivery, Input, Presence},
+        };
+        let key_a = RelayKeyPair::generate().unwrap();
+        let key_b = RelayKeyPair::generate().unwrap();
+        let cfg = |key: &RelayKeyPair| SyncConfig {
+            auto_join: false,
+            auto_invite: false,
+            relay_pubkey: Some(key.public_key_b64()),
+            ..fast_config()
+        };
+        let mut sync_a =
+            AccountSync::open(&a, &test_profile("甲设备"), sa, &pa, cfg(&key_a)).unwrap();
+        let mut sync_b =
+            AccountSync::open(&b, &test_profile("乙设备"), sb, &pb, cfg(&key_b)).unwrap();
+        let first = a.view().host_id;
+        let second = b.view().host_id;
+        sync_a
+            .mail
+            .transport
+            .as_ref()
+            .unwrap()
+            .test_route(sync_b.mail.transport.as_ref().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(12);
+        while !sync_a.mail.allowed.contains_key(&second)
+            || !sync_b.mail.allowed.contains_key(&first)
+        {
+            assert!(Instant::now() < deadline, "signed registration timeout");
+            sync_a.tick(&mut a);
+            sync_b.tick(&mut b);
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        async fn transfer(
+            from: &AccountSync,
+            to: &AccountSync,
+            pin: &str,
+            expected: &str,
+            bytes: Vec<u8>,
+        ) -> Vec<u8> {
+            assert!(from.send_mail(pin, &bytes));
+            let (sender, frame) = tokio::time::timeout(Duration::from_secs(4), async {
+                loop {
+                    if let Some(message) = to.receive_mail() {
+                        break message;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(sender, expected);
+            assert_eq!(bytes, frame);
+            frame
+        }
+        let now = now_unix() as u64;
+        let left = Channel {
+            owner: "user-1",
+            directory: &sync_a.directory(),
+            keys: &sync_a.live_keys(),
+            local: &key_a,
+            now,
+            accepts_tasks: false,
+        };
+        let right = Channel {
+            owner: "user-1",
+            directory: &sync_b.directory(),
+            keys: &sync_b.live_keys(),
+            local: &key_b,
+            now,
+            accepts_tasks: false,
+        };
+        let (mut sender, mut receiver) = (Presence::default(), Presence::default());
+        let item = || Delivery {
+            peer: &second,
+            id: "91ee0000000000000000000000000000",
+            kind: "agent-chat-v1",
+            body: b"secret payload",
+            expires: now + 120,
+        };
+        let probe = left
+            .outgoing(&mut sender, item(), |r, b, e| a.sign_account_mail(r, b, e))
+            .unwrap()
+            .unwrap();
+        let packet = transfer(&sync_a, &sync_b, &second, &first, probe).await;
+        let Some(Input::ProbeReply(reply)) =
+            right.incoming_from(&mut receiver, &packet, Some(&first), |r, d, e| {
+                b.sign_account_mail(r, d, e)
+            })
+        else {
+            panic!("expected signed reply")
+        };
+        let packet = transfer(&sync_b, &sync_a, &first, &second, reply).await;
+        assert!(
+            matches!(left.incoming_from(&mut sender,&packet,Some(&second),|r,d,e|a.sign_account_mail(r,d,e)),Some(Input::PeerReady(id)) if id==second)
+        );
+        let sealed = left
+            .outgoing(&mut sender, item(), |r, d, e| a.sign_account_mail(r, d, e))
+            .unwrap()
+            .unwrap();
+        assert!(!sealed.windows(item().body.len()).any(|w| w == item().body));
+        let packet = transfer(&sync_a, &sync_b, &second, &first, sealed).await;
+        assert!(right
+            .incoming_from(&mut receiver, &packet, Some(&second), |r, d, e| b
+                .sign_account_mail(r, d, e))
+            .is_none());
+        let Some(Input::Message(message)) =
+            right.incoming_from(&mut receiver, &packet, Some(&first), |r, d, e| {
+                b.sign_account_mail(r, d, e)
+            })
+        else {
+            panic!("expected mail")
+        };
+        assert_eq!(message.body, item().body);
+        let ack = right
+            .receipt(&message, |r, d, e| b.sign_account_mail(r, d, e))
+            .unwrap();
+        let packet = transfer(&sync_b, &sync_a, &first, &second, ack).await;
+        assert!(
+            matches!(left.incoming_from(&mut sender,&packet,Some(&second),|r,d,e|a.sign_account_mail(r,d,e)),Some(Input::Receipt{from,id,kind}) if from==second && id==item().id && kind==item().kind)
+        );
+        assert_eq!(a.view().role(), HostRole::Standalone);
+        assert_eq!(b.view().role(), HostRole::Standalone);
+        assert!(mock.state.lock().unwrap().signal_posts.is_empty());
+        sync_a.roster.pause();
+        sync_a.mail.authorize(&sync_a.roster, &a);
+        assert!(!sync_a.iroh_ready(&second));
+        assert!(!sync_a.send_mail(&second, b"paused"));
+    }
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn two_standalone_devices_auto_pair_consume_invite_and_punch() {
         let mock = MockSupabase::start();
         let tmp = tempfile::tempdir().unwrap();
-        let mut a = test_node("甲设备", &tmp);
-        let mut b = test_node("乙设备", &tmp);
-        let mut published: BTreeSet<String> = BTreeSet::new();
+        let account_node = |name: &str| {
+            let db =
+                onagents_storage::HostStore::open_account(&tmp.path().join(name), "owner").unwrap();
+            let mut links = Links::open(Box::new(db), &test_profile(name)).unwrap();
+            links.set_test_bind("127.0.0.1:0".parse().unwrap());
+            links
+        };
+        let mut a = account_node("甲设备");
+        let mut b = account_node("乙设备");
         let (sa, pa, _da) = test_session(&mock, "a", false);
         let (sb, pb, _db) = test_session(&mock, "b", false);
         let pairing_cfg = || SyncConfig {
@@ -1726,35 +1983,6 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(60);
         let mut converged = false;
         while Instant::now() < deadline {
-            for h in [&mut a, &mut b] {
-                let hid = h.view().host_id;
-                if h.view().role() != HostRole::Standalone && !published.contains(&hid) {
-                    let member = onagents_core::wire::Member {
-                        name: "余白".into(),
-                        instructions: "协作".into(),
-                        avatar: 1,
-                    };
-                    if h.update_agents(onagents_core::agents::workspace_agents(Some(&member), &[]))
-                        .is_ok()
-                    {
-                        let change = h.view().change;
-                        if h.manage(&HostControl {
-                            action: HostAction::Collaborate.into(),
-                            expected_change: change,
-                            collaboration: Some(Control {
-                                action: Act::PublishAgent.into(),
-                                slot: "primary".into(),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        })
-                        .is_ok()
-                        {
-                            published.insert(hid);
-                        }
-                    }
-                }
-            }
             sync_a.tick(&mut a);
             sync_b.tick(&mut b);
             a.tick().await;
@@ -2006,7 +2234,7 @@ mod tests {
             answered_offers: BTreeSet::new(),
             last_punch: BTreeMap::new(),
             last_heartbeat: None,
-            last_poll: None,
+            last_signal_read: None,
             public_ip_cache: std::sync::Arc::new(std::sync::Mutex::new(PublicIpState::default())),
         };
         let (bg_tx, _bg_rx) = mpsc::unbounded_channel();
@@ -2036,6 +2264,72 @@ mod tests {
             1,
             "cooldown must prevent re-punching every heartbeat"
         );
+    }
+
+    #[tokio::test]
+    async fn actual_udp_mapping_precedes_http_port_guess() {
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let config = SyncConfig {
+            stun_servers: vec![server.local_addr().unwrap().to_string()],
+            ..SyncConfig::default()
+        };
+        let mapped: SocketAddrV4 = "198.51.100.4:41000".parse().unwrap();
+        let echo = tokio::spawn(async move {
+            let mut buf = [0u8; 128];
+            let (len, from) = server.recv_from(&mut buf).await.unwrap();
+            assert!(crate::punch::is_binding_request(&buf[..len]));
+            let response = crate::punch::binding_response(mapped, buf[8..20].try_into().unwrap());
+            server.send_to(&response, from).await.unwrap();
+            from
+        });
+        let ip = Ipv4Addr::new(203, 0, 113, 8);
+        let candidates = own_candidates(&sock, &config, Some(ip)).await;
+        assert_eq!(candidates.first(), Some(&mapped));
+        assert_eq!(echo.await.unwrap(), sock.local_addr().unwrap());
+        assert!(candidates.contains(&SocketAddrV4::new(ip, sock.local_addr().unwrap().port())));
+    }
+
+    #[tokio::test]
+    async fn crossed_punch_offers_select_one_socket_pair() {
+        let mock = MockSupabase::start();
+        // Deliver neither offer until both peers have sent one.
+        mock.state.lock().unwrap().wait_for_crossed_offers = true;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut first = test_node("甲设备", &tmp);
+        let mut second = test_node("乙设备", &tmp);
+        let (a, b) = (first.view().host_id, second.view().host_id);
+        let mut cfg = fast_config();
+        cfg.auto_invite = false;
+        cfg.auto_join = false;
+        cfg.auto_punch = false;
+        let (sa, pa, _da) = test_session(&mock, "first", false);
+        let (sb, pb, _db) = test_session(&mock, "second", false);
+        let mut left =
+            AccountSync::open(&first, &test_profile("甲设备"), sa, &pa, cfg.clone()).unwrap();
+        let mut right = AccountSync::open(&second, &test_profile("乙设备"), sb, &pb, cfg).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while !left.owned_cert_set().contains(&b) || !right.owned_cert_set().contains(&a) {
+            assert!(Instant::now() < deadline);
+            left.tick(&mut first);
+            right.tick(&mut second);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        left.request_punch(&b);
+        right.request_punch(&a);
+        while left.punched_attached == 0 || right.punched_attached == 0 {
+            assert!(Instant::now() < deadline);
+            left.tick(&mut first);
+            right.tick(&mut second);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let state = mock.state.lock().unwrap();
+        assert_eq!(
+            state.signal_posts,
+            ["punch-offer", "punch-offer", "punch-answer"]
+        );
+        assert_eq!(first.view().role(), HostRole::Standalone);
+        assert_eq!(second.view().role(), HostRole::Standalone);
     }
 
     fn pub_agent(h: &mut Links) {

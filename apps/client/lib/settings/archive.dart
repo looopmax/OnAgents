@@ -154,7 +154,7 @@ class _ArchiveState extends State<_Archives> with WidgetsBindingObserver {
                     value: lost,
                     title: const Text('原设备已遗失，同时撤销原登录和设备注册'),
                     subtitle: Text(
-                      '来源设备 ${source?.originDevice}。撤销仅针对登记的登录和证书。已保存的内容仍会保留，手动配对需逐台处理。',
+                      '来源设备 ${source?.originDevice}。撤销仅针对登记的登录和证书。已保存的内容仍会保留。',
                     ),
                     onChanged: (b) => update(() => lost = b ?? false),
                   ),

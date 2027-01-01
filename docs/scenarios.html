@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OnAgents · 从第一次交付到下周复用</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:4vw 5vw 9vw;background:#f6f5ef;color:#182e2c;font:16px/1.8 system-ui}header,section{border-top:1px solid #a8b5ae;padding:25px 0}header{border-top:5px solid}h1{font-size:clamp(32px,5vw,61px);line-height:1.2;letter-spacing:-.04em;margin:.5em 0}h2{font-size:26px;line-height:1.45;margin:0 0 20px}small,summary,a,b{color:#096a5a}small{font-weight:700;letter-spacing:.08em}.flow,.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.flow{grid-template-columns:repeat(4,1fr);gap:25px;margin:22px 0}.flow div,article{padding:18px;background:white;border-radius:9px;position:relative}.flow div:not(:last-child):after{content:'→';position:absolute;right:-21px;top:37%;color:#086958}strong,b{display:block}.flow div:last-child{background:#0a5c50;color:white}p{margin:.7em 0}aside{border-left:4px solid #b56c32;background:#faecd9;padding:14px 20px;margin:18px 0}summary{cursor:pointer}details{padding:12px 0}a{margin-right:12px}ol{padding-left:22px}li{margin:10px 0}label{display:block}input{vertical-align:middle;accent-color:#086958;max-width:90%}output{font-size:25px;font-weight:bold;color:#086958}.bar{display:flex;height:14px;gap:3px;margin:12px 0}.bar i{background:#127364;flex:1}.bar i.extra{background:#bf7134}footer{font-size:14px} @media(max-width:710px){.flow,.grid{grid-template-columns:1fr}.flow div:not(:last-child):after{content:'↓';right:50%;top:100%}section{padding:20px 0}h2{font-size:22px}}@media print{section,article{break-inside:avoid}body{padding:0}}
+</style>
+<header><small>ONAGENTS　/　产品研究　·　0.6.0 +26 工作区</small>
+<h1>只交代一次，<br>下周还能用同一支团队。</h1>
+<p>优先服务每周要从多份记录整理结论的独立开发者和创作者。先用一台电脑证明分工能省下核对、转述和返工的时间。第二台电脑负责利用已有资料或算力，手机负责让人及时做决定。</p>
+<small>研究依据为源码、项目验收记录与自动化测试。下文优先级是产品判断，尚无真实用户留存数据。</small></header>
+<section><h2>01　周五下午，发版究竟到了哪一步？</h2>
+<p>示例任务　“用本周变更记录和测试记录写一页周报。分开列出已上线、待验证和阻塞项，注明出处，结论冲突时保留疑问。”</p>
+<div class="flow"><div><strong>你 · 选资料</strong>桌面提交目标，确认接收成员和读取范围</div><div><strong>负责人 · 分工</strong>资料员列变更，审校员对照测试记录</div><div><strong>负责人 · 汇总</strong>发现合并记录缺少上线凭据，标为待验证</div><div><strong>你 · 验收</strong>手机对比版本，确认最新稿。下周复用群</div></div>
+<p>以上是期望的交付样例。模型可能漏掉冲突。当前能查看分工、成员输出和成果版本，仍需人核对每条结论的出处。若审校要读取资料员的结论，就应让两步串行。</p>
+<aside>遇到“已合并”误写成“已发布”，选择「重新核查」并补充发布记录。若只想调整语气，选「修改成果」即可。对比页高亮文字变化，结论是否有证据仍需人工判断。</aside></section>
+<section><h2>02　什么时候值得叫上整个群？</h2>
+<div class="grid"><article><b>一次答疑 → 私聊</b>“这个错误意味着什么？”让一位有对应上下文的成员回答。需要全群看到时用 @。普通群消息只记录。</article><article><b>有分歧 → 群目标</b>“对照两份报价，算清附加费并找反例。”同一份材料让不同职责独立审阅，保留分歧和缺失项。适合第一次试用。</article><article><b>反复发生 → 固定群</b>“沿用上周格式更新风险。”备忘录保存约定和进展，本周事实重新取证。新成员可读当前备忘录，先检查共享内容。</article></div>
+<p>暂缓主推无人值守的长任务、任意远端工程操作和多人组织审批。群目标按个人账号运行，每群一个活跃目标，单轮上限 20 分钟。基础工具和外部 Harness 的能力需分别确认。</p>
+<article><b>算一算多人协作成本</b><label>成员数（含负责人） <input type="range" min="2" max="16" value="3" id="members"> <span id="count"></span></label><label><input type="checkbox" id="help">允许一次群内求助</label><div class="bar" id="bar" aria-hidden="true"></div><output id="calls" aria-live="polite"></output>
+<p>绿色为规划、成员分工与汇总，橙色为可选求助。仅估算基础流程调用上限，不含改稿、继续执行和额外工具开销。不同设备的独立步骤最多四台并行，同一设备按顺序执行。成员增加的收益要靠实际错误率和耗时验证。</p></article></section>
+<section><h2>03　跨设备应该让人少操心</h2>
+<div class="flow"><div><strong>同账号登录</strong>各设备独立授权，自动同步成员目录</div><div><strong>常开电脑建群</strong>承担调度，选择成员并加入手机</div><div><strong>执行设备工作</strong>使用所在设备的模型，按权限处理材料</div><div><strong>手机做决定</strong>查看进度、要求修改、验收</div></div>
+<p>已移除 Linux 手工空间。仍保留同账号后台自动组网。看见设备不等于获得文件权限。手机担任调度端时需留在前台，建议由常开电脑建群。调度端离线可能需要等它恢复，主动转交要求群空闲并完成同步。</p>
+<p>群目标一次可选 1–3 份 UTF-8 文本或 Markdown，合计最多 12 KiB。成员和所用模型会接触确认过的摘录，重要内容可能被截断。不要把“从多台电脑选成员”理解为“自动搜索全部硬盘”。</p></section>
+<section><h2>04　按用户卡住的位置安排迭代</h2>
+<article><b>P0　已实现 · 首次交付</b>从欢迎页或 Groups 发起群聊，选择已有成员并指定负责人。普通发送只记录，@ 请一人回复。未共享的本机单成员群点「提交目标」，或用「交给成员」带入草稿。点「开始执行」后直接交付，默认调用一次模型，无提问和互助，资料仍需人工审核。多人群可以「交给团队」，共享群提交目标至少需要两位智能体。确认前核对目标、成员和预算。<p><a href="workspace.md#创建群聊并自定义目标">查看建群与提交步骤</a></p></article>
+<article><b>P0　已实现 · 核查与改稿分开</b>修改成果仅调用负责人一次。重新核查会创建关联目标，重新安排分工，要求提供依据并列出变化。原稿转为只读，旧文件授权不会沿用。<p>本机测试使用真实桌面 Host、模拟账号与固定模型回复。两次预览均无新增调用，两个目标各调用 3 次，对比与验收无新增调用。该结果验证了流程，不能据此判断模型核查准确率。</p>
+<a href="screenshots/recheck-comparison.png"><img style="width:100%;display:block" src="screenshots/recheck-comparison.png" alt="核查前后对比示例，原计划本周试用，补充信息提示延期一周，具体日期待核实"></a></article>
+<article><b>P1　第二周　/　复用工作方法</b>验收后可保存目标格式、角色与检查清单。下次明确列出沿用的约定、过期事实和缺失资料，默认不继承读取许可。观察次周自主发起并验收的用户数。</article>
+<article><b>P1　离开电脑　/　集中处理需要我的事</b>手机跨群展示待确认、等待设备、发送失败和待验收。每项给出可执行的下一步，区分已排队与需重发。用真实账号、两台物理设备、Wi-Fi 切蜂窝、调度端休眠与恢复验证不重发、不误验收。</article></section>
+<section><h2>05　用两周决定是否继续投入</h2>
+<div class="flow"><div><strong>5 位目标用户</strong>交替安排单对话和协作群的试用顺序</div><div><strong>首轮标准题</strong>使用两套采购材料，盲评错误和遗漏</div><div><strong>首周真实项目</strong>自带周报资料，记录找资料、配置和返工时间</div><div><strong>次周再观察</strong>记录谁主动回来，复用了什么，最后是否验收</div></div>
+<p><b>沿用项目试验门槛</b>至少 4/5 人无需指导完成组群至验收，手工转交次数中位数为零，事实错误不高于单对话。小样本用于定位障碍，不能推断市场需求。</p>
+<p><b>每周看一个核心结果</b>按任务去重，统计至少两位成员有可查证的实质贡献且用户验收的目标数。补充新用户首次验收比例、端到端耗时、模型用量、无成果退出和次周复用。只在本地记录匿名状态与计数，正文和文件路径不写入分析日志。</p>
+<aside>若用户能完成但总耗时更高，先减少配置和交接。若多人仍漏掉同一事实，先改核查方式。若第二周只回到私聊，先查清哪类任务确实需要两人，再调整组群流程。</aside></section>
+<footer>工作区基线 0d9acbd + 本次变更　·　查阅依据<br>
+<a href="product.md">目标用户与门槛</a><a href="workspace.md">工作台与权限</a><a href="roadmap.md">平台验收</a><a href="ship12-trial.html">采购试题</a><a href="../crates/scheduler/src/goals.rs">调度规则</a><a href="../apps/client/lib/workspace/goal_result.dart">改稿与验收</a><a href="../crates/storage/src/hosts.rs">账号隔离</a></footer>
+<script>
+const el=id=>document.getElementById(id);
+function update(){const n=+el('members').value,h=el('help').checked?2:0;el('count').textContent=n+' 人';el('calls').textContent='基础流程最多 '+(n+1+h)+' 次模型调用';el('bar').innerHTML='<i></i>'.repeat(n+1)+'<i class="extra"></i>'.repeat(h)}
+document.addEventListener('input',update);update();
+</script></html>

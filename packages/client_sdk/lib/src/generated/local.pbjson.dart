@@ -616,6 +616,7 @@ const ConversationAction$json = {
     {'1': 'READ_GROUP_MEMO_DOC', '2': 28},
     {'1': 'SAVE_AGENT_TOOL_POLICY', '2': 29},
     {'1': 'SET_DEVICE_TOOL_PERMISSION', '2': 30},
+    {'1': 'DECIDE_AGENT_TOOL', '2': 31},
     {'1': 'SET_GROUP_MEMORY', '2': 140},
     {'1': 'SEND_CITATION', '2': 141},
   ],
@@ -635,7 +636,8 @@ final $typed_data.Uint8List conversationActionDescriptor = $convert.base64Decode
     'hBVBAYEhoKFlNFVF9HUk9VUF9NRU1PX0VOQUJMRUQQGRIYChRTQVZFX0dST1VQX01FTU9fTUFJ'
     'ThAaEhgKFFNBVkVfR1JPVVBfTUVNT19XT1JLEBsSFwoTUkVBRF9HUk9VUF9NRU1PX0RPQxAcEh'
     'oKFlNBVkVfQUdFTlRfVE9PTF9QT0xJQ1kQHRIeChpTRVRfREVWSUNFX1RPT0xfUEVSTUlTU0lP'
-    'ThAeEhUKEFNFVF9HUk9VUF9NRU1PUlkQjAESEgoNU0VORF9DSVRBVElPThCNAQ==');
+    'ThAeEhUKEURFQ0lERV9BR0VOVF9UT09MEB8SFQoQU0VUX0dST1VQX01FTU9SWRCMARISCg1TRU'
+    '5EX0NJVEFUSU9OEI0B');
 
 @$core.Deprecated('Use chatBackendDescriptor instead')
 const ChatBackend$json = {
@@ -721,6 +723,22 @@ const CitationState$json = {
 final $typed_data.Uint8List citationStateDescriptor = $convert.base64Decode(
     'Cg1DaXRhdGlvblN0YXRlEg0KCU5PVF9DSVRFRBAAEhIKDkNJVEVEX1NOQVBTSE9UEAESEQoNQ0'
     'lURURfQ0hBTkdFRBACEhEKDUNJVEVEX0RFTEVURUQQAw==');
+
+@$core.Deprecated('Use agentToolModeDescriptor instead')
+const AgentToolMode$json = {
+  '1': 'AgentToolMode',
+  '2': [
+    {'1': 'AGENT_TOOL_MODE_UNSPECIFIED', '2': 0},
+    {'1': 'ASK', '2': 1},
+    {'1': 'AUTO', '2': 2},
+    {'1': 'FULL', '2': 3},
+  ],
+};
+
+/// Descriptor for `AgentToolMode`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List agentToolModeDescriptor = $convert.base64Decode(
+    'Cg1BZ2VudFRvb2xNb2RlEh8KG0FHRU5UX1RPT0xfTU9ERV9VTlNQRUNJRklFRBAAEgcKA0FTSx'
+    'ABEggKBEFVVE8QAhIICgRGVUxMEAM=');
 
 @$core.Deprecated('Use goalStateDescriptor instead')
 const GoalState$json = {
@@ -3588,6 +3606,15 @@ const ConversationCommand$json = {
       '6': '.onagents.local.v3.DeviceToolPermission',
       '10': 'toolPermission'
     },
+    {'1': 'tool_approval_id', '3': 196, '4': 1, '5': 9, '10': 'toolApprovalId'},
+    {
+      '1': 'agent_directory_bookmark',
+      '3': 198,
+      '4': 1,
+      '5': 12,
+      '10': 'agentDirectoryBookmark'
+    },
+    {'1': 'approve_tool', '3': 197, '4': 1, '5': 8, '10': 'approveTool'},
   ],
   '8': [
     {'1': '_resume_draft_base'},
@@ -3632,7 +3659,10 @@ final $typed_data.Uint8List conversationCommandDescriptor = $convert.base64Decod
     'ASABKAhSC21lbW9FbmFibGVkEkQKC3Rvb2xfcG9saWN5GMIBIAEoCzIiLm9uYWdlbnRzLmxvY2'
     'FsLnYzLkFnZW50VG9vbFBvbGljeVIKdG9vbFBvbGljeRJRCg90b29sX3Blcm1pc3Npb24YwwEg'
     'ASgLMicub25hZ2VudHMubG9jYWwudjMuRGV2aWNlVG9vbFBlcm1pc3Npb25SDnRvb2xQZXJtaX'
-    'NzaW9uQhQKEl9yZXN1bWVfZHJhZnRfYmFzZUISChBfdmlzaWJsZV90aHJvdWdo');
+    'NzaW9uEikKEHRvb2xfYXBwcm92YWxfaWQYxAEgASgJUg50b29sQXBwcm92YWxJZBI5ChhhZ2Vu'
+    'dF9kaXJlY3RvcnlfYm9va21hcmsYxgEgASgMUhZhZ2VudERpcmVjdG9yeUJvb2ttYXJrEiIKDG'
+    'FwcHJvdmVfdG9vbBjFASABKAhSC2FwcHJvdmVUb29sQhQKEl9yZXN1bWVfZHJhZnRfYmFzZUIS'
+    'ChBfdmlzaWJsZV90aHJvdWdo');
 
 @$core.Deprecated('Use taskCopyReviewDescriptor instead')
 const TaskCopyReview$json = {
@@ -3826,6 +3856,13 @@ const ChatMessage$json = {
       '10': 'citationState'
     },
     {'1': 'memo_summary', '3': 142, '4': 1, '5': 9, '10': 'memoSummary'},
+    {
+      '1': 'rate_limit_detail',
+      '3': 143,
+      '4': 1,
+      '5': 9,
+      '10': 'rateLimitDetail'
+    },
   ],
 };
 
@@ -3838,7 +3875,8 @@ final $typed_data.Uint8List chatMessageDescriptor = $convert.base64Decode(
     'CVIGdGFyZ2V0EiQKDnJlc3VsdF9nb2FsX2lkGAkgASgJUgxyZXN1bHRHb2FsSWQSJQoOcmVzdW'
     'x0X3ZlcnNpb24YCiABKA1SDXJlc3VsdFZlcnNpb24SSAoOY2l0YXRpb25fc3RhdGUYjQEgASgO'
     'MiAub25hZ2VudHMubG9jYWwudjMuQ2l0YXRpb25TdGF0ZVINY2l0YXRpb25TdGF0ZRIiCgxtZW'
-    '1vX3N1bW1hcnkYjgEgASgJUgttZW1vU3VtbWFyeQ==');
+    '1vX3N1bW1hcnkYjgEgASgJUgttZW1vU3VtbWFyeRIrChFyYXRlX2xpbWl0X2RldGFpbBiPASAB'
+    'KAlSD3JhdGVMaW1pdERldGFpbA==');
 
 @$core.Deprecated('Use citationSelectionDescriptor instead')
 const CitationSelection$json = {
@@ -4224,6 +4262,21 @@ const ConversationView$json = {
       '10': 'supportsAgentTools'
     },
     {
+      '1': 'tool_approval',
+      '3': 196,
+      '4': 1,
+      '5': 11,
+      '6': '.onagents.local.v3.AgentToolApproval',
+      '10': 'toolApproval'
+    },
+    {
+      '1': 'supports_tool_approval',
+      '3': 197,
+      '4': 1,
+      '5': 8,
+      '10': 'supportsToolApproval'
+    },
+    {
       '1': 'available_harnesses',
       '3': 150,
       '4': 3,
@@ -4305,11 +4358,13 @@ final $typed_data.Uint8List conversationViewDescriptor = $convert.base64Decode(
     'Cgt0b29sX3BvbGljeRjBASABKAsyIi5vbmFnZW50cy5sb2NhbC52My5BZ2VudFRvb2xQb2xpY3'
     'lSCnRvb2xQb2xpY3kSUQoPdG9vbF9wZXJtaXNzaW9uGMIBIAEoCzInLm9uYWdlbnRzLmxvY2Fs'
     'LnYzLkRldmljZVRvb2xQZXJtaXNzaW9uUg50b29sUGVybWlzc2lvbhIxChRzdXBwb3J0c19hZ2'
-    'VudF90b29scxjDASABKAhSEnN1cHBvcnRzQWdlbnRUb29scxIwChNhdmFpbGFibGVfaGFybmVz'
-    'c2VzGJYBIAMoCVISYXZhaWxhYmxlSGFybmVzc2VzEiQKDWhhcm5lc3NfY291bnQYlwEgASgNUg'
-    'xoYXJuZXNzQ291bnQaOQoLVW5yZWFkRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUY'
-    'AiABKA1SBXZhbHVlOgI4ARo9Cg9Hcm91cFRhaWxzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFA'
-    'oFdmFsdWUYAiABKA1SBXZhbHVlOgI4AQ==');
+    'VudF90b29scxjDASABKAhSEnN1cHBvcnRzQWdlbnRUb29scxJKCg10b29sX2FwcHJvdmFsGMQB'
+    'IAEoCzIkLm9uYWdlbnRzLmxvY2FsLnYzLkFnZW50VG9vbEFwcHJvdmFsUgx0b29sQXBwcm92YW'
+    'wSNQoWc3VwcG9ydHNfdG9vbF9hcHByb3ZhbBjFASABKAhSFHN1cHBvcnRzVG9vbEFwcHJvdmFs'
+    'EjAKE2F2YWlsYWJsZV9oYXJuZXNzZXMYlgEgAygJUhJhdmFpbGFibGVIYXJuZXNzZXMSJAoNaG'
+    'FybmVzc19jb3VudBiXASABKA1SDGhhcm5lc3NDb3VudBo5CgtVbnJlYWRFbnRyeRIQCgNrZXkY'
+    'ASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgBGj0KD0dyb3VwVGFpbHNFbnRyeR'
+    'IQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoDVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use groupTransferDescriptor instead')
 const GroupTransfer$json = {
@@ -4347,6 +4402,26 @@ final $typed_data.Uint8List groupMemoryDescriptor = $convert.base64Decode(
     'CgtHcm91cE1lbW9yeRIlCg5ncm91cF9yZXZpc2lvbhgBIAEoDVINZ3JvdXBSZXZpc2lvbhIaCg'
     'hyZXZpc2lvbhgCIAEoDVIIcmV2aXNpb24SEgoEdGV4dBgDIAEoCVIEdGV4dA==');
 
+@$core.Deprecated('Use agentToolApprovalDescriptor instead')
+const AgentToolApproval$json = {
+  '1': 'AgentToolApproval',
+  '2': [
+    {'1': 'id', '3': 1, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'agent_name', '3': 2, '4': 1, '5': 9, '10': 'agentName'},
+    {'1': 'request', '3': 3, '4': 1, '5': 9, '10': 'request'},
+    {'1': 'root_dir', '3': 4, '4': 1, '5': 9, '10': 'rootDir'},
+    {'1': 'target_device_id', '3': 5, '4': 1, '5': 9, '10': 'targetDeviceId'},
+    {'1': 'remote_origin', '3': 6, '4': 1, '5': 8, '10': 'remoteOrigin'},
+  ],
+};
+
+/// Descriptor for `AgentToolApproval`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List agentToolApprovalDescriptor = $convert.base64Decode(
+    'ChFBZ2VudFRvb2xBcHByb3ZhbBIOCgJpZBgBIAEoCVICaWQSHQoKYWdlbnRfbmFtZRgCIAEoCV'
+    'IJYWdlbnROYW1lEhgKB3JlcXVlc3QYAyABKAlSB3JlcXVlc3QSGQoIcm9vdF9kaXIYBCABKAlS'
+    'B3Jvb3REaXISKAoQdGFyZ2V0X2RldmljZV9pZBgFIAEoCVIOdGFyZ2V0RGV2aWNlSWQSIwoNcm'
+    'Vtb3RlX29yaWdpbhgGIAEoCFIMcmVtb3RlT3JpZ2lu');
+
 @$core.Deprecated('Use agentToolPolicyDescriptor instead')
 const AgentToolPolicy$json = {
   '1': 'AgentToolPolicy',
@@ -4355,6 +4430,14 @@ const AgentToolPolicy$json = {
     {'1': 'allow_shell', '3': 2, '4': 1, '5': 8, '10': 'allowShell'},
     {'1': 'allow_write', '3': 3, '4': 1, '5': 8, '10': 'allowWrite'},
     {'1': 'root_dir', '3': 4, '4': 1, '5': 9, '10': 'rootDir'},
+    {
+      '1': 'mode',
+      '3': 6,
+      '4': 1,
+      '5': 14,
+      '6': '.onagents.local.v3.AgentToolMode',
+      '10': 'mode'
+    },
     {'1': 'target_device_id', '3': 5, '4': 1, '5': 9, '10': 'targetDeviceId'},
   ],
 };
@@ -4363,8 +4446,9 @@ const AgentToolPolicy$json = {
 final $typed_data.Uint8List agentToolPolicyDescriptor = $convert.base64Decode(
     'Cg9BZ2VudFRvb2xQb2xpY3kSGAoHZW5hYmxlZBgBIAEoCFIHZW5hYmxlZBIfCgthbGxvd19zaG'
     'VsbBgCIAEoCFIKYWxsb3dTaGVsbBIfCgthbGxvd193cml0ZRgDIAEoCFIKYWxsb3dXcml0ZRIZ'
-    'Cghyb290X2RpchgEIAEoCVIHcm9vdERpchIoChB0YXJnZXRfZGV2aWNlX2lkGAUgASgJUg50YX'
-    'JnZXREZXZpY2VJZA==');
+    'Cghyb290X2RpchgEIAEoCVIHcm9vdERpchI0CgRtb2RlGAYgASgOMiAub25hZ2VudHMubG9jYW'
+    'wudjMuQWdlbnRUb29sTW9kZVIEbW9kZRIoChB0YXJnZXRfZGV2aWNlX2lkGAUgASgJUg50YXJn'
+    'ZXREZXZpY2VJZA==');
 
 @$core.Deprecated('Use deviceToolPermissionDescriptor instead')
 const DeviceToolPermission$json = {
@@ -5093,6 +5177,9 @@ const LinkState$json = {
       '10': 'refreshDirectory'
     },
     {'1': 'live_topic', '3': 8, '4': 1, '5': 9, '10': 'liveTopic'},
+    {'1': 'iroh_endpoint_id', '3': 10, '4': 1, '5': 9, '10': 'irohEndpointId'},
+    {'1': 'iroh_binding_sig', '3': 11, '4': 1, '5': 9, '10': 'irohBindingSig'},
+    {'1': 'iroh_key_version', '3': 12, '4': 1, '5': 13, '10': 'irohKeyVersion'},
     {
       '1': 'renamed_device',
       '3': 9,
@@ -5120,10 +5207,12 @@ final $typed_data.Uint8List linkStateDescriptor = $convert.base64Decode(
     'aWNlX2lkGAQgASgJUg1sb2NhbERldmljZUlkEhYKBmN1cnNvchgFIAEoCVIGY3Vyc29yEjsKCG'
     '91dGdvaW5nGAYgAygLMh8ub25hZ2VudHMubG9jYWwudjMuTGlua0RlbGl2ZXJ5UghvdXRnb2lu'
     'ZxIrChFyZWZyZXNoX2RpcmVjdG9yeRgHIAEoCFIQcmVmcmVzaERpcmVjdG9yeRIdCgpsaXZlX3'
-    'RvcGljGAggASgJUglsaXZlVG9waWMSRwoOcmVuYW1lZF9kZXZpY2UYCSABKAsyIC5vbmFnZW50'
-    'cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNlEkIKC25lYXJieV9wZWVyGK'
-    'ABIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkFjY291bnREZXZpY2VSCm5lYXJieVBlZXISKAoP'
-    'bmVhcmJ5X3ZlcmlmaWVkGKEBIAEoCFIObmVhcmJ5VmVyaWZpZWQ=');
+    'RvcGljGAggASgJUglsaXZlVG9waWMSKAoQaXJvaF9lbmRwb2ludF9pZBgKIAEoCVIOaXJvaEVu'
+    'ZHBvaW50SWQSKAoQaXJvaF9iaW5kaW5nX3NpZxgLIAEoCVIOaXJvaEJpbmRpbmdTaWcSKAoQaX'
+    'JvaF9rZXlfdmVyc2lvbhgMIAEoDVIOaXJvaEtleVZlcnNpb24SRwoOcmVuYW1lZF9kZXZpY2UY'
+    'CSABKAsyIC5vbmFnZW50cy5sb2NhbC52My5EZXZpY2VQcm9maWxlUg1yZW5hbWVkRGV2aWNlEk'
+    'IKC25lYXJieV9wZWVyGKABIAEoCzIgLm9uYWdlbnRzLmxvY2FsLnYzLkFjY291bnREZXZpY2VS'
+    'Cm5lYXJieVBlZXISKAoPbmVhcmJ5X3ZlcmlmaWVkGKEBIAEoCFIObmVhcmJ5VmVyaWZpZWQ=');
 
 @$core.Deprecated('Use linkDeliveryDescriptor instead')
 const LinkDelivery$json = {

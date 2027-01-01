@@ -1,12 +1,11 @@
-//! The account directory authenticates peers. Supabase Realtime forwards
-//! ciphertext to currently connected devices. There is no HTTP send fallback.
+//! Encrypted account frames travel only through the account's iroh endpoint.
+//! A send never settles the outbox. Only a verified receipt can do that.
 use onagents_core::wire::AccountDirectory;
 use onagents_network::{
     account::SessionFile,
     envelope::RelayKeyPair,
     links::Links,
     live::{Channel, Delivery, Input, Presence, Received},
-    realtime::Realtime,
     sync::AccountSync,
 };
 use onagents_storage::DispatchItem;
@@ -48,38 +47,34 @@ fn now() -> u64 {
 
 pub struct BridgeSyncRunner {
     relay: RelayKeyPair,
-    socket: Option<Realtime>,
+    waiting: (&'static str, &'static str),
     keys: BTreeMap<String, String>,
     presence: Presence,
+    routes: BTreeMap<String, (Instant, &'static str)>,
     reconnect: Instant,
-    backoff: u64,
     expires: u64,
     pub device_uuid: Option<String>,
     task_sync: bool,
     pub last_error: String,
     pub session_pushes: u64,
     pub session_events_pulled: u64,
-    pub relay_sent: u64,
-    pub relay_received: u64,
 }
 
 impl BridgeSyncRunner {
     pub fn open(dir: &Path) -> Result<Self, String> {
         Ok(Self {
             relay: RelayKeyPair::load_or_create(&dir.join("relay-key.json"))?,
-            socket: None,
+            waiting: ("waiting_directory", ""),
             keys: BTreeMap::new(),
             presence: Presence::default(),
+            routes: BTreeMap::new(),
             reconnect: Instant::now(),
-            backoff: 1,
             expires: 0,
             device_uuid: None,
             task_sync: false,
             last_error: String::new(),
             session_pushes: 0,
             session_events_pulled: 0,
-            relay_sent: 0,
-            relay_received: 0,
         })
     }
 
@@ -101,10 +96,11 @@ impl BridgeSyncRunner {
     }
 
     pub fn reconnect(&mut self) {
-        self.socket = None;
+        self.waiting = ("connecting", "");
+        self.expires = 0;
+        self.routes.clear();
         self.presence = Presence::default();
         self.reconnect = Instant::now();
-        self.backoff = 1;
     }
 
     pub fn reset_account(&mut self) {
@@ -115,12 +111,19 @@ impl BridgeSyncRunner {
         self.last_error.clear();
         self.session_pushes = 0;
         self.session_events_pulled = 0;
-        self.relay_sent = 0;
-        self.relay_received = 0;
     }
 
-    pub fn connected(&self) -> bool {
-        self.socket.as_ref().is_some_and(Realtime::connected)
+    /// The route of an authenticated receipt, not simply the presence of a socket.
+    pub fn confirmed_routes(&self) -> BTreeMap<String, String> {
+        self.routes
+            .iter()
+            .filter(|(_, (at, _))| at.elapsed() < Duration::from_secs(30))
+            .map(|(peer, (_, path))| (peer.clone(), (*path).to_owned()))
+            .collect()
+    }
+
+    pub fn live_status(&self) -> (&'static str, &'static str) {
+        self.waiting
     }
 
     /// Read the rotating token from the account owner's protected session.
@@ -132,6 +135,11 @@ impl BridgeSyncRunner {
             self.keys.clear();
             self.device_uuid = None;
             self.reconnect();
+            self.waiting = if view.ready {
+                ("waiting_key", "本机实时通信公钥尚未同步")
+            } else {
+                ("waiting_directory", "设备目录尚未就绪")
+            };
             return;
         }
         if self.device_uuid.as_ref() != Some(&view.local_device_id) {
@@ -139,38 +147,63 @@ impl BridgeSyncRunner {
             self.device_uuid = Some(view.local_device_id);
         }
         if self.keys != keys {
+            self.routes.clear();
             self.presence = Presence::default();
         }
         self.keys = keys;
         let at = Instant::now();
-        if self
-            .socket
-            .as_ref()
-            .is_some_and(|s| s.closed() || self.expires <= now())
-        {
-            self.socket = None;
+        if !sync.iroh_registered() || !sync.iroh_bound() {
+            self.waiting = if sync.iroh_registered() {
+                ("connecting", "等待本机 iroh 端点启动")
+            } else {
+                ("waiting_key", "等待本机 iroh 公钥登记")
+            };
+            self.expires = 0;
+            self.routes.clear();
             self.presence = Presence::default();
-            self.reconnect = at + Duration::from_secs(self.backoff);
-            self.backoff = (self.backoff * 2).min(20);
+            return;
         }
-        if self.connected() {
-            self.backoff = 1;
-        }
-        if self.socket.is_some() || at < self.reconnect {
+        if at < self.reconnect && self.expires > now() {
             return;
         }
         self.reconnect = at + Duration::from_secs(2);
+        self.expires = 0;
         let Ok(session) = SessionFile::load(path) else {
+            self.waiting = ("waiting_session", "无法读取本机登录凭据");
             return;
         };
-        self.expires = u64::try_from(session.expires_at).unwrap_or_default();
-        if session.user_id != key.1 || session.supabase_url != key.0 || self.expires <= now() {
+        if session.user_id != key.1 || session.supabase_url != key.0 {
+            self.waiting = ("waiting_session", "本机登录账号或服务已变更");
             return;
         }
-        self.socket = Realtime::open(&session);
+        self.expires = u64::try_from(session.expires_at).unwrap_or_default();
+        if self.expires <= now() {
+            self.waiting = ("waiting_session", "实时连接登录凭据已过期");
+            return;
+        }
+        self.waiting = ("connected", "");
     }
 
-    pub fn drain(&mut self, links: &Links, owner: &str, view: &AccountDirectory) -> Vec<Input> {
+    pub fn confirm(&mut self, peer: &str) {
+        self.routes
+            .insert(peer.to_owned(), (Instant::now(), "iroh"));
+    }
+
+    pub fn drain(
+        &mut self,
+        sync: &AccountSync,
+        links: &Links,
+        owner: &str,
+        view: &AccountDirectory,
+    ) -> Vec<Input> {
+        let mut received = vec![];
+        if !view.ready
+            || view.sync_paused
+            || self.expires <= now()
+            || self.device_uuid.as_ref() != Some(&view.local_device_id)
+        {
+            return received;
+        }
         let channel = Channel {
             owner,
             directory: view,
@@ -179,21 +212,20 @@ impl BridgeSyncRunner {
             now: now(),
             accepts_tasks: self.task_sync,
         };
-        let mut received = vec![];
-        let Some(socket) = self.socket.as_mut().filter(|s| s.connected()) else {
-            return received;
-        };
-
         for _ in 0..8 {
-            let Some(bytes) = socket.receive() else { break };
-            let Some(input) = channel.incoming(&mut self.presence, &bytes, |r, b, e| {
-                links.sign_account_mail(r, b, e)
-            }) else {
+            let Some((pin, bytes)) = sync.receive_mail() else {
+                break;
+            };
+            let Some(input) =
+                channel.incoming_from(&mut self.presence, &bytes, Some(&pin), |r, b, e| {
+                    links.sign_account_mail(r, b, e)
+                })
+            else {
                 continue;
             };
             match input {
                 Input::ProbeReply(frame) => {
-                    socket.send(frame);
+                    sync.send_mail(&pin, &frame);
                 }
                 other => received.push(other),
             }
@@ -203,6 +235,7 @@ impl BridgeSyncRunner {
 
     pub fn receipt(
         &mut self,
+        sync: &AccountSync,
         links: &Links,
         owner: &str,
         view: &AccountDirectory,
@@ -217,26 +250,28 @@ impl BridgeSyncRunner {
             accepts_tasks: self.task_sync,
         };
         let frame = channel.receipt(msg, |r, b, e| links.sign_account_mail(r, b, e))?;
-        if self
-            .socket
-            .as_ref()
-            .filter(|s| s.connected())
-            .is_some_and(|s| s.send(frame))
-        {
-            self.relay_received += 1
+        if let Some(peer) = view.devices.iter().find(|d| d.id == msg.from) {
+            sync.send_mail(&peer.host_id, &frame);
         }
         Ok(())
     }
 
     pub fn deliver(
         &mut self,
+        sync: &AccountSync,
         links: &Links,
         owner: &str,
         view: &AccountDirectory,
         item: &DispatchItem,
     ) -> Result<(), String> {
         let at = now();
-        if !self.keys.contains_key(&item.peer) || u64::from(item.expires) <= at {
+        if !view.ready
+            || view.sync_paused
+            || self.expires <= at
+            || self.device_uuid.as_ref() != Some(&view.local_device_id)
+            || !self.keys.contains_key(&item.peer)
+            || u64::from(item.expires) <= at
+        {
             return Ok(());
         }
         let channel = Channel {
@@ -247,27 +282,28 @@ impl BridgeSyncRunner {
             now: at,
             accepts_tasks: self.task_sync,
         };
-        let delivery = Delivery {
-            peer: &item.peer,
-            id: &item.id,
-            kind: &item.kind,
-            body: &item.body,
-            expires: u64::from(item.expires).min(at.saturating_add(300)),
+        let packet = |presence: &mut Presence| {
+            let delivery = Delivery {
+                peer: &item.peer,
+                id: &item.id,
+                kind: &item.kind,
+                body: &item.body,
+                expires: u64::from(item.expires).min(at.saturating_add(300)),
+            };
+            if onagents_storage::account_message(&item.kind) {
+                channel.outgoing(presence, delivery, |r, b, e| {
+                    links.sign_account_mail(r, b, e)
+                })
+            } else {
+                channel.outgoing_task(presence, delivery, |r, b, e| {
+                    links.sign_account_mail(r, b, e)
+                })
+            }
         };
-        let Some(socket) = self.socket.as_ref().filter(|s| s.connected()) else {
-            return Ok(());
-        };
-        let packet = if onagents_storage::account_message(&item.kind) {
-            channel.outgoing(&mut self.presence, delivery, |r, b, e| {
-                links.sign_account_mail(r, b, e)
-            })?
-        } else {
-            channel.outgoing_task(&mut self.presence, delivery, |r, b, e| {
-                links.sign_account_mail(r, b, e)
-            })?
-        };
-        if let Some(bytes) = packet {
-            socket.send(bytes);
+        if let Some(peer) = view.devices.iter().find(|d| d.id == item.peer) {
+            if let Some(frame) = packet(&mut self.presence)? {
+                sync.send_mail(&peer.host_id, &frame);
+            }
         }
         Ok(())
     }

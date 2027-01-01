@@ -65,6 +65,16 @@ impl LoopTarget {
         }
     }
 
+    fn matches_thread(&self, owner: &str, thread: &str) -> bool {
+        self.owner() == owner
+            && match self {
+                Self::Conv { job } => job.thread == thread,
+                Self::Incoming { agent, .. } => {
+                    thread.strip_prefix("agent/") == Some(agent.id.as_str())
+                }
+            }
+    }
+
     fn text(&self) -> &str {
         match self {
             Self::Conv { job } => &job.text,
@@ -82,7 +92,7 @@ impl LoopTarget {
     fn history(&self) -> ChatHistory<'_> {
         match self {
             Self::Conv { job } => {
-                let direct = if job.agent.harness_id.is_empty() {
+                let direct = if job.agent.harness_id.is_empty() || job.private_goal {
                     job.history.as_slice()
                 } else {
                     &[]
@@ -129,10 +139,40 @@ impl LoopTarget {
     }
 }
 
+struct PendingApproval {
+    id: String,
+    request: String,
+    since: Instant,
+    answer: oneshot::Sender<bool>,
+}
+
+// Exactly one call per batch can be waiting. The receiver is owned by the
+// running batch, so cancelling a loop cannot wake it with an implicit grant.
+type ApprovalSlot = Arc<Mutex<Option<PendingApproval>>>;
+
+fn needs_approval(policy: &AgentToolPolicy, call: &BasicToolRequest) -> bool {
+    match policy.mode() {
+        AgentToolMode::Full => false,
+        AgentToolMode::Auto => match call {
+            BasicToolRequest::FileRead { .. } | BasicToolRequest::FileReadDir { .. } => false,
+            BasicToolRequest::FileWrite { .. } => !policy.allow_write,
+            // Scripts can invoke writeFile, including on a different device.
+            BasicToolRequest::JavaScript { .. } => !policy.allow_shell || !policy.allow_write,
+            _ => !policy.allow_shell,
+        },
+        AgentToolMode::Ask | AgentToolMode::Unspecified => true,
+    }
+}
+
+#[derive(Clone)]
 struct ExecScope {
+    _folder: Option<std::sync::Arc<std::sync::Mutex<super::tool_access::bookmark::Grant>>>,
     local_root: PathBuf,
-    local_shell: bool,
-    local_write: bool,
+    // Keep the model's execution location fixed for this reply. Cloned batch
+    // workers consult the latest permissions before EACH individual call.
+    configured_root: String,
+    policy: Arc<Mutex<AgentToolPolicy>>,
+    approval: ApprovalSlot,
     target_device: String,
     target_shell_cap: Option<&'static str>,
     guide: String,
@@ -269,17 +309,11 @@ async fn run_remote_one(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn run_batch(
-    scope_local_root: PathBuf,
-    allow_shell: bool,
-    allow_write: bool,
-    target_device: String,
-    target_shell_cap: Option<&'static str>,
+    scope: ExecScope,
     owner: String,
     calls: Vec<BasicToolRequest>,
     errors: Vec<String>,
-    _prev_feedback: String,
     round_no: u32,
     out_tx: OutTx,
     waiters: Waiters,
@@ -288,25 +322,60 @@ async fn run_batch(
     for err in errors.into_iter().take(MAX_CALLS_PER_REPLY) {
         lines.push(format!("[指令格式有误] {err}"));
     }
-    let local_mode = target_device.is_empty();
+    let local_mode = scope.target_device.is_empty();
     for call in calls {
         let label = call.name();
+        if let Err(error) = call.check_permission(true, true, scope.target_shell_cap) {
+            lines.push(format!("$ {label}\n{error}"));
+            continue;
+        }
+        let review = {
+            let policy = lock(&scope.policy);
+            if !policy.enabled {
+                lines.push(format!(
+                    "$ {label}\n用户已关闭基础工具，未执行。请勿重复请求。"
+                ));
+                continue;
+            }
+            // A wider grant for a different directory/device cannot apply
+            // to the previous location still referenced by this batch.
+            policy.root_dir != scope.configured_root
+                || policy.target_device_id != scope.target_device
+                || needs_approval(&policy, &call)
+        };
+        if review {
+            let Ok(request) = serde_json::to_string_pretty(&call) else {
+                return "无法生成工具请求预览，未执行。".into();
+            };
+            let (answer, decision) = oneshot::channel();
+            *lock(&scope.approval) = Some(PendingApproval {
+                id: random_request_id(),
+                request,
+                since: Instant::now(),
+                answer,
+            });
+            match decision.await {
+                Ok(true) => {}
+                Ok(false) => {
+                    lines.push(format!(
+                        "$ {label}\n用户未允许本次调用，未执行。请勿重复请求。"
+                    ));
+                    continue;
+                }
+                Err(_) => return "工具请求已取消，未执行。".into(),
+            }
+        }
+        // Reaching this point grants only this exact, immutable call.
         let out = if local_mode {
-            super::super::basic_tools::execute_local(
-                &call,
-                &scope_local_root,
-                allow_shell,
-                allow_write,
-            )
-            .await
+            super::super::basic_tools::execute_local(&call, &scope.local_root, true, true).await
         } else {
             run_remote_one(
                 &call,
-                target_shell_cap,
-                allow_shell,
-                allow_write,
+                scope.target_shell_cap,
+                true,
+                true,
                 &owner,
-                &target_device,
+                &scope.target_device,
                 &out_tx,
                 &waiters,
             )
@@ -333,6 +402,87 @@ async fn run_batch(
 }
 
 impl Host {
+    pub(super) fn refresh_agent_tool_policy(
+        &self,
+        owner: &str,
+        thread: &str,
+    ) -> Result<(), String> {
+        let agent = thread.strip_prefix("agent/").ok_or("无效的智能体会话。")?;
+        let saved = self
+            .chats
+            .as_ref()
+            .map_err(Clone::clone)?
+            .tool_policy_for(owner, agent)?;
+        for entry in self.tool_loops.values() {
+            if entry.target.owner() == owner && entry.target.agent().id == agent {
+                // Do not consume a pending approval or change its request ID.
+                lock(&entry.scope.policy).clone_from(&saved);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn pending_agent_tool(
+        &self,
+        owner: &str,
+        thread: &str,
+    ) -> Option<AgentToolApproval> {
+        self.tool_loops.values().find_map(|entry| {
+            if !entry.target.matches_thread(owner, thread) {
+                return None;
+            }
+            let pending = lock(&entry.scope.approval);
+            let pending = pending.as_ref()?;
+            Some(AgentToolApproval {
+                id: pending.id.clone(),
+                agent_name: entry.target.agent().member.as_ref()?.name.clone(),
+                request: pending.request.clone(),
+                root_dir: if entry.scope.target_device.is_empty() {
+                    entry.scope.local_root.display().to_string()
+                } else {
+                    String::new()
+                },
+                target_device_id: entry.scope.target_device.clone(),
+                remote_origin: matches!(entry.target, LoopTarget::Incoming { .. }),
+            })
+        })
+    }
+
+    pub(super) fn decide_agent_tool(&mut self, op: &ConversationCommand) -> Result<(), String> {
+        let store = self.chats.as_ref().map_err(Clone::clone)?;
+        let stale = "该工具请求已结束或已处理，请重新核对。";
+        for entry in self.tool_loops.values_mut() {
+            if !entry.target.matches_thread(&op.owner, &op.thread) {
+                continue;
+            }
+            let mut pending = lock(&entry.scope.approval);
+            if !pending
+                .as_ref()
+                .is_some_and(|p| p.id == op.tool_approval_id)
+            {
+                continue;
+            }
+            let active = match &entry.target {
+                LoopTarget::Conv { job } => !store.chat_cancelled(job)?,
+                LoopTarget::Incoming { job, .. } => store.incoming_active(job)?,
+            };
+            if !active
+                || store.tool_policy_for(&op.owner, &entry.target.agent().id)?
+                    != *lock(&entry.scope.policy)
+            {
+                return Err(stale.into());
+            }
+            let decision = pending.take().ok_or(stale)?;
+            // The generation budget measures work, not user deliberation.
+            entry.deadline += decision.since.elapsed();
+            return decision
+                .answer
+                .send(op.approve_tool)
+                .map_err(|_| stale.into());
+        }
+        Err(stale.into())
+    }
+
     pub(super) fn tool_loop_enabled_for(
         &self,
         owner: &str,
@@ -383,19 +533,17 @@ impl Host {
             };
             let root_label =
                 "目标执行设备上已授权的工具工作目录（相对路径均相对该目录）".to_string();
-            let guide_shell = if policy.allow_shell {
-                Some(target_shell_cap.unwrap_or(onagents_tools::basic::JAVASCRIPT))
-            } else {
-                None
-            };
-            let guide = tool_guide(guide_shell, policy.allow_write, &root_label);
+            let guide_shell = Some(target_shell_cap.unwrap_or(onagents_tools::basic::JAVASCRIPT));
+            let guide = tool_guide(guide_shell, true, &root_label);
             Ok(ExecScope {
+                _folder: None,
                 local_root: super::super::basic_tools::default_root(
                     &self.dir,
                     &format!("{owner}/{agent_id}"),
                 ),
-                local_shell: policy.allow_shell,
-                local_write: policy.allow_write,
+                configured_root: policy.root_dir.clone(),
+                policy: Arc::new(Mutex::new(policy.clone())),
+                approval: Default::default(),
                 target_device,
                 target_shell_cap,
                 guide,
@@ -406,25 +554,38 @@ impl Host {
             } else {
                 PathBuf::from(policy.root_dir.trim())
             };
+            let folder = self
+                .agent_folders
+                .get(&format!("agent/{agent_id}"))
+                .filter(|(path, _)| path == &policy.root_dir)
+                .map(|(path, bytes)| {
+                    let expected = super::tool_access::bookmark::selection_path(path);
+                    super::tool_access::bookmark::resolve(bytes, &expected)
+                        .map(|grant| std::sync::Arc::new(std::sync::Mutex::new(grant)))
+                })
+                .transpose()?;
             let canonical = fs::canonicalize(&root_path).map_err(|_| {
                 "工具工作根目录不存在或不可访问，请检查智能体基础工具设置。".to_string()
             })?;
             if !canonical.is_dir() {
                 return Err("工具工作根目录不是目录。".into());
             }
+            let root_label = if policy.root_dir.trim().is_empty() {
+                "智能体私有目录（不是用户主目录）".to_owned()
+            } else {
+                canonical.display().to_string()
+            };
             let guide = tool_guide(
-                if policy.allow_shell {
-                    super::super::basic_tools::platform_shell()
-                } else {
-                    None
-                },
-                policy.allow_write,
-                &canonical.display().to_string(),
+                super::super::basic_tools::platform_shell(),
+                true,
+                &root_label,
             );
             Ok(ExecScope {
+                _folder: folder,
                 local_root: canonical,
-                local_shell: policy.allow_shell,
-                local_write: policy.allow_write,
+                configured_root: policy.root_dir.clone(),
+                policy: Arc::new(Mutex::new(policy.clone())),
+                approval: Default::default(),
                 target_device: String::new(),
                 target_shell_cap: super::super::basic_tools::platform_shell(),
                 guide,
@@ -658,17 +819,11 @@ impl Host {
             return;
         }
         entry.rounds += 1;
-        let s = &entry.scope;
         let handle = tokio::spawn(run_batch(
-            s.local_root.clone(),
-            s.local_shell,
-            s.local_write,
-            s.target_device.clone(),
-            s.target_shell_cap,
+            entry.scope.clone(),
             entry.target.owner().to_string(),
             calls,
             errors,
-            String::new(),
             entry.rounds,
             entry.remote_out_tx.clone(),
             entry.waiters.clone(),
@@ -780,24 +935,30 @@ impl Host {
     }
 
     pub(super) fn abort_cancelled_tool_loops(&mut self) -> Result<(), String> {
-        let keys: Vec<String> = self.tool_loops.keys().cloned().collect();
-        let mut drop_keys = Vec::new();
-        for k in keys {
-            if let Some(entry) = self.tool_loops.get(&k) {
-                if let LoopTarget::Conv { job } = &entry.target {
-                    if self
-                        .chats
-                        .as_ref()
-                        .map_err(Clone::clone)?
-                        .chat_cancelled(job)?
-                    {
-                        drop_keys.push(k);
-                    }
+        let mut cancelled = Vec::new();
+        for (key, entry) in &self.tool_loops {
+            let store = self.chats.as_ref().map_err(Clone::clone)?;
+            let ended = match &entry.target {
+                LoopTarget::Conv { job } => store.chat_cancelled(job)?,
+                // A peer may retract or expire its own request. A stale local
+                // prompt must not hold the queue or allow that request to run.
+                LoopTarget::Incoming { job, .. } => {
+                    !entry.in_model && !store.incoming_active(job)?
                 }
+            };
+            if ended {
+                cancelled.push(key.clone());
             }
         }
-        for k in drop_keys {
-            self.tool_loops.remove(&k);
+        for key in cancelled {
+            if let Some(entry) = self.tool_loops.remove(&key) {
+                if let LoopTarget::Incoming { job, .. } = &entry.target {
+                    self.chats
+                        .as_mut()
+                        .map_err(|e| e.clone())?
+                        .finish_incoming(job, None)?;
+                }
+            }
         }
         Ok(())
     }
@@ -937,6 +1098,7 @@ impl Host {
 
 fn clone_chat_job(j: &ChatJob) -> ChatJob {
     ChatJob {
+        private_goal: j.private_goal,
         owner: j.owner.clone(),
         thread: j.thread.clone(),
         sequence: j.sequence,
@@ -1063,6 +1225,19 @@ mod tests {
         work_dir: &std::path::Path,
         enabled: bool,
     ) -> ChatJob {
+        seed_with_policy(
+            host,
+            AgentToolPolicy {
+                enabled,
+                allow_shell: enabled,
+                allow_write: enabled,
+                root_dir: work_dir.display().to_string(),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn seed_with_policy(host: &mut Host, policy: AgentToolPolicy) -> ChatJob {
         let dir = GroupDirectory {
             local: "dev-local".into(),
             devices: BTreeSet::from(["dev-local".to_string()]),
@@ -1098,13 +1273,7 @@ mod tests {
                 owner: "user-a".into(),
                 action: ConversationAction::SaveAgentToolPolicy as i32,
                 thread: "agent/a1".into(),
-                tool_policy: Some(AgentToolPolicy {
-                    enabled,
-                    allow_shell: enabled,
-                    allow_write: enabled,
-                    root_dir: work_dir.display().to_string(),
-                    target_device_id: String::new(),
-                }),
+                tool_policy: Some(policy),
                 ..Default::default()
             },
             &dir,
@@ -1136,6 +1305,240 @@ mod tests {
         };
     }
 
+    async fn wait_for_approval(host: &mut Host) -> AgentToolApproval {
+        for _ in 0..200 {
+            host.tick().await.unwrap();
+            if let Some(pending) = host.pending_agent_tool("user-a", "agent/a1") {
+                return pending;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("approval was not requested");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn approval_is_per_call_and_bound_to_the_active_agent_and_owner() {
+        for mode in [AgentToolMode::Ask, AgentToolMode::Auto, AgentToolMode::Full] {
+            let calls = [
+                serde_json::json!({"tool":"File:ReadDir","path":"."}),
+                serde_json::json!({"tool":"File:Write","path":"first","content":"one"}),
+                serde_json::json!({"tool":"File:Write","path":"second","content":"two"}),
+            ];
+            let reply = calls
+                .iter()
+                .map(|call| format!("OA_TOOL {call}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let server = spawn_mock(vec![reply, "完成。".into()]).await;
+            let tmp = tempfile::tempdir().unwrap();
+            let work = tmp.path().join("work");
+            fs::create_dir_all(&work).unwrap();
+            fs::write(work.join("directory-probe.txt"), "ok").unwrap();
+            let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
+            configure_provider(&mut host, &server);
+            let job = seed_with_policy(
+                &mut host,
+                AgentToolPolicy {
+                    enabled: true,
+                    mode: mode as i32,
+                    root_dir: work.display().to_string(),
+                    ..Default::default()
+                },
+            );
+            host.launch_workbench_chat(job).unwrap();
+            let mut op = ConversationCommand {
+                owner: "user-a".into(),
+                thread: "agent/a1".into(),
+                action: ConversationAction::DecideAgentTool as i32,
+                approve_tool: true,
+                ..Default::default()
+            };
+            if mode == AgentToolMode::Ask {
+                let read = wait_for_approval(&mut host).await;
+                assert!(read.request.contains("File:ReadDir"));
+                op.tool_approval_id = read.id;
+                host.decide_agent_tool(&op).unwrap();
+            }
+            if mode != AgentToolMode::Full {
+                let first = wait_for_approval(&mut host).await;
+                assert!(first.request.contains("first"));
+                assert_eq!(first.agent_name, "阿墨");
+                assert!(host.pending_agent_tool("user-b", "agent/a1").is_none());
+                assert!(host.pending_agent_tool("user-a", "group/a1").is_none());
+                assert!(!work.join("first").exists());
+                op.tool_approval_id = first.id;
+                let mut wrong = op.clone();
+                wrong.owner = "user-b".into();
+                assert!(host.decide_agent_tool(&wrong).is_err());
+                wrong = op.clone();
+                wrong.thread = "agent/a2".into();
+                assert!(host.decide_agent_tool(&wrong).is_err());
+                assert_eq!(
+                    host.pending_agent_tool(&op.owner, &op.thread).unwrap().id,
+                    op.tool_approval_id
+                );
+                host.decide_agent_tool(&op).unwrap();
+                let second = wait_for_approval(&mut host).await;
+                assert!(second.request.contains("second"));
+                assert!(
+                    host.decide_agent_tool(&op).is_err(),
+                    "cannot replay approval"
+                );
+                assert_eq!(fs::read_to_string(work.join("first")).unwrap(), "one");
+                assert!(!work.join("second").exists());
+                op.approve_tool = false;
+                op.tool_approval_id = second.id;
+                host.decide_agent_tool(&op).unwrap();
+            }
+            for _ in 0..200 {
+                host.tick().await.unwrap();
+                if host.tool_loops.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(host.tool_loops.is_empty());
+            assert_eq!(fs::read_to_string(work.join("first")).unwrap(), "one");
+            assert_eq!(work.join("second").exists(), mode == AgentToolMode::Full);
+            let bodies = lock(&server.bodies);
+            assert_eq!(bodies.len(), 2);
+            assert!(bodies[1].contains("directory-probe.txt"));
+            assert_eq!(
+                bodies[1].contains("用户未允许本次调用"),
+                mode != AgentToolMode::Full
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn changing_mode_while_waiting_preserves_review_and_updates_next_call_in_batch() {
+        for move_root in [false, true] {
+            let calls = ["first", "second"].map(|path| {
+                let call = serde_json::json!({"tool":"File:Write","path":path,"content":"ok"});
+                format!("OA_TOOL {call}")
+            });
+            let server = spawn_mock(vec![calls.join("\n"), "完成。".into()]).await;
+            let tmp = tempfile::tempdir().unwrap();
+            let work = tmp.path().join("work");
+            let other = tmp.path().join("other");
+            fs::create_dir_all(&work).unwrap();
+            fs::create_dir_all(&other).unwrap();
+            let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
+            configure_provider(&mut host, &server);
+            let mut policy = AgentToolPolicy {
+                enabled: true,
+                mode: AgentToolMode::Auto as i32,
+                root_dir: work.display().to_string(),
+                ..Default::default()
+            };
+            let job = seed_with_policy(&mut host, policy.clone());
+            host.launch_workbench_chat(job).unwrap();
+            let first = wait_for_approval(&mut host).await;
+            assert!(first.request.contains("first"));
+            policy.mode = AgentToolMode::Full as i32;
+            if move_root {
+                policy.root_dir = other.display().to_string();
+            }
+            let save = ConversationCommand {
+                owner: "user-a".into(),
+                thread: "agent/a1".into(),
+                action: ConversationAction::SaveAgentToolPolicy as i32,
+                tool_policy: Some(policy),
+                ..Default::default()
+            };
+            host.chats
+                .as_mut()
+                .unwrap()
+                .apply_with_directory(
+                    &save,
+                    "save-while-busy",
+                    &[2; 32],
+                    false,
+                    &GroupDirectory::default(),
+                )
+                .unwrap();
+            host.refresh_agent_tool_policy(&save.owner, &save.thread)
+                .unwrap();
+            host.tick().await.unwrap();
+            assert_eq!(
+                host.pending_agent_tool(&save.owner, &save.thread).unwrap(),
+                first
+            );
+            assert!(!work.join("first").exists());
+            let mut decision = ConversationCommand {
+                owner: save.owner,
+                thread: save.thread,
+                action: ConversationAction::DecideAgentTool as i32,
+                tool_approval_id: first.id,
+                approve_tool: false,
+                ..Default::default()
+            };
+            host.decide_agent_tool(&decision).unwrap();
+            if move_root {
+                let second = wait_for_approval(&mut host).await;
+                assert!(second.request.contains("second"));
+                assert_eq!(
+                    std::path::Path::new(&second.root_dir),
+                    fs::canonicalize(&work).unwrap()
+                );
+                decision.tool_approval_id = second.id;
+                host.decide_agent_tool(&decision).unwrap();
+            }
+            for _ in 0..200 {
+                host.tick().await.unwrap();
+                if host.tool_loops.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(host.tool_loops.is_empty());
+            assert!(!work.join("first").exists());
+            assert_eq!(work.join("second").exists(), !move_root);
+            assert!(!other.join("second").exists());
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn auto_script_waits_until_explicit_choice_and_cancel_revokes_pending_request() {
+        let script = serde_json::json!({"tool":"bash","command":"touch unexpected"});
+        let server = spawn_mock(vec![format!("OA_TOOL {script}")]).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        fs::create_dir_all(&work).unwrap();
+        let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
+        configure_provider(&mut host, &server);
+        let job = seed_with_policy(
+            &mut host,
+            AgentToolPolicy {
+                enabled: true,
+                mode: AgentToolMode::Auto as i32,
+                root_dir: work.display().to_string(),
+                ..Default::default()
+            },
+        );
+        let key = conv_key(job.sequence);
+        host.launch_workbench_chat(job).unwrap();
+        let req = wait_for_approval(&mut host).await;
+        assert!(req.request.contains("touch unexpected"));
+        let entry = host.tool_loops.get_mut(&key).unwrap();
+        entry.deadline = Instant::now() - Duration::from_secs(1);
+        host.tick().await.unwrap();
+        assert_eq!(host.pending_agent_tool("user-a", "agent/a1").unwrap(), req);
+        let entry = host.tool_loops.remove(&key).unwrap();
+        host.cancel_loop_job(entry).await.unwrap();
+        assert!(host
+            .decide_agent_tool(&ConversationCommand {
+                owner: "user-a".into(),
+                thread: "agent/a1".into(),
+                action: ConversationAction::DecideAgentTool as i32,
+                tool_approval_id: req.id,
+                approve_tool: true,
+                ..Default::default()
+            })
+            .is_err());
+        assert!(!work.join("unexpected").exists());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn tool_loop_writes_file_and_only_final_answer_posts() {
         let write_json = serde_json::json!({
@@ -1150,7 +1553,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let work = tmp.path().join("work");
         fs::create_dir_all(&work).unwrap();
-        let mut host = Host::open_loopback_for_test(tmp.path().to_path_buf()).unwrap();
+        let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
         configure_provider(&mut host, &server);
         let job = seed_agent_and_policy(&mut host, &work, true);
         host.launch_workbench_chat(job).unwrap();
@@ -1229,7 +1632,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let work = tmp.path().join("work");
         fs::create_dir_all(&work).unwrap();
-        let mut host = Host::open_loopback_for_test(tmp.path().to_path_buf()).unwrap();
+        let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
         configure_provider(&mut host, &server);
         let job = seed_agent_and_policy(&mut host, &work, true);
         let job_seq = job.sequence;
@@ -1289,7 +1692,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let work = tmp.path().join("work");
         fs::create_dir_all(&work).unwrap();
-        let mut host = Host::open_loopback_for_test(tmp.path().to_path_buf()).unwrap();
+        let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
         let job = seed_agent_and_policy(&mut host, &work, false);
         assert!(!host.try_launch_tool_loop(&job));
         assert!(host.tool_loops.is_empty());
@@ -1314,7 +1717,7 @@ mod remote_envelope_tests {
         let root = tmp.path().join("work");
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("a.txt"), "device-content").unwrap();
-        let mut host = Host::open_loopback_for_test(tmp.path().to_path_buf()).unwrap();
+        let mut host = Host::open(tmp.path().to_path_buf()).unwrap();
         host.account_user_key = Some(("http://127.0.0.1".into(), "user-a".into()));
 
         let (tx, rx) = oneshot::channel::<String>();

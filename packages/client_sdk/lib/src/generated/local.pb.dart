@@ -8868,6 +8868,9 @@ class ConversationCommand extends $pb.GeneratedMessage {
     $core.bool? memoEnabled,
     AgentToolPolicy? toolPolicy,
     DeviceToolPermission? toolPermission,
+    $core.String? toolApprovalId,
+    $core.bool? approveTool,
+    $core.List<$core.int>? agentDirectoryBookmark,
   }) {
     final result = create();
     if (action != null) result.action = action;
@@ -8909,6 +8912,10 @@ class ConversationCommand extends $pb.GeneratedMessage {
     if (memoEnabled != null) result.memoEnabled = memoEnabled;
     if (toolPolicy != null) result.toolPolicy = toolPolicy;
     if (toolPermission != null) result.toolPermission = toolPermission;
+    if (toolApprovalId != null) result.toolApprovalId = toolApprovalId;
+    if (approveTool != null) result.approveTool = approveTool;
+    if (agentDirectoryBookmark != null)
+      result.agentDirectoryBookmark = agentDirectoryBookmark;
     return result;
   }
 
@@ -8988,6 +8995,10 @@ class ConversationCommand extends $pb.GeneratedMessage {
         subBuilder: AgentToolPolicy.create)
     ..aOM<DeviceToolPermission>(195, _omitFieldNames ? '' : 'toolPermission',
         subBuilder: DeviceToolPermission.create)
+    ..aOS(196, _omitFieldNames ? '' : 'toolApprovalId')
+    ..aOB(197, _omitFieldNames ? '' : 'approveTool')
+    ..a<$core.List<$core.int>>(198,
+        _omitFieldNames ? '' : 'agentDirectoryBookmark', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9400,6 +9411,34 @@ class ConversationCommand extends $pb.GeneratedMessage {
   void clearToolPermission() => $_clearField(195);
   @$pb.TagNumber(195)
   DeviceToolPermission ensureToolPermission() => $_ensure(38);
+
+  @$pb.TagNumber(196)
+  $core.String get toolApprovalId => $_getSZ(39);
+  @$pb.TagNumber(196)
+  set toolApprovalId($core.String value) => $_setString(39, value);
+  @$pb.TagNumber(196)
+  $core.bool hasToolApprovalId() => $_has(39);
+  @$pb.TagNumber(196)
+  void clearToolApprovalId() => $_clearField(196);
+
+  @$pb.TagNumber(197)
+  $core.bool get approveTool => $_getBF(40);
+  @$pb.TagNumber(197)
+  set approveTool($core.bool value) => $_setBool(40, value);
+  @$pb.TagNumber(197)
+  $core.bool hasApproveTool() => $_has(40);
+  @$pb.TagNumber(197)
+  void clearApproveTool() => $_clearField(197);
+
+  @$pb.TagNumber(198)
+  $core.List<$core.int> get agentDirectoryBookmark => $_getN(41);
+  @$pb.TagNumber(198)
+  set agentDirectoryBookmark($core.List<$core.int> value) =>
+      $_setBytes(41, value);
+  @$pb.TagNumber(198)
+  $core.bool hasAgentDirectoryBookmark() => $_has(41);
+  @$pb.TagNumber(198)
+  void clearAgentDirectoryBookmark() => $_clearField(198);
 }
 
 class TaskCopyReview extends $pb.GeneratedMessage {
@@ -10086,6 +10125,7 @@ class ChatMessage extends $pb.GeneratedMessage {
     $core.int? resultVersion,
     CitationState? citationState,
     $core.String? memoSummary,
+    $core.String? rateLimitDetail,
   }) {
     final result = create();
     if (sequence != null) result.sequence = sequence;
@@ -10100,6 +10140,7 @@ class ChatMessage extends $pb.GeneratedMessage {
     if (resultVersion != null) result.resultVersion = resultVersion;
     if (citationState != null) result.citationState = citationState;
     if (memoSummary != null) result.memoSummary = memoSummary;
+    if (rateLimitDetail != null) result.rateLimitDetail = rateLimitDetail;
     return result;
   }
 
@@ -10132,6 +10173,7 @@ class ChatMessage extends $pb.GeneratedMessage {
     ..aE<CitationState>(141, _omitFieldNames ? '' : 'citationState',
         enumValues: CitationState.values)
     ..aOS(142, _omitFieldNames ? '' : 'memoSummary')
+    ..aOS(143, _omitFieldNames ? '' : 'rateLimitDetail')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -10260,6 +10302,15 @@ class ChatMessage extends $pb.GeneratedMessage {
   $core.bool hasMemoSummary() => $_has(11);
   @$pb.TagNumber(142)
   void clearMemoSummary() => $_clearField(142);
+
+  @$pb.TagNumber(143)
+  $core.String get rateLimitDetail => $_getSZ(12);
+  @$pb.TagNumber(143)
+  set rateLimitDetail($core.String value) => $_setString(12, value);
+  @$pb.TagNumber(143)
+  $core.bool hasRateLimitDetail() => $_has(12);
+  @$pb.TagNumber(143)
+  void clearRateLimitDetail() => $_clearField(143);
 }
 
 class CitationSelection extends $pb.GeneratedMessage {
@@ -10777,6 +10828,8 @@ class ConversationView extends $pb.GeneratedMessage {
     AgentToolPolicy? toolPolicy,
     DeviceToolPermission? toolPermission,
     $core.bool? supportsAgentTools,
+    AgentToolApproval? toolApproval,
+    $core.bool? supportsToolApproval,
   }) {
     final result = create();
     if (agents != null) result.agents.addAll(agents);
@@ -10834,6 +10887,9 @@ class ConversationView extends $pb.GeneratedMessage {
     if (toolPermission != null) result.toolPermission = toolPermission;
     if (supportsAgentTools != null)
       result.supportsAgentTools = supportsAgentTools;
+    if (toolApproval != null) result.toolApproval = toolApproval;
+    if (supportsToolApproval != null)
+      result.supportsToolApproval = supportsToolApproval;
     return result;
   }
 
@@ -10930,6 +10986,9 @@ class ConversationView extends $pb.GeneratedMessage {
     ..aOM<DeviceToolPermission>(194, _omitFieldNames ? '' : 'toolPermission',
         subBuilder: DeviceToolPermission.create)
     ..aOB(195, _omitFieldNames ? '' : 'supportsAgentTools')
+    ..aOM<AgentToolApproval>(196, _omitFieldNames ? '' : 'toolApproval',
+        subBuilder: AgentToolApproval.create)
+    ..aOB(197, _omitFieldNames ? '' : 'supportsToolApproval')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -11348,6 +11407,26 @@ class ConversationView extends $pb.GeneratedMessage {
   $core.bool hasSupportsAgentTools() => $_has(45);
   @$pb.TagNumber(195)
   void clearSupportsAgentTools() => $_clearField(195);
+
+  @$pb.TagNumber(196)
+  AgentToolApproval get toolApproval => $_getN(46);
+  @$pb.TagNumber(196)
+  set toolApproval(AgentToolApproval value) => $_setField(196, value);
+  @$pb.TagNumber(196)
+  $core.bool hasToolApproval() => $_has(46);
+  @$pb.TagNumber(196)
+  void clearToolApproval() => $_clearField(196);
+  @$pb.TagNumber(196)
+  AgentToolApproval ensureToolApproval() => $_ensure(46);
+
+  @$pb.TagNumber(197)
+  $core.bool get supportsToolApproval => $_getBF(47);
+  @$pb.TagNumber(197)
+  set supportsToolApproval($core.bool value) => $_setBool(47, value);
+  @$pb.TagNumber(197)
+  $core.bool hasSupportsToolApproval() => $_has(47);
+  @$pb.TagNumber(197)
+  void clearSupportsToolApproval() => $_clearField(197);
 }
 
 class GroupTransfer extends $pb.GeneratedMessage {
@@ -11559,6 +11638,121 @@ class GroupMemory extends $pb.GeneratedMessage {
   void clearText() => $_clearField(3);
 }
 
+class AgentToolApproval extends $pb.GeneratedMessage {
+  factory AgentToolApproval({
+    $core.String? id,
+    $core.String? agentName,
+    $core.String? request,
+    $core.String? rootDir,
+    $core.String? targetDeviceId,
+    $core.bool? remoteOrigin,
+  }) {
+    final result = create();
+    if (id != null) result.id = id;
+    if (agentName != null) result.agentName = agentName;
+    if (request != null) result.request = request;
+    if (rootDir != null) result.rootDir = rootDir;
+    if (targetDeviceId != null) result.targetDeviceId = targetDeviceId;
+    if (remoteOrigin != null) result.remoteOrigin = remoteOrigin;
+    return result;
+  }
+
+  AgentToolApproval._();
+
+  factory AgentToolApproval.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory AgentToolApproval.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'AgentToolApproval',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'onagents.local.v3'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'agentName')
+    ..aOS(3, _omitFieldNames ? '' : 'request')
+    ..aOS(4, _omitFieldNames ? '' : 'rootDir')
+    ..aOS(5, _omitFieldNames ? '' : 'targetDeviceId')
+    ..aOB(6, _omitFieldNames ? '' : 'remoteOrigin')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentToolApproval clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  AgentToolApproval copyWith(void Function(AgentToolApproval) updates) =>
+      super.copyWith((message) => updates(message as AgentToolApproval))
+          as AgentToolApproval;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static AgentToolApproval create() => AgentToolApproval._();
+  @$core.override
+  AgentToolApproval createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static AgentToolApproval getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<AgentToolApproval>(create);
+  static AgentToolApproval? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get agentName => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set agentName($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAgentName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAgentName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get request => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set request($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasRequest() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearRequest() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get rootDir => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set rootDir($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRootDir() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRootDir() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get targetDeviceId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set targetDeviceId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTargetDeviceId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTargetDeviceId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get remoteOrigin => $_getBF(5);
+  @$pb.TagNumber(6)
+  set remoteOrigin($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasRemoteOrigin() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearRemoteOrigin() => $_clearField(6);
+}
+
 class AgentToolPolicy extends $pb.GeneratedMessage {
   factory AgentToolPolicy({
     $core.bool? enabled,
@@ -11566,6 +11760,7 @@ class AgentToolPolicy extends $pb.GeneratedMessage {
     $core.bool? allowWrite,
     $core.String? rootDir,
     $core.String? targetDeviceId,
+    AgentToolMode? mode,
   }) {
     final result = create();
     if (enabled != null) result.enabled = enabled;
@@ -11573,6 +11768,7 @@ class AgentToolPolicy extends $pb.GeneratedMessage {
     if (allowWrite != null) result.allowWrite = allowWrite;
     if (rootDir != null) result.rootDir = rootDir;
     if (targetDeviceId != null) result.targetDeviceId = targetDeviceId;
+    if (mode != null) result.mode = mode;
     return result;
   }
 
@@ -11595,6 +11791,8 @@ class AgentToolPolicy extends $pb.GeneratedMessage {
     ..aOB(3, _omitFieldNames ? '' : 'allowWrite')
     ..aOS(4, _omitFieldNames ? '' : 'rootDir')
     ..aOS(5, _omitFieldNames ? '' : 'targetDeviceId')
+    ..aE<AgentToolMode>(6, _omitFieldNames ? '' : 'mode',
+        enumValues: AgentToolMode.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -11660,6 +11858,15 @@ class AgentToolPolicy extends $pb.GeneratedMessage {
   $core.bool hasTargetDeviceId() => $_has(4);
   @$pb.TagNumber(5)
   void clearTargetDeviceId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  AgentToolMode get mode => $_getN(5);
+  @$pb.TagNumber(6)
+  set mode(AgentToolMode value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasMode() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearMode() => $_clearField(6);
 }
 
 class DeviceToolPermission extends $pb.GeneratedMessage {
@@ -14650,6 +14857,9 @@ class LinkState extends $pb.GeneratedMessage {
     $core.bool? refreshDirectory,
     $core.String? liveTopic,
     DeviceProfile? renamedDevice,
+    $core.String? irohEndpointId,
+    $core.String? irohBindingSig,
+    $core.int? irohKeyVersion,
     AccountDevice? nearbyPeer,
     $core.bool? nearbyVerified,
   }) {
@@ -14663,6 +14873,9 @@ class LinkState extends $pb.GeneratedMessage {
     if (refreshDirectory != null) result.refreshDirectory = refreshDirectory;
     if (liveTopic != null) result.liveTopic = liveTopic;
     if (renamedDevice != null) result.renamedDevice = renamedDevice;
+    if (irohEndpointId != null) result.irohEndpointId = irohEndpointId;
+    if (irohBindingSig != null) result.irohBindingSig = irohBindingSig;
+    if (irohKeyVersion != null) result.irohKeyVersion = irohKeyVersion;
     if (nearbyPeer != null) result.nearbyPeer = nearbyPeer;
     if (nearbyVerified != null) result.nearbyVerified = nearbyVerified;
     return result;
@@ -14693,6 +14906,10 @@ class LinkState extends $pb.GeneratedMessage {
     ..aOS(8, _omitFieldNames ? '' : 'liveTopic')
     ..aOM<DeviceProfile>(9, _omitFieldNames ? '' : 'renamedDevice',
         subBuilder: DeviceProfile.create)
+    ..aOS(10, _omitFieldNames ? '' : 'irohEndpointId')
+    ..aOS(11, _omitFieldNames ? '' : 'irohBindingSig')
+    ..aI(12, _omitFieldNames ? '' : 'irohKeyVersion',
+        fieldType: $pb.PbFieldType.OU3)
     ..aOM<AccountDevice>(160, _omitFieldNames ? '' : 'nearbyPeer',
         subBuilder: AccountDevice.create)
     ..aOB(161, _omitFieldNames ? '' : 'nearbyVerified')
@@ -14793,23 +15010,52 @@ class LinkState extends $pb.GeneratedMessage {
   @$pb.TagNumber(9)
   DeviceProfile ensureRenamedDevice() => $_ensure(8);
 
+  /// OPEN advertises the public endpoint. DIRECTORY may return a binding to
+  /// publish for the server-assigned device ID. Never send private key bytes.
+  @$pb.TagNumber(10)
+  $core.String get irohEndpointId => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set irohEndpointId($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasIrohEndpointId() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearIrohEndpointId() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.String get irohBindingSig => $_getSZ(10);
+  @$pb.TagNumber(11)
+  set irohBindingSig($core.String value) => $_setString(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasIrohBindingSig() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearIrohBindingSig() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.int get irohKeyVersion => $_getIZ(11);
+  @$pb.TagNumber(12)
+  set irohKeyVersion($core.int value) => $_setUnsignedInt32(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasIrohKeyVersion() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearIrohKeyVersion() => $_clearField(12);
+
   @$pb.TagNumber(160)
-  AccountDevice get nearbyPeer => $_getN(9);
+  AccountDevice get nearbyPeer => $_getN(12);
   @$pb.TagNumber(160)
   set nearbyPeer(AccountDevice value) => $_setField(160, value);
   @$pb.TagNumber(160)
-  $core.bool hasNearbyPeer() => $_has(9);
+  $core.bool hasNearbyPeer() => $_has(12);
   @$pb.TagNumber(160)
   void clearNearbyPeer() => $_clearField(160);
   @$pb.TagNumber(160)
-  AccountDevice ensureNearbyPeer() => $_ensure(9);
+  AccountDevice ensureNearbyPeer() => $_ensure(12);
 
   @$pb.TagNumber(161)
-  $core.bool get nearbyVerified => $_getBF(10);
+  $core.bool get nearbyVerified => $_getBF(13);
   @$pb.TagNumber(161)
-  set nearbyVerified($core.bool value) => $_setBool(10, value);
+  set nearbyVerified($core.bool value) => $_setBool(13, value);
   @$pb.TagNumber(161)
-  $core.bool hasNearbyVerified() => $_has(10);
+  $core.bool hasNearbyVerified() => $_has(13);
   @$pb.TagNumber(161)
   void clearNearbyVerified() => $_clearField(161);
 }

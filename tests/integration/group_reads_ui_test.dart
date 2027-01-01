@@ -15,7 +15,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/native.dart';
 
 import 'account_smoke.dart' show findAgent, save, until;
-import 'hosts_ui_test.dart' as ui;
+import 'desktop_ui_fixture.dart' as ui;
 import 'smoke_support.dart' as smoke;
 
 void main() {
@@ -284,7 +284,7 @@ void main() {
         }
         await ui.capture('group-members-done');
         await ui.tap(t, find.byKey(const ValueKey('goal-result')));
-        await ui.tap(t, find.text('要求修改'));
+        await ui.tap(t, find.text('修改成果'));
         await t.enterText(
           find.byKey(const ValueKey('revision-request')),
           '改成三项清单，每项只写地点和要录的声音，总共不超过八十个字。',

@@ -6,6 +6,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_platform/onagents_platform.dart' show DeviceFacts;
 import 'package:onagents_ui/onagents_ui.dart';
 
+import '../devices/device_connection.dart';
 import '../workspace/controller.dart';
 import '../workspace/devices.dart';
 import 'acp_details.dart';
@@ -22,7 +23,7 @@ Future<void> showHostStatus(
     context,
     '设备运行状态',
     _HostInspection(state: state, peer: device.deepCopy()),
-    width: 510,
+    width: 920,
   );
 }
 
@@ -78,16 +79,11 @@ class _HostInspectionState extends State<_HostInspection> {
 
   Future<void> remove() async {
     final state = widget.state;
-    final paired = state.devices.any(
-      (d) => d.id == peer.hostId && d.peer != null,
-    );
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('删除设备？'),
-        content: Text(
-          '将「$label」从同账号设备中删除，并停用这台设备的注册。不会擦除设备上的文件或历史记录。${paired ? "已有直连配对需单独解除。" : ""}',
-        ),
+        content: Text('将「$label」从同账号设备中删除，并停用这台设备的注册。不会擦除设备上的文件或历史记录。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
@@ -262,7 +258,6 @@ class _HostInspectionState extends State<_HostInspection> {
     HostWork.WORK_TASK => '本机任务',
     HostWork.WORK_CHAT => '私聊回复',
     HostWork.WORK_GROUP => '群聊回复',
-    HostWork.WORK_COLLABORATION => '协作任务',
     HostWork.WORK_INSTALLING => '安装模型',
     HostWork.WORK_IDLE => '空闲',
     _ => '未知',
@@ -288,79 +283,23 @@ class _HostInspectionState extends State<_HostInspection> {
 
   @override
   Widget build(BuildContext context) {
-    final device = current ?? peer;
-    final account = widget.state.account;
-    final system = {
-      device.platform,
-      facts?.system ?? '',
-      facts?.architecture ?? '',
-    }..remove('');
     final info = report;
     final end = until;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(LucideIcons.monitorSmartphone, size: 24, color: teal),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: type(17, weight: FontWeight.w700),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    [
-                      if (peer.platform.isNotEmpty) peer.platform,
-                      connected ? '同账号在线' : '同账号离线',
-                      identity,
-                    ].join(' · '),
-                    style: type(12, color: subtle),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        DeviceConnection(
+          state: widget.state,
+          peer: peer,
+          facts: facts,
+          hasReport: info != null,
+          onManage:
+              widget.state.session.view?.capabilities.harnessManagement ==
+                      true &&
+                  current != null
+              ? () => showHarnessManager(context, widget.state, peer)
+              : null,
         ),
-        const SizedBox(height: 8),
-        detail('操作系统', system.isEmpty ? '未上报' : system.join(' · ')),
-        detail(
-          '网络',
-          facts?.addresses.isNotEmpty == true
-              ? facts!.addresses.join(' · ')
-              : connected
-              ? '同账号在线 · 未上报地址'
-              : '离线 · 未上报地址',
-        ),
-        detail(
-          '账号用户',
-          account.login.isNotEmpty ? '@${account.login}' : account.name,
-        ),
-        if (facts?.user.isNotEmpty == true) detail('系统用户', facts!.user),
-        if (device.lastSeenAt > 0)
-          detail(
-            '最近在线',
-            DateTime.fromMillisecondsSinceEpoch(
-              device.lastSeenAt * 1000,
-            ).toString().substring(0, 16),
-          ),
-        if (widget.state.session.view?.capabilities.harnessManagement == true)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => showHarnessManager(context, widget.state, peer),
-              icon: const Icon(LucideIcons.serverCog, size: 16),
-              label: const Text('Harness 与智能体'),
-            ),
-          )
-        else
-          const SizedBox(height: 16),
         if (supportsInspection) ...[
           const Divider(),
           const SizedBox(height: 6),

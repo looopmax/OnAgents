@@ -105,6 +105,35 @@ codesign "${SIGN[@]}" --identifier dev.looopmax.onagents.harness \
   --entitlements "$HOST_ENT" "$HOST"
 codesign "${SIGN[@]}" --identifier dev.looopmax.onagents.updater \
   --entitlements "$UPDATER_ENT" "$UPDATER"
+# Restricted Apple sign-in must be granted by the main app's own profile.
+profile="${ONAGENTS_MACOS_APPLE_PROFILE:-}"
+if [[ -n "$profile" ]]; then
+  [[ "$IDENTITY" != - ]] || { echo 'Apple login requires a signed build.' >&2; exit 1; }
+  security cms -D -i "$profile" -o "$tmp/profile.plist"
+  python3 - "$tmp/profile.plist" "$ENT" "$tmp/apple.plist" <<'PYPROFILE'
+import datetime, plistlib, sys
+with open(sys.argv[1], 'rb') as file:
+    profile = plistlib.load(file)
+with open(sys.argv[2], 'rb') as file:
+    entitlements = plistlib.load(file)
+grant = profile['Entitlements']
+team = profile['TeamIdentifier'][0]
+app = profile['ApplicationIdentifierPrefix'][0] + '.dev.looopmax.onagents'
+if ('OSX' not in profile.get('Platform', []) or
+        profile['ExpirationDate'] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) or
+        grant.get('com.apple.application-identifier') != app or
+        grant.get('com.apple.developer.team-identifier') != team or
+        'Default' not in grant.get('com.apple.developer.applesignin', [])):
+    raise SystemExit('Expected a valid OnAgents macOS profile granting Sign in with Apple')
+entitlements.update({'com.apple.application-identifier': app,
+                     'com.apple.developer.team-identifier': team,
+                     'com.apple.developer.applesignin': ['Default']})
+with open(sys.argv[3], 'wb') as file:
+    plistlib.dump(entitlements, file)
+PYPROFILE
+  install -m 644 "$profile" "$APP/Contents/embedded.provisionprofile"
+  ENT="$tmp/apple.plist"
+fi
 codesign "${SIGN[@]}" --entitlements "$ENT" "$APP"
 codesign --verify --strict "$HOST"
 codesign --verify --strict "$UPDATER"

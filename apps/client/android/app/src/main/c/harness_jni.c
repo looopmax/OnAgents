@@ -5,9 +5,19 @@
 
 #define OA_JNI(name) Java_dev_looopmax_onagents_NativeHarness_##name
 
-JNIEXPORT jlong JNICALL OA_JNI(enter)(JNIEnv *env, jobject self, jbyteArray path) {
+JNIEXPORT jlong JNICALL OA_JNI(enter)(JNIEnv *env, jobject self, jobject application, jbyteArray path) {
     (void)self;
-    if (!path) return OA_MOBILE_INVALID;
+    if (!path || !application) return OA_MOBILE_INVALID;
+#ifdef __ANDROID__
+    // The service passes its process-wide application context, never an activity.
+    JavaVM *vm = NULL;
+    if ((*env)->GetJavaVM(env, &vm) != JNI_OK) return OA_MOBILE_INTERNAL;
+    jobject global = (*env)->NewGlobalRef(env, application);
+    if (!global) return OA_MOBILE_INTERNAL;
+    int32_t retained = oa_mobile_v1_android_context(vm, global);
+    if (retained != 1) (*env)->DeleteGlobalRef(env, global);
+    if (retained < 0) return OA_MOBILE_INTERNAL;
+#endif
     jsize size = (*env)->GetArrayLength(env, path);
     if (size <= 0 || size > OA_MOBILE_MAX_PATH) return OA_MOBILE_INVALID;
     uint8_t bytes[OA_MOBILE_MAX_PATH];

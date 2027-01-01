@@ -164,7 +164,9 @@ class GroupActivity {
         final active = unfinished.where((p) => p.$2.pendingSeq > 0);
         final mine = active.where((p) => _actor(goal, p.$1) == id).firstOrNull;
         if (mine != null) {
-          final task = mine.$2.memberId != id
+          final task = state.isDirectGoalGroup
+              ? '直接交付'
+              : mine.$2.memberId != id
               ? '回答同伴求助'
               : switch (mine.$2.role) {
                   GoalRole.GOAL_PLAN => '分配任务',
@@ -195,11 +197,13 @@ class GroupActivity {
       final current = goal.steps.elementAtOrNull(goal.current);
       if (current == null) return sync;
       if (current.memberId == id) {
-        final task = switch (current.role) {
-          GoalRole.GOAL_PLAN => '分配任务',
-          GoalRole.GOAL_SYNTHESIZE => '汇总成果',
-          _ => '执行分工',
-        };
+        final task = state.isDirectGoalGroup
+            ? '直接交付'
+            : switch (current.role) {
+                GoalRole.GOAL_PLAN => '分配任务',
+                GoalRole.GOAL_SYNTHESIZE => '汇总成果',
+                _ => '执行分工',
+              };
         return (phase: MemberPhase.busy, detail: task);
       }
       if (group.lead == id && current.role == GoalRole.GOAL_CONTRIBUTE) {

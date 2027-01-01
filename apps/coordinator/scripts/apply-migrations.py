@@ -33,6 +33,9 @@ def apply() -> None:
     args.extend(["-f", str(MIGRATIONS / "20261231001200_remove_account_device.sql")])
     args.extend(["-f", str(MIGRATIONS / "20270101000100_email_sessions.sql")])
     args.extend(["-f", str(MIGRATIONS / "20270101000200_apple_sessions.sql")])
+    args.extend(["-f", str(MIGRATIONS / "20270101000300_private_signal_notifications.sql")])
+    args.extend(["-f", str(MIGRATIONS / "20270101000400_hide_expired_pairing_invites.sql")])
+    args.extend(["-f", str(MIGRATIONS / "20270101000500_iroh_device_keys.sql")])
     subprocess.run(args, env=env, check=True)
 
 

@@ -31,7 +31,10 @@ BACKUP = SQL / "20261231001100_archive_recovery.sql"
 REMOVE = SQL / "20261231001200_remove_account_device.sql"
 EMAIL = SQL / "20270101000100_email_sessions.sql"
 APPLE = SQL / "20270101000200_apple_sessions.sql"
-MIGRATIONS = sorted(SQL.glob("20261229000[6-9]00_*.sql")) + [BACKUP, REMOVE, EMAIL, APPLE]
+SIGNAL = SQL / "20270101000300_private_signal_notifications.sql"
+INVITE_EXPIRY = SQL / "20270101000400_hide_expired_pairing_invites.sql"
+IROH = SQL / "20270101000500_iroh_device_keys.sql"
+MIGRATIONS = sorted(SQL.glob("20261229000[6-9]00_*.sql")) + [BACKUP, REMOVE, EMAIL, APPLE, SIGNAL, INVITE_EXPIRY, IROH]
 FUNCTION = ROOT / "supabase/functions/coordinator"
 # The original SQL Editor deployment used different spacing around INSERT
 # column lists. Its body was compared with 0004 before adding this exact hash.
@@ -49,8 +52,10 @@ def function_hash(migration: Path, function: str, schema: str = "public") -> str
 
 def plan(row: dict, history: list[dict]) -> list[Path]:
     """Use catalog state as well as history. Never edit the remote ledger."""
-    if len(MIGRATIONS) != 8 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
+    if len(MIGRATIONS) != 11 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
         raise Stop("基础表、RLS、服务权限或 0005 结构未通过，请先核对。")
+    if row["realtime_available"] is not True:
+        raise Stop("请先启用 Supabase Realtime 并核对消息表权限与 RLS。")
     sweep = "coordinator_sweep_expired"
     old = ROOT / "supabase/migrations/20261229000400_global_coordinator.sql"
     old_policy = "(auth.uid() = user_id)"
@@ -80,6 +85,12 @@ def plan(row: dict, history: list[dict]) -> list[Path]:
          row["email_hash"] == function_hash(EMAIL, "onagents_email_confirmed")
          and predicate in (email_predicate, apple_predicate)),
         (predicate != apple_predicate, predicate == apple_predicate),
+        (row["signal_absent"], row["signal_ready"]
+         and row["notify_hash"] == function_hash(SIGNAL, "onagents_notify_signal")
+         and row["ready_hash"] == function_hash(SIGNAL, "onagents_signal_ready")),
+        (row["invite_expiry_absent"], row["invite_expiry_ready"]),
+        (row["iroh_absent"], row["iroh_ready"]
+         and row["iroh_hash"] == function_hash(IROH, "onagents_iroh_guard")),
     ]
     pending = []
     for path, (original, installed) in zip(MIGRATIONS, states):
@@ -87,7 +98,8 @@ def plan(row: dict, history: list[dict]) -> list[Path]:
         recorded = any(item["version"] == version or item.get("name") in (name, path.stem)
                        for item in history)
         if installed is True:
-            if pending:
+            # The standalone legacy-client fix depends only on the base invites table.
+            if pending and path != INVITE_EXPIRY:
                 raise Stop("云端存在未按顺序完成的变更，请先核对。")
         elif original and not recorded:
             pending.append(path)

@@ -107,7 +107,7 @@ class _ToolPermissionSettingsState extends State<ToolPermissionSettings> {
             Text('本机基础工具权限（同账号调用）', style: type(14, weight: FontWeight.w700)),
             const SizedBox(height: 8),
             Text(
-              '默认关闭。开启后，同一 GitHub 账号下的 agent 可请求在本机执行 File:Read / File:ReadDir，并按下方开关执行命令或写入文件。目标目录以本机设置为准。',
+              '默认关闭。开启后，同一 OnAgents 账号下的 agent 可请求在本机执行 File:Read / File:ReadDir，并按下方开关执行命令或写入文件。目标目录以本机设置为准。',
               style: type(12, color: subtle, height: 1.6),
             ),
             const SizedBox(height: 10),

@@ -1,16 +1,6 @@
-# 管理已有直连设备
+# Linux 个人空间 · 已退役
 
-新设备登录同一 GitHub 账号即可出现在[账号目录](devices.md#账号目录与连接状态)。以下操作适用于已保存直连关系的桌面设备。两种关系独立管理。
-
-## 解除已有直连
-
-打开「设置 → 设备与 Harness → 管理设备」，在「已关联设备」中核对名称和指纹。
-
-- **临时断开**　点「暂停连接」保留关联。需要时点「恢复连接」。
-- **管理设备删除成员**　点该成员旁的「删除设备」，核对完整指纹后点「确认删除」。该成员不能再通过此关联同步目录或发起协作。对方已保存的副本无法远程擦除。
-- **成员解除本机关联**　点「解除关联」并确认。本机会清除保存的设备目录和关联设备的任务记录。如需取消管理端保留的访问权限，还要在管理设备上删除该成员。
-
-如果管理设备遗失，在仍可操作的成员设备上分别暂停连接或解除关联。离线设备可能保留原有记录。删除同账号设备只停用账号注册，不会同步解除直连。
+> 以下仅存档旧版协议与测试结果。当前设备管理见[同账号设备](devices.md)。
 
 ## 谁与谁连接
 
@@ -52,8 +42,6 @@ flowchart TB
 
 ## 换网后如何重连
 
-打开「管理设备 → 已关联设备」。成员与原管理设备失去连接后会自动重试。「重试连接」让下一次尝试提前，沿用当前身份和成员关系。主动暂停后需先点「恢复连接」，重启和换网都不会解除暂停。
-
 - **局域网换址**　仅当同一账号目录仍有效、管理设备在线、证书指纹与空间均匹配时，才接受地址提示。每轮最多试一个当前私网网段的单播地址，只连 UDP 47719，跳过本机、广播地址和旧地址。两轮尝试至少相隔 12 秒。没有可用的账号目录时，已保存的地址和配对关系仍可使用。
 - **保存地址**　最多等待 7 秒。对端必须持有原证书对应的私钥，并返回原空间中含有本机有效成员关系的目录。校验失败则继续使用上次验证过的地址。相同的名称、IP 或账号都不能取代这次验证。
 - **跨网连接失效**　打洞后的通道不再响应时，回收该设备的旧套接字，允许重新打洞和使用可达的局域网地址。已提交的投递沿用原编号和有效期。重试连接不会提交草稿，也不会恢复已被撤销的授权。
@@ -65,20 +53,7 @@ flowchart TB
 - [storage](../crates/storage/src/hosts.rs) 用独立的 `hosts.sqlite3` 和独占写锁保存证书、私钥、成员关系、离线目录、已验证地址与收发记录。Linux 目录要求仅当前用户可访问，信任库文件权限为 `0600`。私钥未做额外加密，尚未接入系统密钥库。拥有文件读取权的人可能复制设备身份，不能将此文件当作普通工作区模板分发。
 - [network](../crates/network/src/links) 驱动证书固定、QUIC 传输、心跳、地址核验和重连。只绑定选定的私网或链路本地 IPv4。没有组播路由时仅在能确定唯一局域网地址时监听。
 - [协议桥](../crates/bridge/src/lib.rs) 对本机 v3 命令做互斥校验。可信宿主拆出 `HostControl`，其余操作继续走本机 Harness。远端只接受 [hosts.proto](../protocols/hosts.proto) v1 消息，不解析 [local.proto](../protocols/local.proto) 的工作区命令。QUIC 使用独立 ALPN、有界队列和并发限制，请求上限 16 KiB，回执上限 32 KiB。
-- [Linux 宿主](../apps/host/src/desktop/service.rs) 组装存储、执行器和网络适配器，校验调用方后允许管理。Dart [SDK](../packages/client_sdk/lib/src/session.dart) 传递用户所见版本，[Flutter](../apps/client/lib/devices/host_space.dart) 通过本机服务读取目录和[协作](../apps/client/lib/collaboration)详情。旧版服务没有 `Snapshot.hosts` 时不显示关联操作。
 
 ## 如何复验
 
-在完整仓库运行以下命令。Linux 多进程验证需要 `iproute2`、`util-linux` 和可用的非特权用户及网络命名空间。脚本只使用隔离的虚拟网卡。没有隔离能力时会失败退出，不会改动宿主机网络。测试通过 `ss` 校验内核监听状态，覆盖首次启动、管理端换址、暂停重启、移除最后一个成员。另有 [IPC 测试](../apps/host/tests/ipc.rs) 验证信任库损坏时仍能操作工作区，恢复原库后旧对话框继续失效。
-
-```sh
-cargo test --locked -p onagents-cluster -p onagents-network -p onagents-storage
-cargo build --locked -p onagents-host
-(cd tests/integration && flutter pub get --enforce-lockfile)
-./tool/check_linux_hosts.sh target/debug/onagents-host
-./tool/check_linux_hosts.sh --reconnect target/debug/onagents-host
-./tool/check_linux_hosts.sh --client target/debug/onagents-host
-python3 tool/build_harness.py --with-hosts
-```
-
-服务测试也可传入解压后的 `OnAgents/onagents-host`。设置 `ONAGENTS_TEST_TRACE` 为输出文件路径可得到仅含 A/B/C、阶段、相对时间、角色、版本、暂停与在线标志的 JSON。独立库包的接入示例见 [Harness 说明](../crates/README.md)。跨设备消息和任务有[单独的复验步骤](delivery.md#如何复验)。群事件恢复与资源授权仍按[分布式验收](validation.md)推进。
+旧版测试已退役。曾在隔离网络中验证三台 Linux Host 的重连、换址与撤销，详见[历史验收](validation.md)。

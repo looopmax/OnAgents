@@ -1,7 +1,7 @@
 //! Private, single-writer chat history. A user send and its pending reply are
 //! committed together. A crash interrupts pending replies, never replays them.
 use super::{db, lease, now, DB};
-use onagents_core::{device::valid_name, wire::*};
+use onagents_core::{device::valid_name, model_hint, wire::*};
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{collections::HashSet, fs::File, path::Path};
@@ -39,6 +39,7 @@ pub struct ConversationStore {
 }
 
 pub struct ChatJob {
+    pub private_goal: bool,
     pub owner: String,
     pub thread: String,
     pub sequence: u32,
@@ -246,6 +247,16 @@ fn queue(
         Some(record(conn, owner, &format!("agent/{target}"))?)
     };
     let mut history = groups::history(conn, cmd)?;
+    // ACP private goals run in an isolated session. Only a revision may
+    // carry its explicitly requested previous edition to that provider.
+    let private_goal =
+        thread.starts_with("agent/") && cmd.action() == ConversationAction::StartGoal;
+    if private_goal
+        && agent.as_ref().is_some_and(|a| !a.harness_id.is_empty())
+        && goals::get(conn, owner, thread)?.is_none_or(|g| g.revision_request.is_empty())
+    {
+        history.clear();
+    }
     let facts = facts::resolve(conn, cmd, agent.as_ref(), &mut history)?;
     // Goal steps are internal handoffs. Only the original objective
     // and the members' answers belong in the visible transcript.
@@ -286,6 +297,7 @@ fn queue(
         String::new()
     };
     Ok(Some(ChatJob {
+        private_goal,
         owner: owner.clone(),
         thread: thread.clone(),
         sequence,
@@ -329,6 +341,17 @@ impl ConversationStore {
         if !has_memo_summary {
             conn.execute(
                 "ALTER TABLE chat_messages ADD COLUMN memo_summary TEXT NOT NULL DEFAULT ''",
+                [],
+            )
+            .map_err(db)?;
+        }
+        let has_rate_limit_detail: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('chat_messages') WHERE name='rate_limit_detail')",
+            [], |r| r.get(0),
+        ).map_err(db)?;
+        if !has_rate_limit_detail {
+            conn.execute(
+                "ALTER TABLE chat_messages ADD COLUMN rate_limit_detail TEXT",
                 [],
             )
             .map_err(db)?;
@@ -397,7 +420,10 @@ impl ConversationStore {
         {
             return Err(INVALID.into());
         }
-        if cmd.search.is_some()
+        if !cmd.agent_directory_bookmark.is_empty()
+            || !cmd.tool_approval_id.is_empty()
+            || cmd.approve_tool
+            || cmd.search.is_some()
             || (cmd.citation.is_some() != (action == ConversationAction::SendCitation))
         {
             return Err(INVALID.into());
@@ -486,7 +512,10 @@ impl ConversationStore {
         }
         match action {
             ConversationAction::UpdateChatResume => resume::edit(&tx, cmd, directory)?,
-            ConversationAction::SearchChat => return Err(INVALID.into()),
+            // A decision belongs to one live Host call, never a replayable receipt.
+            ConversationAction::DecideAgentTool | ConversationAction::SearchChat => {
+                return Err(INVALID.into())
+            }
             ConversationAction::SendCitation => {
                 job = citations::send(&tx, cmd, id, inference, directory)?
             }
@@ -505,7 +534,11 @@ impl ConversationStore {
                 groups::handoff::begin(&tx, cmd, directory)?;
             }
             ConversationAction::ReadChat => {
-                if cmd.before == 0 && !cmd.thread.is_empty() && groups::reading::mark(&tx, cmd)? {
+                if cmd.goal_id.is_empty()
+                    && cmd.before == 0
+                    && !cmd.thread.is_empty()
+                    && groups::reading::mark(&tx, cmd)?
+                {
                     tx.execute(
                         "UPDATE chat_threads SET unread=0 WHERE owner=? AND thread=? AND unread>0",
                         params![cmd.owner, cmd.thread],
@@ -555,13 +588,24 @@ impl ConversationStore {
             {
                 job = groups::local_submit(&tx, cmd, id, inference, directory)?;
             }
-            ConversationAction::StartGoal => return Err("请先选择有两位以上成员的群组。".into()),
-            ConversationAction::ReviseGoal | ConversationAction::AcceptGoal => {
-                return Err(INVALID.into())
+            ConversationAction::StartGoal
+            | ConversationAction::ReviseGoal
+            | ConversationAction::AcceptGoal => {
+                let roster = goals::roster(&tx, &cmd.owner, &cmd.thread)?;
+                if action == ConversationAction::StartGoal {
+                    goals::begin(&tx, cmd, id, directory, &roster)?;
+                } else {
+                    goals::editions::decide(&tx, cmd, &roster, directory)?;
+                }
             }
             ConversationAction::StopGoal => goals::stop(&tx, cmd)?,
             ConversationAction::AdjustGoal => goals::adjust(&tx, cmd, directory)?,
-            ConversationAction::SendChat => job = queue(&tx, cmd, inference)?,
+            ConversationAction::SendChat => {
+                if goals::active(&tx, &cmd.owner, &cmd.thread)? {
+                    return Err(goals::ACTIVE.into());
+                }
+                job = queue(&tx, cmd, inference)?;
+            }
             ConversationAction::SavePreferences => {
                 let prefs = cmd.preferences.as_ref().ok_or(INVALID)?;
                 if !prefs.display_name.is_empty() && !valid_name(&prefs.display_name) {
@@ -585,6 +629,7 @@ impl ConversationStore {
         }
         if !cmd.thread.is_empty()
             && cmd.before == 0
+            && cmd.goal_id.is_empty()
             // A display acknowledgement can arrive after switching threads.
             && cmd.visible_through.unwrap_or_default() == 0
             && cmd.resume_edit.is_none()
@@ -661,6 +706,35 @@ impl ConversationStore {
             ),
         };
         self.resolve(job, &text, state)
+    }
+
+    /// Store the Host's sanitized request snapshot separately from the static
+    /// failure text. Late completions must not overwrite another diagnostic.
+    pub fn record_rate_limit(&self, job: &ChatJob, detail: &str) -> Result<(), String> {
+        if job.thread.strip_prefix("agent/") != Some(job.agent.id.as_str())
+            || !key(&job.agent.id)
+            || detail.is_empty()
+            || !valid_text(detail, 2048)
+        {
+            return Ok(());
+        }
+        self.conn
+            .execute(
+                "UPDATE chat_messages SET rate_limit_detail=?1
+             WHERE owner=?2 AND thread=?3 AND seq=?4 AND author=?5
+               AND state=?6 AND body=?7 AND rate_limit_detail IS NULL",
+                params![
+                    detail,
+                    job.owner,
+                    job.thread,
+                    job.sequence,
+                    job.agent.id,
+                    ChatState::ReplyFailed as i32,
+                    model_hint::RATE_LIMIT
+                ],
+            )
+            .map_err(db)?;
+        Ok(())
     }
 
     pub fn cancel(&mut self, job: &ChatJob) -> Result<(), String> {
@@ -813,17 +887,43 @@ impl ConversationStore {
             if thread.starts_with("agent/") && before == 0 {
                 view.facts = Some(facts::book(&self.conn, owner, thread, &view.messages)?);
             }
+            // Only the local private view gets diagnostics. Shared row decoders
+            // also serve inference history, citations and search.
+            if let Some(agent) = thread.strip_prefix("agent/") {
+                for row in &mut view.messages {
+                    if row.state() == ChatState::ReplyFailed
+                        && row.text == model_hint::RATE_LIMIT
+                        && row.author == agent
+                    {
+                        row.rate_limit_detail = self
+                            .conn
+                            .prepare_cached(
+                                "SELECT rate_limit_detail FROM chat_messages
+                             WHERE owner=? AND thread=? AND seq=?",
+                            )
+                            .map_err(db)?
+                            .query_row(params![owner, thread, row.sequence], |r| {
+                                r.get::<_, Option<String>>(0)
+                            })
+                            .map_err(db)?
+                            .unwrap_or_default();
+                    }
+                }
+            }
             if thread.starts_with("group/") {
                 if before == 0 {
                     view.group_memory = group_memory::current(&self.conn, owner, thread)?;
                 }
                 view.transfer = groups::handoff::status(&self.conn, owner, thread)?;
+            }
+            if thread.starts_with("group/") || thread.starts_with("agent/") {
                 view.goal = goals::editions::for_view(&self.conn, owner, thread)?;
                 goals::editions::links(&self.conn, owner, thread, &mut view.messages)?;
-                if view
-                    .goal
-                    .as_ref()
-                    .is_none_or(|g| g.state() != GoalState::GoalActive)
+                if thread.starts_with("group/")
+                    && view
+                        .goal
+                        .as_ref()
+                        .is_none_or(|g| g.state() != GoalState::GoalActive)
                 {
                     view.review = self.preview(owner, thread);
                 }
@@ -970,12 +1070,54 @@ mod tests {
                 .unwrap()
                 .unwrap();
             db.finish(&job, Err(error.clone())).unwrap();
+            db.record_rate_limit(&job, "模型：test").unwrap();
             let view = db.view("user-a", "agent/one", 0).unwrap();
             let last = view.messages.last().unwrap();
             assert_eq!(last.state(), ChatState::ReplyFailed);
             assert_eq!(last.text == error, allowed, "{key}");
             assert!(!last.text.contains("secret"));
+            assert_eq!(!last.rate_limit_detail.is_empty(), error == quota);
         }
+    }
+
+    #[test]
+    fn rate_limit_detail_survives_reopen_only_in_matching_private_view() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("conversations.sqlite3");
+        let mut db = ConversationStore::open(&path).unwrap();
+        db.apply(&agent("one"), "create", &[1; 32], true).unwrap();
+        let mut other = agent("one");
+        other.owner = "user-b".into();
+        db.apply(&other, "create", &[1; 32], true).unwrap();
+        let command = send("agent/one", "问题");
+        let mut job = db.apply(&command, "ask", &[2; 32], true).unwrap().unwrap();
+        db.record_rate_limit(&job, "premature").unwrap();
+        db.finish(&job, Err(model_hint::RATE_LIMIT.into())).unwrap();
+        job.owner = "user-b".into();
+        db.record_rate_limit(&job, "other account").unwrap();
+        job.owner = "user-a".into();
+        job.thread = "group/one".into();
+        db.record_rate_limit(&job, "group").unwrap();
+        job.thread = "agent/one".into();
+        let detail = "服务商：测试\n模型：org/model";
+        db.record_rate_limit(&job, detail).unwrap();
+        db.record_rate_limit(&job, "late").unwrap();
+        drop(db);
+        let mut db = ConversationStore::open(&path).unwrap();
+        let page = db.view("user-a", "agent/one", job.sequence + 1).unwrap();
+        let row = page.messages.last().unwrap();
+        assert_eq!(row.text, model_hint::RATE_LIMIT);
+        assert_eq!(row.rate_limit_detail, detail);
+        assert!(db
+            .view("user-b", "agent/one", 0)
+            .unwrap()
+            .messages
+            .is_empty());
+        let next = db.apply(&command, "next", &[3; 32], true).unwrap().unwrap();
+        assert!(next
+            .history
+            .iter()
+            .all(|m| m.rate_limit_detail.is_empty() && !m.text.contains(detail)));
     }
 
     #[test]

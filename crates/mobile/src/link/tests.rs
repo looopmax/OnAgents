@@ -125,8 +125,35 @@ fn sealed_message_replay_and_unacknowledged_send_preserve_the_journal() {
     let mut left = ConversationStore::open(Path::new(":memory:")).unwrap();
     let mut right = ConversationStore::open(Path::new(":memory:")).unwrap();
     let data = catalog(&a, &b);
-    a.observe(&data).unwrap();
-    b.observe(&data).unwrap();
+    let mut directory: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    for (index, controller) in [&mut a, &mut b].into_iter().enumerate() {
+        let binding = controller.observe(&data).unwrap();
+        assert_eq!(
+            binding.iroh_endpoint_id,
+            controller.opening().iroh_endpoint_id
+        );
+        assert_eq!(binding.iroh_key_version, 1);
+        let row = &mut directory["devices"][index];
+        row["iroh_endpoint_id"] = json!(binding.iroh_endpoint_id);
+        row["iroh_binding_sig"] = json!(binding.iroh_binding_sig);
+        row["iroh_key_version"] = json!(binding.iroh_key_version);
+    }
+    let bound = serde_json::to_vec(&directory).unwrap();
+    assert!(a.observe(&bound).unwrap().iroh_binding_sig.is_empty());
+    assert!(b.observe(&bound).unwrap().iroh_binding_sig.is_empty());
+    a.network.test_route(&b.network);
+    b.network.test_route(&a.network);
+    fn read(dst: &Controller, src: &Controller) -> Vec<u8> {
+        let start = std::time::Instant::now();
+        loop {
+            if let Some((pin, data)) = dst.network.receive() {
+                assert_eq!(pin, src.identity.fingerprint());
+                return data;
+            }
+            assert!(start.elapsed().as_secs() < 6, "no iroh frame received");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     let mut cmd = ConversationCommand {
         action: ConversationAction::SendChat as i32,
         owner: "other".into(),
@@ -145,47 +172,59 @@ fn sealed_message_replay_and_unacknowledged_send_preserve_the_journal() {
     let state = a
         .exchange(&workspace, &mut left, &frame(&a, LinkAction::LinkPollLive))
         .unwrap();
-    assert_eq!(a.opening().live_topic, b.opening().live_topic);
+    assert!(state.outgoing.is_empty());
     assert!(view.device_only);
-    let mut recv = frame(&b, LinkAction::LinkLive);
-    let mut send = frame(&a, LinkAction::LinkLive);
-    recv.block = state.outgoing[0].sealed.clone();
-    assert!(state.outgoing[0].delivery_id.is_empty());
-    let mut legacy = frame(&a, LinkAction::LinkSent);
-    legacy.delivery_id = "fake".into();
-    assert!(a.exchange(&workspace, &mut left, &legacy).is_err());
-    assert!(a
-        .exchange(&workspace, &mut left, &frame(&a, LinkAction::LinkTick))
-        .is_err());
-    let response = b.exchange(&workspace, &mut right, &recv).unwrap();
-    assert!(right.claim_incoming("u").unwrap().is_none());
-    send.block = response.outgoing[0].sealed.clone();
-    a.exchange(&workspace, &mut left, &send).unwrap();
-    let message = a
-        .exchange(&workspace, &mut left, &frame(&a, LinkAction::LinkPollLive))
+    for action in [
+        LinkAction::LinkLive,
+        LinkAction::LinkSent,
+        LinkAction::LinkTick,
+    ] {
+        assert!(a
+            .exchange(&workspace, &mut left, &frame(&a, action))
+            .is_err());
+    }
+    let mut ipc = LinkState::default();
+    let a_pin = a.identity.fingerprint();
+    let b_pin = b.identity.fingerprint();
+    let probe = read(&b, &a);
+    b.receive(&workspace, &mut right, &probe, Some(&a_pin), &mut ipc)
         .unwrap();
-    recv.block = message.outgoing[0].sealed.clone();
-    recv.block[55] ^= 1;
-    assert!(b
-        .exchange(&workspace, &mut right, &recv)
-        .unwrap()
-        .outgoing
-        .is_empty());
     assert!(right.claim_incoming("u").unwrap().is_none());
-    recv.block[55] ^= 1;
-    let dropped = b.exchange(&workspace, &mut right, &recv).unwrap();
-    assert_eq!(dropped.outgoing.len(), 1);
-    let pending = left.deliveries("u", now() + 10).unwrap();
-    assert_eq!(pending.len(), 1);
-    legacy.delivery_id = pending[0].id.clone();
-    assert!(a.exchange(&workspace, &mut left, &legacy).is_err());
-    let again = b.exchange(&workspace, &mut right, &recv).unwrap();
+    let response = read(&a, &b);
+    a.receive(&workspace, &mut left, &response, Some(&b_pin), &mut ipc)
+        .unwrap();
+    a.exchange(&workspace, &mut left, &frame(&a, LinkAction::LinkPollLive))
+        .unwrap();
+    let mut message = read(&b, &a);
+    message[55] ^= 1;
+    b.receive(&workspace, &mut right, &message, Some(&a_pin), &mut ipc)
+        .unwrap();
+    message[55] ^= 1;
+    b.receive(&workspace, &mut right, &message, Some(&b_pin), &mut ipc)
+        .unwrap();
+    assert!(right.claim_incoming("u").unwrap().is_none());
+    b.receive(&workspace, &mut right, &message, Some(&a_pin), &mut ipc)
+        .unwrap();
+    let _dropped = read(&a, &b);
+    assert_eq!(left.deliveries("u", now() + 10).unwrap().len(), 1);
+    b.receive(&workspace, &mut right, &message, Some(&a_pin), &mut ipc)
+        .unwrap();
     let job = right.claim_incoming("u").unwrap().unwrap();
     assert_eq!(job.text, "你好");
     assert!(right.claim_incoming("u").unwrap().is_none());
-    send.block = again.outgoing[0].sealed.clone();
-    a.exchange(&workspace, &mut left, &send).unwrap();
-    a.exchange(&workspace, &mut left, &send).unwrap();
+    let receipt = read(&a, &b);
+    for _ in 0..2 {
+        a.receive(&workspace, &mut left, &receipt, Some(&b_pin), &mut ipc)
+            .unwrap();
+    }
+    assert!(ipc.outgoing.is_empty());
+    directory["devices"][1]["iroh_binding_sig"] = json!("forged");
+    a.observe(&serde_json::to_vec(&directory).unwrap()).unwrap();
+    assert!(!a.network.send(&b_pin, b"rejected"));
+    a.observe(&bound).unwrap();
+    directory["devices"][1]["revoked_at"] = json!(now());
+    a.observe(&serde_json::to_vec(&directory).unwrap()).unwrap();
+    assert!(!a.network.send(&b_pin, b"revoked"));
     assert!(left.deliveries("u", now() + 20).unwrap().is_empty());
     assert!(left
         .view("u", "remote/abc", 0)

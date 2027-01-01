@@ -6,8 +6,6 @@ use onagents_models::*;
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
 use std::{path::Path, time::Duration};
-#[cfg(test)]
-use std::{path::PathBuf, sync::OnceLock};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Serialize, Deserialize)]
@@ -15,27 +13,6 @@ enum Line {
     Piece(String),
     Done { input: u32, output: u32 },
     Error(String),
-}
-
-#[cfg(test)]
-static TEST_INFERENCE_WORKER: OnceLock<PathBuf> = OnceLock::new();
-
-#[cfg(test)]
-pub(super) fn set_test_inference_worker(path: PathBuf) -> Result<(), String> {
-    if !path.is_file() {
-        return Err("本地测试推理程序不存在。".into());
-    }
-    TEST_INFERENCE_WORKER
-        .set(path)
-        .map_err(|_| "本地测试推理程序已经设置。".into())
-}
-
-fn inference_worker() -> std::io::Result<std::path::PathBuf> {
-    #[cfg(test)]
-    if let Some(path) = TEST_INFERENCE_WORKER.get() {
-        return Ok(path.clone());
-    }
-    std::env::current_exe()
 }
 
 pub async fn test_model(path: &Path) -> Result<(), String> {
@@ -73,7 +50,7 @@ pub(super) async fn infer(
         return Err("请核对本机模型的输入与输出范围。".into());
     }
     let io_error = |_| "本地推理进程不可用，请检查内存与安装包。".to_owned();
-    let mut child = tokio::process::Command::new(inference_worker().map_err(io_error)?)
+    let mut child = tokio::process::Command::new(std::env::current_exe().map_err(io_error)?)
         .env_remove("SUPABASE_ACCESS_TOKEN")
         .env_remove("SUPABASE_SERVICE_ROLE_KEY")
         .env_remove("SUPABASE_DB_URL")
@@ -372,13 +349,26 @@ async fn send_openai_stream(
     cfg: &super::provider::ModelProviderConfig,
     req_body: &serde_json::Value,
 ) -> Result<reqwest::Response, String> {
-    let client = reqwest::Client::builder()
+    let url = reqwest::Url::parse(&cfg.chat_url()).map_err(|_| model_hint::CONNECT.to_string())?;
+    let mut builder = reqwest::Client::builder();
+    // A local model request must stay on this device even when a system
+    // proxy is configured and the local listener has stopped.
+    if url.host_str().is_some_and(|host| {
+        host == "localhost"
+            || host
+                .trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }) {
+        builder = builder.no_proxy();
+    }
+    let client = builder
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(cfg.timeout_secs.clamp(5, 900)))
         .build()
         .map_err(|_| "无法初始化模型 HTTP 客户端。".to_owned())?;
-    let mut req = client.post(cfg.chat_url()).json(req_body);
+    let mut req = client.post(url).json(req_body);
     if !cfg.api_key.trim().is_empty() {
         req = req.bearer_auth(cfg.api_key.trim());
     }
@@ -422,7 +412,7 @@ pub async fn infer_openai(
     call: Call,
     partial: impl FnMut(&str),
 ) -> Result<Completion, String> {
-    infer_openai_measured(cfg, call, partial)
+    infer_openai_measured(cfg, call, partial, |_| {})
         .await
         .map(|(reply, _)| reply)
 }
@@ -434,6 +424,7 @@ pub(super) async fn infer_openai_measured(
     cfg: &super::provider::ModelProviderConfig,
     call: Call,
     mut partial: impl FnMut(&str),
+    on_limit: impl FnOnce(String),
 ) -> MeasuredCompletion {
     use serde_json::json;
     let max_out = cfg
@@ -464,7 +455,7 @@ pub(super) async fn infer_openai_measured(
         "stream": true,
         "stream_options": {"include_usage": true},
     });
-    if !matches!(call.mode, Mode::Text) {
+    if matches!(call.mode, Mode::Select(_) | Mode::Surface) {
         req_body["response_format"] = json!({"type": "json_object"});
     }
 
@@ -478,6 +469,13 @@ pub(super) async fn infer_openai_measured(
         resp = send_openai_stream(cfg, &req_body).await?;
     }
     if !resp.status().is_success() {
+        if resp.status().as_u16() == 429 {
+            let retry = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|h| h.to_str().ok());
+            on_limit(cfg.rate_limit_detail(retry));
+        }
         return Err(model_http_error(resp.status().as_u16()));
     }
 
@@ -1047,6 +1045,38 @@ mod provider_tests {
         let failure = infer_openai(&cfg, make_call(), |_| {}).await.err().unwrap();
         assert!(failure.contains("输出上限"));
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn only_structured_task_steps_require_json() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = ModelProviderConfig {
+            base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+            api_key: "test".into(),
+            ..Default::default()
+        };
+        for (mode, json) in [
+            (Mode::Select(1), true),
+            (Mode::Surface, true),
+            (Mode::Question, false),
+            (Mode::Answer, false),
+            (Mode::Text, false),
+        ] {
+            let server = async {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let body = read_http_request(&mut stream).await;
+                let req: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(req.get("response_format").is_some(), json, "{mode:?}");
+                write_http_response(&mut stream, 401, "{}").await;
+            };
+            let call = Call::new(mode, chat("system", "question", None));
+            let (_, result) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                tokio::join!(server, infer_openai(&cfg, call, |_| {}))
+            })
+            .await
+            .expect("mock provider did not receive the local request");
+            assert!(result.is_err());
+        }
     }
 
     #[tokio::test]

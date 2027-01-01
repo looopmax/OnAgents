@@ -170,6 +170,23 @@ Future<void> main(List<String> args) async {
           read.revision == localB.revision,
       'read mismatch',
     );
+    final diagnostics = UnixSyncRpcClient(
+      socketPath: File(
+        sockets['A']!,
+      ).parent.uri.resolve('sync.sock').toFilePath(),
+    );
+    final path = await until<String>('authenticated return path', () async {
+      final status = await diagnostics.status();
+      final routes = status['confirmed_routes'] as Map?;
+      final route = routes?[target.id];
+      if (route != 'quic' && route != 'relay') return null;
+      check(
+        !routes!.containsKey(directoryB.devices.single.id),
+        'receipt incorrectly attributed to self',
+      );
+      return route as String;
+    });
+    log('PASS  signed device receipt returned over $path');
     const name = '远程命名的工作站';
     final writeId = id();
     final saved = await exchange(

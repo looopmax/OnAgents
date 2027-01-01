@@ -8,7 +8,10 @@ import 'package:onagents_chat/onagents_chat.dart' show AgentReply;
 import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
-import '../collaboration/status.dart' show timeLabel;
+import 'time_label.dart';
+import 'agent_editor.dart' show agentToolModeLabel, effectiveToolMode;
+import 'quick_model_picker.dart';
+import 'inference_controls.dart' show limitsFor;
 import 'controller.dart';
 import 'pane_layout.dart';
 import 'devices.dart';
@@ -18,8 +21,6 @@ import 'group_activity.dart';
 import 'private_facts.dart';
 import 'shared_note.dart';
 import 'resume_conflict.dart';
-import 'scoped_tool_access.dart';
-import '../settings/attachments.dart';
 
 class ThreadPane extends StatefulWidget {
   const ThreadPane({super.key, required this.state, required this.models});
@@ -37,6 +38,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
   final scroll = ScrollController(keepScrollOffset: false);
   String target = '';
   int last = 0;
+  ChatState? lastState;
   String partial = '';
   final awayFromEnd = ValueNotifier(false);
   bool _checkScheduled = false;
@@ -219,6 +221,48 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     setState(() {});
   }
 
+  bool get _draftConflict =>
+      state.book.chatResume.conflicts.any((c) => c.kind == 'draft');
+
+  bool get _canOpenGoal =>
+      state.canStartGoal &&
+      state.book.thread == state.selected &&
+      draft.text == state.draft &&
+      !_draftConflict;
+
+  Future<void> _submitGoal() async {
+    if (!_canOpenGoal) return;
+    final controller = state;
+    final thread = controller.selected;
+    final revision = controller.goalRevision;
+    final previous = controller.goal?.id;
+    final original = draft.text;
+    final submitted = await editGoal(
+      context,
+      controller,
+      initialObjective: original,
+    );
+    // A prepared review also closes the editor successfully. Only clear
+    // the draft acknowledged as a new goal in the original thread.
+    if (!mounted ||
+        !submitted ||
+        original.trim().isEmpty ||
+        controller != state ||
+        state.selected != thread ||
+        state.book.thread != thread ||
+        state.goalRevision != revision ||
+        state.review != null ||
+        state.goal?.id == previous ||
+        state.goal?.objective != original.trim() ||
+        _draftConflict ||
+        draft.text != original ||
+        state.draft != original) {
+      return;
+    }
+    state.editDraft('');
+    setState(draft.clear);
+  }
+
   Future<void> _send() async {
     final text = draft.text.trim();
     if (text.isEmpty || !_canSend) return;
@@ -239,7 +283,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     if (!state.ready ||
         state.generating ||
         state.goalActive ||
-        state.book.chatResume.conflicts.any((c) => c.kind == 'draft')) {
+        _draftConflict) {
       return false;
     }
     if (state.isRemote) return state.remoteQueueable;
@@ -325,7 +369,13 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
         TickerMode.valuesOf(context).enabled;
     final rows = [...state.older, ...state.book.messages];
     final current = rows.lastOrNull?.sequence ?? 0;
-    if (current != last || partial != state.book.partial) {
+    // A remote placeholder can become a wrapped reply without changing
+    // sequence or streaming partials. Preserve the reader's position.
+    final tailState = rows.lastOrNull?.state;
+    if (current != last ||
+        partial != state.book.partial ||
+        tailState != lastState) {
+      lastState = tailState;
       final restoreOnEntry =
           last == 0 &&
           state.book.chatResume.hasAnchor() &&
@@ -339,10 +389,12 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
       if (draft.text != value && draft.value.composing.isCollapsed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && state.draft == value && draft.text != value) {
-            draft.value = TextEditingValue(
-              text: value,
-              selection: TextSelection.collapsed(offset: value.length),
-            );
+            setState(() {
+              draft.value = TextEditingValue(
+                text: value,
+                selection: TextSelection.collapsed(offset: value.length),
+              );
+            });
           }
         });
       }
@@ -514,7 +566,9 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: threadMeasure),
                     child: LayoutBuilder(
-                      builder: (_, bounds) => _composer(bounds.maxWidth, tight),
+                      builder: (_, bounds) => state.book.hasToolApproval()
+                          ? _approval(state.book.toolApproval)
+                          : _composer(bounds.maxWidth, tight),
                     ),
                   ),
                 ),
@@ -551,12 +605,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     );
   }
 
-  bool get _draftConflict =>
-      state.book.chatResume.conflicts.any((c) => c.kind == 'draft');
-
   Widget _empty() {
-    final a = state.agent;
-    final remote = state.remoteAgent;
     final group = state.group;
     if (state.agent != null || state.isRemote) {
       final name = state.remoteAgent?.name ?? state.agent?.member.name;
@@ -594,7 +643,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     const SizedBox(height: 8),
                   ],
                   Text(
-                    '这是你和${name ?? '远端智能体'}的私聊。',
+                    '暂无消息',
                     key: const ValueKey('empty-direct-thread'),
                     style: type(13, color: muted),
                   ),
@@ -660,40 +709,39 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     }
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (a != null)
-              Avatar(a.member.avatar, size: 64)
-            else if (remote != null)
-              Avatar(remote.avatar, size: 64)
-            else if (group != null)
-              AvatarStack([
-                for (final id in group.agentIds.take(3))
-                  state.findAgent(id)?.member.avatar ?? 0,
-              ], size: 52),
-            const SizedBox(height: 10),
-            Text(
-              a?.member.name ?? remote?.name ?? group?.name ?? '',
-              textAlign: TextAlign.center,
-              style: type(20, weight: FontWeight.w700),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              state.isRemote
-                  ? '这是你和${remote?.name ?? '远端智能体'}的私聊。'
-                  : a != null
-                  ? '这是你和${a.member.name}的私聊。'
-                  : group?.archived == true
-                  ? '此设备已退出群聊，只能查看已有消息。'
-                  : group?.homeDeviceId.isNotEmpty == true
-                  ? '消息会同步到群成员所在的设备。指定成员回复，或提交一个协作目标。'
-                  : '消息保存在本机。指定成员回复，或提交一个协作目标。',
-              style: type(14, color: subtle),
-              textAlign: TextAlign.center,
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (group != null)
+                AvatarStack([
+                  for (final id in group.agentIds.take(3))
+                    state.findAgent(id)?.member.avatar ?? 0,
+                ], size: 52),
+              const SizedBox(height: 16),
+              Text(
+                group?.name ?? '',
+                textAlign: TextAlign.center,
+                style: type(20, weight: FontWeight.w700),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                group?.archived == true
+                    ? '此设备已退出群聊，只能查看已有消息。'
+                    : '${group?.homeDeviceId.isNotEmpty == true ? '消息会同步到群成员所在的设备。' : '消息保存在本机。'}'
+                          '普通发送只记录，@ 指定成员可向其提问。'
+                          '${state.isDirectGoalGroup
+                              ? '提交目标后，成员会直接交付成果。'
+                              : state.supportsGroupGoal
+                              ? '提交目标后，负责人会安排团队分工。'
+                              : ''}',
+                style: type(14, color: subtle, height: 1.7),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -719,31 +767,209 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     );
   }
 
+  bool get _hasToolMode =>
+      !state.isRemote &&
+      state.group == null &&
+      state.agent?.harnessId.isEmpty == true &&
+      state.supportsAgentTools &&
+      state.book.supportsToolApproval;
+
+  Widget _toolMode(bool compact) {
+    final policy = state.toolPolicy;
+    final active = policy?.enabled == false ? null : effectiveToolMode(policy);
+    final label = active == null ? '工具已关闭' : agentToolModeLabel(active);
+    final thread = state.selected;
+    final color = active == AgentToolMode.FULL ? danger : forest;
+    return MenuAnchor(
+      key: ValueKey('tool-mode-$thread'),
+      style: const MenuStyle(alignment: AlignmentDirectional.bottomStart),
+      menuChildren: [
+        for (final mode in const [
+          AgentToolMode.ASK,
+          AgentToolMode.AUTO,
+          AgentToolMode.FULL,
+        ])
+          MenuItemButton(
+            leadingIcon: Icon(active == mode ? Icons.check : null, size: 16),
+            onPressed: !state.ready
+                ? null
+                : () {
+                    if (state.selected != thread ||
+                        !_hasToolMode ||
+                        state.toolPolicy != policy ||
+                        active == mode) {
+                      return;
+                    }
+                    state.saveToolPolicy(
+                      mode: mode,
+                      enabled: true,
+                      allowShell: mode == AgentToolMode.FULL,
+                      allowWrite: mode == AgentToolMode.FULL,
+                      rootDir: policy?.rootDir ?? '',
+                      targetDeviceId: policy?.targetDeviceId ?? '',
+                    );
+                  },
+            child: SizedBox(
+              width: 224,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      agentToolModeLabel(mode),
+                      style: type(13, weight: FontWeight.w600),
+                    ),
+                    Text(
+                      switch (mode) {
+                        AgentToolMode.ASK => '每次调用前询问',
+                        AgentToolMode.AUTO =>
+                          active == mode &&
+                                  (policy?.allowWrite == true ||
+                                      policy?.allowShell == true)
+                              ? '按已保存的预授权范围执行'
+                              : '自动读取，写入和脚本先询问',
+                        _ => '允许读取、写入和执行脚本，不再询问',
+                      },
+                      style: type(
+                        12,
+                        color: mode == AgentToolMode.FULL ? danger : subtle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+      builder: (_, menu, _) => Tooltip(
+        message: '执行授权级别',
+        child: TextButton(
+          key: const ValueKey('chat-tool-mode'),
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            minimumSize: const Size(36, 36),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 9),
+          ),
+          onPressed: !state.ready
+              ? null
+              : menu.isOpen
+              ? menu.close
+              : () => menu.open(),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!compact) ...[
+                const Icon(LucideIcons.shieldCheck, size: 15),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: type(13, weight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 3),
+              const Icon(LucideIcons.chevronDown, size: 14),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool get _hasModelPicker =>
+      !state.isRemote &&
+      state.group == null &&
+      state.agent?.harnessId.isEmpty == true &&
+      state.session.supportsModels;
+
+  Widget _modelButton(bool compact) {
+    final model =
+        limitsFor(state.book.modelOptions, state.agent!.backend)?.name ?? '';
+    final title = model.isEmpty ? '切换模型' : model;
+    return QuickModelSelect(
+      state,
+      widget.models,
+      builder: (select) => Tooltip(
+        message: '切换模型',
+        child: TextButton(
+          key: const ValueKey('chat-model-picker'),
+          style: TextButton.styleFrom(
+            foregroundColor: forest,
+            minimumSize: const Size(36, 36),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 9),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          onPressed: select,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!compact) ...[
+                const Icon(LucideIcons.cpu, size: 15),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: type(13, weight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 3),
+              const Icon(LucideIcons.chevronDown, size: 14),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _message(ChatMessage m, bool compact) {
     final me = m.author.isEmpty;
     final working = m.state == ChatState.GENERATING;
     final remotePending = m.state == ChatState.REMOTE_PENDING;
     final publishing = m.state == ChatState.PUBLISHING;
     final failed = m.state == ChatState.REPLY_FAILED;
+    final limited =
+        failed &&
+        !state.isRemote &&
+        state.group == null &&
+        !m.author.startsWith('remote/') &&
+        m.rateLimitDetail.isNotEmpty;
     final stopped = m.state == ChatState.REPLY_STOPPED;
-    final content = working ? (partial.isEmpty ? '正在思考…' : partial) : m.text;
+    final content = working && state.book.hasToolApproval()
+        ? '等待工具授权…'
+        : working
+        ? (partial.isEmpty ? '正在思考…' : partial)
+        : m.text;
     final group = state.group;
     final to = group == null ? null : state.findAgent(m.target);
     // A relayed row can carry the sender's local avatar. Keep the group
     // consistent with the member panel, falling back for removed authors.
     final author = me ? null : state.findAgent(m.author);
+    final clock = timeLabel(m.created).split(' ').last;
+    final device = state.isRemote
+        ? state.remoteDevice?.name
+        : state.memberDeviceLabel(m.author);
+    final role = author?.role ?? state.agent?.role;
     final portrait = group == null
         ? m.avatar
         : author?.member.avatar ?? m.avatar;
     return Padding(
-      padding: EdgeInsets.only(bottom: state.prefs.compact ? 10 : 18),
+      padding: EdgeInsets.only(bottom: state.prefs.compact ? 12 : 20),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
           if (!me) ...[
-            Avatar(portrait, size: compact ? 30 : 37),
-            const SizedBox(width: 11),
+            ClipOval(child: Avatar(portrait, size: compact ? 30 : 36)),
+            const SizedBox(width: 12),
           ],
           Flexible(
             child: Column(
@@ -753,22 +979,28 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
               children: [
                 if (!me) ...[
                   Wrap(
-                    spacing: 9,
+                    spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(m.name, style: type(14, weight: FontWeight.w700)),
-                      if (!compact)
-                        Text(
-                          author?.role ?? '',
-                          style: type(12, color: subtle),
-                        ),
                       Text(
-                        timeLabel(m.created).split(' ').last,
+                        [
+                          if (role != null &&
+                              role.isNotEmpty &&
+                              role != device &&
+                              role != m.name)
+                            role,
+                          clock,
+                          if (group != null &&
+                              device != null &&
+                              device.isNotEmpty)
+                            device,
+                        ].join('  ·  '),
                         style: type(12, color: muted),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  SizedBox(height: compact || group != null ? 4 : 8),
                 ],
                 Container(
                   padding: me
@@ -777,12 +1009,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                   decoration: me
                       ? BoxDecoration(
                           color: tint,
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(4),
-                            bottomLeft: Radius.circular(16),
-                            bottomRight: Radius.circular(16),
-                          ),
+                          borderRadius: BorderRadius.circular(14),
                         )
                       : null,
                   child: !me && m.state == ChatState.POSTED
@@ -822,6 +1049,19 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                           ),
                         ),
                 ),
+                if (limited)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: SelectableText(
+                      m.rateLimitDetail,
+                      style: type(13, color: subtle, height: 1.55),
+                    ),
+                  ),
+                if (me)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 3),
+                    child: Text(clock, style: type(12, color: muted)),
+                  ),
                 if (m.citationState != CitationState.NOT_CITED)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
@@ -836,7 +1076,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(m.memoSummary, style: type(12, color: subtle)),
                   ),
-                if (group != null &&
+                if (state.goalRevision != null &&
                     m.resultGoalId.isNotEmpty &&
                     m.resultVersion > 0)
                   TextButton.icon(
@@ -862,17 +1102,28 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     !state.isRemote &&
                     !state.isGroupGuest &&
                     !m.author.startsWith('remote/'))
-                  TextButton.icon(
-                    onPressed: widget.models,
-                    icon: Icon(LucideIcons.cpu, size: 15),
-                    label: const Text('检查模型'),
-                  ),
+                  if (limited && _hasModelPicker)
+                    QuickModelSelect(
+                      state,
+                      widget.models,
+                      builder: (select) => TextButton.icon(
+                        onPressed: select,
+                        icon: const Icon(LucideIcons.cpu, size: 15),
+                        label: const Text('切换模型'),
+                      ),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: widget.models,
+                      icon: const Icon(LucideIcons.cpu, size: 15),
+                      label: const Text('检查模型'),
+                    ),
               ],
             ),
           ),
           if (me) ...[
-            const SizedBox(width: 11),
-            Avatar(5, size: compact ? 29 : 34),
+            const SizedBox(width: 12),
+            ClipOval(child: Avatar(5, size: compact ? 29 : 32)),
           ],
         ],
       ),
@@ -918,8 +1169,88 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
     return KeyEventResult.handled;
   }
 
+  Widget _approval(AgentToolApproval request) {
+    final target = request.targetDeviceId.isEmpty
+        ? '本机'
+        : request.targetDeviceId;
+    final root = request.targetDeviceId.isNotEmpty
+        ? '目标设备授权的工作目录'
+        : request.rootDir.isEmpty
+        ? '智能体私有目录'
+        : request.rootDir;
+    return Column(
+      key: ValueKey(request.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${request.agentName} 请求执行工具',
+          style: type(14, weight: FontWeight.w600),
+        ),
+        if (request.remoteOrigin)
+          Text('此请求来自远端设备', style: type(13, color: danger)),
+        Text('执行设备 · $target\n工作目录 · $root', style: type(12, color: subtle)),
+        Text(
+          '更改级别不会自动批准本次请求。工具结果将返回给当前模型。脚本可访问系统允许的其他路径。',
+          style: type(12, color: subtle),
+        ),
+        const SizedBox(height: 6),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tint,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: SelectableText(request.request, style: type(13)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (_, bounds) {
+            final actions = Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: state.ready
+                      ? () => state.decideTool(request.id, approve: false)
+                      : null,
+                  child: const Text('拒绝本次'),
+                ),
+                FilledButton(
+                  onPressed: state.ready
+                      ? () => state.decideTool(request.id, approve: true)
+                      : null,
+                  child: const Text('允许本次'),
+                ),
+              ],
+            );
+            if (!_hasToolMode) {
+              return Align(alignment: Alignment.centerRight, child: actions);
+            }
+            return Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
+              children: [_toolMode(bounds.maxWidth < 400), actions],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
   Widget _composer(double width, bool tight) {
     final compact = width < 495;
+    final roomy =
+        width >= 530 && MediaQuery.textScalerOf(context).scale(13) <= 16;
+    final actionStyle = TextButton.styleFrom(
+      foregroundColor: forest,
+      textStyle: type(13, weight: FontWeight.w600),
+      minimumSize: const Size(32, 34),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+    );
     final sendStyle = IconButton.styleFrom(
       backgroundColor: Theme.of(context).colorScheme.primary,
       foregroundColor: Theme.of(context).colorScheme.onPrimary,
@@ -932,6 +1263,18 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
           : MaterialTapTargetSize.shrinkWrap,
       shape: const CircleBorder(),
     );
+    final hasDraft = draft.text.trim().isNotEmpty;
+    final goalLabel = !hasDraft || state.agent != null
+        ? '提交目标'
+        : state.isDirectGoalGroup
+        ? '交给成员'
+        : '交给团队';
+    final showGoalLabel =
+        !compact ||
+        (state.agent == null &&
+            hasDraft &&
+            width >= 360 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 18);
     final direct = state.agent;
     final remote = state.remoteAgent;
     final group = state.group;
@@ -1083,12 +1426,19 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     style: type(state.prefs.largeText ? 18 : 16),
                     decoration: InputDecoration(
                       filled: false,
-                      contentPadding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                      contentPadding: EdgeInsets.fromLTRB(
+                        4,
+                        tight ? 5 : 7,
+                        4,
+                        tight ? 4 : 7,
+                      ),
                       isDense: true,
                       hintText: state.isRemote
                           ? '给${remote?.name ?? '远端智能体'}发消息…'
                           : direct == null
-                          ? '发消息到${group?.name ?? '群组'}…'
+                          ? target.isEmpty
+                                ? '发送只记录，@ 成员可获得回复'
+                                : '向${_assigned?.member.name ?? '所选成员'}提问，回复全群可见'
                           : '给${direct.member.name}发消息…',
                       hintStyle: type(15, color: muted),
                       counterText: '',
@@ -1104,7 +1454,9 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     Expanded(
                       child: Row(
                         children: [
-                          if (state.isRemote)
+                          if (_hasToolMode)
+                            Flexible(child: _toolMode(compact))
+                          else if (state.isRemote)
                             Text('远端私聊', style: type(13, color: forest))
                           else if (group != null)
                             Flexible(
@@ -1126,60 +1478,79 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                     ),
                                 ],
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 9,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 5 : 9,
+                                    vertical: 7,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: surface,
+                                    border: Border.all(color: line),
                                     borderRadius: BorderRadius.circular(9),
                                   ),
-                                  child: Text(
-                                    target.isEmpty
-                                        ? '@ 指定成员'
-                                        : '@ ${_assigned?.member.name} · ${state.memberDeviceLabel(target)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: type(13, color: forest),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          target.isEmpty
+                                              ? '@ 指定成员'
+                                              : '@ ${_assigned?.member.name} · ${state.memberDeviceLabel(target)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: type(
+                                            13,
+                                            color: forest,
+                                            weight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      if (!compact) ...[
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          LucideIcons.chevronDown,
+                                          size: 14,
+                                          color: subtle,
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-                          if (state.privateFacts != null) FactButton(state),
-                          if (!state.isRemote &&
-                              state.agent != null &&
-                              state.session.view?.capabilities.scopedTools ==
-                                  true)
-                            ScopedToolAccessButton(
-                              client: ScopedToolClient.forAgent(
-                                state.session.transport,
-                                owner: state.account.id,
-                                agentId: state.agent!.id,
-                                revision: state.agent!.revision,
+                          if (group != null &&
+                              roomy &&
+                              target.isEmpty &&
+                              !group.archived)
+                            Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
-                              onAttachReceipt:
-                                  state
-                                          .session
-                                          .view
-                                          ?.capabilities
-                                          .deviceAttachments !=
-                                      true
-                                  ? null
-                                  : (receipt) => unawaited(
-                                      offerAttachmentReceipt(
-                                        context,
-                                        state,
-                                        ScopedToolClient.forAgent(
-                                          state.session.transport,
-                                          owner: state.account.id,
-                                          agentId: state.agent!.id,
-                                          revision: state.agent!.revision,
-                                        ),
-                                        receipt,
-                                      ),
-                                    ),
+                              decoration: BoxDecoration(
+                                color: tint,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '仅发送消息',
+                                style: type(12, color: forest),
+                              ),
                             ),
-                          if (state.groupMemory != null)
+                          if (state.groupMemory != null && roomy)
+                            Tooltip(
+                              message: '群共享记忆',
+                              child: TextButton.icon(
+                                style: actionStyle,
+                                icon: const Icon(
+                                  LucideIcons.bookmark,
+                                  size: 16,
+                                ),
+                                label: const Text('资料'),
+                                onPressed: state.ready
+                                    ? () => editGroupNote(context, state)
+                                    : null,
+                              ),
+                            )
+                          else if (state.groupMemory != null)
                             IconButton(
                               tooltip: '群共享记忆',
                               icon: const Icon(LucideIcons.bookmark, size: 17),
@@ -1187,41 +1558,42 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                                   ? () => editGroupNote(context, state)
                                   : null,
                             ),
-                          if (group != null &&
-                              group.agentIds.length >= 2 &&
-                              !group.archived) ...[
+                          if ((direct != null &&
+                                  state.session.supportsInference) ||
+                              (group != null &&
+                                  state.supportsGroupGoal &&
+                                  !group.archived)) ...[
                             const SizedBox(width: 6),
-                            if (compact)
+                            if (!showGoalLabel)
                               IconButton(
-                                tooltip: '提交目标',
+                                tooltip: goalLabel,
                                 icon: Icon(LucideIcons.flag, size: 17),
-                                onPressed: state.canStartGoal
-                                    ? () => editGoal(context, state)
-                                    : null,
+                                onPressed: _canOpenGoal ? _submitGoal : null,
                               )
                             else
                               TextButton.icon(
-                                onPressed: state.canStartGoal
-                                    ? () => editGoal(context, state)
-                                    : null,
+                                style: actionStyle,
+                                onPressed: _canOpenGoal ? _submitGoal : null,
                                 icon: Icon(LucideIcons.flag, size: 15),
-                                label: const Text('提交目标'),
+                                label: Text(goalLabel),
                               ),
-                          ],
-                          if (!compact && !state.isRemote && group == null) ...[
-                            const SizedBox(width: 14),
-                            Flexible(
-                              child: Text(
-                                '一对一私聊',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: type(12, color: muted),
-                              ),
-                            ),
                           ],
                         ],
                       ),
                     ),
+                    if (_hasModelPicker) ...[
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          // Leave room for the private goal, tools and send buttons.
+                          maxWidth: (width * (_hasToolMode ? .32 : .46)).clamp(
+                            58.0,
+                            280.0,
+                          ),
+                        ),
+                        child: _modelButton(compact),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     if (state.generating &&
                         !state.isGroupGuest &&
                         !state.goalActive)
@@ -1234,9 +1606,7 @@ class _ThreadPaneState extends State<ThreadPane> with WidgetsBindingObserver {
                     else
                       IconButton.filled(
                         style: sendStyle,
-                        onPressed: draft.text.trim().isEmpty || !_canSend
-                            ? null
-                            : _send,
+                        onPressed: !hasDraft || !_canSend ? null : _send,
                         tooltip: '发送消息',
                         icon: Icon(LucideIcons.arrowUp, size: 21),
                       ),

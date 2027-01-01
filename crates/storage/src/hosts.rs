@@ -9,6 +9,7 @@ use std::{fs::File, path::Path};
 
 pub struct HostStore {
     conn: Connection,
+    scope: Option<String>,
     _lease: Option<File>,
 }
 
@@ -17,6 +18,25 @@ fn failure(_: impl std::fmt::Display) -> String {
 }
 
 impl HostStore {
+    /// Reuse only the installation identity. Legacy invitations, membership
+    /// and pending requests must never become trusted by a signed-in account.
+    pub fn open_account(path: &Path, scope: &str) -> Result<Self, String> {
+        if scope.trim().is_empty() {
+            return Err(UNAVAILABLE.into());
+        }
+        let mut store = Self::open(path)?;
+        store
+            .conn
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS account_books(
+            scope TEXT PRIMARY KEY NOT NULL, book BLOB NOT NULL
+        );",
+            )
+            .map_err(failure)?;
+        store.scope = Some(scope.to_owned());
+        Ok(store)
+    }
+
     pub fn open(path: &Path) -> Result<Self, String> {
         let (conn, lease) = super::lease::open(path)?;
         #[cfg(unix)]
@@ -48,11 +68,40 @@ impl HostStore {
         Ok(Self {
             conn,
             _lease: lease,
+            scope: None,
         })
     }
 }
 
 impl HostStore {
+    /// Foreground Keychain check. Do not initialize, migrate or rewrite a
+    /// registration, even if the user declines the system request.
+    #[cfg(target_os = "macos")]
+    pub fn request_mac_identity_access(path: &Path) -> Result<(), String> {
+        use rusqlite::OpenFlags;
+        if !path.try_exists().map_err(failure)? {
+            return Ok(());
+        }
+        let db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(failure)?;
+        let reference: Option<onagents_credentials::Secret> = db
+            .query_row(
+                "SELECT private_key FROM host_registration WHERE slot=1",
+                [],
+                |row| row.get(0).map(onagents_credentials::Secret::new),
+            )
+            .optional()
+            .map_err(failure)?;
+        drop(db);
+        if let Some(record) = reference {
+            Store::new(Kind::Device, &System).request_mac_access(&record)?;
+        }
+        Ok(())
+    }
+
     fn protected_key(&self, key: Vec<u8>, vault: &dyn Vault) -> Result<Vec<u8>, String> {
         let store = Store::new(Kind::Device, vault);
         if let Some(private) = store.resolve(&key)? {
@@ -92,14 +141,14 @@ impl Repository for HostStore {
         let row = self
             .conn
             .query_row(
-                "SELECT certificate,private_key,book FROM host_registration
+                "SELECT certificate,private_key,CASE WHEN ?1 IS NULL THEN book END FROM host_registration
             WHERE slot=1",
-                [],
+                [&self.scope],
                 |r| {
                     Ok((
                         r.get::<_, Vec<u8>>(0)?,
                         r.get::<_, Vec<u8>>(1)?,
-                        r.get::<_, Vec<u8>>(2)?,
+                        r.get::<_, Option<Vec<u8>>>(2)?,
                     ))
                 },
             )
@@ -108,10 +157,28 @@ impl Repository for HostStore {
         let Some((certificate, key, raw)) = row else {
             return Ok(None);
         };
-        if raw.len() > 128 * 1024 || key.is_empty() || certificate.is_empty() {
+        let raw: Option<Vec<u8>> = match &self.scope {
+            Some(scope) => self
+                .conn
+                .query_row(
+                    "SELECT book FROM account_books WHERE scope=?",
+                    [scope],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(failure)?,
+            None => raw,
+        };
+        if raw.as_ref().is_some_and(|v| v.len() > 128 * 1024)
+            || key.is_empty()
+            || certificate.is_empty()
+        {
             return Err(UNAVAILABLE.into());
         }
-        let book: Book = serde_json::from_slice(&raw).map_err(failure)?;
+        let book: Book = match raw {
+            Some(raw) => serde_json::from_slice(&raw).map_err(failure)?,
+            None => Book::standalone(fingerprint(&certificate)),
+        };
         book.validate(&fingerprint(&certificate))?;
         let key = if enabled() {
             self.protected_key(key, &System)?
@@ -144,10 +211,13 @@ impl Repository for HostStore {
     }
 
     fn commit(&mut self, book: &Book) -> Result<(), String> {
-        write_book(&self.conn, book)
+        write_book(&self.conn, book, self.scope.as_deref())
     }
 
     fn read_mailbox(&self) -> Result<Option<Mailbox>, String> {
+        if self.scope.is_some() {
+            return Ok(None);
+        }
         let data = self
             .conn
             .query_row(
@@ -179,6 +249,9 @@ impl Repository for HostStore {
     }
 
     fn save_mailbox(&mut self, book: Option<&Book>, state: &Mailbox) -> Result<(), String> {
+        if self.scope.is_some() {
+            return Err(UNAVAILABLE.into());
+        }
         let (body, order) = state.split_approval_order();
         let encoded = serde_json::to_vec(&body).map_err(failure)?;
         if encoded.len() > MAX_STATE {
@@ -187,7 +260,7 @@ impl Repository for HostStore {
         let tx = self.conn.transaction().map_err(failure)?;
         if let Some(book) = book {
             state.validate(book)?;
-            write_book(&tx, book)?;
+            write_book(&tx, book, None)?;
         } else {
             let raw: Vec<u8> = tx
                 .query_row("SELECT book FROM host_registration WHERE slot=1", [], |r| {
@@ -216,7 +289,7 @@ impl Repository for HostStore {
 
 // Bounded local deliveries. Includes JSON escaping overhead for 128 rows.
 const MAX_STATE: usize = 4 * 1024 * 1024;
-fn write_book(conn: &Connection, book: &Book) -> Result<(), String> {
+fn write_book(conn: &Connection, book: &Book, scope: Option<&str>) -> Result<(), String> {
     let cert: Vec<u8> = conn
         .query_row(
             "SELECT certificate FROM host_registration WHERE slot=1",
@@ -229,6 +302,16 @@ fn write_book(conn: &Connection, book: &Book) -> Result<(), String> {
     if encoded.len() > 128 * 1024 {
         return Err(UNAVAILABLE.into());
     }
+    if let Some(scope) = scope {
+        return conn
+            .execute(
+                "INSERT INTO account_books(scope,book) VALUES(?,?)
+            ON CONFLICT(scope) DO UPDATE SET book=excluded.book",
+                params![scope, encoded],
+            )
+            .map(|_| ())
+            .map_err(failure);
+    }
     conn.execute(
         "UPDATE host_registration SET book=? WHERE slot=1",
         [encoded],
@@ -240,6 +323,49 @@ fn write_book(conn: &Connection, book: &Book) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn account_keeps_identity_but_never_inherits_manual_or_other_account_membership() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("hosts.sqlite3");
+        let mut old = HostStore::open(&path).unwrap();
+        let mut book = Book::standalone(fingerprint(&[1]));
+        book.create("e".repeat(32)).unwrap();
+        old.initialize(&Registration {
+            certificate: vec![1],
+            key: vec![9],
+            book: book.clone(),
+        })
+        .unwrap();
+        old.conn
+            .execute("INSERT INTO host_mailbox VALUES(1,X'00')", [])
+            .unwrap();
+        drop(old);
+        let mut a = HostStore::open_account(&path, "a").unwrap();
+        let reg = a.load().unwrap().unwrap();
+        assert_eq!(reg.certificate, vec![1]);
+        assert_eq!(reg.key, vec![9]);
+        let empty = Book::standalone(fingerprint(&[1]));
+        assert!(reg.book == empty);
+        assert!(a.read_mailbox().unwrap().is_none());
+        let mut next = empty.clone();
+        next.create("a".repeat(32)).unwrap();
+        a.commit(&next).unwrap();
+        drop(a);
+        for (scope, expected) in [("b", empty), ("a", next)] {
+            let db = HostStore::open_account(&path, scope).unwrap();
+            assert!(db.load().unwrap().unwrap().book == expected);
+        }
+        assert!(
+            HostStore::open(&path)
+                .unwrap()
+                .load()
+                .unwrap()
+                .unwrap()
+                .book
+                == book
+        );
+    }
+
     #[test]
     fn membership_and_mailbox_changes_are_atomic_and_private_configuration_is_not_copied() {
         use onagents_cluster::agents::{Catalog, Routes};

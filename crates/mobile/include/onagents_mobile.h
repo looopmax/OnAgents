@@ -20,6 +20,12 @@ enum {
     OA_MOBILE_INTERNAL = -5
 };
 
+#ifdef __ANDROID__
+/* The first call retains the global application reference for process life.
+ * Returns 1 if retained, 0 if already installed or a negative error. */
+int32_t oa_mobile_v1_android_context(void *vm, void *application);
+#endif
+
 /* Serialize on a background queue. All calls are synchronous and borrow
  * buffers only until return. Negative results are transport errors.
  * Load one copy of the library per process. The active UI owns the token.

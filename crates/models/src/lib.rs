@@ -200,7 +200,7 @@ pub fn multi_turn_tool(
     }
     if final_only {
         messages.push_str(
-            "<|im_start|>user\n工具步骤已全部执行完毕（已达轮次上限）。不要再输出 OA_TOOL 或任何工具指令，请仅根据上文 <tool_result> 中的真实结果，用简洁的自然语言直接给用户写最终答复。<|im_end|>\n",
+            "<|im_start|>user\n工具步骤已全部执行完毕（已达轮次上限）。不要再输出 OA_TOOL 或任何工具指令，请仅根据上文 <tool_result> 中的真实结果，按用户要求的语言和格式给出最终答复。<|im_end|>\n",
         );
     }
     messages.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
@@ -222,7 +222,7 @@ fn finish_chat(mut messages: String, question: &str, revision: Option<(&str, &st
     // user instruction takes priority over the original task description.
     if let Some((old, request)) = revision {
         messages.push_str(&format!(
-            "<|im_end|>\n<|im_start|>assistant\n{}<|im_end|>\n<|im_start|>user\n修改要求：{}请直接输出修改后的完整正文，不要原样返回上一版。",
+            "<|im_end|>\n<|im_start|>assistant\n{}<|im_end|>\n<|im_start|>user\n修改要求：{}\n按最新要求的语言、格式和范围交付修改结果，保留未要求更改的内容。",
             safe(old), safe(request)
         ));
     }
@@ -234,11 +234,13 @@ fn finish_chat(mut messages: String, question: &str, revision: Option<(&str, &st
 /// and tool invocations stay in their existing text formats.
 pub fn panel_hint(request: &str) -> &'static str {
     if request.contains("数据面板") || request.contains("onagents-panel") {
-        "\n仅在最终回复中用一个三反引号代码块，首行 ```onagents-panel，下一行 JSON 如 {\"type\":\"grid\",\"children\":[{\"type\":\"trend\",\"title\":\"标题\",\"source\":\"来源\",\"unit\":\"个\",\"labels\":[\"甲\",\"乙\"],\"values\":[1,2]}]}，末行三反引号。grid 或 column 内可组合 trend 趋势、compare 对比、table 表格（title、source、columns 列名数组、rows 二维数组）、note（title、text）。只用实际数据，缺少来源用普通文本说明。"
+        "\n如果用户需要数据面板且未指定其他格式，仅在最终回复中用一个三反引号代码块，首行 ```onagents-panel，下一行 JSON 如 {\"type\":\"grid\",\"children\":[{\"type\":\"trend\",\"title\":\"标题\",\"source\":\"来源\",\"unit\":\"个\",\"labels\":[\"甲\",\"乙\"],\"values\":[1,2]}]}，末行三反引号。grid 或 column 内可组合 trend 趋势、compare 对比、table 表格（title、source、columns 列名数组、rows 二维数组）、note（title、text）。只用实际数据，缺少来源用普通文本说明。"
     } else {
         ""
     }
 }
+
+pub const DELIVERY: &str = "最终交付遵循用户要求的语言、格式和详略程度。未指定时沿用用户的语言，并根据任务选择合适的形式。";
 
 pub fn prompt(task: &Task, documents: &[String]) -> String {
     editor_prompt(task, documents, String::new())
@@ -256,7 +258,7 @@ pub fn editor_prompt(task: &Task, documents: &[String], mut question: String) ->
     question.push_str(&format!("\n任务：{goal}"));
     chat(
         &format!(
-            "你是{}。{}\n请直接用中文交付成果，不描述过程。{}",
+            "你是{}。{}\n{DELIVERY}{}",
             instructions.name,
             instructions.instructions,
             panel_hint(goal)

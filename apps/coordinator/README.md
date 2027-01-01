@@ -2,6 +2,10 @@
 
 本目录保留 Supabase Edge Function v4 的 TypeScript 服务和兼容测试。下面的任务、群组、持久化信封及会话接口描述旧版。`0.6.0+26` 已移除桌面云任务执行器，私聊、群协作和会话接续由各设备的 Harness 处理，参见[当前传输路径](../../docs/supabase-account.md)。请勿用本页历史示例向线上提交任务。生产目前为 `0009`，旧版仍可写入。候选 `0010` 位于[待部署目录](../../supabase/pending/README.md)，只在隔离库验证。
 
+## 网络探测边界
+
+`net.whoami` 返回 HTTP 出口 IP 和服务端时间。当前 Edge Function 没有公网 UDP 监听端口，无法作为 QUIC 的 STUN Binding 端点。本目录提供[独立 UDP 服务和互通测试](stun/README.md)。桌面 Host 可独立指定 STUN 服务，继续使用原有账号信令和中继。配置、验证与部署边界见[公网候选地址与 STUN](../../docs/connectivity.md)。
+
 ## 架构与一致性模型
 
 - **单写入方**：客户端与 Host 用普通用户 JWT 直接通过 PostgREST SELECT 读取群数据，并订阅 Supabase Realtime（`group_events`、`tasks`、`groups`、`group_members`）。对 6 张群表（`groups`、`group_members`、`group_events`、`tasks`、`task_steps`、`artifacts`）的 INSERT/UPDATE/DELETE 在迁移 `20261229000400` 中被收回，所有写操作必须经本协调器。

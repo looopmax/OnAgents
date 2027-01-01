@@ -1,12 +1,12 @@
-//! Optional LAN membership and direct messaging. Only the authenticated
-//! local embedding can publish an agent or authorize use of the model.
+//! Account-managed peer links. Legacy delivery fixtures are test-only.
 mod control;
 pub mod mail;
 mod mesh;
 mod punch;
 mod reconcile;
 mod recovery;
-pub use onagents_cluster::mailbox::Reservation;
+#[cfg(test)]
+use onagents_cluster::mailbox::Reservation;
 mod tls;
 mod transport;
 
@@ -57,7 +57,10 @@ fn allowed(ip: Ipv4Addr, loopback: bool) -> bool {
 fn route() -> Result<SocketAddrV4, String> {
     // The OS picks an interface without sending a datagram.
     let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|_| NO_ROUTE)?;
-    if sock.connect((super::GROUP, PORT)).is_ok() {
+    if sock
+        .connect((Ipv4Addr::new(239, 255, 76, 65), PORT))
+        .is_ok()
+    {
         if let Ok(SocketAddr::V4(local)) = sock.local_addr() {
             if allowed(*local.ip(), false) {
                 return Ok(SocketAddrV4::new(*local.ip(), PORT));

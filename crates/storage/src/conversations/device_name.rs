@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 pub const DEVICE_NAME_KIND: &str = "device-name-v1";
 pub(super) const REQUEST_TTL: u32 = 30;
+// A freshly issued read can appear to have more than 30 s left if the
+// sender's clock leads ours. Never extend local expiry or rename authority.
+const READ_CLOCK_LEAD: u32 = 5;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -35,7 +38,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "CREATE TEMP TABLE device_name_exchange(
             owner TEXT NOT NULL, local TEXT NOT NULL, peer TEXT NOT NULL, cert TEXT NOT NULL,
-            request TEXT NOT NULL, expires INTEGER NOT NULL, result BLOB NOT NULL,
+            request TEXT NOT NULL, expires INTEGER NOT NULL, result BLOB NOT NULL, read_only INTEGER NOT NULL,
             PRIMARY KEY(owner,peer));
          CREATE TEMP TABLE device_name_seen(
             owner TEXT NOT NULL, peer TEXT NOT NULL, request TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -185,7 +188,7 @@ impl ConversationStore {
             ..Default::default()
         };
         tx.execute(
-            "INSERT OR REPLACE INTO device_name_exchange VALUES(?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO device_name_exchange VALUES(?,?,?,?,?,?,?,?)",
             params![
                 route.owner,
                 route.local,
@@ -193,7 +196,8 @@ impl ConversationStore {
                 route.cert,
                 id,
                 now().saturating_add(REQUEST_TTL),
-                result.encode_to_vec()
+                result.encode_to_vec(),
+                matches!(op, DeviceOp::Read {})
             ],
         )
         .map_err(db)?;
@@ -224,9 +228,27 @@ impl ConversationStore {
         let Ok(frame) = serde_json::from_slice::<Frame>(body) else {
             return Ok(None);
         };
-        if !key(&frame.request) || !(1..=REQUEST_TTL).contains(&frame.expires.saturating_sub(now()))
-        {
+        let remaining = frame.expires.saturating_sub(now());
+        if !key(&frame.request) || !(1..=REQUEST_TTL + READ_CLOCK_LEAD).contains(&remaining) {
             return Ok(None);
+        }
+        if remaining > REQUEST_TTL {
+            // Profile and Unavailable are also valid replies to a rename.
+            // Only our pending exchange can establish the original operation.
+            let read_only = match frame.op {
+                Read {} => true,
+                Set { .. } => false,
+                Profile { conflict: true, .. } => false,
+                Profile { .. } | Unavailable {} => self.conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM device_name_exchange
+                     WHERE owner=? AND local=? AND peer=? AND cert=? AND request=? AND read_only=1)",
+                    params![owner, route.local, peer, route.cert, frame.request],
+                    |row| row.get::<_, bool>(0),
+                ).map_err(db)?,
+            };
+            if !read_only {
+                return Ok(None);
+            }
         }
         let tx = self.conn.transaction().map_err(db)?;
         let mut updated = None;

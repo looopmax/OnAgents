@@ -4,7 +4,7 @@ import 'package:onagents_client_sdk/onagents_client_sdk.dart';
 import 'package:onagents_ui/onagents_ui.dart';
 
 import '../workspace/controller.dart';
-import 'host_space.dart';
+
 import 'topology.dart';
 
 Future<void> showDevices(
@@ -129,8 +129,7 @@ class _DevicesState extends State<_Devices> {
     final d = view.device;
     final live = session.online;
     final resources = view.hasLocalModel() ? view.localModel : view.model;
-    final busy =
-        view.busyTask != 0 || view.hosts.collaboration.activeId.isNotEmpty;
+    final busy = view.busyTask != 0;
     final compact =
         MediaQuery.sizeOf(context).width < 400 ||
         MediaQuery.textScalerOf(context).scale(14) > 18;
@@ -360,14 +359,6 @@ class _DevicesState extends State<_Devices> {
           if (widget.workspace != null) ...[
             const SizedBox(height: 12),
             _overview(widget.workspace!),
-          ],
-          if (view.hasHosts()) ...[
-            const SizedBox(height: 23),
-            HostSpace(
-              session: session,
-              directory: view.hosts,
-              enabled: session.online && !session.sending && editing == null,
-            ),
           ],
           if (error != null)
             Padding(

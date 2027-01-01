@@ -30,41 +30,38 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      String field(int i) => t
-          .widget<TextFormField>(find.byType(TextFormField).at(i))
-          .controller!
-          .text;
+      Finder input(String label) => find.widgetWithText(TextField, label);
+      String field(String label) =>
+          t.widget<TextField>(input(label)).controller!.text;
       await open(draft);
-      for (final (name, url, model) in [
-        ('DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat'),
-        ('Moonshot', 'https://api.moonshot.cn/v1', 'moonshot-v1-8k'),
-        ('OpenAI', 'https://api.openai.com/v1', 'gpt-4o-mini'),
-        ('Ollama 本机', 'http://127.0.0.1:11434/v1', 'qwen2.5:7b'),
+      for (final (name, url) in [
+        ('DeepSeek', 'https://api.deepseek.com/v1'),
+        ('Moonshot', 'https://api.moonshot.cn/v1'),
+        ('OpenAI', 'https://api.openai.com/v1'),
+        ('Ollama 本机', 'http://127.0.0.1:11434/v1'),
       ]) {
-        await t.enterText(find.byType(TextFormField).at(1), 'temporary');
+        await t.enterText(input('接口密钥'), 'temporary');
         await t.ensureVisible(find.text(name));
         await t.pumpAndSettle();
         await t.tap(find.text(name));
         await t.pumpAndSettle();
-        expect(field(0), url);
-        expect(field(1), isEmpty);
-        expect(field(2), model);
+        expect(field('服务地址'), url);
+        expect(field('接口密钥'), name == 'Ollama 本机' ? 'ollama' : '');
+        expect(field('模型名称'), isEmpty);
+        expect(find.text('获取模型列表'), findsOneWidget);
       }
-      await t.enterText(find.byType(TextFormField).at(1), 'temporary');
-      await t.enterText(find.byType(TextFormField).at(2), 'custom-model');
+      await t.enterText(input('接口密钥'), 'temporary');
+      await t.enterText(input('模型名称'), 'custom-model');
       await t.pumpWidget(const SizedBox());
       await open(draft);
-      expect(field(2), 'custom-model');
-      expect(field(1), isEmpty);
-      await t.enterText(find.byType(TextFormField).at(1), 'temporary');
-      await t.enterText(
-        find.byType(TextFormField).first,
-        'https://example.org/v1',
-      );
-      expect(field(1), isEmpty);
+      expect(field('模型名称'), 'custom-model');
+      expect(field('接口密钥'), isEmpty);
+      await t.enterText(input('接口密钥'), 'temporary');
+      await t.enterText(input('服务地址'), 'https://example.org/v1');
+      expect(field('接口密钥'), isEmpty);
       await t.pumpWidget(const SizedBox());
       await open(ModelEditorDraft());
-      expect(field(2), 'gpt-4o-mini');
+      expect(field('模型名称'), isEmpty);
     });
   }
 }

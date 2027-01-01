@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart' hide Step;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -13,9 +11,6 @@ import 'setup.dart';
 import 'inference_limits.dart';
 import 'inference_queue.dart';
 import 'task_tools.dart';
-import '../workspace/scoped_tool_access.dart';
-import '../workspace/controller.dart';
-import '../settings/attachments.dart';
 
 String phaseLabel(Stage stage) => switch (stage) {
   Stage.WAITING => '等待授权',
@@ -402,10 +397,9 @@ void _notice(BuildContext context, String message) {
 }
 
 class LocalTaskPage extends StatefulWidget {
-  const LocalTaskPage(this.session, this.task, {super.key, this.workspace});
+  const LocalTaskPage(this.session, this.task, {super.key});
   final LocalSession session;
   final Task task;
-  final WorkspaceController? workspace;
   @override
   State<LocalTaskPage> createState() => _LocalTaskPageState();
 }
@@ -440,7 +434,7 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
               minLines: 3,
               maxLines: 6,
               maxLength: 800,
-              decoration: const InputDecoration(hintText: '例如，把风险和下一步放在前面'),
+              decoration: const InputDecoration(hintText: '说明希望如何修改这份成果'),
               onChanged: (v) => update(() => text = v),
             ),
             if (view?.apiDefault == true) RecipientNote(view),
@@ -971,37 +965,6 @@ class _LocalTaskPageState extends State<LocalTaskPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       InferenceQueueList(session, taskId: task.row.id),
-                      if (session.view?.capabilities.scopedTools == true)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: ScopedToolAccessButton(
-                            client: ScopedToolClient.forTask(
-                              session.transport,
-                              taskId: task.row.id,
-                              revision: task.row.revision,
-                            ),
-                            onAttachReceipt:
-                                widget.workspace == null ||
-                                    session
-                                            .view
-                                            ?.capabilities
-                                            .deviceAttachments !=
-                                        true
-                                ? null
-                                : (receipt) => unawaited(
-                                    offerAttachmentReceipt(
-                                      context,
-                                      widget.workspace!,
-                                      ScopedToolClient.forTask(
-                                        session.transport,
-                                        taskId: task.row.id,
-                                        revision: task.row.revision,
-                                      ),
-                                      receipt,
-                                    ),
-                                  ),
-                          ),
-                        ),
                       if (!wide)
                         Align(
                           alignment: Alignment.centerLeft,
