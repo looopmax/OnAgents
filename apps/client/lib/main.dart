@@ -67,6 +67,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   late final GitHubAuth auth;
   late final StreamSubscription<AuthProblem> invalidations;
   LoginPhase phase = LoginPhase.restoring;
+  bool _recoveryQueued = false;
   AuthProblem? problem;
   UpdateLifecycle? _updates;
   bool _ownsUpdates = false;
@@ -75,6 +76,16 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     auth = widget.auth ?? GitHubAuth(widget.transport);
+    if (auth case final GitHubLogin login) {
+      login.onRecoveryReady = () {
+        if (!mounted) return;
+        if (phase == LoginPhase.restoring) {
+          _recoveryQueued = true;
+        } else if (phase == LoginPhase.ready) {
+          unawaited(_login(restore: true));
+        }
+      };
+    }
     session = LocalSession(widget.transport, requireDeviceOnly: true);
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -168,6 +179,13 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
       });
     } catch (error) {
       _failed(error);
+    } finally {
+      if (restore && _recoveryQueued) {
+        _recoveryQueued = false;
+        if (mounted && phase == LoginPhase.ready) {
+          unawaited(_login(restore: true));
+        }
+      }
     }
   }
 

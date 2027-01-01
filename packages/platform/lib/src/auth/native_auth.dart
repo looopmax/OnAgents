@@ -273,7 +273,7 @@ ${android ? '<a rel="noreferrer" href="dev.looopmax.onagents://auth/callback">è¿
 }
 
 /// System browser and secure storage are native. Credentials and a PKCE
-/// verifier never cross the Harness channel. Only Android owns app links.
+/// verifier never cross the Harness channel. Android and iOS use app callbacks.
 class ChannelAuth extends NativeAuth {
   ChannelAuth.android({
     // Our project allowlists the app URI. Only test projects without this
@@ -282,7 +282,7 @@ class ChannelAuth extends NativeAuth {
     int port = 53682,
   }) : this._(android: true, loopback: loopback, port: port);
 
-  ChannelAuth.ios({int port = 53682}) : this._(safari: true, port: port);
+  ChannelAuth.ios() : this._(safari: true, loopback: false);
 
   ChannelAuth.windows({int port = 53682}) : this._(port: port);
 
@@ -292,8 +292,8 @@ class ChannelAuth extends NativeAuth {
     bool android = false,
     bool safari = false,
     bool loopback = true,
-    required int port,
-  }) : _appLinks = android,
+    int port = 53682,
+  }) : _appLinks = android || safari,
        _safari = safari,
        _browser = loopback
            ? _LoopbackBrowser(_launch, android: android, port: port)
@@ -301,12 +301,13 @@ class ChannelAuth extends NativeAuth {
     _channelOwner = this;
     channel.setMethodCallHandler((call) async {
       if (_appLinks && call.method == 'callbackReady') await _deliver();
-      if (_safari && call.method == 'browserClosed') await _browser?.cancel();
+      if (_safari && call.method == 'browserClosed') _cancelCallback();
     });
   }
 
   final bool _appLinks;
   final bool _safari;
+  void Function()? onRecoveryReady;
   // A replaced login can finish disposing after its successor registers.
   static ChannelAuth? _channelOwner;
   static const channel = MethodChannel('dev.looopmax.onagents/github.v1');
@@ -354,6 +355,15 @@ class ChannelAuth extends NativeAuth {
     final callback = await _take();
     final pending = await _read('pending');
     if (pending == null) return null;
+    // A user may reopen the app manually before completing external OAuth.
+    final created = pending['created'];
+    if (_safari &&
+        callback == null &&
+        created is int &&
+        created <= unixTime &&
+        unixTime - created <= 300) {
+      return null;
+    }
     await remember(null);
     return _browser != null || callback == null
         ? null
@@ -369,7 +379,7 @@ class ChannelAuth extends NativeAuth {
     if (browser != null) return browser.authorize(url);
     final pending = _callback = Completer<Uri>();
     try {
-      // Listen for cancellation even while Android is opening the browser.
+      // Listen for cancellation even while the system is opening the browser.
       unawaited(
         _launch(url).catchError((Object _) {
           if (!pending.isCompleted) pending.completeError(AuthProblem.browser);
@@ -383,6 +393,10 @@ class ChannelAuth extends NativeAuth {
 
   Future<void> _deliver() async {
     final pending = _callback;
+    if (pending == null && _safari) {
+      onRecoveryReady?.call();
+      return;
+    }
     if (pending == null || pending.isCompleted) return;
     final uri = await _take();
     if (uri != null && !pending.isCompleted) pending.complete(uri);
@@ -394,6 +408,10 @@ class ChannelAuth extends NativeAuth {
     if (_safari && (_channelOwner == null || identical(_channelOwner, this))) {
       await channel.invokeMethod<void>('closeBrowser');
     }
+    _cancelCallback();
+  }
+
+  void _cancelCallback() {
     final pending = _callback;
     if (pending != null && !pending.isCompleted) {
       pending.completeError(AuthProblem.cancelled);
@@ -403,6 +421,7 @@ class ChannelAuth extends NativeAuth {
   @override
   void dispose() {
     if (identical(_channelOwner, this)) {
+      onRecoveryReady = null;
       _channelOwner = null;
       channel.setMethodCallHandler(null);
     }

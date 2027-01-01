@@ -62,6 +62,11 @@ class GitHubLogin implements GitHubAuth {
   }) : _client = client ?? http.Client();
 
   final NativeAuth platform;
+  set onRecoveryReady(void Function() callback) {
+    final native = platform;
+    if (native is ChannelAuth) native.onRecoveryReady = callback;
+  }
+
   final AccountTransport? controller;
   final Future<AuthProject> Function() loadProject;
   final Duration timeout;

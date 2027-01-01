@@ -86,6 +86,7 @@ final class OnAgentsViewController: FlutterViewController {
 // must never close the new scene's writer, even on a rapid reconnection.
 @MainActor
 final class SceneDelegate: FlutterSceneDelegate {
+  private static let lifecycle = Logger(subsystem: "dev.looopmax.onagents", category: "Lifecycle")
   private static let harness = ForegroundHarness(systemName: { UIDevice.current.name }) { try workspaceDirectory() }
   private static weak var owner: SceneDelegate?
   private var channel: FlutterMethodChannel?
@@ -100,6 +101,10 @@ final class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     guard let root = window?.rootViewController as? FlutterViewController else { return }
     github = GitHubChannel(root)
+    Self.lifecycle.info("Scene connected pid=\(getpid())")
+    for context in connectionOptions.urlContexts {
+      github?.receive(context.url, notify: false)
+    }
     notifications = SystemNotificationBridge(messenger: root.binaryMessenger)
     if UIApplication.shared.applicationState != .background { activate() }
     channel = FlutterMethodChannel(
@@ -130,6 +135,15 @@ final class SceneDelegate: FlutterSceneDelegate {
         }
       }
     }
+  }
+
+  override func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+    let other = contexts.filter { context in
+      guard context.url.scheme == GitHubURL.appScheme else { return true }
+      github?.receive(context.url)
+      return false
+    }
+    if !other.isEmpty { super.scene(scene, openURLContexts: other) }
   }
 
   private func activate() {
@@ -170,11 +184,13 @@ final class SceneDelegate: FlutterSceneDelegate {
   }
 
   override func sceneWillEnterForeground(_ scene: UIScene) {
+    Self.lifecycle.info("Foreground pid=\(getpid())")
     activate()
     super.sceneWillEnterForeground(scene)
   }
 
   override func sceneDidEnterBackground(_ scene: UIScene) {
+    Self.lifecycle.info("Background pid=\(getpid())")
     retire()
     super.sceneDidEnterBackground(scene)
   }

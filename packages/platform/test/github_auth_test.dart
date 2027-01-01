@@ -905,7 +905,7 @@ void main() {
       'disposing an old iOS login keeps the current Safari handler',
       () async {
         final old = ChannelAuth.ios();
-        final current = ChannelAuth.ios(port: 0);
+        final current = ChannelAuth.ios();
         addTearDown(current.dispose);
         old.dispose();
         final pending = current.authorize(
@@ -930,15 +930,9 @@ void main() {
 
     for (final cancel in [false, true]) {
       test(
-        'iOS Safari loopback keeps PKCE in memory and closes, cancel=$cancel',
+        'iOS Safari persists PKCE until app callback or cancellation, cancel=$cancel',
         () async {
-          final server = await ServerSocket.bind(
-            InternetAddress.loopbackIPv4,
-            0,
-          );
-          final port = server.port;
-          await server.close();
-          final native = ChannelAuth.ios(port: port);
+          final native = ChannelAuth.ios();
           final auth = login(native: native);
           expect(await auth.restore(), isFalse);
           final attempt = auth.signIn();
@@ -948,34 +942,72 @@ void main() {
           final launch = await opened.future;
           expect(
             launch.queryParameters['redirect_to'],
-            native.redirect.toString(),
+            'dev.looopmax.onagents://auth/callback',
           );
-          expect(store, isEmpty);
-          if (cancel) {
-            const codec = StandardMethodCodec();
-            await messenger.handlePlatformMessage(
-              ChannelAuth.channel.name,
-              codec.encodeMethodCall(const MethodCall('browserClosed')),
-              (_) {},
-            );
-          } else {
-            final result = await http.get(
-              native.redirect.replace(query: 'code=approved'),
-            );
-            expect(result.statusCode, 200);
-            expect(result.body, isNot(contains('href=')));
-          }
-          await done;
+          expect(store.keys, ['pending']);
+          final pending = jsonDecode(store['pending']!) as Json;
+          expect(pending['origin'], project.origin.origin);
+          expect(launch.toString(), isNot(contains(pending['verifier'])));
+          if (!cancel) callback = '${native.redirect}?code=approved';
+          await messenger.handlePlatformMessage(
+            ChannelAuth.channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall(cancel ? 'browserClosed' : 'callbackReady'),
+            ),
+            (_) {},
+          );
+          await done.timeout(const Duration(seconds: 3));
           expect(closed, 1);
           expect(store.keys, cancel ? isEmpty : ['session']);
           expect(auth.account != null, !cancel);
-          await (await ServerSocket.bind(
-            InternetAddress.loopbackIPv4,
-            port,
-          )).close();
+          expect(callback, isNull);
+          if (cancel) {
+            expect(calls, isEmpty);
+          } else {
+            expect(jsonDecode(calls.single.body), {
+              'auth_code': 'approved',
+              'code_verifier': pending['verifier'],
+            });
+          }
         },
       );
     }
+
+    test('iOS cold launch consumes a pending callback exactly once', () async {
+      final old = ChannelAuth.ios();
+      final verifier = newVerifier();
+      await old.remember({
+        'verifier': verifier,
+        'origin': project.origin.origin,
+        'created': unixTime,
+      });
+      old.dispose();
+      final current = ChannelAuth.ios();
+      final auth = login(native: current);
+      expect(await auth.restore(), isFalse);
+      expect(store.containsKey('pending'), isTrue);
+      final ready = Completer<void>();
+      current.onRecoveryReady = ready.complete;
+      callback = '${old.redirect}?code=returned';
+      await messenger.handlePlatformMessage(
+        ChannelAuth.channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('callbackReady'),
+        ),
+        (_) {},
+      );
+      await ready.future.timeout(const Duration(seconds: 3));
+      expect(await auth.restore(), isTrue);
+      expect(auth.account?.id, 'one');
+      expect(jsonDecode(calls.single.body), {
+        'auth_code': 'returned',
+        'code_verifier': verifier,
+      });
+      expect(store.keys, ['session']);
+      expect(callback, isNull);
+      expect(await current.recover(), isNull);
+      expect(calls, hasLength(1));
+    });
 
     test(
       'macOS activates once after persistence, even if focus is unavailable',

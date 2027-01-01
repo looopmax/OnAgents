@@ -26,6 +26,19 @@ struct ForegroundTest {
       "https://unit.supabase.co/auth/v1/authorize?provider=github&redirect_to="
       + "http%3A%2F%2F127.0.0.1%3A53682%2Fauth%2Fcallback&code_challenge=\(challenge)&code_challenge_method=s256"
     precondition(GitHubURL.authorization(valid) != nil)
+    let mobile = valid.replacingOccurrences(
+      of: "http%3A%2F%2F127.0.0.1%3A53682", with: "dev.looopmax.onagents%3A%2F%2Fauth")
+      .replacingOccurrences(of: "%2Fauth%2Fcallback", with: "%2Fcallback")
+    precondition(GitHubURL.authorization(mobile, mobile: true) != nil)
+    precondition(GitHubURL.authorization(valid, mobile: true) == nil)
+    precondition(GitHubURL.authorization(mobile) == nil)
+    let redirect = GitHubURL.appRedirect
+    precondition(GitHubURL.validCallback(URL(string: redirect + "?code=test")!))
+    precondition(GitHubURL.validCallback(URL(string: redirect + "?error=access_denied")!))
+    for invalid in ["?code=", "?code=x&code=y", "?code=x&error=y", "?code=x#token",
+                    "/extra?code=x", "?access_token=x"] {
+      precondition(!GitHubURL.validCallback(URL(string: redirect + invalid)!))
+    }
     for url in [
       valid + "&provider=github", valid + "#token",
       valid.replacingOccurrences(of: "https:", with: "http:"),
