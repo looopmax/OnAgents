@@ -110,8 +110,29 @@ jobs:
           xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"
-          info="$archive/Products/Applications/Runner.app/Info.plist"
-          python3 -c 'import plistlib,sys; info=plistlib.load(open(sys.argv[1]+"/Products/Applications/Runner.app/Info.plist","rb")); sdk=str(info.get("DTSDKName","")); assert info.get("DTPlatformName")=="iphoneos" and sdk.startswith("iphoneos") and int(sdk.split(".")[0][8:])>=26, sdk; print("Archive SDK check passed:", sdk)' "$archive"
+          app="$archive/Products/Applications/Runner.app"
+          python3 - "$app" <<'PY'
+          import os, sys
+          macho_magics = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce",
+                          b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca")
+          app = sys.argv[1]
+          fixed = []
+          for root, dirs, files in os.walk(app):
+              os.chmod(root, 0o755)
+              for name in files:
+                  fpath = os.path.join(root, name)
+                  if os.path.islink(fpath):
+                      continue
+                  with open(fpath, "rb") as f:
+                      magic = f.read(4)
+                  is_macho = magic in macho_magics
+                  os.chmod(fpath, 0o755 if is_macho else 0o644)
+                  if is_macho:
+                      fixed.append(os.path.relpath(fpath, app))
+          print("Normalized Mach-O permissions:", fixed)
+          PY
+          info="$app/Info.plist"
+          python3 -c 'import plistlib,sys; info=plistlib.load(open(sys.argv[1],"rb")); sdk=str(info.get("DTSDKName","")); assert info.get("DTPlatformName")=="iphoneos" and sdk.startswith("iphoneos") and int(sdk.split(".")[0][8:])>=26, sdk; print("Archive SDK check passed:", sdk)' "$info"
           test "$(plutil -extract CFBundleIdentifier raw "$info")" = dev.looopmax.onagents
           test "$(plutil -extract CFBundleVersion raw "$info")" = "$BUILD_NUMBER"
           destination=export
