@@ -36,6 +36,11 @@ abstract interface class GitHubAuth {
   void dispose();
 }
 
+abstract interface class AppleAuth {
+  bool get supportsApple;
+  Future<void> signInApple();
+}
+
 abstract interface class EmailAuth {
   /// Returns false if registration succeeded but requires email confirmation.
   Future<bool> signInEmail(
@@ -60,7 +65,7 @@ class _SignInAttempt {
 
 /// One browser attempt, one refresh owner. Desktop AccountSync rotates tokens
 /// even while the UI is closed. Only the mobile client rotates its own tokens.
-class GitHubLogin implements GitHubAuth, EmailAuth {
+class GitHubLogin implements GitHubAuth, EmailAuth, AppleAuth {
   late final DeviceDirectory devices = _Devices(this);
   GitHubLogin({
     required this.platform,
@@ -201,6 +206,25 @@ class GitHubLogin implements GitHubAuth, EmailAuth {
   @override
   Future<void> signIn() async {
     await _signIn(_authorize);
+  }
+
+  @override
+  bool get supportsApple =>
+      platform is ChannelAuth && (platform as ChannelAuth).supportsApple;
+
+  @override
+  Future<void> signInApple() async {
+    if (!supportsApple) throw AuthProblem.unavailable;
+    await _signIn((api, epoch, attempt) async {
+      final nonce = newVerifier();
+      final token = await attempt.waitFor(
+        (platform as ChannelAuth).appleIdentityToken(nonce).timeout(timeout),
+      );
+      _check(epoch);
+      final exchange = api.apple(token, nonce);
+      attempt.exchange = exchange;
+      return attempt.waitFor(exchange);
+    });
   }
 
   @override

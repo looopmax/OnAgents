@@ -61,7 +61,7 @@ def request_json(url: str, key: str) -> dict:
 def auth_ready(settings: dict) -> bool:
     providers = settings.get("external")
     return (isinstance(providers, dict)
-            and {k for k, v in providers.items() if v is True} == {"github", "email"}
+            and {k for k, v in providers.items() if v is True} in ({"github", "email"}, {"github", "email", "apple"})
             and settings.get("disable_signup") is False
             and settings.get("mailer_autoconfirm") is False)
 
@@ -69,7 +69,7 @@ def auth_ready(settings: dict) -> bool:
 def check_project(base: str, key: str) -> int:
     settings = request_json(f"{base}/auth/v1/settings", key)
     if not auth_ready(settings):
-        print("请仅启用 GitHub 和邮箱登录，允许注册并要求验证邮箱。", file=sys.stderr)
+        print("请启用 GitHub 和邮箱登录，可选 Apple，允许注册并要求验证邮箱。", file=sys.stderr)
         return 1
     print("GitHub 与邮箱登录已开启，注册需要验证邮箱。")
     health = request_json(f"{base}/functions/v1/coordinator/health", key)

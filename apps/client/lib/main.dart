@@ -68,6 +68,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
   late final StreamSubscription<AuthProblem> invalidations;
   LoginPhase phase = LoginPhase.restoring;
   bool _recoveryQueued = false;
+  bool _appleLogin = false;
   AuthProblem? problem;
   UpdateLifecycle? _updates;
   bool _ownsUpdates = false;
@@ -151,7 +152,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _login({bool restore = false}) async {
+  Future<void> _login({bool restore = false, bool apple = false}) async {
     if (!session.embedded && !session.online) {
       setState(() {
         phase = LoginPhase.ready;
@@ -161,6 +162,7 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
     }
     setState(() {
       problem = null;
+      _appleLogin = apple;
       phase = restore ? LoginPhase.restoring : LoginPhase.authorizing;
     });
     try {
@@ -168,7 +170,11 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
       if (restore) {
         signedIn = await auth.restore();
       } else {
-        await auth.signIn();
+        if (apple) {
+          await (auth as AppleAuth).signInApple();
+        } else {
+          await auth.signIn();
+        }
         signedIn = true;
       }
       if (!mounted) return;
@@ -265,6 +271,10 @@ class _ClientState extends State<_Client> with WidgetsBindingObserver {
         phase: phase,
         problem: problem,
         onLogin: _login,
+        appleLogin: _appleLogin,
+        onApple: auth is AppleAuth && (auth as AppleAuth).supportsApple
+            ? () => _login(apple: true)
+            : null,
         onEmail: auth is EmailAuth ? _email : null,
         onCancel: () => auth.cancel().catchError(_failed),
         onRetry: phase == LoginPhase.signOutFailed

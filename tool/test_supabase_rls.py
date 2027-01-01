@@ -45,6 +45,7 @@ MIGRATIONS = [
     os.path.join(MIGRATION_DIR, "20261231001100_archive_recovery.sql"),
     os.path.join(MIGRATION_DIR, "20261231001200_remove_account_device.sql"),
     os.path.join(MIGRATION_DIR, "20270101000100_email_sessions.sql"),
+    os.path.join(MIGRATION_DIR, "20270101000200_apple_sessions.sql"),
 ]
 
 USER_A = "00000000-0000-0000-0000-000000000001"
@@ -331,6 +332,11 @@ def main():
         c.psql("UPDATE auth.users SET email='a@example.test', email_confirmed_at=now() WHERE id='{}'".format(USER_A))
         check(visible(email) == ["1"], "confirmed email sees own devices")
         check(visible(dict(email, email="other@example.test")) == ["0"], "stale email denied")
+
+        apple = {"app_metadata": {"provider": "apple", "providers": ["apple"]}}
+        check(visible(apple) == ["1"], "Apple OAuth sees own devices")
+        check(visible(dict(apple, amr=[{"method": "password"}])) == ["0"], "Apple identity alone cannot use password")
+        check(visible(dict(apple, is_anonymous=True)) == ["0"], "anonymous Apple rejected")
 
         # 2. explicit other user_id rejected
         p = c.as_role("authenticated", USER_A, (

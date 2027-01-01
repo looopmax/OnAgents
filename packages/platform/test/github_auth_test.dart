@@ -976,6 +976,7 @@ void main() {
     late String? callback;
     late int closed;
     late int activations;
+    String? appleNonce;
     Future<void> Function()? onActivate;
 
     setUp(() {
@@ -987,6 +988,9 @@ void main() {
       onActivate = null;
       messenger.setMockMethodCallHandler(ChannelAuth.channel, (call) async {
         switch (call.method) {
+          case 'signInApple':
+            appleNonce = call.arguments as String;
+            return 'native.identity.token';
           case 'open':
             opened.complete(Uri.parse(call.arguments as String));
           case 'activate':
@@ -1019,6 +1023,46 @@ void main() {
     tearDown(() {
       messenger.setMockMethodCallHandler(ChannelAuth.channel, null);
     });
+
+    test(
+      'iOS Apple uses a one-time nonce and verifies identity on refresh',
+      () async {
+        final native = ChannelAuth.ios();
+        final auth = login(native: native);
+        expect(auth.supportsApple, isTrue);
+        expect(login().supportsApple, isFalse);
+        handler = (_) async => ok(token(provider: 'apple'));
+        await auth.signInApple();
+        expect(appleNonce, matches(RegExp(r'^[A-Za-z0-9_-]{64}$')));
+        expect(
+          calls.single.url,
+          project.endpoint('token', {'grant_type': 'id_token'}),
+        );
+        expect(jsonDecode(calls.single.body), {
+          'provider': 'apple',
+          'id_token': 'native.identity.token',
+          'nonce': appleNonce,
+        });
+        expect(opened.isCompleted, isFalse);
+        expect(auth.account!.isApple, isTrue);
+        expect(store.values.single, isNot(contains(appleNonce!)));
+        expect(store.values.single, isNot(contains('native.identity.token')));
+        final stored = (await native.read())!;
+        expect(stored['provider'], 'apple');
+        platform.stored = {...stored, 'expires_at': unixTime - 1};
+        final restored = login();
+        expect(await restored.restore(), isTrue);
+        expect(restored.account!.isApple, isTrue);
+        platform.stored = {...stored, 'expires_at': unixTime - 1};
+        handler = (_) async => ok(token());
+        await expectLater(login().restore(), throwsA(AuthProblem.denied));
+        final old = appleNonce;
+        await auth.signOut();
+        await expectLater(auth.signInApple(), throwsA(AuthProblem.denied));
+        expect(appleNonce, isNot(old));
+        expect(store, isEmpty);
+      },
+    );
 
     test(
       'disposing an old iOS login keeps the current Safari handler',

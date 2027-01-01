@@ -1,19 +1,19 @@
 // Only call this AFTER Supabase Auth has verified this same bearer token.
 // Cryptographic verification, expiry and session validity belong to Auth.
-// Match the restrictive Data API policy in 20270101000100_email_sessions.
+// Match the restrictive Data API policy in 20270101000200_apple_sessions.
 type Claims = Record<string, unknown>;
 
 function object(value: unknown): value is Claims {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function hasProvider(metadata: unknown, provider: 'github' | 'email'): boolean {
+function hasProvider(metadata: unknown, provider: 'github' | 'email' | 'apple'): boolean {
   if (!object(metadata)) return false;
   const providers = metadata.providers;
   // Accounts created by email can link GitHub. OAuth must be unambiguous.
   if (providers === undefined) return metadata.provider === provider;
   return Array.isArray(providers) && providers.includes(provider) &&
-    providers.every((name) => name === 'github' || name === 'email');
+    providers.every((name) => name === 'github' || name === 'email' || name === 'apple');
 }
 
 export function verifiedGithubUser(token: string, user: unknown): string | null {
@@ -32,6 +32,7 @@ export function verifiedGithubUser(token: string, user: unknown): string | null 
     for (const method of claims.amr) {
       if (!object(method)) continue;
       if (method.method === 'oauth' && providers.every(p => hasProvider(p, 'github'))) return user.id;
+      if (method.method === 'oauth' && providers.every(p => hasProvider(p, 'apple'))) return user.id;
       if (method.method === 'password' && providers.every(p => hasProvider(p, 'email')) &&
           typeof user.email === 'string' && user.email && user.email === claims.email &&
           typeof user.email_confirmed_at === 'string' && user.email_confirmed_at) return user.id;

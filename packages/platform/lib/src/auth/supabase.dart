@@ -106,12 +106,18 @@ String _field(Object? value) {
   return value;
 }
 
-enum LoginProvider { github, email }
+enum LoginProvider { github, email, apple }
 
 class GitHubAccount {
-  const GitHubAccount(this.id, this.name, this.login, {this.isEmail = false});
+  const GitHubAccount(
+    this.id,
+    this.name,
+    this.login, {
+    this.isEmail = false,
+    this.isApple = false,
+  });
   final String id, name, login;
-  final bool isEmail;
+  final bool isEmail, isApple;
 
   factory GitHubAccount.fromUser(Object? user, LoginProvider provider) {
     if (user is! Json) throw AuthProblem.invalid;
@@ -142,6 +148,16 @@ class GitHubAccount {
 
     final login = text('user_name');
     final name = text('full_name');
+    if (provider == LoginProvider.apple) {
+      final email = user['email'];
+      final fallback = email is String && email.isNotEmpty ? email : 'Apple 用户';
+      return GitHubAccount(
+        id,
+        name.isEmpty ? fallback : name,
+        '',
+        isApple: true,
+      );
+    }
     return GitHubAccount(
       id,
       name.isNotEmpty ? name : (login.isNotEmpty ? login : 'GitHub 用户'),
@@ -259,6 +275,14 @@ class SupabaseAuth {
         payload: {'auth_code': _field(codes.single), 'code_verifier': verifier},
       ),
     );
+  }
+
+  Future<AuthSession> apple(String token, String nonce) async {
+    final result = await _request(
+      project.endpoint('token', {'grant_type': 'id_token'}),
+      payload: {'provider': 'apple', 'id_token': _field(token), 'nonce': nonce},
+    );
+    return AuthSession.fromToken(result, provider: LoginProvider.apple);
   }
 
   Future<AuthSession?> email(

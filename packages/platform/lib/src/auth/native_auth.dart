@@ -307,6 +307,24 @@ class ChannelAuth extends NativeAuth {
 
   final bool _appLinks;
   final bool _safari;
+
+  bool get supportsApple => _safari;
+
+  Future<String> appleIdentityToken(String nonce) async {
+    if (!supportsApple) throw AuthProblem.unavailable;
+    try {
+      final token = await channel.invokeMethod<String>('signInApple', nonce);
+      if (token == null || token.isEmpty) throw AuthProblem.invalid;
+      return token;
+    } on PlatformException catch (error) {
+      throw error.code == 'cancelled'
+          ? AuthProblem.cancelled
+          : AuthProblem.denied;
+    } on MissingPluginException {
+      throw AuthProblem.unavailable;
+    }
+  }
+
   void Function()? onRecoveryReady;
   // A replaced login can finish disposing after its successor registers.
   static ChannelAuth? _channelOwner;

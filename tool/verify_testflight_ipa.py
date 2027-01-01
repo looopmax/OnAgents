@@ -45,6 +45,8 @@ def verify(ipa, bundle_id, build):
         signed = plistlib.loads(subprocess.check_output(
             ["codesign", "-d", "--entitlements", "-", "--xml", app]))
         require(not signed.get("get-task-allow"), "debug entitlement enabled")
+        require("Default" in signed.get("com.apple.developer.applesignin", []),
+                "missing Sign in with Apple entitlement")
         app_id = signed.get("application-identifier", "")
         require(app_id.partition(".")[2] == bundle_id, "signed application identifier mismatch")
         print(f"Verified {bundle_id} build {build}, {len(binaries)} arm64 executables and signature")

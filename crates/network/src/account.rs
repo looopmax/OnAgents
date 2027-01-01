@@ -28,6 +28,7 @@ fn is_zero(v: &i64) -> bool {
 #[serde(rename_all = "lowercase")]
 pub enum LoginProvider {
     Github,
+    Apple,
     Email,
 }
 
@@ -204,6 +205,7 @@ impl TokenUser {
     fn matches_provider(&self, provider: &LoginProvider) -> bool {
         let expected = match provider {
             LoginProvider::Github => "github",
+            LoginProvider::Apple => "apple",
             LoginProvider::Email => {
                 if self.email.as_ref().is_none_or(|s| s.trim().is_empty())
                     || self
@@ -1259,6 +1261,35 @@ mod tests {
         assert!(serde_json::from_value::<SessionFile>(value.clone()).is_err());
         value["provider"] = "unknown".into();
         assert!(serde_json::from_value::<SessionFile>(value).is_err());
+    }
+
+    #[tokio::test]
+    async fn apple_refresh_preserves_provider_and_rejects_identity_switches() {
+        for (id, provider, accepted) in [
+            ("user-1", "apple", true),
+            ("user-1", "github", false),
+            ("other", "apple", false),
+        ] {
+            let body = token_json("at", "rt", id).replace("github", provider);
+            let server = start_mock(move |_| (200, body.clone()));
+            let client = SupabaseClient::new(&server.url, "anon-public").unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("s.json");
+            let mut session = sample_session(&server.url);
+            session.provider = LoginProvider::Apple;
+            session.save(&path).unwrap();
+            let original = session.clone();
+            let result = client.refresh(&mut session, &path).await;
+            if accepted {
+                result.unwrap();
+                assert_eq!(session.refresh_token, "rt");
+                assert_eq!(serde_json::to_value(&session).unwrap()["provider"], "apple");
+            } else {
+                assert_eq!(result.unwrap_err(), IDENTITY_CHANGED);
+                assert_eq!(session, original);
+            }
+            assert_eq!(SessionFile::load(&path).unwrap(), session);
+        }
     }
 
     #[tokio::test]

@@ -36,7 +36,8 @@ class Sandbox:
         if url == release.PUBLIC + "/functions/v1/coordinator/health":
             return {"service": "onagents-coordinator", "ok": True, "build": self.build}
         assert url == release.PUBLIC + "/auth/v1/settings"
-        return {"external": {"github": True, "email": self.config["external_email_enabled"]},
+        return {"external": {"github": True, "email": self.config["external_email_enabled"],
+                             "apple": self.config.get("external_apple_enabled", False)},
                 "disable_signup": self.config["disable_signup"],
                 "mailer_autoconfirm": self.config["mailer_autoconfirm"]}
 
@@ -192,12 +193,21 @@ class Rollout(unittest.TestCase):
             self.run_plan()
         self.assertFalse(self.admin.writes)
 
-    def test_email_only_upgrade_and_unexpected_helper_grants_fail_closed(self):
+    def test_email_and_apple_upgrade_does_not_enable_apple(self):
+        for migration in release.MIGRATIONS[:-2]:
+            self.pg.psql(migration.read_text())
+        self.assertEqual(self.admin.pending(), [release.EMAIL, release.APPLE])
+        self.assertTrue(self.run_plan())
+        self.assertNotIn("external_apple_enabled", self.admin.config)
+
+    def test_apple_only_upgrade_and_unexpected_helper_grants_fail_closed(self):
         for migration in release.MIGRATIONS[:-1]:
             self.pg.psql(migration.read_text())
-        self.assertEqual(self.admin.pending(), [release.EMAIL])
+        self.admin.config["external_apple_enabled"] = True
+        self.assertEqual(self.admin.pending(), [release.APPLE])
         self.assertTrue(self.run_plan())
         self.assertEqual(self.admin.writes.count("/database/migrations"), 1)
+        self.assertTrue(self.admin.config["external_apple_enabled"])
         self.admin.writes.clear()
         self.pg.psql("grant execute on function public.onagents_email_confirmed() to anon;")
         with self.assertRaises(release.Stop):

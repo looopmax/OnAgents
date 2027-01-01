@@ -28,6 +28,32 @@ class _LogoutFailure extends FakeAuth {
 }
 
 void main() {
+  testWidgets('Apple sign-in uses its own action on supported devices', (
+    tester,
+  ) async {
+    final session = LocalSession(MemoryLink(fixture(null)));
+    await session.connect();
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginPage(
+          session: session,
+          phase: LoginPhase.ready,
+          problem: null,
+          onLogin: () => fail('GitHub should not be called'),
+          onApple: () => calls++,
+          onCancel: () {},
+          onRetry: () {},
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('sign-in-apple')));
+    await tester.tap(find.byKey(const ValueKey('sign-in-apple')));
+    expect(calls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
   for (final size in const [Size(320, 640), Size(1320, 860), Size(568, 320)]) {
     testWidgets('email registration, verification and sign-in at $size', (
       tester,

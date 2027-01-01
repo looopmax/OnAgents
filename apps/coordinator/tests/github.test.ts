@@ -81,3 +81,12 @@ test('password sessions require a verified matching email and active account', a
   assert.equal((await request(token, { ...user, email: 'other@example.test' })).status, 403);
   assert.notEqual((await request(token, user, 'net.whoami', 200, false)).status, 200);
 });
+
+test('Apple ID token sessions need matching trusted provider and OAuth AMR', async () => {
+  const app_metadata = { provider: 'apple', providers: ['apple'] };
+  const user = { id: alice, app_metadata };
+  const token = userToken(alice, { app_metadata });
+  assert.equal((await request(token, user)).status, 200);
+  assert.equal((await request(token, githubUser(alice))).status, 403);
+  assert.equal((await request(userToken(alice, { app_metadata, amr: [{method:'password'}] }), user)).status, 403);
+});

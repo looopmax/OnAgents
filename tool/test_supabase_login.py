@@ -46,6 +46,11 @@ class SupabaseLogin(unittest.TestCase):
         self.assertFalse(self.session.exists())
         self.assertNotIn("test-key", self.console.getvalue())
 
+    def test_optional_apple_provider_keeps_email_confirmation_required(self):
+        settings = READY | {"external": READY["external"] | {"apple": True}}
+        self.assertTrue(login.auth_ready(settings))
+        self.assertFalse(login.auth_ready(settings | {"mailer_autoconfirm": True}))
+
     def test_unrelated_health_response_is_not_success(self):
         self.http.side_effect = [READY, {"ok": True, "service": "other"}]
         self.assertEqual(login.main(["--check"]), 1)

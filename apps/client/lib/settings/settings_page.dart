@@ -563,7 +563,9 @@ class _SettingsPageState extends State<SettingsPage> {
               value: state.name,
               action: state.ready ? _rename : null,
             ),
-            if (state.account.isEmail)
+            if (state.account.isApple)
+              const SettingsRow('Apple 账户', '已通过 Apple 验证', value: '已授权')
+            else if (state.account.isEmail)
               SettingsRow('邮箱', '已验证', value: state.account.name)
             else
               SettingsRow(
@@ -576,7 +578,11 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsRow(
               '登录方式',
               '用于验证你的身份',
-              value: state.account.isEmail ? '邮箱' : 'GitHub',
+              value: state.account.isApple
+                  ? 'Apple'
+                  : state.account.isEmail
+                  ? '邮箱'
+                  : 'GitHub',
             ),
           ]),
           SettingsBlock('账户安全', [
@@ -599,7 +605,9 @@ class _SettingsPageState extends State<SettingsPage> {
               value: '已登录',
               valueColor: teal,
             ),
-            if (state.account.isEmail)
+            if (state.account.isApple)
+              const SettingsRow('身份验证', '使用系统 Apple 账户授权', value: 'Apple')
+            else if (state.account.isEmail)
               const SettingsRow('身份验证', '通过邮箱和密码登录', value: '邮箱')
             else
               const SettingsRow('身份验证', '由 GitHub 在系统浏览器中授权', value: 'GitHub'),

@@ -1,3 +1,5 @@
+import AuthenticationServices
+import CryptoKit
 import Flutter
 import UIKit
 import Security
@@ -51,6 +53,8 @@ struct SessionKeychain {
 
 @MainActor
 final class GitHubChannel: NSObject {
+  private weak var host: FlutterViewController?
+  private var appleLogin: AppleLogin?
   private let channel: FlutterMethodChannel
   private let storage = DispatchQueue(label: "dev.looopmax.onagents.login")
   private let session = SessionKeychain(service: "dev.looopmax.onagents.github.v1")
@@ -73,6 +77,7 @@ final class GitHubChannel: NSObject {
   }
 
   init(_ controller: FlutterViewController) {
+    host = controller
     channel = FlutterMethodChannel(
       name: "dev.looopmax.onagents/github.v1", binaryMessenger: controller.binaryMessenger)
     super.init()
@@ -87,6 +92,18 @@ final class GitHubChannel: NSObject {
   private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     let invalid = FlutterError(code: "invalid", message: nil, details: nil)
     switch call.method {
+    case "signInApple":
+      guard let nonce = call.arguments as? String, (1...1024).contains(nonce.utf8.count)
+      else { return result(invalid) }
+      guard appleLogin == nil, let window = host?.viewIfLoaded?.window else {
+        return result(FlutterError(code: "inactive", message: nil, details: nil))
+      }
+      let login = AppleLogin(window: window) { [weak self] value in
+        self?.appleLogin = nil
+        result(value)
+      }
+      appleLogin = login
+      login.start(nonce: nonce)
     case "open":
       guard let raw = call.arguments as? String,
         let url = GitHubURL.authorization(raw, mobile: true)
@@ -142,7 +159,65 @@ final class GitHubChannel: NSObject {
   }
 
   func detach() {
+    appleLogin?.cancel()
     channel.setMethodCallHandler(nil)
     callback = nil
+  }
+}
+
+@MainActor
+private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
+  ASAuthorizationControllerPresentationContextProviding {
+  private let window: UIWindow
+  private var controller: ASAuthorizationController?
+  private var reply: FlutterResult?
+
+  init(window: UIWindow, reply: @escaping FlutterResult) {
+    self.window = window
+    self.reply = reply
+    super.init()
+  }
+
+  func start(nonce: String) {
+    let request = ASAuthorizationAppleIDProvider().createRequest()
+    request.requestedScopes = [.email]
+    request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+    let controller = ASAuthorizationController(authorizationRequests: [request])
+    controller.delegate = self
+    controller.presentationContextProvider = self
+    self.controller = controller
+    controller.performRequests()
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    window
+  }
+
+  func authorizationController(
+    controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization
+  ) {
+    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+      let data = credential.identityToken, let token = String(data: data, encoding: .utf8),
+      !token.isEmpty
+    else { return finish(FlutterError(code: "apple", message: nil, details: nil)) }
+    finish(token)
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+    finish(FlutterError(code: cancelled ? "cancelled" : "apple", message: nil, details: nil))
+  }
+
+  func cancel() {
+    controller?.delegate = nil
+    if #available(iOS 16.0, *) { controller?.cancel() }
+    finish(FlutterError(code: "cancelled", message: nil, details: nil))
+  }
+
+  private func finish(_ value: Any) {
+    let complete = reply
+    reply = nil
+    controller = nil
+    complete?(value)
   }
 }

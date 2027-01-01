@@ -89,6 +89,12 @@ jobs:
           cd apps/client
           flutter pub get --enforce-lockfile
           flutter build ios --release --config-only --no-pub --no-codesign --build-number="$BUILD_NUMBER"
+      - name: Ensure Sign in with Apple for OnAgents
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: python3 tool/ensure_apple_login.py
       - name: Archive, sign and validate or upload
         working-directory: apps/client
         env:

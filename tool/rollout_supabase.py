@@ -30,7 +30,8 @@ SQL = ROOT / "supabase/migrations"
 BACKUP = SQL / "20261231001100_archive_recovery.sql"
 REMOVE = SQL / "20261231001200_remove_account_device.sql"
 EMAIL = SQL / "20270101000100_email_sessions.sql"
-MIGRATIONS = sorted(SQL.glob("20261229000[6-9]00_*.sql")) + [BACKUP, REMOVE, EMAIL]
+APPLE = SQL / "20270101000200_apple_sessions.sql"
+MIGRATIONS = sorted(SQL.glob("20261229000[6-9]00_*.sql")) + [BACKUP, REMOVE, EMAIL, APPLE]
 FUNCTION = ROOT / "supabase/functions/coordinator"
 # The original SQL Editor deployment used different spacing around INSERT
 # column lists. Its body was compared with 0004 before adding this exact hash.
@@ -48,35 +49,37 @@ def function_hash(migration: Path, function: str, schema: str = "public") -> str
 
 def plan(row: dict, history: list[dict]) -> list[Path]:
     """Use catalog state as well as history. Never edit the remote ledger."""
-    if len(MIGRATIONS) != 7 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
+    if len(MIGRATIONS) != 8 or not all(row[k] is True for k in ("base_rls", "rpc_grants", "relay")):
         raise Stop("基础表、RLS、服务权限或 0005 结构未通过，请先核对。")
     sweep = "coordinator_sweep_expired"
     old = ROOT / "supabase/migrations/20261229000400_global_coordinator.sql"
     old_policy = "(auth.uid() = user_id)"
     new_policy = "((auth.uid() = user_id) AND (revoked_at IS NULL))"
-    # 0011 and the email migration replace the original restrictive predicate.
+    # 0011 and the email and Apple migrations replace the original restrictive predicate.
     predicate = row["github_hash"]
     original_predicate = function_hash(MIGRATIONS[1], "onagents_github_session")
     backup_predicate = function_hash(BACKUP, "onagents_github_session")
     email_predicate = function_hash(EMAIL, "onagents_github_session")
+    apple_predicate = function_hash(APPLE, "onagents_github_session")
     # Each pair means (intact previous state, intact target state).
     states = [
         (row["sweep_hash"] in (function_hash(old, sweep), SPLIT_SWEEP) and row["device_policy"] == old_policy,
          row["sweep_hash"] == function_hash(MIGRATIONS[0], sweep) and row["device_policy"] == new_policy),
         (row["github_count"] == 0 and row["github_hash"] is None,
          row["github_policies"] and row["github_grants"]
-         and predicate in (original_predicate, backup_predicate, email_predicate)),
+         and predicate in (original_predicate, backup_predicate, email_predicate, apple_predicate)),
         (row["activity_count"] == 0, row["activity_ready"]),
         (row["copy_absent"], row["copy_ready"]
          and row["copy_hash"] == function_hash(MIGRATIONS[3], "onagents_task_copies")
          and row["guard_hash"] == function_hash(MIGRATIONS[3], "guard_copy", "onagents_task_private")),
         (row["backup_absent"] and predicate in (None, original_predicate),
          row["backup_hash"] == function_hash(BACKUP, "onagents_backup_session_active")
-         and predicate in (backup_predicate, email_predicate)),
+         and predicate in (backup_predicate, email_predicate, apple_predicate)),
         (row["remove_absent"], row["remove_hash"] == function_hash(REMOVE, "remove_account_device")),
-        (row["email_absent"] and predicate != email_predicate,
+        (row["email_absent"] and predicate not in (email_predicate, apple_predicate),
          row["email_hash"] == function_hash(EMAIL, "onagents_email_confirmed")
-         and predicate == email_predicate),
+         and predicate in (email_predicate, apple_predicate)),
+        (predicate != apple_predicate, predicate == apple_predicate),
     ]
     pending = []
     for path, (original, installed) in zip(MIGRATIONS, states):
@@ -219,8 +222,8 @@ def rollout(admin: Admin, key: str, apply: bool, snapshot_dir: Path | None = Non
     settings = request_json(f"{PUBLIC}/auth/v1/settings", key)
     providers = settings["external"]
     if providers.get("github") is not True or any(
-            v is True and k not in ("github", "email") for k, v in providers.items()):
-        raise Stop("未确认 GitHub 为唯一外部 OAuth 提供商。")
+            v is True and k not in ("github", "email", "apple") for k, v in providers.items()):
+        raise Stop("请启用 GitHub 并确保其他登录方式仅包含邮箱和 Apple。")
     print("待应用迁移", ", ".join(p.stem for p in pending) or "无")
     print(f"协调器 v{fn['version']}", "待更新" if deploy else "版本匹配")
     print("待调整登录字段", ", ".join(patch) or "无")

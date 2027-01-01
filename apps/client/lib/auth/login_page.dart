@@ -15,12 +15,11 @@ enum LoginPhase {
   signedIn,
 }
 
-typedef EmailLoginCallback =
-    Future<bool> Function(
-      String email,
-      String password, {
-      required bool register,
-    });
+typedef EmailLoginCallback = Future<bool> Function(
+  String email,
+  String password, {
+  required bool register,
+});
 
 class LoginPage extends StatelessWidget {
   const LoginPage({
@@ -30,6 +29,8 @@ class LoginPage extends StatelessWidget {
     required this.problem,
     required this.onLogin,
     this.onEmail,
+    this.onApple,
+    this.appleLogin = false,
     required this.onCancel,
     required this.onRetry,
   });
@@ -38,6 +39,8 @@ class LoginPage extends StatelessWidget {
   final LoginPhase phase;
   final AuthProblem? problem;
   final EmailLoginCallback? onEmail;
+  final VoidCallback? onApple;
+  final bool appleLogin;
   final VoidCallback onLogin, onCancel, onRetry;
 
   @override
@@ -137,7 +140,8 @@ class LoginPage extends StatelessWidget {
         Text(switch (phase) {
           LoginPhase.signOutFailed => '本机仍可能保留登录状态。请检查存储权限后重试。',
           LoginPhase.signingOut => '正在清除这台设备的登录状态。',
-          LoginPhase.authorizing => '在浏览器中完成授权后，应用将自动登录。',
+          LoginPhase.authorizing =>
+            appleLogin ? '请在系统窗口中确认 Apple 账户。' : '在浏览器中完成授权后，应用将自动登录。',
           _ => upgrade ? '旧版 Harness 可能上传任务，请先升级再登录。' : '连接你的设备，与智能体一起工作。',
         }, style: type(15, color: subtle, height: 1.6)),
         const SizedBox(height: 26),
@@ -179,7 +183,8 @@ class LoginPage extends StatelessWidget {
             label: Text(
               switch (phase) {
                 LoginPhase.ready => upgrade ? '升级本机服务' : '使用 GitHub 登录',
-                LoginPhase.authorizing => '正在等待 GitHub 授权',
+                LoginPhase.authorizing =>
+                  appleLogin ? '正在等待 Apple 授权' : '正在等待 GitHub 授权',
                 LoginPhase.signingOut => '正在退出登录',
                 LoginPhase.signOutFailed => '重试退出登录',
                 _ => '正在恢复登录',
@@ -189,6 +194,29 @@ class LoginPage extends StatelessWidget {
             ),
           ),
         ),
+        if (ready && !upgrade && onApple != null) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const ValueKey('sign-in-apple'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: session.online || session.embedded ? onApple : null,
+              icon: const Icon(Icons.apple, size: 23),
+              label: const Text(
+                '通过 Apple 登录',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
         if (ready && !upgrade && onEmail != null) ...[
           const SizedBox(height: 10),
           SizedBox(
@@ -222,7 +250,12 @@ class LoginPage extends StatelessWidget {
           const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
-            child: Text(_message(problem!), style: type(14, color: danger)),
+            child: Text(
+              appleLogin && problem == AuthProblem.denied
+                  ? 'Apple 登录未完成，请重试。'
+                  : _message(problem!),
+              style: type(14, color: danger),
+            ),
           ),
           if (problem == AuthProblem.network)
             TextButton(onPressed: onRetry, child: const Text('重新检查登录状态')),
