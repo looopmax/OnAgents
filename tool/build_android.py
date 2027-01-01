@@ -28,7 +28,9 @@ def main() -> None:
     if not set(platforms) <= PLATFORMS.keys() or args.api < 24:
         parser.error("Expected Android API 24+ and android-arm, android-arm64 or android-x64")
     host = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
-    tools = args.ndk.resolve() / "toolchains/llvm/prebuilt" / f"{host}-x86_64" / "bin"
+    ndk_root = args.ndk.resolve() / "toolchains/llvm/prebuilt" / f"{host}-x86_64"
+    tools = ndk_root / "bin"
+    sysroot = ndk_root / "sysroot"
     exe = ".exe" if host == "windows" else ""
     clang = tools / f"clang{exe}"
     if not clang.is_file():
@@ -42,6 +44,9 @@ def main() -> None:
         suffix = target.replace("-", "_")
         env[f"CC_{suffix}"] = str(clang)
         env[f"CFLAGS_{suffix}"] = f"--target={prefix}{args.api} -fPIC"
+        env[f"BINDGEN_EXTRA_CLANG_ARGS_{suffix}"] = (
+            f"--target={prefix}{args.api} --sysroot={sysroot}"
+        )
         env[f"AR_{suffix}"] = str(tools / f"llvm-ar{exe}")
         targets.extend(["--target", target])
 
